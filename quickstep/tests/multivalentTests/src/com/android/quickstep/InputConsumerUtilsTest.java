@@ -121,7 +121,7 @@ public class InputConsumerUtilsTest {
 
     private final int mDisplayId = Display.DEFAULT_DISPLAY;
     @NonNull private final InputMonitorCompat mInputMonitorCompat =
-            new InputMonitorCompat("", mDisplayId);
+            new InputMonitorCompat("", mDisplayId, mContext);
 
     private TaskAnimationManager mTaskAnimationManager;
     private InputChannelCompat.InputEventReceiver mInputEventReceiver;

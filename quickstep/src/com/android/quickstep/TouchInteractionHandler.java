@@ -1003,7 +1003,8 @@ public class TouchInteractionHandler extends ContextWrapper {
 
         private InputResource(int displayId) {
             this.displayId = displayId;
-            inputMonitorCompat = new InputMonitorCompat("swipe-up", displayId);
+            inputMonitorCompat =
+                    new InputMonitorCompat("swipe-up", displayId, TouchInteractionHandler.this);
             inputEventReceiver = inputMonitorCompat.getInputReceiver(
                     Looper.getMainLooper(),
                     TouchInteractionHandler.this.mMainChoreographer,
