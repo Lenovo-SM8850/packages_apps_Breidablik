@@ -172,6 +172,7 @@ class SplitSelectStateControllerTest {
                 null, /*activityBackCallback*/
                 splitScreenUiState,
                 mSplitScreenAppResolver,
+                null
             )
     }
 
@@ -956,6 +957,20 @@ class SplitSelectStateControllerTest {
     }
 
     @Test
+    @EnableFlags(FLAG_CONSOLIDATE_SPLIT_KEYBOARD_SHORTCUT_CONTROLLERS)
+    fun splitSelectStateControllerDestroyed_SplitFromRunningTaskControllerAlsoDestroyed() {
+        // Initiate split from running task controller
+        splitSelectStateController
+            .initSplitFromRunningTaskController(splitFromRunningTaskController)
+        // Simulate default controller being destroyed
+        splitSelectStateController.onDestroy()
+
+        // Verify running task controller is also destroyed
+        verify(splitFromRunningTaskController).onDestroy()
+    }
+
+    @Test
+    @DisableFlags(FLAG_CONSOLIDATE_SPLIT_KEYBOARD_SHORTCUT_CONTROLLERS)
     fun splitSelectStateControllerDestroyed_SplitFromDesktopControllerAlsoDestroyed() {
         // Initiate split from desktop controller
         splitSelectStateController.initSplitFromDesktopController(splitFromDesktopController)

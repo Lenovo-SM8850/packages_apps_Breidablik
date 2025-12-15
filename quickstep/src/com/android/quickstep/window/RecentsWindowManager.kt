@@ -126,6 +126,7 @@ import com.android.quickstep.fallback.RecentsState.Companion.MODAL_TASK
 import com.android.quickstep.fallback.RecentsState.Companion.OVERVIEW_SPLIT_SELECT
 import com.android.quickstep.fallback.toLauncherStateOrdinal
 import com.android.quickstep.split.SplitScreenAppResolver
+import com.android.quickstep.split.SplitFromRunningTaskController
 import com.android.quickstep.split.SplitSelectStateController
 import com.android.quickstep.util.QuickstepProtoLogGroup
 import com.android.quickstep.util.RecentsAtomicAnimationFactory
@@ -222,6 +223,17 @@ constructor(
     private val depthController =
         if (enableRecentsWindowBlur()) DepthController(this, blurState) else null
 
+    private val supportsDisplaySplit =
+        DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue &&
+            displayId != DEFAULT_DISPLAY &&
+            desktopState.canEnterDesktopModeOrShowAppHandle
+
+    private val splitFromRunningTaskController =
+        if (
+            supportsDisplaySplit &&
+                com.android.wm.shell.Flags.consolidateSplitKeyboardShortcutControllers()
+        ) SplitFromRunningTaskController(this) else null
+
     private val splitSelectStateController: SplitSelectStateController =
         SplitSelectStateController(
             /* container= */ this,
@@ -233,6 +245,7 @@ constructor(
             /* activityBackCallback= */ null,
             SplitScreenUiState(),
             SplitScreenAppResolver(this),
+            splitFromRunningTaskController,
         )
 
     // Callback array that corresponds to events defined in @ActivityEvent
@@ -337,11 +350,9 @@ constructor(
     init {
         uiExecutor.execute { invariantDeviceProfile.addOnChangeListener(idpListener) }
         fallbackWindowInterface.setRecentsWindowManager(this)
-        if (
-            DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue &&
-                displayId != DEFAULT_DISPLAY &&
-                desktopState.canEnterDesktopModeOrShowAppHandle
-        ) {
+        if (splitFromRunningTaskController != null) {
+            splitFromRunningTaskController.init(splitSelectStateController)
+        } else if (supportsDisplaySplit) {
             splitSelectStateController.initSplitFromDesktopController(this)
         }
 

@@ -160,6 +160,8 @@ public class SplitSelectStateController {
     @Nullable
     private SplitFromDesktopController mSplitFromDesktopController;
     @Nullable
+    private SplitFromRunningTaskController mSplitFromRunningTaskController;
+    @Nullable
     private DepthController<?, ?> mDepthController;
     private boolean mRecentsAnimationRunning;
     /** If {@code true}, animates the existing task view split placeholder view */
@@ -223,7 +225,8 @@ public class SplitSelectStateController {
             StateManager<?, ?> stateManager, @Nullable DepthController<?, ?> depthController,
             StatsLogManager statsLogManager, SystemUiProxy systemUiProxy, RecentsModel recentsModel,
             @Nullable Runnable activityBackCallback, SplitScreenUiState splitScreenUiState,
-            SplitScreenAppResolver splitScreenAppResolver) {
+            SplitScreenAppResolver splitScreenAppResolver,
+            @Nullable SplitFromRunningTaskController splitFromRunningTaskController) {
         mContainer = container;
         mStatsLogManager = statsLogManager;
         mSystemUiProxy = systemUiProxy;
@@ -236,6 +239,7 @@ public class SplitSelectStateController {
         mSplitSelectDataHolder = new SplitSelectDataHolder(
                 mContainer.asContext(), splitScreenUiState);
         mSplitScreenAppResolver = splitScreenAppResolver;
+        mSplitFromRunningTaskController = splitFromRunningTaskController;
     }
 
     public void onDestroy() {
@@ -248,8 +252,14 @@ public class SplitSelectStateController {
         mActivityBackCallback = null;
         mAppPairsController.onDestroy();
         mSplitSelectDataHolder.onDestroy();
-        if (mSplitFromDesktopController != null) {
-            mSplitFromDesktopController.onDestroy();
+        if (Flags.consolidateSplitKeyboardShortcutControllers()) {
+            if (mSplitFromRunningTaskController != null) {
+                mSplitFromRunningTaskController.onDestroy();
+            }
+        } else {
+            if (mSplitFromDesktopController != null) {
+                mSplitFromDesktopController.onDestroy();
+            }
         }
         mSplitScreenAppResolver.destroy();
     }
@@ -620,13 +630,24 @@ public class SplitSelectStateController {
         extrasBundle.putParcelable(KEY_EXTRA_WIDGET_INTENT, widgetIntent);
         final RemoteTransition remoteTransition = getRemoteTransition(firstTaskId,
                 secondTaskId, callback, "LaunchSplitPair");
-        if (mSplitFromDesktopController != null
-                && mSplitFromDesktopController.mTaskInfo != null
-        ) {
-            SystemUiProxy.INSTANCE.get(mContainer.asContext())
-                    .onDesktopSplitSelectChoice(
-                            mSplitFromDesktopController.mTaskInfo
-                    );
+        if (Flags.consolidateSplitKeyboardShortcutControllers()) {
+            if (mSplitFromRunningTaskController != null
+                    && mSplitFromRunningTaskController.getTaskInfo() != null
+            ) {
+                SystemUiProxy.INSTANCE.get(mContainer.asContext())
+                        .onDesktopSplitSelectChoice(
+                                mSplitFromRunningTaskController.getTaskInfo()
+                        );
+            }
+        } else {
+            if (mSplitFromDesktopController != null
+                    && mSplitFromDesktopController.mTaskInfo != null
+            ) {
+                SystemUiProxy.INSTANCE.get(mContainer.asContext())
+                        .onDesktopSplitSelectChoice(
+                                mSplitFromDesktopController.mTaskInfo
+                        );
+            }
         }
         switch (launchData.getSplitLaunchType()) {
             case SPLIT_TASK_TASK ->
@@ -749,6 +770,12 @@ public class SplitSelectStateController {
                     initialShortcut, optionsBundle, firstTaskId, null /* options2 */,
                     initialStagePosition, SNAP_TO_2_50_50, remoteTransition, instanceId);
         }
+    }
+
+    @VisibleForTesting
+    void initSplitFromRunningTaskController(SplitFromRunningTaskController controller) {
+        mSplitFromRunningTaskController = controller;
+        controller.init(this);
     }
 
     /**
@@ -947,7 +974,11 @@ public class SplitSelectStateController {
                     .withInstanceId(mSessionInstanceIds.second)
                     .log(LAUNCHER_SPLIT_SELECTION_COMPLETE);
         }
-        if (mSplitFromDesktopController != null) mSplitFromDesktopController.resetState();
+        if (Flags.consolidateSplitKeyboardShortcutControllers()) {
+            if (mSplitFromRunningTaskController != null) mSplitFromRunningTaskController.resetState();
+        } else {
+            if (mSplitFromDesktopController != null) mSplitFromDesktopController.resetState();
+        }
         mSessionInstanceIds = null;
     }
 
