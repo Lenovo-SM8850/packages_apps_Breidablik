@@ -131,6 +131,7 @@ public class BubbleBarController {
     private int mLastSentBubbleBarTopToScreenBottom;
 
     private boolean mIsImeVisible = false;
+    private boolean mIsImeDocked = true;
     /**
      * Similar to {@link BubbleBarUpdate} but rather than {@link BubbleInfo}s it uses
      * {@link BubbleBarBubble}s so that it can be used to update the views.
@@ -245,7 +246,7 @@ public class BubbleBarController {
      * Updates the bubble bar, handle bar, and stash controllers based on sysui state flags.
      */
     public void updateStateForSysuiFlags(@SystemUiStateFlags long flags) {
-        mIsImeVisible = (flags & SYSUI_STATE_IME_VISIBLE) != 0 && isImeDocked();
+        mIsImeVisible = (flags & SYSUI_STATE_IME_VISIBLE) != 0 && mIsImeDocked;
 
         boolean hideBubbleBar = (flags & MASK_HIDE_BUBBLE_BAR) != 0 || mIsImeVisible;
         boolean hideHandleView = (flags & MASK_HIDE_HANDLE_VIEW) != 0 || mIsImeVisible;
@@ -283,7 +284,8 @@ public class BubbleBarController {
         if (!Flags.fixBubbleBarStashingWithHardwareKeyboard()) {
             return;
         }
-        if (isImeDocked() && !mIsImeVisible) {
+        mIsImeDocked = isImeDocked();
+        if (mIsImeDocked && !mIsImeVisible) {
             mIsImeVisible = true;
             updateHiddenState(true, true);
         }
