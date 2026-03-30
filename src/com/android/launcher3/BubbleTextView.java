@@ -429,9 +429,14 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             }
         }, this::shouldIgnoreTouchDown);
 
+        int outlineColor = ThemeManager.INSTANCE.get(context).isIconThemeEnabled()
+                && shouldUseTheme()
+                ? context.getColor(R.color.notification_dot_outline_themed) : Color.WHITE;
+
         mDotParams = new DotRenderer.DrawParams();
         mDotColor = Themes.getAttrColor(context, R.attr.notificationDotColor);
         mDotParams.setDotColor(mDotColor);
+        mDotParams.setOutlineColor(outlineColor);
         mNotificationBadgeCounter = new NotificationBadgeCounter();
 
         if (mDisplay == DISPLAY_ALL_APPS) {

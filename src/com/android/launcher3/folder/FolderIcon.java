@@ -32,6 +32,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -321,9 +322,13 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         }, this::shouldIgnoreTouchDown);
         mPreviewLayoutRule = new ClippedFolderIconLayoutRule();
         mPreviewItemManager = new PreviewItemManager(this);
+
         mDotParams = new DotRenderer.DrawParams();
         mDotColor = Themes.getAttrColor(context, R.attr.notificationDotColor);
         mDotParams.setDotColor(mDotColor);
+        int outlineColor = ThemeManager.INSTANCE.get(context).isIconThemeEnabled()
+                ? context.getColor(R.color.notification_dot_outline_themed) : Color.WHITE;
+        mDotParams.setOutlineColor(outlineColor);
         mDotParams.shapeInfo = ThemeManager.INSTANCE.get(context).getIconState().getIconShapeInfo();
     }
 
