@@ -22,7 +22,6 @@ import static com.android.launcher3.states.RotationHelper.deltaRotation;
 import static com.android.launcher3.touch.PagedOrientationHandler.MATRIX_POST_TRANSLATE;
 import static com.android.quickstep.util.RecentsOrientedState.postDisplayRotation;
 import static com.android.quickstep.util.RecentsOrientedState.preDisplayRotation;
-import static com.android.wm.shell.Flags.enableFlexibleTwoAppSplit;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_UNDEFINED;
@@ -298,7 +297,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
             setPreviewBounds(runningTarget.screenSpaceBounds, runningTarget.contentInsets);
             mSplitPosition = splitInfo.leftTopTaskIds.contains(runningTarget.taskId)
                     ? SPLIT_POSITION_TOP_OR_LEFT : SPLIT_POSITION_BOTTOM_OR_RIGHT;
-            if (mLeafGroupBounds == null && enableFlexibleTwoAppSplit()) {
+            if (mLeafGroupBounds == null) {
                 mPositionHelper.setSplitBounds(mSplitBounds, mSplitPosition);
             }
         }
