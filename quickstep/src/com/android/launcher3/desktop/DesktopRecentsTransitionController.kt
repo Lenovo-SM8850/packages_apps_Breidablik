@@ -33,7 +33,6 @@ import com.android.quickstep.TaskViewUtils
 import com.android.quickstep.views.DesktopTaskView
 import com.android.quickstep.views.TaskContainer
 import com.android.quickstep.views.TaskView
-import com.android.window.flags.Flags
 import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource
 import java.util.function.Consumer
 
@@ -140,9 +139,7 @@ class DesktopRecentsTransitionController(
                 }
             }
 
-            if (Flags.enableDesktopWindowingPersistence()) {
-                handleAnimationAfterReboot(info)
-            }
+            handleAnimationAfterReboot(info)
             MAIN_EXECUTOR.execute {
                 val animator =
                     TaskViewUtils.composeRecentsDesktopLaunchAnimator(
