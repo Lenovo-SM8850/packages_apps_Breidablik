@@ -344,7 +344,7 @@ public class InputConsumerUtilsTest {
     }
 
     @Test
-    public void testNewBaseConsumer_shellInDesktop_returnsLauncherInputConsumer() {
+    public void testNewBaseConsumer_shellInDesktop_homeNotVisible_returnsLauncherInputConsumer() {
         when(mContainerInterface.isResumed()).thenReturn(true);
         when(mDesktopVisibilityController.isInDesktopModeAndNotInOverview(anyInt()))
                 .thenReturn(true);
