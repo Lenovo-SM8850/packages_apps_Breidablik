@@ -439,6 +439,7 @@ public class DeviceProfile {
 
         if (mIsResponsiveGrid) {
             mAllAppsProfile = AllAppsProfile.Factory.createAllAppsWithResponsive(
+                    inv,
                     /*deviceProperties*/ mDeviceProperties,
                     /*responsiveAllAppsCellSpec*/ mResponsiveAllAppsCellSpec,
                     /*responsiveAllAppsWidthSpec*/ mResponsiveAllAppsWidthSpec,

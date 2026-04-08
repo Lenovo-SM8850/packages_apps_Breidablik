@@ -24,6 +24,7 @@ import android.graphics.Rect
 import android.util.DisplayMetrics
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.DisplayOptionSpec
+import com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
@@ -195,8 +196,8 @@ data class AllAppsProfile(
                 iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
                 maxAllAppsTextLineCount = 1,
                 cellWidthPx = allAppsCellWidthPx,
-                openDuration = res.getInteger(R.integer.config_allAppsOpenDuration),
-                closeDuration = res.getInteger(R.integer.config_allAppsCloseDuration),
+                openDuration = openDuration(inv, res),
+                closeDuration = closeDuration(inv, res),
                 leftRightMargin =
                     calculateallAppsLeftRightMargin(
                         allAppsCellWidthPx,
@@ -301,8 +302,8 @@ data class AllAppsProfile(
                 iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
                 maxAllAppsTextLineCount = 1,
                 cellWidthPx = cellWidthPx,
-                openDuration = res.getInteger(R.integer.config_allAppsOpenDuration),
-                closeDuration = res.getInteger(R.integer.config_allAppsCloseDuration),
+                openDuration = openDuration(inv, res),
+                closeDuration = closeDuration(inv, res),
                 leftRightMargin =
                     calculateallAppsLeftRightMargin(
                         cellWidthPx,
@@ -317,6 +318,18 @@ data class AllAppsProfile(
                 padding = allAppsPadding,
             )
         }
+
+        private fun openDuration(inv: InvariantDeviceProfile, res: Resources) =
+            when (inv.deviceType) {
+                TYPE_DESKTOP -> res.getInteger(R.integer.config_allAppsOpenDurationDesktop)
+                else -> res.getInteger(R.integer.config_allAppsOpenDuration)
+            }
+
+        private fun closeDuration(inv: InvariantDeviceProfile, res: Resources) =
+            when (inv.deviceType) {
+                TYPE_DESKTOP -> res.getInteger(R.integer.config_allAppsCloseDurationDesktop)
+                else -> res.getInteger(R.integer.config_allAppsCloseDuration)
+            }
 
         fun calculateallAppsLeftRightMargin(
             cellWidthPx: Int,
@@ -338,6 +351,7 @@ data class AllAppsProfile(
         }
 
         fun createAllAppsWithResponsive(
+            inv: InvariantDeviceProfile,
             deviceProperties: DeviceProperties,
             responsiveAllAppsCellSpec: CalculatedCellSpec,
             responsiveAllAppsWidthSpec: CalculatedResponsiveSpec,
@@ -413,8 +427,8 @@ data class AllAppsProfile(
                     iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
                     maxAllAppsTextLineCount = maxAllAppsTextLineCount,
                     cellWidthPx = allAppsCellWidthPx,
-                    openDuration = res.getInteger(R.integer.config_allAppsOpenDuration),
-                    closeDuration = res.getInteger(R.integer.config_allAppsCloseDuration),
+                    openDuration = openDuration(inv, res),
+                    closeDuration = closeDuration(inv, res),
                     leftRightMargin =
                         calculateallAppsLeftRightMargin(
                             allAppsCellWidthPx,
