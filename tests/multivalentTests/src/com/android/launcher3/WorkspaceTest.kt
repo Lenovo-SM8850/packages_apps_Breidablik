@@ -35,12 +35,14 @@ import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.Flags.FLAG_ENABLE_CURSOR_DRIVEN_WORKFLOWS
 import com.android.launcher3.Flags.FLAG_ENABLE_FILE_SYSTEM_FOLDERS_AS_DROP_TARGETS
 import com.android.launcher3.Flags.enableFileSystemFoldersAsDropTargets
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FILE
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_SYSTEM_DRAG
 import com.android.launcher3.LauncherState.DESKTOP_DRAG_MODE
 import com.android.launcher3.LauncherState.SPRING_LOADED
+import com.android.launcher3.celllayout.CellInfo
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.dragndrop.SystemDragItemInfo
@@ -53,6 +55,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemCoordinates
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.testutil.rule.TestRules.overrideApplicationInActivity
+import com.android.launcher3.util.ReflectionHelpers
 import com.android.launcher3.util.RoboApiWrapper.convertToSpy
 import com.android.launcher3.util.SandboxApplication
 import java.util.concurrent.atomic.AtomicInteger
@@ -260,6 +263,7 @@ class WorkspaceTest {
                 expected,
                 launcher.workspace.addToExistingFolder(
                     dropOverView,
+                    View(launcher),
                     createDragObject(ITEM_TYPE_FILE_SYSTEM_FILE, uri),
                     false,
                 ),
@@ -286,6 +290,7 @@ class WorkspaceTest {
                 expected,
                 launcher.workspace.addToExistingFolder(
                     dropOverView,
+                    View(launcher),
                     createDragObject(ITEM_TYPE_FILE_SYSTEM_FOLDER, uri),
                     false,
                 ),
@@ -312,6 +317,7 @@ class WorkspaceTest {
                 expected,
                 launcher.workspace.addToExistingFolder(
                     dropOverView,
+                    View(launcher),
                     createDragObject(ITEM_TYPE_SYSTEM_DRAG, uri),
                     true,
                 ),
@@ -337,6 +343,7 @@ class WorkspaceTest {
             assertFalse(
                 launcher.workspace.addToExistingFolder(
                     dropOverView,
+                    View(launcher),
                     createDragObject(ITEM_TYPE_APPLICATION, uri),
                     false,
                 )
@@ -398,6 +405,47 @@ class WorkspaceTest {
                     dropOverView,
                 )
             )
+        }
+    }
+
+    @Test
+    fun testAddToExistingFolder_withDragInfoClearedDuringDrop() {
+        launcherActivity.executeOnLauncher { launcher ->
+            val workspace = launcher.workspace
+            val targetCellLayout =
+                (0 until workspace.childCount)
+                    .map { workspace.getChildAt(it) }
+                    .filterIsInstance<CellLayout>()
+                    .first()
+
+            val viewToDrag = View(launcher)
+            val lp = CellLayoutLayoutParams(0, 0, 1, 1)
+            targetCellLayout.shortcutsAndWidgets.addView(viewToDrag, lp)
+
+            // Mock a folder to accept drops and simulate the race condition.
+            val dropOverView =
+                mock<com.android.launcher3.folder.FolderIcon>().apply {
+                    whenever(acceptDrop(any())).thenReturn(true)
+                    whenever(onDrop(any(), any())).thenAnswer {
+                        // This simulates a condition where an ending deferred drag session
+                        // animation gets finalized in response to a new drag session drop event.
+                        workspace.onDragEnd()
+                        null
+                    }
+                }
+
+            // Set up initial drag state via reflection to bypass startDrag dependencies.
+            val cellInfo = CellInfo(viewToDrag, 0, CONTAINER_DESKTOP, 0, 0, 1, 1)
+            ReflectionHelpers.setField(workspace, "mDragInfo", cellInfo)
+
+            val dragObject = createDragObject(ITEM_TYPE_APPLICATION, createUniqueMediaStoreUri())
+
+            // Call addToExistingFolder directly. This will trigger dropOverView.onDrop(),
+            // which in turn fires the mid-drop cleanup event.
+            val result = workspace.addToExistingFolder(dropOverView, viewToDrag, dragObject, false)
+
+            assertTrue(result)
+            assertEquals(-1, targetCellLayout.shortcutsAndWidgets.indexOfChild(viewToDrag))
         }
     }
 

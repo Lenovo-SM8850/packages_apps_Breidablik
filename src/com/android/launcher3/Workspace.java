@@ -2865,7 +2865,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             // if the drag started here, we need to remove it from the workspace
             if (!external) {
-                getParentCellLayoutForView(mDragInfo.cell).removeView(mDragInfo.cell);
+                getParentCellLayoutForView(newView).removeView(newView);
             }
 
             Rect folderLocation = new Rect();
@@ -2948,16 +2948,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     : target.getFolderCreationRadius(targetCell);
             if (distance > folderRadius) return false;
         }
-        return addToKnownFolderIfNecessary(dropOverView, d, external);
+        return addToKnownFolderIfNecessary(dropOverView, newView, d, external);
     }
 
-    boolean addToKnownFolderIfNecessary(View dropOverView, DragObject d, boolean external) {
+    boolean addToKnownFolderIfNecessary(View dropOverView, View newView, DragObject d,
+            boolean external) {
         if (!mAddToExistingFolderOnDrop) return false;
         mAddToExistingFolderOnDrop = false;
-        return addToExistingFolder(dropOverView, d, external);
+
+        return addToExistingFolder(dropOverView, newView, d, external);
     }
 
-    boolean addToExistingFolder(View dropOverView, DragObject d, boolean external) {
+    boolean addToExistingFolder(View dropOverView, View newView, DragObject d, boolean external) {
         if (dropOverView instanceof FolderIcon) {
             FolderIcon fi = (FolderIcon) dropOverView;
             if (fi.acceptDrop(d.dragInfo)) {
@@ -2966,7 +2968,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 fi.onDrop(d, false /* itemReturnedOnFailedDrop */);
                 // if the drag started here, we need to remove it from the workspace
                 if (!external) {
-                    getParentCellLayoutForView(mDragInfo.cell).removeView(mDragInfo.cell);
+                    getParentCellLayoutForView(newView).removeView(newView);
                 }
                 return true;
             }

@@ -1508,7 +1508,8 @@ public class Launcher extends StatefulActivity<LauncherState>
 
                 View dropOverView = layout.getChildAt(cellXY[0], cellXY[1]);
                 if (dropOverView instanceof FolderIcon
-                        && mWorkspace.addToKnownFolderIfNecessary(dropOverView, dragObject, true)) {
+                        && mWorkspace.addToKnownFolderIfNecessary(dropOverView, view,
+                                dragObject, true)) {
                     return;
                 }
             } else {
