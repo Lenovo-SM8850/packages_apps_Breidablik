@@ -53,7 +53,6 @@ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_V
 import static com.android.wm.shell.Flags.enableBubbleBar;
 import static com.android.wm.shell.Flags.enableBubbleBarOnPhones;
 import static com.android.wm.shell.Flags.enableTinyTaskbar;
-import static com.android.wm.shell.Flags.fixSwipeUpNotificationShadeWithBubbleBar;
 
 import static java.lang.invoke.MethodHandles.Lookup.PROTECTED;
 
@@ -1341,7 +1340,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      * Returns whether the taskbar should remain touchable when the notification shade is expanded.
      */
     public boolean isTaskbarTouchableBehindNotificationShade() {
-        return !fixSwipeUpNotificationShadeWithBubbleBar() || isDesktopFormFactor();
+        return isDesktopFormFactor();
     }
 
     /**

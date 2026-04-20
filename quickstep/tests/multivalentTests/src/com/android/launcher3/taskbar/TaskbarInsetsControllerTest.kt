@@ -161,7 +161,6 @@ class TaskbarInsetsControllerTest {
 
     @Test
     @TaskbarMode(TRANSIENT)
-    @EnableFlags(Flags.FLAG_FIX_SWIPE_UP_NOTIFICATION_SHADE_WITH_BUBBLE_BAR)
     fun bubblesExpanded_transient_shadeExpanded_noInsets() {
         assumeTrue(taskbarContext.isGestureNav) // seems on robo tests that TaskbarMode doesn't work
         setupBubbles()
@@ -188,7 +187,6 @@ class TaskbarInsetsControllerTest {
 
     @Test
     @TaskbarMode(PINNED)
-    @EnableFlags(Flags.FLAG_FIX_SWIPE_UP_NOTIFICATION_SHADE_WITH_BUBBLE_BAR)
     fun bubblesExpanded_pinned_shadeExpanded_noInsets() {
         assumeTrue(taskbarContext.isGestureNav) // seems on robo tests that TaskbarMode doesn't work
         setupBubbles()
@@ -214,7 +212,6 @@ class TaskbarInsetsControllerTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_FIX_SWIPE_UP_NOTIFICATION_SHADE_WITH_BUBBLE_BAR)
     fun bubblesExpanded_shadeCollapsed_addsInsets() {
         setupBubbles()
         runOnTaskbarUiThreadSync {
