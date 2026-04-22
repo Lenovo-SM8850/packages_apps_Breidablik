@@ -55,7 +55,7 @@ constructor(
     private val uiExecutor: Executor,
     transactionSupplier: Supplier<Transaction> = Supplier { Transaction() },
     private val onEndCallback: Runnable? = null,
-    private val taskbarIconLocator: TaskbarIconPositionLocator.TaskbarIconLocator? = null,
+    private val taskbarIconLocator: TaskbarIconPositionLocator.TaskbarIconLocator?,
 ) : RemoteTransitionStub() {
 
     private val animatorHelper: DesktopAppLaunchAnimatorHelper =
