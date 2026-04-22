@@ -20,6 +20,7 @@ import android.animation.Animator
 import android.animation.AnimatorSet
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.PointF
 import android.graphics.Rect
 import android.util.Log
 import android.view.Choreographer
@@ -56,14 +57,18 @@ import com.android.wm.shell.shared.animation.WindowAnimator
 class DesktopAppLaunchAnimatorHelper(
     private val context: Context,
     private val displayController: DisplayController,
-    private val launchType: AppLaunchType,
     @Cuj.CujType private val cujType: Int,
     private val transactionSupplier: Supplier<Transaction>,
 ) {
 
     private val interactionJankMonitor = InteractionJankMonitor.getInstance()
 
-    fun createAnimators(info: TransitionInfo, finishCallback: (Animator) -> Unit): List<Animator> {
+    fun createAnimators(
+        info: TransitionInfo,
+        finishCallback: (Animator) -> Unit,
+        launchType: AppLaunchType,
+        launchIconPos: PointF?,
+    ): List<Animator> {
         val launchChange = getLaunchChange(info)
         if (launchChange == null) {
             val tasksInfo =
@@ -75,7 +80,6 @@ class DesktopAppLaunchAnimatorHelper(
         }
 
         val transaction = transactionSupplier.get()
-
         val minimizeChange = getMinimizeChange(info)
         val trampolineCloseChange = getTrampolineCloseChange(info)
 
@@ -85,6 +89,8 @@ class DesktopAppLaunchAnimatorHelper(
                 transaction,
                 finishCallback,
                 isTrampoline = trampolineCloseChange != null,
+                launchIconPos,
+                launchType,
             )
         val animatorsList = mutableListOf(launchAnimator)
         if (minimizeChange != null) {
@@ -136,6 +142,8 @@ class DesktopAppLaunchAnimatorHelper(
         transaction: Transaction,
         onAnimFinish: (Animator) -> Unit,
         isTrampoline: Boolean,
+        launchIconPos: PointF?,
+        launchType: AppLaunchType,
     ): Animator {
         val boundsAnimator =
             WindowAnimator.createBoundsAnimator(
@@ -143,10 +151,14 @@ class DesktopAppLaunchAnimatorHelper(
                 launchType.boundsAnimationParams,
                 change,
                 transaction,
+                launchIconPos,
+                // Override alpha to full opacity if there's no alpha animation.
+                alphaOverride = if (launchType.alphaDurationMs == null) 1f else null,
             )
         val alphaAnimator =
             ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = launchType.alphaDurationMs
+                // Only the trampoline launch plays this without an alpha duration.
+                duration = launchType.alphaDurationMs ?: TRAMPOLINE_ALPHA_DURATION_MS
                 interpolator = Interpolators.LINEAR
                 addUpdateListener { animation ->
                     transaction
@@ -168,6 +180,8 @@ class DesktopAppLaunchAnimatorHelper(
             interactionJankMonitor.begin(change.leash, context, context.mainThreadHandler, cujType)
             if (isTrampoline) {
                 play(alphaAnimator)
+            } else if (launchType.alphaDurationMs == null) {
+                play(boundsAnimator)
             } else {
                 playTogether(boundsAnimator, alphaAnimator)
             }
@@ -201,7 +215,7 @@ class DesktopAppLaunchAnimatorHelper(
         onAnimFinish: (Animator) -> Unit,
     ): Animator {
         return ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 100L
+            duration = TRAMPOLINE_ALPHA_DURATION_MS
             interpolator = Interpolators.LINEAR
             addUpdateListener { animation ->
                 transaction.setAlpha(change.leash, animation.animatedValue as Float).apply()
@@ -212,5 +226,6 @@ class DesktopAppLaunchAnimatorHelper(
 
     private companion object {
         const val TAG = "DesktopAppLaunchAnimatorHelper"
+        const val TRAMPOLINE_ALPHA_DURATION_MS = 100L
     }
 }
