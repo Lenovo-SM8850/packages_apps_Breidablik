@@ -138,6 +138,7 @@ public class TaskbarDragController extends DragController implements
 
     private volatile boolean mIsTaskbarDragging;
     private @Nullable Runnable mPendingStartInternalDrag;
+    private @Nullable DeepShortcutView mTemporaryShortcut;
     private @Nullable DragToBubbleController mDragToBubbleController;
 
     private @Nullable DragController.SystemDragHandler mSystemDragHandler;
@@ -172,6 +173,7 @@ public class TaskbarDragController extends DragController implements
     /** Called when the controller is destroyed. */
     public void onDestroy() {
         cancelPendingDrag();
+        removeTemporaryShortcut();
         mControllers.bubbleControllers.ifPresent(
                 c -> c.dragToBubbleController.removeBubbleBarDropTargets(this));
         if (enableTaskbarDragAndDrop()) {
@@ -198,6 +200,30 @@ public class TaskbarDragController extends DragController implements
         return startDragOnLongClick(view, null, null);
     }
 
+    void startDeepShortcutDrag(DeepShortcutView shortcut) {
+        finishReturnAnimation();
+        removeTemporaryShortcut();
+        mTemporaryShortcut = shortcut;
+        if (!startDragOnLongClick(shortcut)) {
+            removeTemporaryShortcut();
+        }
+    }
+
+    /** Lets the previous drag clean up its icon before the next one replaces the drag object. */
+    private void finishReturnAnimation() {
+        if (mReturnAnimator != null) {
+            mReturnAnimator.end();
+        }
+    }
+
+    private void removeTemporaryShortcut() {
+        if (mTemporaryShortcut != null) {
+            DeepShortcutView shortcut = mTemporaryShortcut;
+            mTemporaryShortcut = null;
+            mActivity.getDragLayer().removeView(shortcut);
+        }
+    }
+
     protected boolean startDragOnLongClick(
             DeepShortcutView shortcutView, Point iconShift) {
         return startDragOnLongClick(
@@ -207,7 +233,8 @@ public class TaskbarDragController extends DragController implements
     }
 
     private void updateIsDragging() {
-        mIsTaskbarDragging = TaskbarDragController.super.isDragging()
+        mIsTaskbarDragging = mPendingStartInternalDrag != null
+                || TaskbarDragController.super.isDragging()
                 || mIsSystemDragInProgress;
         if (mTaskbarUiState != null) {
             mTaskbarUiState.setIsTaskbarDragging(mIsTaskbarDragging);
@@ -246,6 +273,7 @@ public class TaskbarDragController extends DragController implements
             @Nullable DragPreviewProvider dragPreviewProvider,
             @Nullable Point iconShift,
             DragOptions dragOptions) {
+        finishReturnAnimation();
         Trace.beginAsyncSection("TaskbarDragController.dragStartToDragEnd", INTERNAL_DRAG_COOKIE);
         mIsTaskbarDragging = true;
         mActivity.onDragStart();
@@ -714,6 +742,7 @@ public class TaskbarDragController extends DragController implements
         mActivity.getUiExecutor().getHandler().removeCallbacks(mPendingStartInternalDrag);
         mPendingStartInternalDrag = null;
         updateIsDragging();
+        removeTemporaryShortcut();
         mActivity.onDragEnd();
         Trace.endAsyncSection("TaskbarDragController.dragStartToDragEnd", INTERNAL_DRAG_COOKIE);
         return true;
@@ -754,6 +783,7 @@ public class TaskbarDragController extends DragController implements
 
             mControllers.taskbarAutohideSuspendController.updateFlag(
                     TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_DRAGGING, false);
+            removeTemporaryShortcut();
             mActivity.onDragEnd();
             // If an item is dropped on the bubble bar, the bubble bar handles the drop,
             // so it should not collapse along with the taskbar.
@@ -940,9 +970,7 @@ public class TaskbarDragController extends DragController implements
     private void setupReturnDragAnimator(float fromX, float fromY, View originalView,
             TaskbarReturnPropertiesListener animListener) {
         // Finish any pending return animation before starting a new return
-        if (mReturnAnimator != null) {
-            mReturnAnimator.end();
-        }
+        finishReturnAnimation();
 
         // For top level icons, the target is the icon itself
         View target = findTaskbarTargetForIconView(originalView);
@@ -1032,6 +1060,7 @@ public class TaskbarDragController extends DragController implements
                     if (isDragging()) {
                         return true;
                     }
+                    finishReturnAnimation();
                     mIsDragExternal = true;
                     Trace.beginAsyncSection("TaskbarDragController.dragStartToDragEnd",
                             EXTERNAL_DRAG_COOKIE);
