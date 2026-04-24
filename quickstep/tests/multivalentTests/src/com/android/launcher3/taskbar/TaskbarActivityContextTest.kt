@@ -25,6 +25,9 @@ import android.content.pm.LauncherApps
 import android.os.Bundle
 import android.os.Process
 import android.os.UserHandle
+import android.platform.test.annotations.DisableFlags
+import android.platform.test.annotations.EnableFlags
+import android.platform.test.flag.junit.SetFlagsRule
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.model.data.WorkspaceItemInfo
@@ -48,6 +51,7 @@ import com.android.tools.dagger.mutation.annotations.BindValue
 import com.android.tools.dagger.mutation.annotations.MutatedComponent
 import com.android.wm.shell.shared.desktopmode.DesktopState
 import com.android.wm.shell.shared.desktopmode.FakeDesktopState
+import com.google.common.truth.Truth.assertThat
 import org.junit.Assert
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -59,6 +63,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.spy
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -74,7 +79,8 @@ class TaskbarActivityContextTest {
     @BindValue val activityManagerWrapper: ActivityManagerWrapper = mock()
     @BindValue val desktopState: DesktopState = fakeDesktopState
 
-    @get:Rule(order = 0)
+    @get:Rule(order = 0) val setFlagsRule = SetFlagsRule()
+    @get:Rule(order = 1)
     val context =
         TaskbarWindowSandboxContext.create(
             params =
@@ -83,8 +89,8 @@ class TaskbarActivityContextTest {
                 }
         )
 
-    @get:Rule(order = 1) val taskbarModeRule = TaskbarModeRule(context)
-    @get:Rule(order = 2) val taskbarUnitTestRule = TaskbarUnitTestRule(context)
+    @get:Rule(order = 2) val taskbarModeRule = TaskbarModeRule(context)
+    @get:Rule(order = 3) val taskbarUnitTestRule = TaskbarUnitTestRule(context)
 
     private val activityContext by taskbarUnitTestRule::activityContext
     private val mockRecentsViewInteractor: RecentsViewInteractor = mock()
@@ -112,6 +118,7 @@ class TaskbarActivityContextTest {
 
     @Test
     @TaskbarMode(DESKTOP_TASKBAR)
+    @DisableFlags(com.android.window.flags.Flags.FLAG_ENABLE_TASKBAR_DESK_TO_FULLSCREEN_SWITCH)
     fun recentFullscreenAppTaskbarIconClicked_onFreeFormDisplay_resumesRecentTask() {
         whenever(activityManagerWrapper.startActivityFromRecents(any<TaskKey>(), any()))
             .thenReturn(true)
@@ -233,6 +240,69 @@ class TaskbarActivityContextTest {
 
         verify(systemUiProxy).startLaunchIntentTransition(any(), any(), any())
         verify(activityManagerWrapper, never()).startActivityFromRecents(any<TaskKey>(), any())
+    }
+
+    @Test
+    @TaskbarMode(DESKTOP_TASKBAR)
+    @EnableFlags(com.android.window.flags.Flags.FLAG_ENABLE_TASKBAR_DESK_TO_FULLSCREEN_SWITCH)
+    fun recentFullscreenAppTaskbarIconClicked_onFreeFormDisplay_doNotSlideIn() {
+        whenever(activityManagerWrapper.startActivityFromRecents(any<TaskKey>(), any()))
+            .thenReturn(true)
+        val singleFullscreenTask = SingleTask(createTask("fakePackage1"))
+        val workspaceItemInfo =
+            WorkspaceItemInfo().apply { intent = singleFullscreenTask.task.key.baseIntent }
+        val icon = View(context).apply { tag = workspaceItemInfo }
+        mockRecentsModelHelper.updateRecentTasks(
+            listOf(SingleTask(createTask("fakePackage2")), singleFullscreenTask)
+        )
+
+        val spyActivityContext = spy(activityContext)
+        whenever(spyActivityContext.isInDesktopMode).thenReturn(true)
+
+        runOnTaskbarUiThreadSync {
+            spyActivityContext.onTaskbarIconClicked(icon)
+            mockRecentsModelHelper.resolvePendingTaskRequests()
+        }
+
+        val taskKeyCaptor = argumentCaptor<TaskKey>()
+        val activityOptionsCaptor = argumentCaptor<ActivityOptions>()
+        verify(activityManagerWrapper)
+            .startActivityFromRecents(taskKeyCaptor.capture(), activityOptionsCaptor.capture())
+        assertSame(singleFullscreenTask.task.key, taskKeyCaptor.lastValue)
+        assertThat(activityOptionsCaptor.lastValue.remoteTransition).isNull()
+    }
+
+    @Test
+    @TaskbarMode(DESKTOP_TASKBAR)
+    @EnableFlags(com.android.window.flags.Flags.FLAG_ENABLE_TASKBAR_DESK_TO_FULLSCREEN_SWITCH)
+    fun recentFullscreenAppTaskbarIconClicked_onFreeFormDisplay_notInDesktopMode_slideIn() {
+        val spyActivityContext = spy(activityContext)
+        whenever(spyActivityContext.isInDesktopMode).thenReturn(false)
+
+        whenever(activityManagerWrapper.startActivityFromRecents(any<TaskKey>(), any()))
+            .thenReturn(true)
+        val singleFullscreenTask = SingleTask(createTask("fakePackage1"))
+        val workspaceItemInfo =
+            WorkspaceItemInfo().apply { intent = singleFullscreenTask.task.key.baseIntent }
+        val icon = View(context).apply { tag = workspaceItemInfo }
+        mockRecentsModelHelper.updateRecentTasks(
+            listOf(SingleTask(createTask("fakePackage2")), singleFullscreenTask)
+        )
+
+        runOnTaskbarUiThreadSync {
+            spyActivityContext.onTaskbarIconClicked(icon)
+            mockRecentsModelHelper.resolvePendingTaskRequests()
+        }
+
+        val taskKeyCaptor = argumentCaptor<TaskKey>()
+        val activityOptionsCaptor = argumentCaptor<ActivityOptions>()
+        verify(activityManagerWrapper)
+            .startActivityFromRecents(taskKeyCaptor.capture(), activityOptionsCaptor.capture())
+        assertSame(singleFullscreenTask.task.key, taskKeyCaptor.lastValue)
+        Assert.assertTrue(
+            activityOptionsCaptor.lastValue.remoteTransition.remoteTransition
+                is SlideInRemoteTransition
+        )
     }
 
     private fun createTask(packageName: String = "fakePackage") =
