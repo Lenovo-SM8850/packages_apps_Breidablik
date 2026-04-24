@@ -36,6 +36,7 @@ import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.util.DesktopTask
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.recents.model.ThumbnailData
+import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
 import com.android.wm.shell.shared.desktopmode.DesktopTaskToFrontReason
 import com.android.wm.shell.shared.multiinstance.ManageWindowsViewContainer
@@ -131,6 +132,12 @@ class ManageWindowsTaskbarShortcut<T>(
 
         val onOutsideClickListener = { taskbarShortcutAllWindowsView.animateClose() }
 
+        val onCloseClickListener =
+            { taskId: Int ->
+                taskbarShortcutAllWindowsView.animateClose()
+                ActivityManagerWrapper.getInstance().removeTask(taskId)
+            }
+
         taskbarShortcutAllWindowsView =
             TaskbarShortcutManageWindowsView(
                 originalView,
@@ -138,6 +145,7 @@ class ManageWindowsTaskbarShortcut<T>(
                 taskList,
                 onIconClickListener,
                 onOutsideClickListener,
+                onCloseClickListener,
                 controllers,
             )
 
@@ -183,6 +191,7 @@ class ManageWindowsTaskbarShortcut<T>(
         snapshotList: ArrayList<Pair<Int, Bitmap?>>,
         onIconClickListener: (Int) -> Unit,
         onOutsideClickListener: () -> Unit,
+        onCloseClickListener: (Int) -> Unit,
         private val controllers: TaskbarControllers,
     ) :
         ManageWindowsViewContainer(
@@ -193,7 +202,12 @@ class ManageWindowsTaskbarShortcut<T>(
         private val taskbarActivityContext = controllers.taskbarActivityContext
 
         init {
-            createAndShowMenuView(snapshotList, onIconClickListener, onOutsideClickListener)
+            createAndShowMenuView(
+                snapshotList,
+                onIconClickListener,
+                onOutsideClickListener,
+                onCloseClickListener
+            )
             taskbarOverlayContext.dragLayer.addTouchController(this)
             InteractionJankMonitorWrapper.begin(
                 originalView,
