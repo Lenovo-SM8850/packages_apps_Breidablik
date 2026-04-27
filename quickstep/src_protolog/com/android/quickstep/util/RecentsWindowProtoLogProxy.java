@@ -41,42 +41,40 @@ public class RecentsWindowProtoLogProxy {
     private static final boolean IS_RECENTS_WINDOW_PROTOLOG_ENABLED =
             new DesktopExperienceFlags.DesktopExperienceFlag(Flags::enableRecentsWindowProtoLog,
                     false, Flags.FLAG_ENABLE_RECENTS_WINDOW_PROTO_LOG).isTrue();
-    private static final QuickstepProtoLogGroup PROTO_LOG_GROUP = RECENTS_WINDOW;
-
     private static boolean willProtoLog() {
         return IS_RECENTS_WINDOW_PROTOLOG_ENABLED && isProtoLogInitialized();
     }
 
     private static void logToLogcatIfNeeded(String message, Object... args) {
-        if (!willProtoLog() || !PROTO_LOG_GROUP.isLogToLogcat()) {
-            Log.d(PROTO_LOG_GROUP.getTag(), String.format(message, args));
+        if (!willProtoLog() || !RECENTS_WINDOW.isLogToLogcat()) {
+            Log.d(RECENTS_WINDOW.getTag(), String.format(message, args));
         }
     }
 
     public static void logOnStateSetStart(@NonNull String stateName) {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP, "onStateSetStart: %s", stateName);
+            ProtoLog.d(RECENTS_WINDOW, "onStateSetStart: %s", stateName);
         }
         logToLogcatIfNeeded("onStateSetStart: %s", stateName);
     }
 
     public static void logOnStateSetEnd(@NonNull String stateName) {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP, "onStateSetEnd: %s", stateName);
+            ProtoLog.d(RECENTS_WINDOW, "onStateSetEnd: %s", stateName);
         }
         logToLogcatIfNeeded("onStateSetEnd: %s", stateName);
     }
 
     public static void logOnRepeatStateSetAborted(@NonNull String stateName) {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP, "onRepeatStateSetAborted: %s", stateName);
+            ProtoLog.d(RECENTS_WINDOW, "onRepeatStateSetAborted: %s", stateName);
         }
         logToLogcatIfNeeded("onRepeatStateSetAborted: %s", stateName);
     }
 
     public static void logStartRecentsWindow(boolean isShowing, boolean windowViewIsNull) {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP,
+            ProtoLog.d(RECENTS_WINDOW,
                     "Starting recents window: isShowing=%b, windowViewIsNull=%b",
                     isShowing,
                     windowViewIsNull);
@@ -88,21 +86,21 @@ public class RecentsWindowProtoLogProxy {
 
     public static void logCleanup(boolean isShowing) {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP, "Cleaning up recents window: isShowing=%b", isShowing);
+            ProtoLog.d(RECENTS_WINDOW, "Cleaning up recents window: isShowing=%b", isShowing);
         }
         logToLogcatIfNeeded("Cleaning up recents window: isShowing=%b", isShowing);
     }
 
     public static void logOnOverviewOverlayLeashInvalidated() {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP, "onOverviewOverlayLeashInvalidated");
+            ProtoLog.d(RECENTS_WINDOW, "onOverviewOverlayLeashInvalidated");
         }
         logToLogcatIfNeeded("onOverviewOverlayLeashInvalidated");
     }
 
     public static void logCleanUpSurfaceControlViewHostInternal() {
         if (willProtoLog()) {
-            ProtoLog.d(PROTO_LOG_GROUP, "cleanUpSurfaceControlViewHostInternal");
+            ProtoLog.d(RECENTS_WINDOW, "cleanUpSurfaceControlViewHostInternal");
         }
         logToLogcatIfNeeded("cleanUpSurfaceControlViewHostInternal");
     }
