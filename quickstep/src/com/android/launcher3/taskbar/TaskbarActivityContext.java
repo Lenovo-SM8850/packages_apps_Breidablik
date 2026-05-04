@@ -2056,9 +2056,12 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             RecentsViewInteractor recents = taskbarUIController.getRecentsViewInteractor();
 
             if (recents != null && recents.isSplitSelectionActive()) {
+                final ItemInfo itemInfo = startingView != null
+                        && startingView.getTag() instanceof ItemInfo info
+                        ? info : singleTask.makeWorkspaceItem(this);
                 return Pair.create(getTaskbarUiThread(),
                         () -> taskbarUIController.moveRunningTaskToSplitSelection(
-                                singleTask.getTask(), null, startingView));
+                                singleTask.getTask(), itemInfo, startingView));
             }
 
             if (onDesktop) {
