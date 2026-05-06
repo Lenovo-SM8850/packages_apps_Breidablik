@@ -37,6 +37,11 @@ class PaginationArrow(context: Context, attrs: AttributeSet) : ImageButton(conte
         foreground = ContextCompat.getDrawable(context, R.drawable.ic_chevron_left_rounded_700)
     }
 
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) FULLY_OPAQUE else DISABLED_ARROW_OPACITY
+    }
+
     override fun onTouchEvent(event: MotionEvent?): Boolean {
         when (event?.action) {
             MotionEvent.ACTION_DOWN -> {

@@ -84,15 +84,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         // This logic handles when the counter is on the corners when can't scroll anymore
         if (Utilities.shouldEnableMouseInteractionChanges(context)) {
-            leftArrow.setAlpha(
-                if (activePage <= (if (hasSideMarker) -1 else 0))
-                    PaginationArrow.DISABLED_ARROW_OPACITY
-                else PaginationArrow.FULLY_OPAQUE
-            )
-            rightArrow.setAlpha(
-                if (markersCount == activePage + 1) PaginationArrow.DISABLED_ARROW_OPACITY
-                else PaginationArrow.FULLY_OPAQUE
-            )
+            leftArrow.isEnabled = activePage > (if (hasSideMarker) -1 else 0)
+            rightArrow.isEnabled = markersCount != activePage + 1
         }
     }
 
