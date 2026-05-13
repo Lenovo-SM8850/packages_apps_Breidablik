@@ -190,10 +190,13 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         if (host == null || !(host.getTag() instanceof  ItemInfo)) {
             return Collections.emptyList();
         }
-        PopupContainer<?> container = PopupContainer.getOpen(launcher);
-        LauncherAccessibilityDelegate delegate = container != null
+        final @Nullable PopupContainer<?> container = PopupContainer.getOpen(launcher);
+        final @Nullable LauncherAccessibilityDelegate delegate = container != null
                 ? (LauncherAccessibilityDelegate) container.getAccessibilityDelegate()
                 : launcher.getAccessibilityDelegate();
+        if (delegate == null) {
+            return Collections.emptyList();
+        }
         List<LauncherAction> result = new ArrayList<>();
         delegate.getSupportedActions(host, (ItemInfo) host.getTag(), result);
         return result;
