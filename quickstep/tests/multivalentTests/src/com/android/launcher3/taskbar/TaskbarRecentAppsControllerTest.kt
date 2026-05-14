@@ -42,6 +42,7 @@ import com.android.launcher3.Flags
 import com.android.launcher3.Flags.enableTaskbarUiThread
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.deviceprofile.DeviceProperties
 import com.android.launcher3.deviceprofile.TaskbarConfiguration
 import com.android.launcher3.graphics.ThemeManager
@@ -666,6 +667,49 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         assertThat(newHotseatItems[1]).isNotInstanceOf(TaskItemInfo::class.java)
         val hotseatItem1 = newHotseatItems[0] as TaskItemInfo
         assertThat(hotseatItem1.taskId).isEqualTo(1)
+    }
+
+    @Test
+    fun updateHotseatItemInfos_inDesktopMode_hotseatDeepShortcutHasRunningTask_doesNotWrap() {
+        setInDesktopMode(true)
+        updateRecentTasks(
+            runningTasks =
+                listOf(
+                    PerDisplayRunningApps(listOf(createTask(id = 1, HOTSEAT_PACKAGE_1)), DEFAULT_DISPLAY)
+                ),
+            recentTaskPackages = emptyList(),
+        )
+
+        val shortcutItem =
+            createItemInfo(HOTSEAT_PACKAGE_1).apply { itemType = ITEM_TYPE_DEEP_SHORTCUT }
+        val normalItem = createItemInfo(HOTSEAT_PACKAGE_2)
+
+        val newHotseatItems =
+            recentAppsController.updateHotseatItemInfos(arrayOf(shortcutItem, normalItem))
+
+        assertThat(newHotseatItems).hasLength(2)
+        assertThat(newHotseatItems[0]).isNotInstanceOf(TaskItemInfo::class.java)
+        assertThat(newHotseatItems[1]).isNotInstanceOf(TaskItemInfo::class.java)
+    }
+
+    @Test
+    fun dedupeHotseatTasks_runningAppWithPinnedDeepShortcut_showsRunningApp() {
+        setInDesktopMode(true)
+        recentAppsController.canShowRunningApps = true
+
+        val shortcutItem =
+            createItemInfo(HOTSEAT_PACKAGE_1).apply { itemType = ITEM_TYPE_DEEP_SHORTCUT }
+
+        recentAppsController.updateHotseatItemInfos(arrayOf(shortcutItem))
+        updateRecentTasks(
+            runningTasks =
+                listOf(
+                    PerDisplayRunningApps(listOf(createTask(id = 1, HOTSEAT_PACKAGE_1)), DEFAULT_DISPLAY)
+                ),
+            recentTaskPackages = emptyList(),
+        )
+
+        assertThat(recentAppsController.shownTaskIds).containsExactly(1)
     }
 
     /**
