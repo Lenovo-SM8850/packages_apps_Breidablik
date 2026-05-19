@@ -1243,9 +1243,14 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     }
 
     private ActivityOptionsWrapper getActivityLaunchDesktopOptions() {
-        ActivityOptions options = ActivityOptions.makeRemoteTransition(
-                createDesktopAppLaunchRemoteTransition(
-                        AppLaunchType.LAUNCH, Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON));
+        ActivityOptions options;
+        if (enableTaskbarDeskToFullscreenSwitch()) {
+            options = ActivityOptions.makeBasic();
+        } else {
+            options = ActivityOptions.makeRemoteTransition(
+                    createDesktopAppLaunchRemoteTransition(
+                            AppLaunchType.LAUNCH, Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON));
+        }
         return new ActivityOptionsWrapper(options, new RunnableList());
     }
 
