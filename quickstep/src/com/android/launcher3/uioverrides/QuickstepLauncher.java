@@ -1782,6 +1782,12 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
+    protected boolean isTaskbarShownOnHome() {
+        return mTaskbarUiState != null
+                && mTaskbarUiState.getShowDesktopTaskbarForFreeformDisplay();
+    }
+
+    @Override
     public void dump(String prefix, FileDescriptor fd, PrintWriter writer, String[] args) {
         super.dump(prefix, fd, writer, args);
         if (mDepthController != null) {
