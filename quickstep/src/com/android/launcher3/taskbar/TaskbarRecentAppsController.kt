@@ -16,6 +16,7 @@
 package com.android.launcher3.taskbar
 
 import android.content.Context
+import android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
 import android.os.UserHandle
 import android.util.Log
 import androidx.annotation.VisibleForTesting
@@ -607,9 +608,15 @@ class TaskbarRecentAppsController(
         if (!canShowRecentApps || allRecentTasks.isEmpty()) {
             return emptyList()
         }
+        val tasksIncludedInRecents =
+            allRecentTasks.filter {
+                it !is SingleTask ||
+                    !it.task.key.isTopActivityTransparent ||
+                    it.task.key.baseIntent.flags and FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS == 0
+            }
         // Remove the current task.
         val candidates =
-            allRecentTasks.dropLast(1).filterNot {
+            tasksIncludedInRecents.dropLast(1).filterNot {
                 it is SplitTask &&
                     it.isMultiSplit &&
                     it.tasks.any { task ->
