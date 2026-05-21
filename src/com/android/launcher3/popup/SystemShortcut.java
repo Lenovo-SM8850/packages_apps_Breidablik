@@ -524,6 +524,10 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                             return null;
                         }
                     }
+                    // Don't show the bubble shortcut if the app is archived
+                    if (itemInfoWithIcon.isArchived()) {
+                        return null;
+                    }
                 }
                 return new BubbleShortcut<>(activity, itemInfo, originalView);
             };
