@@ -24,6 +24,7 @@ import static com.android.launcher3.tapl.LauncherInstrumentation.WAIT_TIME_MS;
 import static com.android.launcher3.tapl.LauncherInstrumentation.eventListToString;
 import static com.android.launcher3.tapl.LauncherInstrumentation.log;
 import static com.android.launcher3.tapl.OverviewTask.TASK_START_EVENT;
+import static com.android.launcher3.tapl.OverviewTask.TASK_START_EVENT_DESKTOP;
 import static com.android.launcher3.tapl.TestHelpers.getOverviewPackageName;
 import static com.android.launcher3.testing.shared.TestProtocol.NORMAL_STATE_ORDINAL;
 import static com.android.launcher3.testing.shared.TestProtocol.testLogD;
@@ -601,15 +602,26 @@ public class BaseOverview extends LauncherInstrumentation.VisibleContainer {
         return true;
     }
 
+    public enum ToState {
+        HOME,
+        DESK
+    }
+
     /**
      * Presses the esc key to dismiss Overview.
      */
-    public Workspace dismissByEscKey() {
+    public Workspace dismissByEscKey(ToState toState) {
         try (LauncherInstrumentation.Closable e = mLauncher.eventsCheck()) {
             mLauncher.expectEvent(TestProtocol.SEQUENCE_MAIN, EVENT_ALT_ESC_UP);
-            mLauncher.runToState(
-                    () -> mLauncher.getDevice().pressKeyCode(KEYCODE_ESCAPE),
-                    NORMAL_STATE_ORDINAL, "pressing esc key");
+            if (toState == ToState.DESK) {
+                mLauncher.expectEvent(TestProtocol.SEQUENCE_MAIN, TASK_START_EVENT_DESKTOP);
+            }
+            Runnable pressEsc = () -> mLauncher.getDevice().pressKeyCode(KEYCODE_ESCAPE);
+            if (toState == ToState.HOME || mLauncher.shouldShowHomeBehindDesktop()) {
+                mLauncher.runToState(pressEsc, NORMAL_STATE_ORDINAL, "pressing esc key");
+            } else {
+                mLauncher.executeAndWaitForLauncherStop(pressEsc, "pressing esc key");
+            }
             try (LauncherInstrumentation.Closable c = mLauncher.addContextLayer(
                     "pressed esc key")) {
                 return mLauncher.getWorkspace();
