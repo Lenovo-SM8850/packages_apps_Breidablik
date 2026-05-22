@@ -289,6 +289,10 @@ public class TaskbarUIController implements BubbleBarController.BubbleBarLocatio
                 getTaskbarUIControllerName()));
     }
 
+    public boolean isOnHomeScreen() {
+        return false;
+    }
+
     /**
      * Returns RecentsViewInteractor. Overwritten in LauncherTaskbarUIController and
      * FallbackTaskbarUIController with Launcher-specific implementations. Returns null for other

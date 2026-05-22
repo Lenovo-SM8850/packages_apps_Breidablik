@@ -210,6 +210,11 @@ public class LauncherTaskbarUIController extends TaskbarUIController {
     }
 
     @Override
+    public boolean isOnHomeScreen() {
+        return mHomeState.isHomeVisible() && !mHomeState.isHomeBehindDesktop();
+    }
+
+    @Override
     protected void onDestroy() {
         onLauncherVisibilityChanged(false /* isVisible */, true /* fromInitOrDestroy */);
         if (mOnDeviceProfileChangeListenerClosable != null) {

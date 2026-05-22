@@ -2199,8 +2199,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
 
                 Task task = ((SingleTask) groupTasks.getFirst()).getTask();
                 ActivityOptionsWrapper opts = getActivityLaunchOptions(null, info);
+                boolean isEmptyDeskHome = showDesktopTaskbarForFreeformDisplay()
+                        && mControllers.uiController.isOnHomeScreen();
                 boolean isOpeningFromFullscreen = !(enableTaskbarDeskToFullscreenSwitch()
-                        && isInDesktopMode());
+                        && (isInDesktopMode() || isEmptyDeskHome));
                 if (isOpeningFromFullscreen) {
                     // Use slide-in transition for fullscreen-to-fullscreen transition, no slide-in
                     // happens if app already on top. Shell will handle other slide-in cases.
