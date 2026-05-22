@@ -774,6 +774,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                         if (mViewPager.snapToPage(AdapterHolder.MAIN)) {
                             mActivityContext.getStatsLogManager().logger()
                                     .log(LAUNCHER_ALLAPPS_TAP_ON_PERSONAL_TAB);
+                        } else {
+                            if (mainRecyclerView != null) {
+                                mainRecyclerView.smoothScrollToPosition(0);
+                            }
                         }
                     });
             findViewById(R.id.tab_work)
@@ -782,6 +786,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                         if (mViewPager.snapToPage(AdapterHolder.WORK)) {
                             mActivityContext.getStatsLogManager().logger()
                                     .log(LAUNCHER_ALLAPPS_TAP_ON_WORK_TAB);
+                        } else {
+                            if (workRecyclerView != null) {
+                                workRecyclerView.smoothScrollToPosition(0);
+                            }
                         }
                     });
             setDeviceManagementResources();
