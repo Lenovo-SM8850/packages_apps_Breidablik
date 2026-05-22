@@ -852,6 +852,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
         mAllAppsStore.registerIconContainer(mAH.get(AdapterHolder.WORK).mRecyclerView);
         mAllAppsStore.registerIconContainer(mAH.get(AdapterHolder.SEARCH).mRecyclerView);
+
+        if (mHasPrivateApps) {
+            mPrivateProfileManager.reset();
+        }
     }
 
     /**
