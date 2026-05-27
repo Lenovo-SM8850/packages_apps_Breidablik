@@ -220,7 +220,7 @@ public class LauncherBackAnimationController {
         }
 
         @Override
-        public void onBackStarted(BackMotionEvent backEvent) {
+        public void onBackStarted(BackMotionEvent backEvent, boolean appGenerateProgressAllowed) {
             mHandler.post(() -> {
                 LauncherBackAnimationController controller = mControllerRef.get();
                 if (controller != null) {
