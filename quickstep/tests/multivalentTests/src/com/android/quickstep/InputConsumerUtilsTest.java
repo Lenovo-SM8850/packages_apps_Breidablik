@@ -353,7 +353,7 @@ public class InputConsumerUtilsTest {
         when(mContainerInterface.isResumed()).thenReturn(true);
         when(mDesktopVisibilityController.isInDesktopModeAndNotInOverview(anyInt()))
                 .thenReturn(true);
-        when(mDesktopState.getShouldShowHomeBehindDesktop()).thenReturn(true);
+        when(mDesktopState.shouldShowHomeBehindDesktop(anyInt())).thenReturn(true);
 
         assertCorrectInputConsumer(
                 this::createBaseInputConsumer,
@@ -366,7 +366,7 @@ public class InputConsumerUtilsTest {
         when(mContainerInterface.isResumed()).thenReturn(true);
         when(mDesktopVisibilityController.isInDesktopModeAndNotInOverview(anyInt()))
                 .thenReturn(true);
-        when(mDesktopState.getShouldShowHomeBehindDesktop()).thenReturn(true);
+        when(mDesktopState.shouldShowHomeBehindDesktop(anyInt())).thenReturn(true);
         when(mRunningTask.isHomeTask()).thenReturn(true);
 
         assertCorrectInputConsumer(

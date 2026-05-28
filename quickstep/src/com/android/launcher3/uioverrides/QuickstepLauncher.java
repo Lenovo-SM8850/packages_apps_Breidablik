@@ -1566,7 +1566,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public boolean shouldShowHomeBehindDesktop() {
-        return getDesktopState(this).getShouldShowHomeBehindDesktop();
+        return getDesktopState(this).shouldShowHomeBehindDesktop(getDisplayId());
     }
 
     @Override

@@ -563,7 +563,7 @@ object InputConsumerUtils {
                 // Forcibly use LauncherInputConsumer when home is hidden behind desktop
                 desktopVisibilityController.isInDesktopModeAndNotInOverview(
                     gestureState.displayId
-                ) && !desktopState.shouldShowHomeBehindDesktop -> true
+                ) && !desktopState.shouldShowHomeBehindDesktop(context.displayId) -> true
                 // Check launcherChildActivityResumed so that we don't override it below
                 launcherChildActivityResumed -> false
                 else -> runningTask?.isHomeTask == true
