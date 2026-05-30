@@ -72,6 +72,10 @@ public class TaskbarAutohideSuspendController implements
     @Retention(RetentionPolicy.SOURCE)
     public @interface AutohideSuspendFlag {}
 
+    public interface StashSuspensionListener {
+        void onStashSuspensionChanged(boolean isSuspended);
+    }
+
     /** Flags that require the taskbar window to be visible. */
     private static final int FLAGS_FORCE_VISIBLE =
             FLAG_AUTOHIDE_SUSPEND_TRANSIENT_TASKBAR | FLAG_AUTOHIDE_SUSPEND_BUBBLES;
@@ -80,6 +84,7 @@ public class TaskbarAutohideSuspendController implements
     private final SystemUiProxy mSystemUiProxy;
 
     private @AutohideSuspendFlag int mAutohideSuspendFlags = 0;
+    private StashSuspensionListener mStashSuspensionListener;
 
     public TaskbarAutohideSuspendController(TaskbarActivityContext activity) {
         mActivity = activity;
@@ -88,12 +93,18 @@ public class TaskbarAutohideSuspendController implements
 
     public void onDestroy() {
         mSystemUiProxy.notifyTaskbarAutohideSuspend(false);
+        mStashSuspensionListener = null;
+    }
+
+    public void setStashSuspensionListener(StashSuspensionListener listener) {
+        mStashSuspensionListener = listener;
     }
 
     /**
      * Adds or removes the given flag, then notifies system UI proxy whether to suspend auto-hide.
      */
     public void updateFlag(@AutohideSuspendFlag int flag, boolean enabled) {
+        boolean wasStashingSuspended = isTransientTaskbarStashingSuspended();
         int flagsBefore = mAutohideSuspendFlags;
         if (enabled) {
             mAutohideSuspendFlags |= flag;
@@ -105,9 +116,15 @@ public class TaskbarAutohideSuspendController implements
             return;
         }
 
+        boolean isStashingSuspended = isTransientTaskbarStashingSuspended();
+
         boolean isSuspended = isSuspended();
         mSystemUiProxy.notifyTaskbarAutohideSuspend(isSuspended);
-        mActivity.onTransientAutohideSuspendFlagChanged(isTransientTaskbarStashingSuspended());
+        mActivity.onTransientAutohideSuspendFlagChanged(isStashingSuspended);
+
+        if (wasStashingSuspended != isStashingSuspended && mStashSuspensionListener != null) {
+            mStashSuspensionListener.onStashSuspensionChanged(isStashingSuspended);
+        }
     }
 
     /**
