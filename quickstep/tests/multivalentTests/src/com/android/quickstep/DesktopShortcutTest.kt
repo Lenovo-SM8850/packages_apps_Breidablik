@@ -26,6 +26,7 @@ import android.view.Display.DEFAULT_DISPLAY
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.internal.policy.DesktopModeCompatPolicy
+import com.android.internal.policy.WindowingExemptionsInfo
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.AbstractFloatingViewHelper
 import com.android.launcher3.R
@@ -55,7 +56,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
-import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -107,15 +107,7 @@ class DesktopShortcutTest {
         val shortcuts = factory.getShortcuts(launcher, taskContainer)
         assertThat(shortcuts).isNull()
         verify(desktopModeCompatPolicy, never())
-            .shouldDisableDesktopEntryPoints(
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-            )
+            .shouldDisableDesktopEntryPoints(any<WindowingExemptionsInfo>())
     }
 
     @Test
@@ -127,28 +119,14 @@ class DesktopShortcutTest {
         val shortcuts = factory.getShortcuts(launcher, taskContainer)
         assertThat(shortcuts).isNull()
         verify(desktopModeCompatPolicy, never())
-            .shouldDisableDesktopEntryPoints(
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-                anyOrNull(),
-            )
+            .shouldDisableDesktopEntryPoints(any<WindowingExemptionsInfo>())
     }
 
     @Test
     fun createDesktopTaskShortcutFactory_desktopEntryPointsDisabled() {
         whenever(
                 desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(
-                    anyOrNull(),
-                    anyOrNull(),
-                    anyOrNull(),
-                    anyOrNull(),
-                    anyOrNull(),
-                    anyOrNull(),
-                    anyOrNull(),
+                    any<WindowingExemptionsInfo>()
                 )
             )
             .thenReturn(true)
@@ -293,13 +271,16 @@ class DesktopShortcutTest {
         val taskKey = task.getKey()
         verify(desktopModeCompatPolicy)
             .shouldDisableDesktopEntryPoints(
-                taskKey.baseActivity?.packageName,
-                taskKey.baseActivity?.className,
-                taskKey.numActivities,
-                taskKey.isTopActivityNoDisplay,
-                taskKey.isActivityStackTransparent,
-                taskKey.topActivityType,
-                context.userId,
+                eq(
+                    WindowingExemptionsInfo.Builder()
+                        .setBaseActivity(taskKey.baseActivity)
+                        .setIsTopActivityNoDisplay(taskKey.isTopActivityNoDisplay)
+                        .setIsActivityStackTransparent(taskKey.isActivityStackTransparent)
+                        .setNumActivities(taskKey.numActivities)
+                        .setUserId(context.userId)
+                        .setTopActivityType(taskKey.topActivityType)
+                        .build()
+                )
             )
     }
 }
