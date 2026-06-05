@@ -155,13 +155,18 @@ class TaskbarPinnedAppIconContainer(context: Context) :
 
     private fun updateIconsInternal(itemInfos: List<ItemInfo>, forceUpdate: Boolean) {
         var numViewsAnimated = 0
-        val itemCount = itemInfos.size
+        var itemList =
+            if (isOverflowEnabled) {
+                itemInfos
+            } else {
+                itemInfos.dropLast(activityContext.ignorePinnedIconCountForNonDesktop)
+            }
+        if (isRtl) itemList = itemList.reversed()
+        val itemCount = itemList.size
 
         // TODO: Migrate this logic to overflow logic when recent app container is ready.
         //  We currently cannot refactor test until recents container is ready.
         val numMaxIcons = activityContext.taskbarSpecsEvaluator.numShownHotseatIcons
-        var itemList = itemInfos
-        if (isRtl) itemList = itemList.reversed()
 
         val taskbarContainerIconsBySection =
             TaskbarIconContainerUtil.getOverflowAndNonOverflowLists(

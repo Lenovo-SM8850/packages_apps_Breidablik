@@ -665,6 +665,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         mNumbersOfTaskbarIconsOverflowing = Math.min(
                 (hotseatItemInfos.length + recentTasks.size() + NUM_ALWAYS_VISIBLE_TASKBAR_ICONS)
                         - mMaxNumIcons, 0);
+        mIgnoreTaskbarIconCount = getIgnoreCountForTaskbarIcons(recentTasks.size(),
+                hotseatItemInfos.length);
 
         if (mNumStaticViews == 0) {
             mNumStaticViews = addStaticViews();
@@ -675,9 +677,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         if (getChildAt(mNextViewIndex) == mTaskbarDividerContainer && !mAddedDividerForRecents) {
             mNextViewIndex++;
         }
-
-        mIgnoreTaskbarIconCount = getIgnoreCountForTaskbarIcons(recentTasks.size(),
-                hotseatItemInfos.length);
 
         // If pinned apps overflows, the maximum length of hotseat is still the same where the
         // last item is replaced by the overflow icon.
@@ -693,11 +692,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         } else if (mHotseatIconsContainer == null) {
             updateHotseatItems(hotseatItemInfos, forceUpdateHotseat);
         } else {
-            // TODO(b/315355128) : remove the logic for ignore icon when container overflow is
-            //  enabled in future.
-            mHotseatIconsContainer.updateIcons(
-                    getItemInfoListForPinnedIconsContainer(Arrays.asList(hotseatItemInfos)),
-                    forceUpdateHotseat);
+            mHotseatIconsContainer.updateIcons(Arrays.asList(hotseatItemInfos), forceUpdateHotseat);
         }
 
 
@@ -711,11 +706,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         if (mIsRtl && mHotseatIconsContainer == null) {
             updateHotseatItems(hotseatItemInfos, forceUpdateHotseat);
         } else if (mIsRtl && mHotseatIconsContainer != null) {
-            // TODO(b/315355128) : remove the logic for ignore icon when container overflow is
-            //  enabled in future.
-            mHotseatIconsContainer.updateIcons(
-                    getItemInfoListForPinnedIconsContainer(Arrays.asList(hotseatItemInfos)),
-                    forceUpdateHotseat);
+            mHotseatIconsContainer.updateIcons(Arrays.asList(hotseatItemInfos), forceUpdateHotseat);
         } else {
             updateRecents(recentTasks, hotseatItemLength);
             updateHandoffSuggestions(handoffSuggestions);
@@ -728,14 +719,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
         mAllAppsButtonContainer.updateTaskbarMinimalState(isTaskbarInMinimalState());
         traceEnd(TRACE_TAG_APP);
-    }
-
-    private List<ItemInfo> getItemInfoListForPinnedIconsContainer(List<ItemInfo> itemInfos) {
-        // Mainly done for testing
-        if (TaskbarPopupController.canPinAppsOverflow()) {
-            return itemInfos;
-        }
-        return itemInfos.subList(0, itemInfos.size() - mIgnoreTaskbarIconCount);
     }
 
     public int getNumbersOfTaskbarIconsOverflowing() {
@@ -809,8 +792,10 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         // Add icon for all apps and divider line.
         int icons = 2;
 
-        int effectiveRecentIconsCount = ENABLE_TASKBAR_OVERFLOW.isTrue() ? Math.min(recentsIcons, 1)
-                : recentsIcons;
+        int effectiveRecentIconsCount =
+                ENABLE_TASKBAR_OVERFLOW.isTrue() && mActivityContext.isTaskbarShowingDesktopTasks()
+                        ? Math.min(recentsIcons, 1)
+                        : recentsIcons;
         return Math.min(
                 // Ensure at least one hotseat icon is left.
                 Math.max(hotseatIcons, 1) - 1,
