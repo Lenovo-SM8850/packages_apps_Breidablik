@@ -46,6 +46,7 @@ import com.android.quickstep.util.SplitTask
 import com.android.quickstep.util.TaskVisualsChangeListener
 import com.android.systemui.shared.Flags.enableRecentsInTaskbar
 import com.android.systemui.shared.recents.model.Task
+import com.android.wm.shell.recents.IRecentTasksListener
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus
 import java.io.PrintWriter
 
@@ -240,7 +241,11 @@ class TaskbarRecentAppsController(
         }
 
     private val recentTasksChangedListener =
-        RecentsModel.RecentTasksChangedListener { reloadRecentTasksIfNeeded() }
+        RecentsModel.RecentTasksChangedListener { updatedFlags ->
+            if ((updatedFlags and IRecentTasksListener.FLAG_TASK_ORDER) != 0) {
+                reloadRecentTasksIfNeeded()
+            }
+        }
 
     private val taskVisualsChangeListener =
         object : TaskVisualsChangeListener {
@@ -295,8 +300,8 @@ class TaskbarRecentAppsController(
             if (enableTaskbarUiThread()) {
                 recentTasksChangedListenerClosable?.close()
                 recentTasksChangedListenerClosable =
-                    recentsModel.tasksChanges.forEach(getTaskbarUiThread()) {
-                        reloadRecentTasksIfNeeded()
+                    recentsModel.tasksChanges.forEach(getTaskbarUiThread()) { updatedFlags ->
+                        recentTasksChangedListener.onRecentTasksChanged(updatedFlags)
                     }
             } else {
                 recentsModel.registerRecentTasksChangedListener(recentTasksChangedListener)

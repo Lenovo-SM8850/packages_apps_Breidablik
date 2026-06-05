@@ -68,6 +68,7 @@ import com.android.quickstep.util.SingleTask
 import com.android.quickstep.util.SplitTask
 import com.android.quickstep.util.TaskVisualsChangeListener
 import com.android.systemui.shared.recents.model.Task
+import com.android.wm.shell.recents.IRecentTasksListener
 import com.android.wm.shell.shared.split.SplitBounds
 import com.android.wm.shell.shared.split.SplitScreenConstants
 import com.google.common.truth.Truth.assertThat
@@ -110,7 +111,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
 
     @Mock private lateinit var mockIconCache: TaskIconCache
     @Mock private lateinit var mockRecentsModel: RecentsModel
-    @Mock private lateinit var mockTaskChangesListenable: ListenableStream<Void?>
+    @Mock private lateinit var mockTaskChangesListenable: ListenableStream<Int>
     @Mock private lateinit var mockTaskChangesSafeClosable: SafeCloseable
     @Mock private lateinit var mockThemeManager: ThemeManager
     @Mock private lateinit var mockContext: Context
@@ -130,7 +131,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
 
     private var canShowRunningAndRecentAppsAtInit = true
     private var recentTasksChangedListener: RecentTasksChangedListener? = null
-    private var recentTasksChangedCallback: ((Void?) -> Unit)? = null
+    private var recentTasksChangedCallback: ((Int) -> Unit)? = null
     private var taskVisualsChangeListener: TaskVisualsChangeListener? = null
 
     val recentShownTasks: List<Task>
@@ -206,7 +207,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         if (enableTaskbarUiThread()) {
             recentTasksChangedCallback =
                 if (canShowRunningAndRecentAppsAtInit) {
-                    val listenerCaptor = argumentCaptor<(Void?) -> Unit>()
+                    val listenerCaptor = argumentCaptor<(Int) -> Unit>()
                     verify(mockTaskChangesListenable)
                         .forEach(same(getTaskbarUiThread()), listenerCaptor.capture())
                     listenerCaptor.lastValue
@@ -270,11 +271,11 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         doAnswer { taskListChangeId }
             .whenever(mockRecentsModel)
             .getTasks(any(), any<Consumer<List<GroupTask>>>())
-        recentTasksChangedCallback?.invoke(null)
+        recentTasksChangedCallback?.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
         waitForTaskbarUiThreadSync()
         // By not invoking the callback passed to getTasks() we here emulate getTasks() loading.
 
-        recentTasksChangedCallback?.invoke(null)
+        recentTasksChangedCallback?.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
         waitForTaskbarUiThreadSync()
 
         // getTasks() is only called two times overall (init + once more).
@@ -290,10 +291,10 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         doAnswer { taskListChangeId }
             .whenever(mockRecentsModel)
             .getTasks(any(), any<Consumer<List<GroupTask>>>())
-        recentTasksChangedListener?.onRecentTasksChanged()
+        recentTasksChangedListener?.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         // By not invoking the callback passed to getTasks() we here emulate getTasks() loading.
 
-        recentTasksChangedListener?.onRecentTasksChanged()
+        recentTasksChangedListener?.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
 
         // getTasks() is only called two times overall (init + once more).
         verify(mockRecentsModel, times(2)).getTasks(any(), any<Consumer<List<GroupTask>>>())
@@ -309,11 +310,11 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         doAnswer { taskListChangeId }
             .whenever(mockRecentsModel)
             .getTasks(any(), any<Consumer<List<GroupTask>>>())
-        recentTasksChangedCallback?.invoke(null)
+        recentTasksChangedCallback?.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
         waitForTaskbarUiThreadSync()
         // By not invoking the callback passed to getTasks() we here emulate getTasks() loading.
 
-        recentTasksChangedCallback?.invoke(null)
+        recentTasksChangedCallback?.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
         waitForTaskbarUiThreadSync()
         callbackCaptor.lastValue.accept(emptyList())
         waitForTaskbarUiThreadSync()
@@ -332,10 +333,10 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         doAnswer { taskListChangeId }
             .whenever(mockRecentsModel)
             .getTasks(any(), any<Consumer<List<GroupTask>>>())
-        recentTasksChangedListener?.onRecentTasksChanged()
+        recentTasksChangedListener?.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         // By not invoking the callback passed to getTasks() we here emulate getTasks() loading.
 
-        recentTasksChangedListener?.onRecentTasksChanged()
+        recentTasksChangedListener?.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         callbackCaptor.lastValue.accept(emptyList())
 
         // getTasks() is called again now that the first getTasks() call finished.
@@ -898,10 +899,10 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
             .getTasks(any(), any<Consumer<List<GroupTask>>>())
 
         if (enableTaskbarUiThread()) {
-            recentTasksChangedCallback?.invoke(null)
+            recentTasksChangedCallback?.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
             waitForTaskbarUiThreadSync()
         } else {
-            recentTasksChangedListener?.onRecentTasksChanged()
+            recentTasksChangedListener?.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         }
 
         // Only the task from DesktopTask should be in runningTaskIds
@@ -1170,7 +1171,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         )
 
         setInDesktopMode(true)
-        recentTasksChangedCallback!!.invoke(null)
+        recentTasksChangedCallback!!.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
         waitForTaskbarUiThreadSync()
         val shownPackages = recentAppsController.shownTasks.flatMap { it.packageNames }
         assertThat(shownPackages).containsExactly(RUNNING_APP_PACKAGE_1, RUNNING_APP_PACKAGE_2)
@@ -1191,7 +1192,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         )
 
         setInDesktopMode(true)
-        recentTasksChangedListener!!.onRecentTasksChanged()
+        recentTasksChangedListener!!.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         val shownPackages = recentAppsController.shownTasks.flatMap { it.packageNames }
         assertThat(shownPackages).containsExactly(RUNNING_APP_PACKAGE_1, RUNNING_APP_PACKAGE_2)
     }
@@ -1209,7 +1210,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
             recentTaskPackages = recentTaskPackages,
         )
         setInDesktopMode(false)
-        recentTasksChangedCallback!!.invoke(null)
+        recentTasksChangedCallback!!.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
         waitForTaskbarUiThreadSync()
         val shownPackages = recentAppsController.shownTasks.flatMap { it.packageNames }
         // Don't expect RECENT_PACKAGE_3 because it is currently running.
@@ -1230,7 +1231,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
             recentTaskPackages = recentTaskPackages,
         )
         setInDesktopMode(false)
-        recentTasksChangedListener!!.onRecentTasksChanged()
+        recentTasksChangedListener!!.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         val shownPackages = recentAppsController.shownTasks.flatMap { it.packageNames }
         // Don't expect RECENT_PACKAGE_3 because it is currently running.
         val expectedPackages = listOf(RECENT_PACKAGE_1, RECENT_PACKAGE_2)
@@ -1927,10 +1928,10 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
             .whenever(mockRecentsModel)
             .getTasks(any(), any<Consumer<List<GroupTask>>>())
         if (enableTaskbarUiThread()) {
-            recentTasksChangedCallback?.invoke(null)
+            recentTasksChangedCallback?.invoke(IRecentTasksListener.FLAG_TASK_ORDER)
             waitForTaskbarUiThreadSync()
         } else {
-            recentTasksChangedListener?.onRecentTasksChanged()
+            recentTasksChangedListener?.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         }
     }
 
@@ -2037,6 +2038,26 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         if (enableTaskbarUiThread()) {
             getTaskbarUiThread().submit {}.get()
         }
+    }
+
+    @Test
+    fun recentTasksChanged_withFocusOrCornersFlag_ignoresUpdate() {
+        // getTasks() should have been called once from init().
+        verify(mockRecentsModel, times(1)).getTasks(any(), any<Consumer<List<GroupTask>>>())
+
+        if (enableTaskbarUiThread()) {
+            recentTasksChangedCallback?.invoke(
+                IRecentTasksListener.FLAG_FOCUS or IRecentTasksListener.FLAG_ROUNDED_CORNERS
+            )
+            waitForTaskbarUiThreadSync()
+        } else {
+            recentTasksChangedListener?.onRecentTasksChanged(
+                IRecentTasksListener.FLAG_FOCUS or IRecentTasksListener.FLAG_ROUNDED_CORNERS
+            )
+        }
+
+        // Verify getTasks() was NOT called again.
+        verify(mockRecentsModel, times(1)).getTasks(any(), any<Consumer<List<GroupTask>>>())
     }
 
     private companion object {
