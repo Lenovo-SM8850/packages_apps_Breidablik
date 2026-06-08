@@ -2809,10 +2809,11 @@ public abstract class AbsSwipeUpHandler<
                     container.getTask().key.getPackageName());
         }
         mGestureState.updateLastStartedTaskIds(taskIds);
+        boolean useSyntheticTransition = mGestureState.useSyntheticRecentsTransition();
         boolean hasTaskPreviouslyAppeared = Arrays.stream(taskIds).anyMatch(
                         taskId -> mGestureState.getPreviouslyAppearedTaskIds()
                                 .contains(taskId));
-        if (!hasTaskPreviouslyAppeared) {
+        if (!hasTaskPreviouslyAppeared && !useSyntheticTransition) {
             ActiveGestureLog.INSTANCE.trackEvent(EXPECTING_TASK_APPEARED);
         }
         ActiveGestureProtoLogProxy.logStartNewTask(nextTaskLog);
@@ -2820,7 +2821,9 @@ public abstract class AbsSwipeUpHandler<
         taskToLaunch.launchWithoutAnimation(true, success -> {
             resultCallback.accept(success);
             if (success) {
-                if (hasTaskPreviouslyAppeared) {
+                // Synthetic transitions have no onTasksAppeared. A continued quick switch
+                // leaves completion to the next handler.
+                if (hasTaskPreviouslyAppeared || (useSyntheticTransition && !mAnimationCanceled)) {
                     onRestartPreviouslyAppearedTask();
                 }
             } else {

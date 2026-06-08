@@ -765,6 +765,32 @@ public abstract class AbsSwipeUpHandlerTestCase<
     }
 
     @Test
+    public void testSuccessfulStartNewTask_withSyntheticTransition_finishesRecentsAnimation() {
+        when(mGestureState.useSyntheticRecentsTransition()).thenReturn(true);
+        launchTaskAndComplete(mNextPageTaskView, false);
+        verify(mRecentsAnimationController).finish(eq(false), any(), any());
+    }
+
+    @Test
+    public void testSuccessfulStartNewTask_withSyntheticTransition_canceledAnimation_doesNothing() {
+        when(mGestureState.useSyntheticRecentsTransition()).thenReturn(true);
+        launchTaskAndComplete(mNextPageTaskView, true);
+        verify(mRecentsAnimationController, never()).finish(anyBoolean(), any(), any());
+    }
+
+    private void launchTaskAndComplete(TaskView task, boolean canceled) {
+        SWIPE_HANDLER handler = createSwipeHandler();
+        handler.mRecentsAnimationController = mRecentsAnimationController;
+        ArgumentCaptor<Function1<Boolean, Unit>> callback = ArgumentCaptor.forClass(Function1.class);
+        runOnMainSync(() -> {
+            handler.startNewTask(task, unused -> {});
+            verify(task).launchWithoutAnimation(anyBoolean(), callback.capture());
+            handler.mAnimationCanceled = canceled;
+            callback.getValue().invoke(true);
+        });
+    }
+
+    @Test
     public void testContainerDestroyed_stillCallsInvalidateHandlerWithLauncher() {
         SWIPE_HANDLER swipeHandler = createSwipeHandler();
         RECENTS_VIEW recentsView = getRecentsView();

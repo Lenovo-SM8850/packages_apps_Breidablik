@@ -376,7 +376,7 @@ public class GestureState implements RecentsAnimationCallbacks.RecentsAnimationL
      * changes in the WM hierarchy (ie. starting recents transition when you are already over home).
      */
     public boolean useSyntheticRecentsTransition() {
-        return mRunningTask.isHomeTask()
+        return mRunningTask != null && mRunningTask.isHomeTask()
                 && (mContainerInterface.getCreatedContainer() instanceof RecentsWindowManager
                         || (mDesktopState.shouldShowHomeBehindDesktop(mDisplayId)
                         && mDesktopVisibilityController.isInDesktopMode(mDisplayId)));
