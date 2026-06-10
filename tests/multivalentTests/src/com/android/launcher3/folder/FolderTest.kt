@@ -16,6 +16,15 @@
 
 package com.android.launcher3.folder
 
+import android.view.accessibility.AccessibilityNodeInfo
+import com.android.launcher3.BubbleTextView
+import com.android.launcher3.anim.AnimatedFloat
+import com.android.launcher3.Launcher
+import com.android.launcher3.util.MultiPropertyFactory
+import junit.framework.TestCase.assertNotNull
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.anyOrNull
+
 import android.animation.AnimatorSet
 import android.content.ComponentName
 import android.content.Intent
@@ -1064,6 +1073,74 @@ class FolderTest {
 
         verifyNoInteractions(writer)
         apps.forEach { assertEquals(LauncherSettings.Favorites.CONTAINER_ALL_APPS, it.container) }
+    }
+
+    @Test
+    fun getAccessibilityTargetShouldReturnMContentWhenFolderIsOpen() {
+        folder.setIsOpen(true)
+        val content = mock<FolderPagedView>()
+        folder.mContent = content
+        val expectedDesc = "Open Folder"
+        whenever(content.accessibilityDescription).doReturn(expectedDesc)
+
+        val targetPair = folder.accessibilityTarget
+
+        assertNotNull(targetPair)
+        assertEquals(content, targetPair.first)
+        assertEquals(expectedDesc, targetPair.second)
+    }
+
+    @Test
+    fun getAccessibilityTargetShouldReturnMFolderIconWhenFolderIsClosed() {
+        folder.setIsOpen(false)
+        val folderIcon = mock<FolderIcon>()
+        folder.mFolderIcon = folderIcon
+
+        val targetPair = folder.accessibilityTarget
+
+        assertNotNull(targetPair)
+        assertEquals(folderIcon, targetPair.first)
+        val expectedStringRes = R.string.folder_closed
+        assertEquals(folder.context.getString(expectedStringRes), targetPair.second)
+    }
+
+    @Test
+    fun closeShouldRequestInputAndAccessibilityFocusOnFolderIcon() {
+        // Mock FolderInfo to avoid NPE in closeComplete() -> getItemCount()
+        val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
+        folder.mInfo = folderInfo
+
+        // Mock mContent to avoid NPE in closeComplete() -> mContent.unbindItems()
+        val content = mock<FolderPagedView>()
+        folder.mContent = content
+
+        val folderIcon = mock<FolderIcon>()
+        folder.mFolderIcon = folderIcon
+        folder.setIsOpen(true)
+
+        // Mock mBlurBackgroundHelper using reflection to avoid NPE in closeComplete()
+        val blurField = com.android.launcher3.folder.Folder::class.java.getDeclaredField("mBlurBackgroundHelper")
+        blurField.isAccessible = true
+        blurField.set(folder, org.mockito.kotlin.mock<com.android.launcher3.util.BlurBackgroundHelper>())
+
+        // Mock mFolderName and its text alpha property to avoid NPE in closeComplete()
+        val mockFolderName = mock<BubbleTextView>()
+        val mockTextAlpha = mock<MultiPropertyFactory<AnimatedFloat>.MultiProperty>()
+        whenever(mockFolderName.getFloatingViewTextAlpha()).doReturn(mockTextAlpha)
+        folderIcon.mFolderName = mockFolderName
+
+        val mockContext = mock<Launcher>()
+        whenever(folderIcon.context).doReturn(mockContext)
+        whenever(folderIcon.requestFocus()).doReturn(true)
+
+        folder.close(false)
+
+        verify(folderIcon).visibility = View.VISIBLE
+        verify(folderIcon).requestFocus()
+        verify(folderIcon).performAccessibilityAction(
+            eq(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS),
+            anyOrNull()
+        )
     }
 
     fun createFolderInCell(folderPoint: FolderPoint, paramScreenId: Int): FolderInfo =

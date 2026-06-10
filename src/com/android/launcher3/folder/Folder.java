@@ -61,6 +61,7 @@ import android.view.View;
 import android.view.ViewDebug;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.AnimationUtils;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
@@ -1119,11 +1120,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             closeComplete(false);
             post(this::announceAccessibilityChanges);
         }
-
-        // Notify the accessibility manager that this folder "window" has disappeared and no
-        // longer occludes the workspace items
-        mActivityContext.getDragLayer().sendAccessibilityEvent(
-                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
 
     private void cancelRunningAnimations() {
@@ -1182,7 +1178,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     protected Pair<View, String> getAccessibilityTarget() {
-        return Pair.create(mContent, mIsOpen ? mContent.getAccessibilityDescription()
+        View target = mIsOpen ? mContent : mFolderIcon;
+        if (target == null) {
+            return super.getAccessibilityTarget();
+        }
+        return Pair.create(target, mIsOpen
+                ? mContent.getAccessibilityDescription()
                 : getContext().getString(R.string.folder_closed));
     }
 
@@ -1196,6 +1197,23 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mIsOpen = false;
         mBlurBackgroundHelper.folderCloseComplete(this);
 
+        if (mFolderIcon != null) {
+            mFolderIcon.onTitleChanged(mInfo.title);
+            mFolderIcon.setVisibility(View.VISIBLE);
+            mFolderIcon.setIconVisible(true);
+            mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(1f);
+            if (wasAnimated) {
+                mFolderIcon.animateBgShadowAndStroke();
+                mFolderIcon.onFolderClose(mContent.getCurrentPage());
+                if (mFolderIcon.hasDot()) {
+                    mFolderIcon.animateDotScale(0f, 1f);
+                }
+            }
+            mFolderIcon.requestFocus();
+            mFolderIcon.performAccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        }
+
         // TODO: Clear all active animations.
         BaseDragLayer parent = (BaseDragLayer) getParent();
         if (parent != null) {
@@ -1203,21 +1221,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
         mActivityContext.getDragController().removeDropTarget(this);
         clearFocus();
-        if (mFolderIcon != null) {
-            mFolderIcon.onTitleChanged(mInfo.title);
-            mFolderIcon.setVisibility(View.VISIBLE);
-            mFolderIcon.setIconVisible(true);
-            mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(
-                    1f);
-            if (wasAnimated) {
-                mFolderIcon.animateBgShadowAndStroke();
-                mFolderIcon.onFolderClose(mContent.getCurrentPage());
-                if (mFolderIcon.hasDot()) {
-                    mFolderIcon.animateDotScale(0f, 1f);
-                }
-                mFolderIcon.requestFocus();
-            }
-        }
 
         if (mRearrangeOnClose) {
             rearrangeChildren();
