@@ -37,8 +37,10 @@ import androidx.core.view.isInvisible
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import com.android.app.animation.Interpolators
 import com.android.app.animation.Interpolators.LINEAR
 import com.android.internal.annotations.VisibleForTesting
+import com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition
 import com.android.launcher3.AbstractFloatingView.TYPE_TASK_MENU
 import com.android.launcher3.AbstractFloatingView.TYPE_TOUCH_CONTROLLER_NO_INTERCEPT
 import com.android.launcher3.AbstractFloatingViewHelper
@@ -630,6 +632,22 @@ constructor(
         DESKTOP,
     }
 
+    /** Alpha of the desktop task headers. Controlled by [DESKTOP_HEADER_ALPHA]. */
+    var desktopHeaderAlpha: Float = 0f
+        set(value) {
+            field = value
+            taskViews.filterIsInstance<DesktopTaskView>().forEach { it.headerAlpha = field }
+        }
+
+    /**
+     * Gesture settled progress of all task views. Controlled by [ICON_SETTLED_PROGRESS_GESTURE].
+     */
+    var iconSettledProgressGesture: Float = 0f
+        set(value) {
+            field = value
+            taskViews.forEach { it.settledProgressGesture = field }
+        }
+
     /** Returns true if there are at least one TaskView has been added to the RecentsView. */
     fun hasTaskViews() = taskViews.any()
 
@@ -866,6 +884,25 @@ constructor(
                     if (endState.showExplodedDesktopView()) 1f else 0f,
                 )
             )
+            if (updateTrackpadGestureOverviewTransition()) {
+                val headerAlphaAnimator =
+                    ObjectAnimator.ofFloat(
+                        this,
+                        DESKTOP_HEADER_ALPHA,
+                        if (endState.showExplodedDesktopView()) 1f else 0f,
+                    )
+                // 0.2f lowerBound ensures the transition starts after a 100 ms delay
+                // 0.3f upperBound ensures the 0.1f progress span gives a 50 ms duration
+                headerAlphaAnimator.interpolator = Interpolators.clampToProgress(LINEAR, 0.2f, 0.3f)
+                animatorSet.play(headerAlphaAnimator)
+
+                if (isHandlingAtomicEvent) {
+                    val iconAnimator =
+                        ObjectAnimator.ofFloat(this, ICON_SETTLED_PROGRESS_GESTURE, 1f)
+                    iconAnimator.interpolator = Interpolators.clampToProgress(LINEAR, 0.2f, 0.3f)
+                    animatorSet.play(iconAnimator)
+                }
+            }
             taskViews.filterIsInstance<DesktopTaskView>().forEach {
                 it.remoteTargetHandles = remoteTargetHandles
             }
@@ -1069,6 +1106,13 @@ constructor(
                 utilsProperty.set(recentsView.mUtils, value)
             }
         }
+
+        @JvmField
+        val DESKTOP_HEADER_ALPHA = RecentsViewFloatProperty(RecentsViewUtils::desktopHeaderAlpha)
+
+        @JvmField
+        val ICON_SETTLED_PROGRESS_GESTURE =
+            RecentsViewFloatProperty(RecentsViewUtils::iconSettledProgressGesture)
 
         @JvmField
         val DESK_EXPLODE_PROGRESS = RecentsViewFloatProperty(RecentsViewUtils::deskExplodeProgress)

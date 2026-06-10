@@ -69,7 +69,10 @@ import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NON_ZERO_RO
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_RECENTS;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_TASKS;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_SPLIT_SELECT_ACTIVE;
+import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_HEADER_ALPHA;
 import static com.android.quickstep.views.RecentsViewUtils.DESK_EXPLODE_PROGRESS;
+import static com.android.quickstep.views.RecentsViewUtils.ICON_SETTLED_PROGRESS_GESTURE;
 import static com.android.quickstep.views.TaskView.SPLIT_ALPHA;
 
 import static java.util.Objects.requireNonNull;
@@ -2354,6 +2357,9 @@ public abstract class RecentsView<
 
         if (taskView instanceof DesktopTaskView desktopTaskView) {
             desktopTaskView.setExplodeProgress(mUtils.getDeskExplodeProgress());
+            if (updateTrackpadGestureOverviewTransition()) {
+                desktopTaskView.setHeaderAlpha(mUtils.getDesktopHeaderAlpha());
+            }
         }
     }
 
@@ -5211,6 +5217,10 @@ public abstract class RecentsView<
             anim.play(ObjectAnimator.ofArgb(mContainer.getScrimView(), VIEW_BACKGROUND_COLOR,
                     Color.TRANSPARENT));
             anim.play(ObjectAnimator.ofFloat(this, DESK_EXPLODE_PROGRESS, 1f, 0f));
+            if (updateTrackpadGestureOverviewTransition()) {
+                anim.play(ObjectAnimator.ofFloat(this, DESKTOP_HEADER_ALPHA, 1f, 0f));
+                anim.play(ObjectAnimator.ofFloat(this, ICON_SETTLED_PROGRESS_GESTURE, 1f, 0f));
+            }
         }
         DepthController<?, ?> depthController = getDepthController();
         if (depthController != null) {

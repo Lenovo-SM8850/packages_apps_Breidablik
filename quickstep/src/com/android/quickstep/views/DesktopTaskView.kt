@@ -36,6 +36,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.android.internal.jank.Cuj.CUJ_LAUNCHER_APP_LAUNCH_FROM_RECENTS
+import com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ActivityContextComponent
 import com.android.launcher3.statehandlers.DesktopVisibilityController
@@ -107,6 +108,13 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
     private lateinit var iconTouchDelegate: TransformingTouchDelegate
     private lateinit var contentView: DesktopTaskContentView
     private lateinit var backgroundView: View
+
+    // Create headerAlpha to decouple the opacity of the headers and buttons from explodeProgress
+    var headerAlpha = 0.0f
+        set(value) {
+            field = value
+            taskContainers.forEach { it.taskContentView.setTaskHeaderAlpha(value) }
+        }
 
     /**
      * Controls the gradual transition from the default positions to the organized non-overlapping
@@ -253,7 +261,9 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
                 remoteTargetHandle.transformParams.setTargetAlpha(targetAlpha)
             }
 
-            taskContentView.setTaskHeaderAlpha(if (renderedInOverview) explodeProgress else 0f)
+            if (!updateTrackpadGestureOverviewTransition()) {
+                taskContentView.setTaskHeaderAlpha(if (renderedInOverview) explodeProgress else 0f)
+            }
 
             taskContentView.alpha =
                 when {
@@ -398,6 +408,7 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         super.onRecycle()
         explodeProgress = 0.0f
         taskRemoveProgress = 0.0f
+        headerAlpha = 0.0f
         visibility = VISIBLE
         taskContainers.forEach { removeAndRecycleThumbnailView(it) }
         remoteTargetHandles = null

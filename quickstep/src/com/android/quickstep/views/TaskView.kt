@@ -577,7 +577,7 @@ constructor(
         )
     private var settledProgressFullscreen by
         MultiPropertyDelegate(settledProgressPropertyFactory, SettledProgress.Fullscreen)
-    private var settledProgressGesture by
+    internal var settledProgressGesture by
         MultiPropertyDelegate(settledProgressPropertyFactory, SettledProgress.Gesture)
     private var settledProgressDismiss by
         MultiPropertyDelegate(settledProgressPropertyFactory, SettledProgress.Dismiss)
@@ -1761,6 +1761,9 @@ constructor(
     }
 
     fun startIconFadeInOnGestureComplete() {
+        if (settledProgressGesture == 1f) {
+            return
+        }
         iconFadeInOnGestureCompleteAnimator?.cancel()
         iconFadeInOnGestureCompleteAnimator =
             ObjectAnimator.ofFloat(this, SETTLED_PROGRESS_GESTURE, 1f).apply {

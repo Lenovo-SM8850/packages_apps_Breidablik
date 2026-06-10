@@ -38,6 +38,8 @@ import static com.android.quickstep.views.RecentsView.TASK_PRIMARY_SPLIT_TRANSLA
 import static com.android.quickstep.views.RecentsView.TASK_SECONDARY_SPLIT_TRANSLATION;
 import static com.android.quickstep.views.RecentsView.TASK_SECONDARY_TRANSLATION;
 import static com.android.quickstep.views.RecentsView.TASK_THUMBNAIL_SPLASH_ALPHA;
+import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_HEADER_ALPHA;
 import static com.android.quickstep.views.RecentsViewUtils.DESK_EXPLODE_PROGRESS;
 
 import android.util.FloatProperty;
@@ -137,6 +139,10 @@ public class FallbackRecentsStateController implements StateHandler<RecentsState
                 state.showExplodedDesktopView() ? 1f : 0f,
                 getOverviewInterpolator(state));
 
+        if (updateTrackpadGestureOverviewTransition()) {
+            setter.setFloat(mRecentsView, DESKTOP_HEADER_ALPHA,
+                    state.showExplodedDesktopView() ? 1f : 0f, LINEAR);
+        }
         setter.setScrimColors(mRecentsViewContainer.getScrimView(),
                 state.getScrimColor(mRecentsViewContainer.asContext()),
                 config.getInterpolator(ANIM_SCRIM_FADE, LINEAR));
