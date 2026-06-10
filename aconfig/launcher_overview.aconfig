@@ -110,3 +110,13 @@ flag {
       purpose: PURPOSE_BUGFIX
     }
 }
+
+flag {
+    name: "update_trackpad_gesture_overview_transition"
+    namespace: "launcher_overview"
+    description: "Updates the transition when entering and exiting overview mode via a 3 finger trackpad gesture."
+    bug: "491397061"
+    metadata {
+      purpose: PURPOSE_BUGFIX
+    }
+}
