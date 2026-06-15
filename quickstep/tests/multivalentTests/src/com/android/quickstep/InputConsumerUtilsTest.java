@@ -16,6 +16,7 @@
 
 package com.android.quickstep;
 
+import static com.android.launcher3.Flags.FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG;
 import static com.android.launcher3.Flags.FLAG_ENABLE_MOUSE_INTERACTION_CHANGES;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
 import static com.android.launcher3.util.rule.TestStabilityRule.LOCAL;
@@ -37,6 +38,7 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.os.Looper;
 import android.platform.test.annotations.EnableFlags;
+import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.InputDevice;
@@ -92,6 +94,7 @@ import com.android.quickstep.inputconsumers.SysUiOverlayInputConsumer;
 import com.android.quickstep.inputconsumers.TrackpadStatusBarInputConsumer;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.NavBarPosition;
+import com.android.quickstep.util.WidgetPickerTracker;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.systemui.shared.system.InputChannelCompat;
 import com.android.systemui.shared.system.InputMonitorCompat;
@@ -149,9 +152,13 @@ public class InputConsumerUtilsTest {
     @NonNull @Mock private DeviceProperties mDeviceProperties;
 
     @NonNull @Mock private TaskbarConfiguration mTaskbarConfiguration;
+    @NonNull @Mock private WidgetPickerTracker mWidgetPickerTracker;
 
     @Rule
     public final MockitoRule mMockitoRule = MockitoJUnit.rule();
+
+    @Rule
+    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
     @Rule public TestStabilityRule mTestStabilityRule = new TestStabilityRule();
 
@@ -362,6 +369,18 @@ public class InputConsumerUtilsTest {
     }
 
     @Test
+    @EnableFlags(FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
+    public void testNewBaseConsumer_widgetPickerIsOpen_returnsLauncherInputConsumer() {
+        when(mContainerInterface.isStarted()).thenReturn(true);
+        when(mWidgetPickerTracker.isWidgetPickerOpen()).thenReturn(true);
+
+        assertCorrectInputConsumer(
+                this::createBaseInputConsumer,
+                LauncherInputConsumer.class,
+                InputConsumer.TYPE_LAUNCHER);
+    }
+
+    @Test
     public void testNewBaseConsumer_shellInDesktop_homeTaskRunning_returnsLauncherInputConsumer() {
         when(mContainerInterface.isResumed()).thenReturn(true);
         when(mDesktopVisibilityController.isInDesktopModeAndNotInOverview(anyInt()))
@@ -421,7 +440,8 @@ public class InputConsumerUtilsTest {
                                 ActiveGestureLog.CompoundString.NO_OP,
                                 mRotationTouchHelper,
                                 mDesktopState,
-                                mDesktopVisibilityController));
+                                mDesktopVisibilityController,
+                                mWidgetPickerTracker));
 
         mouseEvent.recycle();
     }
@@ -453,7 +473,8 @@ public class InputConsumerUtilsTest {
                                 ActiveGestureLog.CompoundString.NO_OP,
                                 mRotationTouchHelper,
                                 mDesktopState,
-                                mDesktopVisibilityController),
+                                mDesktopVisibilityController,
+                                mWidgetPickerTracker),
                 OtherActivityInputConsumer.class,
                 InputConsumer.TYPE_OTHER_ACTIVITY);
 
@@ -668,7 +689,8 @@ public class InputConsumerUtilsTest {
                 event,
                 mRotationTouchHelper,
                 mDesktopState,
-                mDesktopVisibilityController);
+                mDesktopVisibilityController,
+                mWidgetPickerTracker);
 
         event.recycle();
 
@@ -694,7 +716,8 @@ public class InputConsumerUtilsTest {
                 ActiveGestureLog.CompoundString.NO_OP,
                 mRotationTouchHelper,
                 mDesktopState,
-                mDesktopVisibilityController);
+                mDesktopVisibilityController,
+                mWidgetPickerTracker);
 
         event.recycle();
 

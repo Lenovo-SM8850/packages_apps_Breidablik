@@ -21,6 +21,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.annotation.VisibleForTesting
+import com.android.launcher3.Flags.enableDismissWidgetPickerAsSystemDialog
 import com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges
 import com.android.launcher3.statehandlers.DesktopVisibilityController
 import com.android.launcher3.statemanager.BaseState
@@ -47,6 +48,7 @@ import com.android.quickstep.util.ActiveGestureErrorDetector
 import com.android.quickstep.util.ActiveGestureLog
 import com.android.quickstep.util.ActiveGestureLog.CompoundString
 import com.android.quickstep.util.ActiveGestureProtoLogProxy
+import com.android.quickstep.util.WidgetPickerTracker
 import com.android.quickstep.views.RecentsViewContainer
 import com.android.quickstep.window.RecentsWindowManager
 import com.android.systemui.shared.system.InputChannelCompat
@@ -79,6 +81,7 @@ object InputConsumerUtils {
         rotationTouchHelper: RotationTouchHelper,
         desktopState: DesktopState,
         desktopVisibilityController: DesktopVisibilityController,
+        widgetPickerTracker: WidgetPickerTracker,
     ): InputConsumer where T : RecentsViewContainer, T : StatefulContainer<S> {
         val tac = taskbarManager.getTaskbarForDisplay(event.displayId)
         val bubbleControllers = tac?.bubbleControllers
@@ -183,6 +186,7 @@ object InputConsumerUtils {
                     rotationTouchHelper,
                     desktopState,
                     desktopVisibilityController,
+                    widgetPickerTracker,
                 )
         } else {
             reasonString =
@@ -498,6 +502,7 @@ object InputConsumerUtils {
         rotationTouchHelper: RotationTouchHelper,
         desktopState: DesktopState,
         desktopVisibilityController: DesktopVisibilityController,
+        widgetPickerTracker: WidgetPickerTracker,
     ): InputConsumer where T : RecentsViewContainer, T : StatefulContainer<S> {
         if (deviceState.isKeyguardShowingOccluded) {
             // This handles apps showing over the lockscreen (e.g. camera)
@@ -522,11 +527,12 @@ object InputConsumerUtils {
 
         val runningTask = gestureState.runningTask
         val containerInterface = gestureState.getContainerInterface<S, T>()
-        // Use launcher input consumer for sharesheets on top of home.
+        // Use launcher input consumer for share sheets and widget picker which open on top of home
         val forceLauncherInputConsumer =
             containerInterface.isStarted() &&
-                runningTask != null &&
-                runningTask.isRootChooseActivity
+                (runningTask?.isRootChooseActivity == true ||
+                    (enableDismissWidgetPickerAsSystemDialog() &&
+                        widgetPickerTracker.isWidgetPickerOpen()))
 
         if (!Flags.enableShellTopTaskTracking()) {
             // In the case where we are in an excluded, translucent overlay, ignore it and treat the
