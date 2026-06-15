@@ -151,6 +151,7 @@ import com.android.launcher3.taskbar.bubbles.BubbleDismissController;
 import com.android.launcher3.taskbar.bubbles.BubbleDragController;
 import com.android.launcher3.taskbar.bubbles.BubbleStashedHandleViewController;
 import com.android.launcher3.taskbar.bubbles.DragToBubbleController;
+import com.android.launcher3.taskbar.bubbles.proxy.BubbleRootTaskProviderListener;
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController;
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController.TaskbarHotseatDimensionsProvider;
 import com.android.launcher3.taskbar.bubbles.stashing.DeviceProfileDimensionsProviderAdapter;
@@ -336,6 +337,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     private int mVisiblePopupCount = 0;
 
     private BubbleFeatureConfig mBubbleFeatureConfig;
+    private final BubbleRootTaskProviderListener mBubbleRootTaskProviderListener;
 
     public TaskbarActivityContext(int displayId, Context windowContext,
             @Nullable Context navigationBarPanelContext, DeviceProfile launcherDp,
@@ -509,6 +511,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
 
         mLauncherPrefs = LauncherPrefs.get(this);
         onViewCreated();
+
+        mBubbleRootTaskProviderListener =
+                new BubbleRootTaskProviderListener(mSysUiProxy, getMainExecutor());
+        mControllers.runAfterInit(mBubbleRootTaskProviderListener::initialize);
     }
 
     public final int getPrimaryDisplayId() {
@@ -1289,6 +1295,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mIsDestroyed = true;
         setUIController(TaskbarUIController.DEFAULT);
         mControllers.onDestroy();
+        mBubbleRootTaskProviderListener.onDestroy();
         MAIN_EXECUTOR.execute(() -> {
             mInputConsumerCleanUpSet.forEach(InputConsumer::onConsumerAboutToBeSwitched);
         });
