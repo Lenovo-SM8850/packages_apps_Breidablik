@@ -209,7 +209,8 @@ open class PopupContainer<T : ActivityContext>(
     }
 
     open fun showComposePopup(systemShortcuts: List<PopupItem>, deepShortcutCount: Int = 0) {
-        mElevation = 0f
+        mElevation = context.resources.getDimension(R.dimen.deep_shortcuts_elevation)
+        elevation = mElevation
         mIsOpen = true
         popupContainer.addView(this)
         visibility = GONE
