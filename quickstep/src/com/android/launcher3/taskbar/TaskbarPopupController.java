@@ -498,12 +498,12 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
      */
     public SystemShortcut.Factory<BaseTaskbarContext> createManageWindowsShortcutFactory() {
         return (context, itemInfo, originalView) -> {
-            if (shouldShowMultiInstanceOptions(itemInfo)) {
-                mManageWindowsTaskbarShortcut = new ManageWindowsTaskbarShortcut<>(
-                        context, itemInfo, originalView, mControllers);
-                return mManageWindowsTaskbarShortcut;
+            if (!isAppRunning(itemInfo) || !shouldShowMultiInstanceOptions(itemInfo)) {
+                return null;
             }
-            return null;
+            mManageWindowsTaskbarShortcut = new ManageWindowsTaskbarShortcut<>(
+                    context, itemInfo, originalView, mControllers);
+            return mManageWindowsTaskbarShortcut;
         };
     }
 
@@ -521,8 +521,7 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     @VisibleForTesting
     SystemShortcut.Factory<BaseTaskbarContext> createCloseAppTaskbarShortcutFactory() {
         return (context, itemInfo, originalView) -> {
-            if (mControllers.taskbarRecentAppsController.getTaskbarItemState(
-                    itemInfo).getRunningAppState() == BubbleTextView.RunningAppState.NOT_RUNNING) {
+            if (!isAppRunning(itemInfo)) {
                 return null;
             }
             return new CloseAppTaskbarShortcut<>(context, itemInfo, originalView, mControllers);
@@ -544,6 +543,17 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
 
     protected static boolean canPinAppWithContextMenu(TaskbarActivityContext context) {
         return context.isTaskbarShowingDesktopTasks();
+    }
+
+    /**
+     * Determines whether the app is running or not.
+     *
+     * @return true if the app is running, false otherwise.
+     */
+    private boolean isAppRunning(ItemInfo itemInfo) {
+        return mControllers.taskbarRecentAppsController
+                .getTaskbarItemState(itemInfo)
+                .getRunningAppState() != BubbleTextView.RunningAppState.NOT_RUNNING;
     }
 
     /**
@@ -630,4 +640,3 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         }
     }
 }
-
