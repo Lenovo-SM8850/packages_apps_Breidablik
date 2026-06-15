@@ -770,3 +770,13 @@ flag {
   description: "Enables consistent usage of non-highlight focus indicators"
   bug: "503057428"
 }
+
+flag {
+  name: "enable_dismiss_widget_picker_as_system_dialog"
+  namespace: "launcher"
+  description: "Dismiss widget picker on close system dialog broadcast"
+  bug: "500144124"
+  metadata {
+    purpose: PURPOSE_BUGFIX
+  }
+}
