@@ -113,7 +113,6 @@ import dagger.assisted.AssistedFactory;
 import dagger.assisted.AssistedInject;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -121,7 +120,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -545,7 +543,8 @@ public class LoaderTask implements Runnable {
                         itemProcessor.processItem();
                     }
                 }
-                tryLoadWorkspaceIconsInBulk(mWorkspaceIconRequestInfos);
+                mIconCache.getTitlesAndIconsInBulk(
+                        mWorkspaceIconRequestInfos, "LoadWorkspaceIconsInBulk");
             } finally {
                 IOUtils.closeSilently(c);
             }
@@ -608,24 +607,6 @@ public class LoaderTask implements Runnable {
                 }
             }
             unlockedUsers.put(serialNo, userUnlocked);
-        }
-    }
-
-    private void tryLoadWorkspaceIconsInBulk(
-            List<IconRequestInfo<WorkspaceItemInfo>> iconRequestInfos) {
-        Trace.beginSection("LoadWorkspaceIconsInBulk");
-        try {
-            mIconCache.getTitlesAndIconsInBulk(iconRequestInfos);
-            for (IconRequestInfo<WorkspaceItemInfo> iconRequestInfo : iconRequestInfos) {
-                WorkspaceItemInfo wai = iconRequestInfo.itemInfo;
-                if (mIconCache.isDefaultIcon(wai.bitmap, wai.user)) {
-                    logASplit("tryLoadWorkspaceIconsInBulk: default icon found for "
-                            + wai.getTargetComponent() + ", will attempt to load from iconBlob");
-                    iconRequestInfo.loadIconFromDbBlob(mContext);
-                }
-            }
-        } finally {
-            Trace.endSection();
         }
     }
 
@@ -733,27 +714,9 @@ public class LoaderTask implements Runnable {
             allActivityList.addAll(apps);
         }
 
-        Trace.beginSection("LoadAllAppsIconsInBulk");
-
-        try {
-            mIconCache.getTitlesAndIconsInBulk(allAppsItemRequestInfos);
-            if (Flags.restoreArchivedAppIconsFromDb()) {
-                for (IconRequestInfo<AppInfo> iconRequestInfo : allAppsItemRequestInfos) {
-                    AppInfo appInfo = iconRequestInfo.itemInfo;
-                    if (mIconCache.isDefaultIcon(appInfo.bitmap, appInfo.user)) {
-                        logASplit("LoadAllAppsIconsInBulk: default icon found for "
-                                + appInfo.getTargetComponent()
-                                + ", will attempt to load from iconBlob: "
-                                + Arrays.toString(iconRequestInfo.iconBlob));
-                        iconRequestInfo.loadIconFromDbBlob(mContext);
-                    }
-                }
-            }
-            allAppsItemRequestInfos.forEach(iconRequestInfo ->
-                    mBgAllAppsList.updateSectionName(iconRequestInfo.itemInfo));
-        } finally {
-            Trace.endSection();
-        }
+        mIconCache.getTitlesAndIconsInBulk(allAppsItemRequestInfos, "LoadAllAppsIconsInBulk");
+        allAppsItemRequestInfos.forEach(iconRequestInfo ->
+                mBgAllAppsList.updateSectionName(iconRequestInfo.getItemInfo()));
 
         if (Flags.enablePrivateSpace()) {
             mBgAllAppsList.setFlags(FLAG_WORK_PROFILE_QUIET_MODE_ENABLED, isWorkProfileQuiet);
@@ -780,42 +743,12 @@ public class LoaderTask implements Runnable {
             List<IconRequestInfo<WorkspaceItemInfo>> workspaceRequestInfos,
             boolean isRestoreFromBackup
     ) {
-        if (Flags.restoreArchivedAppIconsFromDb() && isRestoreFromBackup) {
-            Optional<IconRequestInfo<WorkspaceItemInfo>> workspaceIconRequest =
-                    workspaceRequestInfos.stream()
-                            .filter(request -> appInfo.getTargetComponent().equals(
-                                    request.itemInfo.getTargetComponent()))
-                            .findFirst();
-
-            if (workspaceIconRequest.isPresent() && activityInfo.getApplicationInfo().isArchived) {
-                logASplit("getAppInfoIconRequestInfo:"
-                            + " matching archived info found, loading icon blob into icon request."
-                            + " Component=" + appInfo.getTargetComponent());
-                IconRequestInfo<AppInfo> iconRequestInfo = new IconRequestInfo<>(
-                        appInfo,
-                        activityInfo,
-                        workspaceIconRequest.get().iconBlob,
-                        workspaceIconRequest.get().isBlobFullBleed,
-                        mIconCache.getAllAppsIconLookupFlag().withUseLowRes(false)
-                );
-                if (!iconRequestInfo.loadIconFromDbBlob(mContext)) {
-                    Log.d(TAG, "AppInfo Icon failed to load from blob, using cache.");
-                    mIconCache.getTitleAndIcon(
-                            appInfo,
-                            iconRequestInfo.launcherActivityInfo,
-                            mIconCache.getAllAppsIconLookupFlag()
-                    );
-                }
-                return iconRequestInfo;
-            } else {
-                Log.d(TAG, "App not archived or workspace info not found"
-                        + ", creating IconRequestInfo without icon blob."
-                        + " Component:" + appInfo.getTargetComponent()
-                        + ", isArchived: " + activityInfo.getApplicationInfo().isArchived);
-            }
-        }
-        return new IconRequestInfo<>(appInfo, activityInfo,
+        var request = new IconRequestInfo<>(appInfo, activityInfo,
                 mIconCache.getAllAppsIconLookupFlag().withUseLowRes(false));
+        return (Flags.restoreArchivedAppIconsFromDb() && isRestoreFromBackup
+                && activityInfo.getApplicationInfo().isArchived)
+            ? request.dedupeIconBlob(workspaceRequestInfos)
+            : request;
     }
 
     private List<ShortcutInfo> loadDeepShortcuts() {
