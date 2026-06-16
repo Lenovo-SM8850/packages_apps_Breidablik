@@ -43,12 +43,10 @@ import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.allapps.folders.DrawerFolderCopy;
-import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.folder.Folder;
-import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.keyboard.KeyboardDragAndDropView;
 import com.android.launcher3.model.data.AppInfo;
@@ -61,9 +59,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.AppWidgetSystemShortcuts;
-import com.android.launcher3.popup.Popup;
 import com.android.launcher3.popup.PopupContainer;
-import com.android.launcher3.popup.PopupController;
 import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.shortcuts.DeepShortcutView;
 import com.android.launcher3.touch.ItemLongClickListener;
@@ -73,7 +69,6 @@ import com.android.launcher3.util.ShortcutUtil;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.BubbleTextHolder;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
-import com.android.launcher3.widget.NavigableAppWidgetHostView;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 
 import java.util.ArrayList;
@@ -208,26 +203,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     protected boolean performAction(final View host, final ItemInfo item, int action,
             boolean fromKeyboard) {
         if (action == ACTION_LONG_CLICK) {
-            PopupController<Launcher> popupController = null;
-            // Long press should be consumed for workspace items, and it should invoke the
-            // Shortcuts / Notifications / Actions pop-up menu, and not start a drag as the
-            // standard long press path does.
-            if (host instanceof BubbleTextView || (host instanceof BubbleTextHolder
-                    && ((BubbleTextHolder) host).getBubbleText() != null)) {
-                popupController = ShortcutUtil.supportsShortcuts(item)
-                        ? mContext.getPopupControllerForAppIcons()
-                        : mContext.getPopupControllerForHomeScreenItems();
-            } else if (host instanceof FolderIcon || host instanceof AppPairIcon
-                    || host instanceof NavigableAppWidgetHostView) {
-                popupController = mContext.getPopupControllerForHomeScreenItems();
-            }
-
-            if (popupController == null) {
-                return false;
-            }
-
-            Popup popup = popupController.show(host);
-            return popup != null && popup.createPreDragCondition() != null;
+            return ItemLongClickListener.showPopupItemContextMenu(mContext, host, item);
         } else if (action == MOVE) {
             final View itemView = (host instanceof AppWidgetResizeFrameBase)
                     ? ((AppWidgetResizeFrameBase) host).getViewForAccessibility() : host;
