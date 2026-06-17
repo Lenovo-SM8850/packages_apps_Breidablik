@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.taskbar;
 
+import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
+import com.android.launcher3.model.data.ItemInfoWithIcon;
 import static com.android.launcher3.Flags.enableTaskbarUiThread;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
@@ -135,6 +137,13 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         mAllowInitialSplitSelection = allowInitialSplitSelection;
     }
 
+    static boolean isPinnableAllAppsItem(ItemInfo item) {
+        return item instanceof ItemInfoWithIcon app
+                && (app.runtimeStatusFlags & ItemInfoWithIcon.FLAG_NOT_PINNABLE) == 0
+                && (item.container == CONTAINER_ALL_APPS
+                || item.container == CONTAINER_ALL_APPS_PREDICTION);
+    }
+
     // Create a Stream of all applicable system shortcuts
     @VisibleForTesting
     Stream<SystemShortcut.Factory<BaseTaskbarContext>> getSystemShortcuts() {
@@ -142,6 +151,12 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         // here will reflect in the popup
         ArrayList<SystemShortcut.Factory<BaseTaskbarContext>> shortcuts = new ArrayList<>();
         shortcuts.add(APP_INFO);
+        shortcuts.add((context, item, view) -> {
+            if (!context.canAddWorkspaceShortcut() || !isPinnableAllAppsItem(item)) {
+                return null;
+            }
+            return new SystemShortcut.AddToHomeScreen<>(context, item, view);
+        });
         if (canShowSplitScreenOptions()) {
             shortcuts.addAll(mControllers.uiController.getSplitMenuOptions().toList());
         }

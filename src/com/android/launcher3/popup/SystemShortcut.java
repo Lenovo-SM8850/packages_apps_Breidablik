@@ -36,7 +36,6 @@ import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
 import com.android.launcher3.SecondaryDropTarget;
 import com.android.launcher3.Utilities;
-import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.allapps.PrivateProfileManager;
 import com.android.launcher3.customization.IconPickerBottomSheet;
 import com.android.launcher3.dagger.LauncherComponentProvider;
@@ -293,6 +292,9 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
 
     public static final Factory<ActivityContext> ADD_TO_HOME_SCREEN =
             (activity, itemInfo, originalView) -> {
+                if (!activity.canAddWorkspaceShortcut()) {
+                    return null;
+                }
                 if (itemInfo.container != CONTAINER_ALL_APPS
                         && itemInfo.container != CONTAINER_ALL_APPS_PREDICTION) {
                     return null;
@@ -309,9 +311,7 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         @Override
         public void onClick(View view) {
             AbstractFloatingView.closeAllOpenViews(mTarget);
-            LauncherAccessibilityDelegate launcherAccessibilityDelegate =
-                    (LauncherAccessibilityDelegate) mTarget.getAccessibilityDelegate();
-            launcherAccessibilityDelegate.addToWorkspace(mItemInfo,
+            mTarget.addToWorkspace(mItemInfo,
                     /*accessibility=*/ false,
                     /*finishCallback=*/ (success) -> {
                         mTarget.getStatsLogManager().logger()

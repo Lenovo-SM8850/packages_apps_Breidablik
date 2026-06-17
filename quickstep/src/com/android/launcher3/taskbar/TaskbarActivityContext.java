@@ -2825,4 +2825,17 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return mControllers;
     }
 
+
+    @Override
+    public boolean canAddWorkspaceShortcut() {
+        return mControllers.uiController.canAddWorkspaceShortcut();
+    }
+
+    @Override
+    public void addToWorkspace(ItemInfo item, boolean accessibility,
+            @Nullable Consumer<Boolean> callback) {
+        if (canAddWorkspaceShortcut()) {
+            mControllers.uiController.addToWorkspace(item, accessibility, callback);
+        }
+    }
 }

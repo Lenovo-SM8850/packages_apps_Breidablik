@@ -30,15 +30,20 @@ import com.android.launcher3.BubbleTextView
 import com.android.launcher3.Flags.FLAG_ENABLE_MULTI_INSTANCE_MENU_TASKBAR
 import com.android.launcher3.Flags.FLAG_ENABLE_TASKBAR_UI_THREAD
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.DragView
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
+import com.android.launcher3.model.data.PredictedItemInfo
+import com.android.launcher3.model.data.WorkspaceItemFactory
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.popup.PinToTaskbarShortcut
+import com.android.launcher3.popup.SystemShortcut.AddToHomeScreen
 import com.android.launcher3.popup.SystemShortcut.BubbleShortcut
 import com.android.launcher3.statehandlers.DesktopVisibilityController
 import com.android.launcher3.taskbar.TaskbarControllerTestUtil.runOnTaskbarUiThreadSync
@@ -64,6 +69,7 @@ import com.android.tools.dagger.mutation.annotations.MutatedComponent
 import com.android.window.flags.Flags.FLAG_ENABLE_PINNING_APP_WITH_CONTEXT_MENU
 import com.android.wm.shell.shared.bubbles.FakeBubbleFeatureConfig
 import com.google.common.truth.Truth.assertThat
+import java.util.function.Consumer
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Rule
@@ -613,5 +619,78 @@ class TaskbarPopupControllerTest {
                 .createManageWindowsShortcutFactory()
                 .getShortcut(taskbarContext, item, recentTaskIcon)
         assertThat(shortcut is ManageWindowsTaskbarShortcut<*>).isTrue()
+    }
+
+    @Test
+    fun predictedAllAppsItem_addToHomeScreen_createsRegularWorkspaceItem() {
+        val prediction =
+            PredictedItemInfo(createHotseatWorkspaceItem()).apply {
+                container = LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION
+            }
+        var added: ItemInfo? = null
+        taskbarContext.setUIController(
+            object : TaskbarUIController() {
+                override fun canAddWorkspaceShortcut() = true
+
+                override fun addToWorkspace(
+                    item: ItemInfo,
+                    accessibility: Boolean,
+                    callback: Consumer<Boolean>?,
+                ) {
+                    added = item
+                }
+            }
+        )
+        runOnTaskbarUiThreadSync {
+            getAddToHomeShortcut(prediction)!!.onClick(hotseatIcon)
+        }
+        assertThat(added).isSameInstanceAs(prediction)
+        val homeItem = (added as WorkspaceItemFactory).makeWorkspaceItem(taskbarContext)
+        assertThat(homeItem.javaClass).isEqualTo(WorkspaceItemInfo::class.java)
+        assertThat(homeItem.targetComponent).isEqualTo(prediction.targetComponent)
+    }
+
+    @Test
+    fun lockedWorkspace_hidesAddToHomeScreen() {
+        taskbarContext.setUIController(
+            object : TaskbarUIController() {
+                override fun canAddWorkspaceShortcut() =
+                    Utilities.isWorkspaceEditAllowed(taskbarContext)
+            }
+        )
+        val app = AppInfo().apply { container = LauncherSettings.Favorites.CONTAINER_ALL_APPS }
+        val prefs = LauncherPrefs.get(taskbarContext)
+        val wasLocked = prefs.get(LauncherPrefs.WORKSPACE_LOCK)
+        try {
+            prefs.put(LauncherPrefs.WORKSPACE_LOCK, true)
+            assertThat(getAddToHomeShortcut(app)).isNull()
+        } finally {
+            prefs.put(LauncherPrefs.WORKSPACE_LOCK, wasLocked)
+        }
+    }
+
+    private fun getAddToHomeShortcut(item: ItemInfo): AddToHomeScreen<*>? =
+        popupController
+            .getSystemShortcuts()
+            .map { it.getShortcut(taskbarContext, item, hotseatIcon) }
+            .toList()
+            .filterIsInstance<AddToHomeScreen<*>>()
+            .firstOrNull()
+
+    @Test
+    fun getAllAppsItemShortcuts_hasAddToHomeScreenShortcut() {
+        taskbarContext.setUIController(
+            object : TaskbarUIController() {
+                override fun canAddWorkspaceShortcut(): Boolean = true
+            }
+        )
+        val itemInfo = AppInfo().apply { container = LauncherSettings.Favorites.CONTAINER_ALL_APPS }
+        val shortcuts =
+            popupController
+                .getSystemShortcuts()
+                .map { it.getShortcut(taskbarContext, itemInfo, hotseatIcon) }
+                .toList()
+        assertThat(shortcuts.any { it is AddToHomeScreen<*> })
+            .isTrue()
     }
 }

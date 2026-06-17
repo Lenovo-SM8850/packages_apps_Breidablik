@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.taskbar.overlay;
 
+import com.android.launcher3.model.data.ItemInfo;
+import java.util.function.Consumer;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
 import static com.android.launcher3.Utilities.shouldReduceWorkspaceBlurUsage;
@@ -291,5 +293,18 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
         LayoutParams lp = new LayoutParams(MATCH_PARENT, MATCH_PARENT);
         lp.ignoreInsets = true;
         mBubbleBarDropViewContainer.setLayoutParams(lp);
+    }
+
+    @Override
+    public boolean canAddWorkspaceShortcut() {
+        return mUiController.canAddWorkspaceShortcut();
+    }
+
+    @Override
+    public void addToWorkspace(ItemInfo item, boolean accessibility,
+            @Nullable Consumer<Boolean> callback) {
+        if (canAddWorkspaceShortcut()) {
+            mUiController.addToWorkspace(item, accessibility, callback);
+        }
     }
 }

@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.taskbar;
 
+import java.util.function.Consumer;
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
@@ -677,4 +678,11 @@ public class TaskbarUIController implements BubbleBarController.BubbleBarLocatio
             RecentsAnimationCallbacks callbacks) {
         return null;
     }
+
+    public boolean canAddWorkspaceShortcut() {
+        return false;
+    }
+
+    public void addToWorkspace(ItemInfo item, boolean accessibility,
+            @Nullable Consumer<Boolean> callback) {}
 }

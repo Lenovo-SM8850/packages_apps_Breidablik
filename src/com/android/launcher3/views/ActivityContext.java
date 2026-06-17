@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.views;
 
+import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
+import java.util.function.Consumer;
 import static android.window.SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR;
 
 import static com.android.launcher3.BuildConfig.WIDGETS_ENABLED;
@@ -635,6 +637,17 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             return lookupContextNoThrow(cw.getBaseContext());
         } else {
             return null;
+        }
+    }
+
+    default boolean canAddWorkspaceShortcut() {
+        return getAccessibilityDelegate() instanceof LauncherAccessibilityDelegate;
+    }
+
+    default void addToWorkspace(ItemInfo item, boolean accessibility,
+            @Nullable Consumer<Boolean> callback) {
+        if (getAccessibilityDelegate() instanceof LauncherAccessibilityDelegate delegate) {
+            delegate.addToWorkspace(item, accessibility, callback);
         }
     }
 }

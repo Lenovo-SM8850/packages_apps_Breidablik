@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.taskbar;
 
+import java.util.function.Consumer;
 import static com.android.launcher3.Flags.enableTaskbarUiThread;
 import static com.android.launcher3.QuickstepTransitionManager.TASKBAR_TO_APP_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.TRANSIENT_TASKBAR_TRANSITION_DURATION;
@@ -774,6 +775,21 @@ public class LauncherTaskbarUIController extends TaskbarUIController {
     public void onNavigateHome() {
         if (isInMinusOneUi()) {
             mIgnoreOverlayUpdateOnHomePress = true;
+        }
+    }
+
+    @Override
+    public boolean canAddWorkspaceShortcut() {
+        TaskbarControllers controllers = mControllers;
+        return controllers != null
+                && Utilities.isWorkspaceEditAllowed(controllers.taskbarActivityContext);
+    }
+
+    @Override
+    public void addToWorkspace(ItemInfo item, boolean accessibility,
+            @Nullable Consumer<Boolean> callback) {
+        if (canAddWorkspaceShortcut()) {
+            mLauncher.addToWorkspace(item, accessibility, callback);
         }
     }
 }

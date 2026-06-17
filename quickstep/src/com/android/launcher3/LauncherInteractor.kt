@@ -16,6 +16,7 @@
 
 package com.android.launcher3
 
+import java.util.function.Consumer
 import android.animation.AnimatorSet
 import android.view.View
 import androidx.annotation.AnyThread
@@ -60,6 +61,15 @@ class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInte
             launcher.unfoldTransitionProgressProvider
         } else {
             super.getUnfoldTransitionProvider()
+        }
+    }
+
+    @AnyThread
+    fun addToWorkspace(item: ItemInfo, accessibility: Boolean, callback: Consumer<Boolean>?) {
+        executor.execute {
+            if (Utilities.isWorkspaceEditAllowed(launcher)) {
+                launcher.addToWorkspace(item, accessibility, callback)
+            }
         }
     }
 

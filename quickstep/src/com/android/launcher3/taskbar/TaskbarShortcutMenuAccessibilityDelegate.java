@@ -31,6 +31,7 @@ import android.view.KeyEvent;
 import android.view.View;
 
 import com.android.internal.logging.InstanceId;
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
@@ -69,6 +70,7 @@ public class TaskbarShortcutMenuAccessibilityDelegate
     public static final int MOVE_ITEM_TO_LEFT = R.id.action_move_item_left;
     /** Accessibility action for moving the app icon to the right within the taskbar. */
     public static final int MOVE_ITEM_TO_RIGHT = R.id.action_move_item_right;
+    public static final int ADD_TO_WORKSPACE = R.id.action_add_to_workspace;
 
     private final LauncherApps mLauncherApps;
     private final StatsLogManager mStatsLogManager;
@@ -93,6 +95,8 @@ public class TaskbarShortcutMenuAccessibilityDelegate
                 R.string.action_move_item_left, KeyEvent.KEYCODE_L));
         mActions.put(MOVE_ITEM_TO_RIGHT, new LauncherAction(MOVE_ITEM_TO_RIGHT,
                 R.string.action_move_item_right, KeyEvent.KEYCODE_R));
+        mActions.put(ADD_TO_WORKSPACE, new LauncherAction(ADD_TO_WORKSPACE,
+                R.string.action_add_to_workspace, KeyEvent.KEYCODE_P));
     }
 
     @Override
@@ -133,6 +137,18 @@ public class TaskbarShortcutMenuAccessibilityDelegate
                 out.add(mActions.get(isRtl ? MOVE_ITEM_TO_LEFT : MOVE_ITEM_TO_RIGHT));
             }
         }
+
+        if (canAddToWorkspace(item)) {
+            out.add(mActions.get(ADD_TO_WORKSPACE));
+        }
+    }
+
+    private boolean canAddToWorkspace(ItemInfo item) {
+        return mContext.canAddWorkspaceShortcut()
+                && (TaskbarPopupController.isPinnableAllAppsItem(item)
+                || (item instanceof WorkspaceItemInfo info
+                && (info.runtimeStatusFlags & ItemInfoWithIcon.FLAG_NOT_PINNABLE) == 0
+                && item.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT));
     }
 
     @Override
@@ -154,6 +170,11 @@ public class TaskbarShortcutMenuAccessibilityDelegate
             // taskbar fullscreen mode.
             BaseTaskbarContext activityContext = ActivityContext.lookupContext(host.getContext());
             activityContext.showPopupMenuForIcon((BubbleTextView) host);
+            return true;
+        } else if (action == ADD_TO_WORKSPACE && canAddToWorkspace(item)) {
+            mContext.addToWorkspace(item, true /*accessibility*/, null /*callback*/);
+            BaseTaskbarContext context = ActivityContext.lookupContext(host.getContext());
+            AbstractFloatingView.closeAllOpenViews(context);
             return true;
         } else if (action == CREATE_APPLICATION_BUBBLE) {
             EntryPoint entryPoint = EntryPoint.TASKBAR_ICON_MENU;
