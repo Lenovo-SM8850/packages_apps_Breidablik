@@ -63,6 +63,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.internal.util.ToBooleanFunction;
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.ActivityInteractor;
 import com.android.launcher3.AsyncAnimatorPlaybackController;
 import com.android.launcher3.DeviceProfile;
@@ -1224,6 +1225,21 @@ public class TaskbarManagerImpl {
     public void debugTaskbarManager(String debugReason, int displayId) {
         Log.d(TAG, debugReason + " displayId=" + displayId
                 + " mPrimaryDisplayId=" + mPrimaryDisplayId);
+    }
+
+    /** Closes all open system dialogs and panels. */
+    public void closeSystemDialogs(int displayId) {
+        TaskbarActivityContext taskbarContext = getTaskbarForDisplay(displayId);
+        if (taskbarContext != null) {
+            AbstractFloatingView.closeAllOpenViews(taskbarContext);
+            var allAppsController = taskbarContext.getControllers().taskbarAllAppsController;
+            allAppsController.close(true);
+        }
+        if (displayId == mPrimaryDisplayId
+                && mActivityInteractor instanceof LauncherInteractor interactor) {
+            interactor.closeOpenViews();
+            interactor.closeAllApps();
+        }
     }
 
     private @Nullable SafeCloseable mDebugActivityDeviceProfileChangedSafeCloseable;

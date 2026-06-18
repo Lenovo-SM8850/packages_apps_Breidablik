@@ -218,4 +218,13 @@ class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInte
     }
 
     @AnyThread fun isSplitSelectActive() = launcher.isSplitSelectionActive
+
+    @AnyThread
+    fun closeAllApps() {
+        executor.execute {
+            if (launcher.stateManager.state == LauncherState.ALL_APPS) {
+                launcher.stateManager.goToState(LauncherState.NORMAL)
+            }
+        }
+    }
 }
