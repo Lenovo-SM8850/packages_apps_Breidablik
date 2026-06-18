@@ -142,12 +142,12 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
     }
 
     @Override
-    public void onGestureAnimationEnd() {
+    public void onGestureAnimationEnd(boolean isSyntheticTransition) {
         if (mCurrentGestureEndTarget == GestureState.GestureEndTarget.HOME) {
             // Clean-up logic that occurs when recents is no longer in use/visible.
             reset();
         }
-        super.onGestureAnimationEnd();
+        super.onGestureAnimationEnd(isSyntheticTransition);
     }
 
     @Override

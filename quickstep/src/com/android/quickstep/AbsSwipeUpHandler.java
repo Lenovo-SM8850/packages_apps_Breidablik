@@ -2508,7 +2508,7 @@ public abstract class AbsSwipeUpHandler<
         endLauncherTransitionController();
 
         if (mRecentsView != null) {
-            mRecentsView.onGestureAnimationEnd();
+            mRecentsView.onGestureAnimationEnd(mGestureState.useSyntheticRecentsTransition());
         }
         if (mGestureAnimationEndCallback != null) {
             mGestureAnimationEndCallback.run();

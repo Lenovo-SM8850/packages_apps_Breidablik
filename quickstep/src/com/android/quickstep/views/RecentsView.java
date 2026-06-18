@@ -72,6 +72,7 @@ import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransitio
 import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_HEADER_ALPHA;
 import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_BACKGROUND_ALPHA;
 import static com.android.launcher3.util.OverviewReleaseFlags.enableRecentsTransitionTuning;
+import static com.android.launcher3.util.OverviewReleaseFlags.finishSyntheticTransitionInOverview;
 import static com.android.quickstep.views.RecentsViewUtils.DESK_EXPLODE_PROGRESS;
 import static com.android.quickstep.views.RecentsViewUtils.ICON_SETTLED_PROGRESS_GESTURE;
 import static com.android.quickstep.views.TaskView.SPLIT_ALPHA;
@@ -3063,7 +3064,7 @@ public abstract class RecentsView<
 
     /**
      * Called only when a swipe-up gesture from an app has completed. Only called after
-     * {@link #onGestureAnimationStart} and {@link #onGestureAnimationEnd()}.
+     * {@link #onGestureAnimationStart} and {@link #onGestureAnimationEnd(boolean)}.
      */
     public void onSwipeUpAnimationSuccess() {
         startIconFadeInOnGestureComplete();
@@ -3118,14 +3119,20 @@ public abstract class RecentsView<
     /**
      * Called when a gesture from an app has finished, and the animation to the target has ended.
      */
-    public void onGestureAnimationEnd() {
+    public void onGestureAnimationEnd(boolean isSyntheticTransition) {
         setActiveGestureGroupedTaskInfo(null);
         if (mOrientationState.setGestureActive(false)) {
             updateOrientationHandler(/* forceRecreateDragLayerControllers = */ false);
         }
 
         setEnableFreeScroll(true);
-        setEnableDrawingLiveTile(mCurrentGestureEndTarget == GestureState.GestureEndTarget.RECENTS);
+        boolean enteringOverview = mCurrentGestureEndTarget == GestureState.GestureEndTarget.RECENTS;
+        boolean finishSynthetic = enteringOverview && isSyntheticTransition
+                && finishSyntheticTransitionInOverview();
+        if (finishSynthetic) {
+            finishRecentsAnimation(/* toHome= */ true, /* onFinishComplete= */ null);
+        }
+        setEnableDrawingLiveTile(enteringOverview && !finishSynthetic);
         Log.d(TAG, "onGestureAnimationEnd - mEnableDrawingLiveTile: " + mEnableDrawingLiveTile);
         if (mEnableDrawingLiveTile) {
             mBlurUtils.setDrawLiveTileBelowRecents(true);

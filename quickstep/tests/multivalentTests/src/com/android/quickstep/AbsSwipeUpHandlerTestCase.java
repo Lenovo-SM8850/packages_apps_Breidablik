@@ -818,6 +818,18 @@ public abstract class AbsSwipeUpHandlerTestCase<
     }
 
     @Test
+    public void testGestureEnd_syntheticTransition_passesSyntheticFlagToRecentsView() {
+        when(mGestureState.useSyntheticRecentsTransition()).thenReturn(true);
+        SWIPE_HANDLER handler = createSwipeHandler();
+        handler.onActivityInit(false);
+        handler.onGestureStarted(false);
+        onRecentsAnimationStart(handler);
+        runOnMainSync(() -> handler.mStateCallback.setState(
+                STATE_HANDLER_INVALIDATED | STATE_LAUNCHER_PRESENT));
+        verify(getRecentsView()).onGestureAnimationEnd(true);
+    }
+
+    @Test
     public void testContainerDestroyed_stillCallsInvalidateHandlerWithLauncher() {
         SWIPE_HANDLER swipeHandler = createSwipeHandler();
         RECENTS_VIEW recentsView = getRecentsView();
@@ -828,7 +840,7 @@ public abstract class AbsSwipeUpHandlerTestCase<
         runOnMainSync(() -> {
             onContainerDestroyed();
 
-            verify(recentsView).onGestureAnimationEnd();
+            verify(recentsView).onGestureAnimationEnd(false);
             verify(recentsView).removeOnScrollChangedListener(any());
         });
     }

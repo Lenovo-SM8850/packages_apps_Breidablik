@@ -259,7 +259,7 @@ public class LauncherRecentsView extends RecentsView<QuickstepLauncher, Launcher
     }
 
     @Override
-    public void onGestureAnimationEnd() {
+    public void onGestureAnimationEnd(boolean isSyntheticTransition) {
         final DesktopVisibilityController desktopVisibilityController =
                 DesktopVisibilityController.INSTANCE.get(mContainer);
         boolean showDesktopApps = false;
@@ -271,7 +271,7 @@ public class LauncherRecentsView extends RecentsView<QuickstepLauncher, Launcher
             // After super class has handled clean up, show desktop apps on top again
             showDesktopApps = true;
         }
-        super.onGestureAnimationEnd();
+        super.onGestureAnimationEnd(isSyntheticTransition);
         if (showDesktopApps) {
             SystemUiProxy.INSTANCE.get(mContainer).showDesktopApps(mContainer.getDisplayId(),
                     /* transition */ null, /* taskIdToReorderToFront */ null,
