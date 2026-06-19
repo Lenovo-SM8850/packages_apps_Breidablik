@@ -427,7 +427,7 @@ public class TaskbarManagerImpl {
         cleanupTasks.addCloseable(getTaskbarUiThread(), mUnlockedIDP);
         if (newAppWindowAnimationsFullOpacity()) {
             mTaskbarIconPositionLocator =
-                    new TaskbarIconPositionLocator(mSystemUiProxy, this::getTaskbarForDisplay);
+                    new TaskbarIconPositionLocator(mSystemUiProxy, mWeakTaskbarProvider);
             mTaskbarIconPositionLocator.registerForSysUi();
         } else {
             mTaskbarIconPositionLocator = null;
