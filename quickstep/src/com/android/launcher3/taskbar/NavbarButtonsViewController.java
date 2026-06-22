@@ -278,6 +278,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     private @Nullable SafeCloseable mSettingCacheSafeCloseable;
 
     private final boolean mIsUserUnlocked;
+    private int mImeSwitcherButtonGravity = Gravity.CENTER;
 
     public NavbarButtonsViewController(TaskbarActivityContext context,
             @Nullable Context navigationBarPanelContext, NearestTouchFrame navButtonsView,
@@ -344,6 +345,10 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
                     BUTTON_IME_SWITCH,
                     isThreeButtonNav ? mStartContextualContainer : mEndContextualContainer,
                     mControllers.navButtonController, R.id.ime_switcher);
+            mImeSwitcherButton.addOnLayoutChangeListener(
+                    (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                        notifyImeSwitcherButtonPosition();
+                    });
             // A11y and IME Switcher buttons overlap on phone mode, show only a11y if both visible.
             mPropertyHolders.add(new StatePropertyHolder(mImeSwitcherButton,
                     flags -> (flags & FLAG_IME_SWITCHER_BUTTON_VISIBLE) != 0
@@ -581,6 +586,30 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
                     location[1] + mRecentsButton.getHeight()
             );
             mControllers.navButtonController.onRecentsButtonLayoutChanged(bounds);
+        }
+    }
+
+    private void notifyImeSwitcherButtonPosition() {
+        if (mImeSwitcherButton != null && mControllers != null
+                && mControllers.navButtonController != null) {
+            int[] location = mImeSwitcherButton.getLocationOnScreen();
+            int screenWidth = mContext.getDeviceProfile().getDeviceProperties().getWidthPx();
+            int screenHeight = mContext.getDeviceProfile().getDeviceProperties().getHeightPx();
+            int gravity = Gravity.BOTTOM;
+
+            if (location[0] + mImeSwitcherButton.getWidth() / 2 < screenWidth / 2) {
+                gravity |= Gravity.LEFT;
+            } else {
+                gravity |= Gravity.RIGHT;
+            }
+            if (location[1] + mImeSwitcherButton.getHeight() / 2 < screenHeight / 2) {
+                gravity = (gravity & ~Gravity.BOTTOM) | Gravity.TOP;
+            }
+
+            if (mImeSwitcherButtonGravity != gravity) {
+                mImeSwitcherButtonGravity = gravity;
+                mControllers.navButtonController.onImeSwitcherButtonLayoutChanged(gravity);
+            }
         }
     }
 
@@ -1379,7 +1408,11 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         }
         mNavButtonContainer.setTranslationX(getNavBarTranslationX(location));
         if (translateImeswitcher3buttonsWithBubble()) {
-            mStartContextualContainer.setTranslationX(getImeSwitcherTranslationX(location));
+            float newXOffset = getImeSwitcherTranslationX(location);
+            if (newXOffset != mStartContextualContainer.getTranslationX()) {
+                mStartContextualContainer.setTranslationX(newXOffset);
+                notifyImeSwitcherButtonPosition();
+            }
         }
         mBubbleBarTargetLocation = location;
         notifyRecentsButtonPosition();

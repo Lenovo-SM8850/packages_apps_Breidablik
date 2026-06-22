@@ -501,6 +501,14 @@ constructor(
         }
     }
 
+    fun notifyImeSwitcherButtonPositionChanged(buttonGravity: Int) {
+        executeWithErrorLog({
+            "Failed call notifyImeSwitcherButtonPositionChanged with arg: $buttonGravity"
+        }) {
+            systemUiProxy?.notifyImeSwitcherButtonPositionChanged(buttonGravity)
+        }
+    }
+
     fun takeScreenshot(request: ScreenshotRequest) =
         executeWithErrorLog({ "Failed call takeScreenshot" }) {
             systemUiProxy?.takeScreenshot(request)
