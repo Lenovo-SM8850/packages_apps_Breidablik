@@ -1489,7 +1489,9 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
             return 0;
         }
 
-        if (location.isOnLeft(mNavButtonsView.isLayoutRtl())) {
+        boolean isRtl = mNavButtonsView.isLayoutRtl();
+        boolean hasOffset = location.isOnLeft(isRtl) == isRtl;
+        if (!hasOffset) {
             return 0;
         }
 
