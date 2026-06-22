@@ -21,7 +21,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.annotation.VisibleForTesting
-import com.android.launcher3.Flags.enableDismissWidgetPickerAsSystemDialog
+import com.android.launcher3.util.OverviewReleaseFlags.enableDismissWidgetPickerAsSystemDialog
 import com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges
 import com.android.launcher3.statehandlers.DesktopVisibilityController
 import com.android.launcher3.statemanager.BaseState

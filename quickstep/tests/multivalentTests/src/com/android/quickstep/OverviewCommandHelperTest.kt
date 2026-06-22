@@ -28,7 +28,7 @@ import androidx.test.filters.SmallTest
 import com.android.app.displaylib.DisplayRepository
 import com.android.app.displaylib.fakes.FakePerDisplayRepository
 import com.android.internal.util.LatencyTracker
-import com.android.launcher3.Flags.FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG
+import com.android.launcher3.Flags.FLAG_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.OVERVIEW
 import com.android.launcher3.LauncherState.OVERVIEW_MODAL_TASK
@@ -325,7 +325,7 @@ class OverviewCommandHelperTest {
         }
 
     @Test
-    @DisableFlags(FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
+    @DisableFlags(FLAG_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
     fun recentViewNotVisible_toggleOverviewPrev_goToOverview_legacy() =
         testScope.runTest {
             whenever(containerInterface.getVisibleRecentsView<RecentsView<*, *>>()).thenReturn(null)
@@ -335,7 +335,7 @@ class OverviewCommandHelperTest {
         }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
+    @EnableFlags(FLAG_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
     fun recentViewNotVisible_toggleOverviewPrev_goToOverview() =
         testScope.runTest {
             whenever(containerInterface.getVisibleRecentsView<RecentsView<*, *>>()).thenReturn(null)
@@ -346,7 +346,7 @@ class OverviewCommandHelperTest {
         }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
+    @EnableFlags(FLAG_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
     fun recentViewNotVisible_toggle_goToOverview() =
         testScope.runTest {
             whenever(containerInterface.getVisibleRecentsView<RecentsView<*, *>>()).thenReturn(null)
@@ -495,7 +495,7 @@ class OverviewCommandHelperTest {
         }
 
     @Test
-    @DisableFlags(FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
+    @DisableFlags(FLAG_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
     fun toggleWithFocus_recentViewNotVisible_goToOverview_legacy() =
         testScope.runTest {
             whenever(containerInterface.getVisibleRecentsView<RecentsView<*, *>>()).thenReturn(null)
@@ -505,7 +505,7 @@ class OverviewCommandHelperTest {
         }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
+    @EnableFlags(FLAG_DISMISS_WIDGET_PICKER_AS_SYSTEM_DIALOG)
     fun toggleWithFocus_recentViewNotVisible_goToOverview() =
         testScope.runTest {
             whenever(containerInterface.getVisibleRecentsView<RecentsView<*, *>>()).thenReturn(null)

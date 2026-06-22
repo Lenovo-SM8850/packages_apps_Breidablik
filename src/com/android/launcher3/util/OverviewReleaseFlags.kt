@@ -19,6 +19,9 @@ package com.android.launcher3.util
 import com.android.launcher3.Flags
 
 object OverviewReleaseFlags {
+    @JvmStatic
+    fun enableDismissWidgetPickerAsSystemDialog() = Flags.dismissWidgetPickerAsSystemDialog()
+
 
     @JvmStatic fun enableOverviewPagination() = Flags.enableOverviewPagination()
 
