@@ -464,7 +464,7 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
                                 .registerRemoteAnimationForNextActivityStart(
                                     pendingIntent.creatorPackage,
                                     options.remoteAnimationAdapter,
-                                    options.launchCookie,
+                                    options.launchCookie?.binder,
                                 )
                         } catch (e: RemoteException) {
                             Log.w(TAG, "Failed to register card launch animation", e)
