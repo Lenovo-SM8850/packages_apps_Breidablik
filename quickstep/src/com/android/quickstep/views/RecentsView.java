@@ -24,7 +24,6 @@ import static android.view.Surface.ROTATION_0;
 import static android.view.Surface.ROTATION_180;
 import static android.view.View.MeasureSpec.EXACTLY;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
-
 import static com.android.app.animation.Interpolators.ACCELERATE_0_75;
 import static com.android.app.animation.Interpolators.ACCELERATE_DECELERATE;
 import static com.android.app.animation.Interpolators.DECELERATE_2;
@@ -71,6 +70,8 @@ import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_TASKS;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_SPLIT_SELECT_ACTIVE;
 import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition;
 import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_HEADER_ALPHA;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_BACKGROUND_ALPHA;
+import static com.android.launcher3.util.OverviewReleaseFlags.enableRecentsTransitionTuning;
 import static com.android.quickstep.views.RecentsViewUtils.DESK_EXPLODE_PROGRESS;
 import static com.android.quickstep.views.RecentsViewUtils.ICON_SETTLED_PROGRESS_GESTURE;
 import static com.android.quickstep.views.TaskView.SPLIT_ALPHA;
@@ -243,9 +244,6 @@ import com.android.wm.shell.shared.desktopmode.DesktopState;
 import com.android.wm.shell.shared.pip.PipFlags;
 import com.android.wm.shell.shared.split.SplitBounds;
 
-import kotlin.Unit;
-import kotlin.collections.CollectionsKt;
-
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -260,6 +258,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import javax.inject.Inject;
+
+import kotlin.Unit;
+import kotlin.collections.CollectionsKt;
 
 /**
  * A list of recent tasks.
@@ -2357,6 +2358,9 @@ public abstract class RecentsView<
 
         if (taskView instanceof DesktopTaskView desktopTaskView) {
             desktopTaskView.setExplodeProgress(mUtils.getDeskExplodeProgress());
+            if (enableRecentsTransitionTuning()) {
+                desktopTaskView.setDesktopBackgroundAlpha(mUtils.getDesktopBackgroundAlpha());
+            }
             if (updateTrackpadGestureOverviewTransition()) {
                 desktopTaskView.setHeaderAlpha(mUtils.getDesktopHeaderAlpha());
             }
@@ -5136,7 +5140,8 @@ public abstract class RecentsView<
      * to the right.
      */
     @SuppressLint("Recycle")
-    public AnimatorSet createAdjacentPageAnimForTaskLaunch(TaskView taskView) {
+    public AnimatorSet createAdjacentPageAnimForTaskLaunch(TaskView taskView,
+            Interpolator interpolator) {
         AnimatorSet anim = new AnimatorSet();
 
         int taskIndex = indexOfChild(taskView);
@@ -5213,13 +5218,29 @@ public abstract class RecentsView<
             }
         }
         anim.play(ObjectAnimator.ofFloat(this, TASK_THUMBNAIL_SPLASH_ALPHA, 0, 1));
-        if (taskView instanceof DesktopTaskView) {
+        ObjectAnimator desktopBgAlphaAnim = null;
+        ObjectAnimator desktopHeaderAlphaAnim = null;
+        ObjectAnimator iconSettledProgressGestureAnim = null;
+        boolean isDesktopTask = taskView instanceof DesktopTaskView;
+
+        if (isDesktopTask) {
             anim.play(ObjectAnimator.ofArgb(mContainer.getScrimView(), VIEW_BACKGROUND_COLOR,
                     Color.TRANSPARENT));
             anim.play(ObjectAnimator.ofFloat(this, DESK_EXPLODE_PROGRESS, 1f, 0f));
             if (updateTrackpadGestureOverviewTransition()) {
-                anim.play(ObjectAnimator.ofFloat(this, DESKTOP_HEADER_ALPHA, 1f, 0f));
-                anim.play(ObjectAnimator.ofFloat(this, ICON_SETTLED_PROGRESS_GESTURE, 1f, 0f));
+                desktopHeaderAlphaAnim = ObjectAnimator.ofFloat(this, DESKTOP_HEADER_ALPHA, 1f, 0f);
+                desktopHeaderAlphaAnim.setInterpolator(clampToProgress(interpolator, 0f, 0.1f));
+
+                iconSettledProgressGestureAnim =
+                        ObjectAnimator.ofFloat(this, ICON_SETTLED_PROGRESS_GESTURE, 1f, 0f);
+                iconSettledProgressGestureAnim.setInterpolator(
+                        clampToProgress(interpolator, 0f, 0.1f));
+            }
+
+            if (enableRecentsTransitionTuning()) {
+                // The background needs a customized interpolator
+                desktopBgAlphaAnim = ObjectAnimator.ofFloat(this, DESKTOP_BACKGROUND_ALPHA, 1f, 0f);
+                desktopBgAlphaAnim.setInterpolator(clampToProgress(interpolator, 0f, 0.2f));
             }
         }
         DepthController<?, ?> depthController = getDepthController();
@@ -5229,7 +5250,28 @@ public abstract class RecentsView<
             anim.play(ObjectAnimator.ofFloat(depthController.stateDepth, MULTI_PROPERTY_VALUE,
                     targetDepth));
         }
-        return anim;
+        anim.setInterpolator(interpolator);
+
+        if (desktopBgAlphaAnim != null || desktopHeaderAlphaAnim != null
+                || iconSettledProgressGestureAnim != null) {
+            // Play them together in a combined set to preserve different interpolators
+            AnimatorSet combinedAnim = new AnimatorSet();
+            List<Animator> animatorList = new ArrayList<>();
+            animatorList.add(anim);
+            if (desktopBgAlphaAnim != null) {
+                animatorList.add(desktopBgAlphaAnim);
+            }
+            if (desktopHeaderAlphaAnim != null) {
+                animatorList.add(desktopHeaderAlphaAnim);
+            }
+            if (iconSettledProgressGestureAnim != null) {
+                animatorList.add(iconSettledProgressGestureAnim);
+            }
+            combinedAnim.playTogether(animatorList);
+            return combinedAnim;
+        } else {
+            return anim;
+        }
     }
 
     /**
@@ -5268,7 +5310,7 @@ public abstract class RecentsView<
 
         int targetSysUiFlags = taskView.getSysUiStatusNavFlags();
         final boolean[] passedOverviewThreshold = new boolean[]{false};
-        AnimatorSet anim = createAdjacentPageAnimForTaskLaunch(taskView);
+        AnimatorSet anim = createAdjacentPageAnimForTaskLaunch(taskView, interpolator);
         anim.play(new AnimatedFloat(v -> {
             // Once we pass a certain threshold, update the sysui flags to match the target
             // tasks' flags
@@ -5291,7 +5333,6 @@ public abstract class RecentsView<
                 }
             }
         }).animateToValue(0f, 1f));
-        anim.setInterpolator(interpolator);
 
         mPendingAnimation = new PendingAnimation(duration);
         mPendingAnimation.add(anim);

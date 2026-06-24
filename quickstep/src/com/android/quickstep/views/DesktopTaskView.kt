@@ -37,6 +37,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.android.internal.jank.Cuj.CUJ_LAUNCHER_APP_LAUNCH_FROM_RECENTS
 import com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition
+import com.android.launcher3.util.OverviewReleaseFlags.enableRecentsTransitionTuning
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ActivityContextComponent
 import com.android.launcher3.statehandlers.DesktopVisibilityController
@@ -124,6 +125,13 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         set(value) {
             field = value
             positionTaskWindows()
+        }
+
+    /** Alpha of the desktop view's background. */
+    var desktopBackgroundAlpha: Float = 0f
+        set(value) {
+            field = value
+            backgroundView.alpha = field
         }
 
     /**
@@ -407,6 +415,9 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
     override fun onRecycle() {
         super.onRecycle()
         explodeProgress = 0.0f
+        if (enableRecentsTransitionTuning()) {
+            desktopBackgroundAlpha = 1f
+        }
         taskRemoveProgress = 0.0f
         headerAlpha = 0.0f
         visibility = VISIBLE
@@ -508,7 +519,9 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
     override fun getContainerForIconView(appChip: IconAppChipView) = null
 
     override fun onFullscreenProgressChanged(fullscreenProgress: Float) {
-        backgroundView.alpha = 1 - fullscreenProgress
+        if (!enableRecentsTransitionTuning()) {
+            backgroundView.alpha = 1 - fullscreenProgress
+        }
         updateSettledProgressFullscreen(fullscreenProgress)
     }
 
