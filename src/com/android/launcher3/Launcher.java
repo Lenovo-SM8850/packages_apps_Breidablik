@@ -1303,8 +1303,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             mAllAppsSessionLogId = null;
         } else if (ALL_APPS.equals(state) && !mIsKeyboardShown
                 && DRAWER_OPEN_KEYBOARD.get(this)) {
-            // double check in case it didn't work in onStateSetStart()
-            mIsKeyboardShown = getAppsView().getSearchUiManager().focusSearchField();
+            // The input connection may have handled the deferred request during the transition.
+            ExtendedEditText input = getAppsView().getSearchUiManager().getEditText();
+            mIsKeyboardShown = (input != null && input.didDeferredShowSucceed())
+                    || getAppsView().getSearchUiManager().focusSearchField();
         }
         setTitle(state);
     }
