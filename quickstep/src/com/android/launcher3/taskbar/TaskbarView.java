@@ -1333,8 +1333,21 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             if (item instanceof TaskbarPinnedAppIconContainer tic) {
                 mapOverItems(tic, op);
             }
-            if (item.getTag() instanceof ItemInfo itemInfo && op.evaluate(itemInfo, item)) {
-                return item;
+            if (item.getTag() instanceof ItemInfo itemInfo) {
+                // Evaluate may compare the item info to the original item info associated with the
+                // view (e.g. when item in model are updated, evaluate reapplies the new item state
+                // to the view if item info is in the "updated" set) - for those comparisons to
+                // pass in the original item for TaskItemInfos.
+                ItemInfo toEvaluate = itemInfo instanceof TaskItemInfo taskInfo
+                        ? taskInfo.getItemInfo() : itemInfo;
+                boolean matched = op.evaluate(toEvaluate, item);
+                // Rebinding the workspace item replaces the tag used for desktop task clicks.
+                if (itemInfo instanceof TaskItemInfo taskInfo && item.getTag() == toEvaluate) {
+                    item.setTag(new TaskItemInfo(taskInfo.getTaskId(), taskInfo.getItemInfo()));
+                }
+                if (matched) {
+                    return item;
+                }
             }
         }
         return null;
