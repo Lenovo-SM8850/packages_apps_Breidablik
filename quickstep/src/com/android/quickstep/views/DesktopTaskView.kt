@@ -36,6 +36,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.android.internal.jank.Cuj.CUJ_LAUNCHER_APP_LAUNCH_FROM_RECENTS
+import com.android.launcher3.desktop.DesktopStateProvider.getDesktopState
 import com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition
 import com.android.launcher3.util.OverviewReleaseFlags.enableRecentsTransitionTuning
 import com.android.launcher3.R
@@ -480,7 +481,7 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
                 endCallback.executeAllAndDestroy()
             }
         }
-        if (desktopTask?.tasks?.none { !it.isMinimized } == true) {
+        if (areAllTasksMinimized()) {
             recentsView.switchToScreenshot {
                 recentsView.finishRecentsAnimation(
                     /* toHome= */ true,
@@ -502,6 +503,11 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     override fun launchAsStaticTile() = launchTaskWithDesktopController(animated = true)
+
+    private fun areAllTasksMinimized() = desktopTask?.tasks?.none { !it.isMinimized } == true
+
+    fun isLaunchingHome() =
+        areAllTasksMinimized() && context.getDesktopState().shouldShowHomeBehindDesktop(displayId)
 
     override fun launchWithoutAnimation(
         isQuickSwitch: Boolean,

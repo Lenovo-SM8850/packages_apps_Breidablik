@@ -92,6 +92,7 @@ import com.android.quickstep.util.MotionPauseDetector;
 import com.android.quickstep.util.RecentsOrientedState;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
+import com.android.quickstep.views.DesktopTaskView;
 import com.android.quickstep.views.TaskView;
 import com.android.systemui.shared.system.InputConsumerController;
 import com.android.wm.shell.shared.split.SplitBounds;
@@ -776,6 +777,32 @@ public abstract class AbsSwipeUpHandlerTestCase<
         when(mGestureState.useSyntheticRecentsTransition()).thenReturn(true);
         launchTaskAndComplete(mNextPageTaskView, true);
         verify(mRecentsAnimationController, never()).finish(anyBoolean(), any(), any());
+    }
+
+    @Test
+    public void testSuccessfulStartNewTask_emptyDeskLaunch_finishesRecentsAnimation() {
+        launchTaskAndComplete(emptyDesk(), false);
+        verify(mRecentsAnimationController).finish(eq(true), any(), any());
+    }
+
+    @Test
+    public void testSuccessfulStartNewTask_emptyDeskLaunch_canceledAnimation_doesNothing() {
+        launchTaskAndComplete(emptyDesk(), true);
+        verify(mRecentsAnimationController, never()).finish(anyBoolean(), any(), any());
+    }
+
+    @Test
+    public void testSuccessfulStartNewTask_syntheticAndEmptyDesk_finishesRecentsAnimation() {
+        when(mGestureState.useSyntheticRecentsTransition()).thenReturn(true);
+        launchTaskAndComplete(emptyDesk(), false);
+        verify(mRecentsAnimationController).finish(eq(true), any(), any());
+    }
+
+    private DesktopTaskView emptyDesk() {
+        DesktopTaskView desk = mock(DesktopTaskView.class);
+        when(desk.getTaskIds()).thenReturn(new int[0]);
+        when(desk.isLaunchingHome()).thenReturn(true);
+        return desk;
     }
 
     private void launchTaskAndComplete(TaskView task, boolean canceled) {

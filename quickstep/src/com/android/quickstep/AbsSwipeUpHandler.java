@@ -2436,14 +2436,14 @@ public abstract class AbsSwipeUpHandler<
      */
     @CallSuper
     protected void onRestartPreviouslyAppearedTask() {
-        // Finish the controller here, since we won't get onTaskAppeared() for a task that already
-        // appeared.
+        finishQuickSwitch(false);
+    }
+
+    private void finishQuickSwitch(boolean toHome) {
         if (mRecentsAnimationController != null) {
             mRecentsAnimationController.finish(
-                    /* toHome= */ false,
-                    /* onfinishComplete= */ null,
-                    /* reason= */ new ActiveGestureLog.CompoundString(
-                            "AbsSwipeUpHandler.onRestartPreviouslyAppearedTask"));
+                    toHome, /* onFinishComplete= */ null,
+                    new ActiveGestureLog.CompoundString("AbsSwipeUpHandler.startNewTask"));
         }
         reset();
     }
@@ -2810,10 +2810,13 @@ public abstract class AbsSwipeUpHandler<
         }
         mGestureState.updateLastStartedTaskIds(taskIds);
         boolean useSyntheticTransition = mGestureState.useSyntheticRecentsTransition();
+        boolean isLaunchingHome = taskToLaunch instanceof DesktopTaskView desk
+                && desk.isLaunchingHome();
+        boolean expectTaskLaunch = !useSyntheticTransition && !isLaunchingHome;
         boolean hasTaskPreviouslyAppeared = Arrays.stream(taskIds).anyMatch(
                         taskId -> mGestureState.getPreviouslyAppearedTaskIds()
                                 .contains(taskId));
-        if (!hasTaskPreviouslyAppeared && !useSyntheticTransition) {
+        if (!hasTaskPreviouslyAppeared && expectTaskLaunch) {
             ActiveGestureLog.INSTANCE.trackEvent(EXPECTING_TASK_APPEARED);
         }
         ActiveGestureProtoLogProxy.logStartNewTask(nextTaskLog);
@@ -2821,10 +2824,14 @@ public abstract class AbsSwipeUpHandler<
         taskToLaunch.launchWithoutAnimation(true, success -> {
             resultCallback.accept(success);
             if (success) {
-                // Synthetic transitions have no onTasksAppeared. A continued quick switch
-                // leaves completion to the next handler.
-                if (hasTaskPreviouslyAppeared || (useSyntheticTransition && !mAnimationCanceled)) {
-                    onRestartPreviouslyAppearedTask();
+                // Synthetic transitions and empty desks have no onTasksAppeared.
+                // A continued quick switch leaves completion to the next handler.
+                if (hasTaskPreviouslyAppeared || (!expectTaskLaunch && !mAnimationCanceled)) {
+                    if (hasTaskPreviouslyAppeared && !isLaunchingHome) {
+                        onRestartPreviouslyAppearedTask();
+                    } else {
+                        finishQuickSwitch(isLaunchingHome);
+                    }
                 }
             } else {
                 mContainerInterface.onLaunchTaskFailed();
