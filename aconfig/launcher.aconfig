@@ -754,12 +754,3 @@ flag {
   bug: "485781043"
 }
 
-flag {
-  name: "debounce_widget_provider_updates"
-  namespace: "launcher"
-  description: "Debounces widget provider updates to prevent MODEL_EXECUTOR thread saturation."
-  bug: "524938945"
-  metadata {
-    purpose: PURPOSE_BUGFIX
-  }
-}

@@ -40,3 +40,13 @@ flag {
   description: "Enable Search App's widget on hotseat"
   bug: "405226308"
 }
+
+flag {
+  name: "debounce_widget_provider_updates"
+  namespace: "launcher_search"
+  description: "Debounces widget provider updates to prevent MODEL_EXECUTOR thread saturation and subsequent failure to render search result icons."
+  bug: "524938945"
+  metadata {
+    purpose: PURPOSE_BUGFIX
+  }
+}
