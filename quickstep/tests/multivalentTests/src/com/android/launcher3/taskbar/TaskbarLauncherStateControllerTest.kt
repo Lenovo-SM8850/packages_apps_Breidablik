@@ -40,7 +40,6 @@ import com.android.launcher3.util.MutableListenableRef
 import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_AWAKE
 import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_WAKEFULNESS_TRANSITION
 import com.android.systemui.shared.system.QuickStepContract.SystemUiStateFlags
-import com.android.wm.shell.Flags.FLAG_ENABLE_CREATE_ANY_BUBBLE
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -98,7 +97,6 @@ class TaskbarLauncherStateControllerTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_CREATE_ANY_BUBBLE)
     fun updateStateForSysuiFlags_doubleTapPowerButton_doesNotStashTaskAndBubbleBarOnAnimationEnd() {
         initForWakeTransitionWithBubbles(SYSUI_STATE_AWAKE)
 

@@ -71,7 +71,6 @@ import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_TASKS;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_SPLIT_SELECT_ACTIVE;
 import static com.android.quickstep.views.RecentsViewUtils.DESK_EXPLODE_PROGRESS;
 import static com.android.quickstep.views.TaskView.SPLIT_ALPHA;
-import static com.android.wm.shell.Flags.enableCreateAnyBubble;
 
 import static java.util.Objects.requireNonNull;
 
@@ -717,11 +716,9 @@ public abstract class RecentsView<
         @Override
         public void onActivityRestartAttempt(ActivityManager.RunningTaskInfo task,
                 boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
-            if (enableCreateAnyBubble()) {
-                if (BubbleHelper.isAppBubbleTask(task) && mHandleTaskStackChanges) {
-                    // Remove task from recents if it moved to a bubble, but keep it running
-                    dismissTask(task.taskId, /* removeTask= */ false);
-                }
+            if (BubbleHelper.isAppBubbleTask(task) && mHandleTaskStackChanges) {
+                // Remove task from recents if it moved to a bubble, but keep it running
+                dismissTask(task.taskId, /* removeTask= */ false);
             }
         }
 

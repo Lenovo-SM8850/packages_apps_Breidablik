@@ -54,7 +54,6 @@ import com.android.launcher3.util.TestUtil.getOnTaskbarUiThread
 import com.android.quickstep.util.SingleTask
 import com.android.systemui.shared.recents.model.Task
 import com.android.window.flags.Flags.FLAG_ENABLE_PINNING_APP_WITH_CONTEXT_MENU
-import com.android.wm.shell.Flags.FLAG_ENABLE_CREATE_ANY_BUBBLE
 import com.android.wm.shell.shared.bubbles.FakeBubbleFeatureConfig
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert
@@ -436,8 +435,7 @@ class TaskbarPopupControllerTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_CREATE_ANY_BUBBLE)
-    fun getShortcuts_bubblesEnabled() {
+    fun getShortcuts_hasBubbleShortcut() {
         val itemInfo = hotseatIcon.getTag() as ItemInfo
         val systemShortcuts =
             popupController
@@ -450,21 +448,6 @@ class TaskbarPopupControllerTest {
     }
 
     @Test
-    @DisableFlags(FLAG_ENABLE_CREATE_ANY_BUBBLE)
-    fun getShortcuts_bubblesDisabled() {
-        val itemInfo = hotseatIcon.getTag() as ItemInfo
-        val systemShortcuts =
-            popupController
-                .getSystemShortcuts()
-                .map { it.getShortcut(taskbarContext, itemInfo, hotseatIcon) }
-                .toList()
-
-        val hasBubble = systemShortcuts.any { it is BubbleShortcut }
-        assertThat(hasBubble).isFalse()
-    }
-
-    @Test
-    @EnableFlags(FLAG_ENABLE_CREATE_ANY_BUBBLE)
     fun getShortcuts_bubblesNotSupported() {
         val bubbleFeatureConfig = FakeBubbleFeatureConfig()
         bubbleFeatureConfig.areAppBubblesSupported = false
