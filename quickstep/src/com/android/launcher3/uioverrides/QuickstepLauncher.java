@@ -668,6 +668,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         return splitShortcuts;
     }
 
+    // Deduplication variables to prevent repeatedly processing redundant keep-clear area calls.
+    private boolean mLastKeepClearAreaVisible = false;
+    private int mLastKeepClearAreaHeight = -1;
+
     /**
      * Recents logic that triggers when launcher state changes or launcher activity stops/resumes.
      */
@@ -680,9 +684,15 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 && isUserActive()
                 && !profile.isVerticalBarLayout()
                 && !mIsOverlayVisible;
-        SystemUiProxy.INSTANCE.get(this)
-                .setLauncherKeepClearAreaHeight(visible,
-                        profile.getHotseatProfile().getBarSizePx());
+        int height = profile.getHotseatProfile().getBarSizePx();
+        if (visible == mLastKeepClearAreaVisible
+                && (!visible || height == mLastKeepClearAreaHeight)) {
+            return;
+        }
+        mLastKeepClearAreaVisible = visible;
+        mLastKeepClearAreaHeight = height;
+
+        SystemUiProxy.INSTANCE.get(this).setLauncherKeepClearAreaHeight(visible, height);
     }
 
     @Override
