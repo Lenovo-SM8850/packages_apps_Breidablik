@@ -18,6 +18,7 @@ package com.android.launcher3.taskbar;
 import static com.android.app.animation.Interpolators.EMPHASIZED;
 import static com.android.app.animation.Interpolators.FINAL_FRAME;
 import static com.android.app.animation.Interpolators.INSTANT;
+import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
 import static com.android.launcher3.Flags.enableTaskbarUiThread;
 import static com.android.launcher3.Hotseat.ALPHA_CHANNEL_TASKBAR_ALIGNMENT;
 import static com.android.launcher3.Hotseat.ALPHA_CHANNEL_TASKBAR_STASH;
@@ -369,7 +370,14 @@ public class TaskbarLauncherStateController {
 
         mIconAlignment.finishAnimation();
 
-        updateHotseatIconAlpha(1f, ALPHA_CHANNEL_TASKBAR_ALIGNMENT);
+        // Don't update hotseat visibility when destroying taskbar while in desktop mode with home
+        // visible behind desktop windows - in this case the taskbar is expected to be recreated and
+        // hide hotseat again. Showing hotseat here would cause it to flash for split moment.
+        if (mControllers != null && !(mControllers.taskbarActivityContext.isInDesktopMode()
+                && getDesktopState(mControllers.taskbarActivityContext)
+                        .shouldShowHomeBehindDesktop(mControllers.taskbarActivityContext.getDisplayId()))) {
+            updateHotseatIconAlpha(1f, ALPHA_CHANNEL_TASKBAR_ALIGNMENT);
+        }
 
         if (mStateListenerClosable != null) {
             mStateListenerClosable.close();
