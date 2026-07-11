@@ -6,9 +6,11 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.Process
+import android.os.UserHandle
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
@@ -645,6 +647,23 @@ class LoaderTaskTest {
         verify(launcherModel).enqueueModelUpdateTask(task.capture())
         assertTrue(task.firstValue.update.extras.isDelayedInit)
     }
+
+    @Test
+    @MockUser(userType = UserType.WORK)
+    fun `loadAllApps completes and binds apps when secondary work profile throws exception`() =
+        with(bgDataModel) {
+            val launcherApps = context.spyServiceForChildren(LauncherApps::class.java) { mock() }
+            val workUser: UserHandle = contextSpy.get<MockUsersRule>().findUser { it.isWork }
+            whenever(launcherApps.getActivityList(anyOrNull<String>(), eq(workUser)))
+                .thenThrow(RuntimeException("UnavailableProfileException: Permission not granted"))
+
+            testComponent
+                .getLoaderTaskFactory()
+                .newLoaderTask("test", launcherBinder)
+                .runSyncOnBackgroundThread()
+
+            verify(launcherBinder).bindAllApps()
+        }
 
     @LauncherAppSingleton
     @Component(modules = [AllModulesForTest::class])
