@@ -17,16 +17,27 @@
 package com.android.quickstep.split
 
 import android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW
+import android.content.Context
 import android.util.Log
 import android.view.WindowManager.TRANSIT_CHANGE
 import android.window.TransitionInfo
 import android.window.TransitionInfo.Change
 import android.window.TransitionInfo.FLAG_FIRST_CUSTOM
+import com.android.quickstep.TopTaskTracker
+import com.android.quickstep.util.GroupTask
 import com.android.wm.shell.shared.TransitionUtil
 
 class SplitScreenUtils {
     companion object {
         private const val TAG = "SplitScreenUtils"
+
+        /** Returns whether the given [task] is part of running split tasks on its display. */
+        @JvmStatic
+        fun isTaskPartOfRunningSplitTask(context: Context, task: GroupTask): Boolean {
+            val runningSplitIds =
+                TopTaskTracker.INSTANCE.get(context).getRunningSplitTaskIds(task.displayId)
+            return runningSplitIds.size >= 2 && runningSplitIds.any(task::containsTask)
+        }
 
         /**
          * Given a TransitionInfo, generates the tree structure for those changes and extracts out
@@ -110,13 +121,12 @@ class SplitScreenUtils {
             }
         }
 
-
         /** @return includes only opening + [TRANSIT_CHANGE] changes and the divider */
         private fun getNonClosingChanges(transitionInfo: TransitionInfo): List<Change> {
             return transitionInfo.changes
                 .filter { change ->
-                    (TransitionUtil.isOpeningMode(change.mode) || change.mode == TRANSIT_CHANGE)
-                            && change.flags < FLAG_FIRST_CUSTOM
+                    (TransitionUtil.isOpeningMode(change.mode) || change.mode == TRANSIT_CHANGE) &&
+                        change.flags < FLAG_FIRST_CUSTOM
                 }
                 .toList()
         }

@@ -156,6 +156,9 @@ constructor(
     fun getTasks(callback: BiConsumer<List<GroupTask>, Int>, filter: Predicate<GroupTask>) =
         taskList.getTasks(loadKeysOnly = false, callback, filter)
 
+    fun getCachedSplitTaskIds(displayId: Int, stageIds: IntArray): IntArray =
+        taskList.getCachedSplitTaskIds(displayId, stageIds)
+
     /** @return Whether the provided [changeId] is the latest recent tasks list id. */
     fun isTaskListValid(changeId: Int) = taskList.isTaskListValid(changeId)
 

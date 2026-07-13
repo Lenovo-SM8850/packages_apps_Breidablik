@@ -284,6 +284,29 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
         mPinnedTaskId = INVALID_TASK_ID;
     }
 
+    /** Active split IDs, falling back to the stage representatives until recents loads. */
+    public int[] getRunningSplitTaskIds(int displayId) {
+        if (enableShellTopTaskTracking()) {
+            GroupedTaskInfo visible = mVisibleTasks.get(displayId);
+            if (visible == null || !visible.isBaseType(TYPE_SPLIT)) {
+                return new int[0];
+            }
+            return visible.getBaseGroupedTask().getTaskInfoList().stream()
+                    .mapToInt(info -> info.taskId).toArray();
+        }
+        int[] ids = getRunningSplitTaskIds();
+        for (int id : ids) {
+            TaskInfo task = CollectionsKt.firstOrNull(mOrderedTaskList, it -> it.taskId == id);
+            if (task == null || task.displayId != displayId) {
+                return new int[0];
+            }
+        }
+        // Legacy Shell callbacks describe only the two outer stages.
+        return ids.length == 2
+                ? RecentsModel.INSTANCE.get(mContext).getCachedSplitTaskIds(displayId, ids)
+                : ids;
+    }
+
     /**
      * Return the running split task ids.  Index 0 will be task in left/top position, index 1 in
      * right/bottom position, or and empty array if device is not in splitscreen.

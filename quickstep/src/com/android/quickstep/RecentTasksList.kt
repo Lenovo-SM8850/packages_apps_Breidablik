@@ -89,6 +89,11 @@ constructor(
     private var resultsBg = INVALID_RESULT
     private var resultsUi = INVALID_RESULT
 
+    // Results for the taskbar split check. Only a task order change can alter split membership, so
+    // these outlive changes of focus or appearance.
+    @Volatile private var splitResults = INVALID_RESULT
+    @Volatile private var taskOrderChangeId: Int = 1
+
     private var recentTasksChangedListener: RecentTasksChangedListener? = null
 
     // Track displays that belong to virtual devices. Tasks on such displays are treated as if
@@ -225,6 +230,8 @@ constructor(
             val loadResult = resultsBg
             mainThreadExecutor.execute {
                 resultsUi = loadResult
+                // A failed load says nothing about split membership
+                if (loadResult !== INVALID_RESULT) splitResults = loadResult
                 Log.d(TAG, "getTasks - updating mResultsUi: ${resultsUi.requestId}")
                 if (callback != null) {
                     // filter the tasks if needed before passing them into the callback
@@ -237,6 +244,24 @@ constructor(
         return requestLoadId
     }
 
+    /** Match both visible stage representatives before using the other leaves on the taskbar. */
+    fun getCachedSplitTaskIds(displayId: Int, stageIds: IntArray): IntArray {
+        val snapshot = splitResults
+        if (snapshot.requestId < taskOrderChangeId) return stageIds
+        for (group in snapshot) {
+            if (
+                group is SplitTask &&
+                    group.isMultiSplit &&
+                    group.displayId == displayId &&
+                    group.tasks[0].key.id == stageIds[0] &&
+                    group.tasks[1].key.id == stageIds[1]
+            ) {
+                return IntArray(group.tasks.size) { group.tasks[it].key.id }
+            }
+        }
+        return stageIds
+    }
+
     /** @return Whether the provided [changeId] is the latest recent tasks list id. */
     @Synchronized fun isTaskListValid(changeId: Int): Boolean = this.changeId == changeId
 
@@ -247,16 +272,17 @@ constructor(
      *   which aspects of recent tasks changed.
      */
     fun onRecentTasksChanged(updatedFlags: Int) {
-        invalidateLoadedTasks()
+        invalidateLoadedTasks((updatedFlags and IRecentTasksListener.FLAG_TASK_ORDER) != 0)
         recentTasksChangedListener?.onRecentTasksChanged(updatedFlags)
     }
 
     @Synchronized
-    private fun invalidateLoadedTasks() {
+    private fun invalidateLoadedTasks(taskOrderChanged: Boolean) {
         Log.d(TAG, "invalidateLoadedTasks - previous requestLoadId: ${resultsBg.requestId}")
         lightweightBackgroundExecutor.execute { resultsBg = INVALID_RESULT }
         resultsUi = INVALID_RESULT
         changeId++
+        if (taskOrderChanged) taskOrderChangeId = changeId
     }
 
     /** Sets a listener for running tasks */
