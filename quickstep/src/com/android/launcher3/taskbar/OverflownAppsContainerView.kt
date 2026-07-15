@@ -16,6 +16,7 @@
 package com.android.launcher3.taskbar
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.Gravity
@@ -28,8 +29,10 @@ import androidx.core.view.setPadding
 import androidx.core.view.updatePadding
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.Flags.enableCursorDrivenWorkflows
+import com.android.launcher3.Flags.enableFocusRings
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.keyboard.ViewGroupFocusHelper
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.popup.ArrowPopup
@@ -48,6 +51,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private lateinit var content: LinearLayout
     private var overflownApps = emptyList<ItemInfo>()
     private val viewCache = ViewCache()
+    private val focusIndicatorHelper = if (enableFocusRings()) ViewGroupFocusHelper(this) else null
 
     private val spacing: Int =
         resources.getDimensionPixelSize(R.dimen.overflown_apps_container_spacing)
@@ -68,6 +72,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     fun init(icon: TaskbarOverflowView, callbacks: TaskbarViewCallbacks) {
         isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
         overflowIcon = icon
         viewCallbacks = callbacks
         content = findViewById(R.id.overflown_content)
@@ -87,6 +92,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             iconView.setOnClickListener(null)
             iconView.setOnLongClickListener(null)
             iconView.setOnHoverListener(null)
+            iconView.setOnFocusChangeListener(null)
             iconView.tag = null
 
             viewCache.recycleView(iconView.sourceLayoutResId, iconView)
@@ -113,6 +119,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         icon.setOnClickListener(viewCallbacks.iconOnClickListener)
         icon.setOnLongClickListener(viewCallbacks.iconOnLongClickListener)
         icon.setOnHoverListener(TaskbarHoverToolTipController(mActivityContext, this, icon))
+        if (enableFocusRings()) {
+            icon.setOnFocusChangeListener(focusIndicatorHelper)
+        }
         if (enableCursorDrivenWorkflows()) {
             (icon as? CustomTouchDelegate)?.customActionsListener =
                 viewCallbacks.iconCustomActionsListener
@@ -125,6 +134,11 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             }
 
         return icon
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        focusIndicatorHelper?.draw(canvas)
     }
 
     private fun inflateApps() {

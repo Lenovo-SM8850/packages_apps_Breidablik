@@ -232,6 +232,7 @@ class TaskbarPinnedAppIconContainer(context: Context) :
             taskbarIconsContainerOverflowHelper.setUpCallbacks(
                 hoverListener = this,
                 overflowClickListeners = this,
+                focusChangeListener = activityContext.dragLayer.focusIndicatorHelper,
             )
         }
     }

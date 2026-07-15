@@ -16,9 +16,11 @@
 
 package com.android.launcher3.taskbar.customization.overflow
 
+import android.view.View.OnFocusChangeListener
 import android.view.ViewGroup
 import androidx.core.view.contains
 import androidx.core.view.setPadding
+import com.android.launcher3.Flags.enableFocusRings
 import com.android.launcher3.taskbar.TaskbarOverflowView
 import com.android.launcher3.taskbar.TaskbarOverflowView.OverflowType
 import com.android.launcher3.taskbar.customization.enums.OverflowIconPosition
@@ -65,6 +67,7 @@ private constructor(
     fun setUpCallbacks(
         hoverListener: TaskbarIconsContainerHoverListener,
         overflowClickListeners: TaskbarIconsContainerOverflowClickListeners,
+        focusChangeListener: OnFocusChangeListener?,
     ) {
         taskbarContainerOverflowView.setOnClickListener(
             overflowClickListeners.overflowIconClickListener
@@ -74,6 +77,9 @@ private constructor(
         taskbarContainerOverflowView.setOnHoverListener(
             hoverListener.getHoverListener(taskbarContainerOverflowView)
         )
+        if (enableFocusRings()) {
+            taskbarContainerOverflowView.setOnFocusChangeListener(focusChangeListener)
+        }
     }
 
     private fun maybeAddPinOverflowView(itemMarginLeftRight: Int) {
@@ -115,6 +121,9 @@ private constructor(
                     taskbarIconViewSize,
                     taskbarIconPadding,
                 )
+            if (enableFocusRings()) {
+                taskbarContainerOverflowView.defaultFocusHighlightEnabled = false
+            }
 
             return TaskbarIconsContainerOverflowViewHelper(
                 taskbarIconViewSize,
