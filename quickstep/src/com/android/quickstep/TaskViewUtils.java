@@ -36,6 +36,7 @@ import static com.android.launcher3.QuickstepTransitionManager.RECENTS_DESK_LAUN
 import static com.android.launcher3.QuickstepTransitionManager.RECENTS_LAUNCH_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.SPLIT_DIVIDER_ANIM_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.SPLIT_LAUNCH_DURATION;
+import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
 import static com.android.launcher3.Utilities.getDescendantCoordRelativeToAncestor;
 import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
 import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT;
@@ -95,6 +96,7 @@ import com.android.quickstep.views.GroupedTaskView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskView;
+import com.android.quickstep.window.RecentsWindowManager;
 import com.android.systemui.animation.RemoteAnimationTargetCompat;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
@@ -284,7 +286,23 @@ public final class TaskViewUtils {
         for (RemoteTargetHandle remoteTargetHandle : remoteTargetHandles) {
             remoteTargetHandle.getTaskViewSimulator().getOrientationState()
                     .setRecentsRotation(recentsActivityRotation);
-            remoteTargetHandle.getTransformParams().setSyncTransactionApplier(applier);
+            TransformParams params = remoteTargetHandle.getTransformParams();
+            params.setSyncTransactionApplier(applier);
+
+            if (container instanceof RecentsWindowManager) {
+                final boolean showHome = taskView instanceof DesktopTaskView
+                        && getDesktopState(context)
+                                .shouldShowHomeBehindDesktop(taskView.getDisplayId());
+                final Matrix homeMatrix = new Matrix();
+                params.setHomeBuilderProxy((builder, app, transformParams) -> {
+                    homeMatrix.setScale(1f, 1f, app.localBounds.exactCenterX(),
+                            app.localBounds.exactCenterY());
+                    // Hide Home task when launching into apps where Home isn't visible.
+                    builder.setMatrix(homeMatrix)
+                            .setAlpha(showHome ? 1f : 0f)
+                            .setShow();
+                });
+            }
         }
 
         RemoteTargetHandle[] topMostSimulators = null;
