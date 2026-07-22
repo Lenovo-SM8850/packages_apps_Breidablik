@@ -532,7 +532,8 @@ object InputConsumerUtils {
             containerInterface.isStarted() &&
                 (runningTask?.isRootChooseActivity == true ||
                     (enableDismissWidgetPickerAsSystemDialog() &&
-                        widgetPickerTracker.isWidgetPickerOpen()))
+                        widgetPickerTracker.isWidgetPickerOpen() &&
+                        !deviceState.isGestureBlockedTask(runningTask)))
 
         if (!Flags.enableShellTopTaskTracking()) {
             // In the case where we are in an excluded, translucent overlay, ignore it and treat the
