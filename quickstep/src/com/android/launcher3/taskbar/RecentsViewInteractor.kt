@@ -211,4 +211,19 @@ class RecentsViewInteractor(private val recentsView: RecentsView<*, *>) {
     }
 
     @AnyThread fun isSplitSelectionActive() = recentsView.isSplitSelectionActive
+
+    /** Filters out the initial task ID from the list of tasks if split selection is active. */
+    @AnyThread
+    fun filterOutInitialSplitTask(tasks: List<Task>, callback: (List<Task>) -> Unit) {
+        mainExecutor.execute {
+            val initialId = initialTaskId
+            val filteredTasks =
+                if (initialId == -1 || !isSplitSelectionActive()) {
+                    tasks
+                } else {
+                    tasks.filter { it.key.id != initialId }
+                }
+            getTaskbarUiThread().execute { callback(filteredTasks) }
+        }
+    }
 }

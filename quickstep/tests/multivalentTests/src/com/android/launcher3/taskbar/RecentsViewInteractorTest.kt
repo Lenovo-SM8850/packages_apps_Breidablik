@@ -20,7 +20,9 @@ import android.content.Intent
 import android.window.RemoteTransition
 import androidx.compose.ui.input.key.key
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.launcher3.taskbar.TaskbarControllerTestUtil.waitForIdleSync
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.SplitConfigurationOptions
 import com.android.launcher3.util.TestUtil
 import com.android.quickstep.split.SplitSelectStateController
@@ -28,6 +30,7 @@ import com.android.quickstep.util.SplitTask
 import com.android.quickstep.views.RecentsView
 import com.android.systemui.shared.recents.model.Task
 import com.android.wm.shell.shared.split.SplitScreenConstants
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,5 +197,39 @@ class RecentsViewInteractorTest : TaskbarBaseTestCase() {
             verify(splitSelectStateController, never())
                 .launchExistingSplitPair(any(), any(), any(), any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun filterOutInitialSplitTask_whenSplitSelectionActive_filtersOutInitialTaskId() {
+        val initialTaskId = 1
+        whenever(recentsView.isSplitSelectionActive).thenReturn(true)
+        whenever(splitSelectStateController.getInitialTaskId()).thenReturn(initialTaskId)
+
+        val task1 = Task(Task.TaskKey(initialTaskId, 0, Intent(), null, 0, 0L, 0L, null, null))
+        val task2 = Task(Task.TaskKey(2, 0, Intent(), null, 0, 0L, 0L, null, null))
+        val tasks = listOf(task1, task2)
+
+        var result: List<Task>? = null
+        recentsViewInteractor.filterOutInitialSplitTask(tasks) { result = it }
+
+        MAIN_EXECUTOR.waitForIdleSync()
+        getTaskbarUiThread().waitForIdleSync()
+        assertEquals(listOf(task2), result)
+    }
+
+    @Test
+    fun filterOutInitialSplitTask_whenSplitSelectionInactive_returnsAllTasks() {
+        whenever(recentsView.isSplitSelectionActive).thenReturn(false)
+
+        val task1 = Task(Task.TaskKey(1, 0, Intent(), null, 0, 0L, 0L, null, null))
+        val task2 = Task(Task.TaskKey(2, 0, Intent(), null, 0, 0L, 0L, null, null))
+        val tasks = listOf(task1, task2)
+
+        var result: List<Task>? = null
+        recentsViewInteractor.filterOutInitialSplitTask(tasks) { result = it }
+
+        MAIN_EXECUTOR.waitForIdleSync()
+        getTaskbarUiThread().waitForIdleSync()
+        assertEquals(tasks, result)
     }
 }

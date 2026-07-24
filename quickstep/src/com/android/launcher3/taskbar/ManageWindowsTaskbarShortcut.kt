@@ -68,6 +68,7 @@ class ManageWindowsTaskbarShortcut<T>(
     override fun onClick(v: View?) {
         val targetPackage = itemInfo?.getTargetPackage()
         val targetUserId = itemInfo?.user?.identifier
+        val recentsViewInteractor = controllers.uiController.recentsViewInteractor
         val isTargetPackageTask: (Task) -> Boolean = { task ->
             task.key?.packageName == targetPackage && task.key.userId == targetUserId
         }
@@ -83,11 +84,20 @@ class ManageWindowsTaskbarShortcut<T>(
             val packageTasks =
                 (packageDesktopTasks + nonDesktopPackageTasks).distinctBy { it.key.id }
 
-            // Since fetching thumbnails is asynchronous, use `awaitedTaskIds` to gate until the
-            // tasks are ready to display
-            val awaitedTaskIds = packageTasks.map { it.key.id }.toMutableSet()
+            val onTasksFiltered = { filteredTasks: List<Task> ->
+                if (filteredTasks.isNotEmpty()) {
+                    // Since fetching thumbnails is asynchronous, use `awaitedTaskIds` to gate until
+                    // the tasks are ready to display
+                    val awaitedTaskIds = filteredTasks.map { it.key.id }.toMutableSet()
+                    createAndShowTaskShortcutView(filteredTasks, awaitedTaskIds)
+                }
+            }
 
-            createAndShowTaskShortcutView(packageTasks, awaitedTaskIds)
+            if (recentsViewInteractor != null) {
+                recentsViewInteractor.filterOutInitialSplitTask(packageTasks, onTasksFiltered)
+            } else {
+                onTasksFiltered(packageTasks)
+            }
         }
     }
 
