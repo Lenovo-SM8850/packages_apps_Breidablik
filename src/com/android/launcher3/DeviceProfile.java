@@ -23,7 +23,6 @@ import static com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_UR
 import static com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE;
 import static com.android.launcher3.testing.shared.ResourceUtils.pxFromDp;
 import static com.android.systemui.shared.Flags.enableRecentsInTaskbar;
-import static com.android.wm.shell.Flags.enableBubbleBar;
 
 import static java.lang.Math.max;
 
@@ -1712,8 +1711,7 @@ public class DeviceProfile {
      * Returns whether Taskbar and Hotseat should adjust horizontally on bubble bar location update.
      */
     public boolean shouldAdjustHotseatOnNavBarLocationUpdate(Context context) {
-        return enableBubbleBar()
-                && !DisplayController.getNavigationMode(context).hasGestures;
+        return !DisplayController.getNavigationMode(context).hasGestures;
     }
 
     /** Returns hotseat translation X for the bubble bar position. */

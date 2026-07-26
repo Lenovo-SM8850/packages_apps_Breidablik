@@ -23,7 +23,6 @@ import com.android.launcher3.taskbar.TaskbarControllerTestUtil.runOnTaskbarUiThr
 import com.android.launcher3.taskbar.rules.TaskbarUnitTestRule
 import com.android.launcher3.taskbar.rules.TaskbarWindowSandboxContext
 import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_IME_VISIBLE
-import com.android.wm.shell.Flags.FLAG_ENABLE_BUBBLE_BAR
 import com.android.wm.shell.Flags.FLAG_FIX_BUBBLE_BAR_STASHING_WITH_HARDWARE_KEYBOARD
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -31,7 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-@EnableFlags(FLAG_ENABLE_BUBBLE_BAR)
+
 class BubbleBarControllerTest {
 
     @get:Rule(order = 0) val setFlagsRule = SetFlagsRule()
