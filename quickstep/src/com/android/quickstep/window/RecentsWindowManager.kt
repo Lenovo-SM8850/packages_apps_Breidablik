@@ -517,10 +517,12 @@ constructor(
                         .reparent(recentsWindowSurface, overviewOverlay)
                         .show(recentsWindowSurface)
 
-                getHomeTaskOverlay()?.let { homeOverlay ->
-                    // Use an arbitrarily large z-order since the home task can have multiple
-                    // child tasks
-                    transaction.setRelativeLayer(overviewOverlay, homeOverlay, 1000)
+                if (!Flags.reparentOverviewOverlayOnHomeTaskOverlay()) {
+                    getHomeTaskOverlay()?.let { homeOverlay ->
+                        // Use an arbitrarily large z-order since the home task can have multiple
+                        // child tasks
+                        transaction.setRelativeLayer(overviewOverlay, homeOverlay, 1000)
+                    }
                 }
 
                 transaction.apply(true)
