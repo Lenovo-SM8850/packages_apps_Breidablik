@@ -435,7 +435,8 @@ public interface ActivityContext extends SavedStateRegistryOwner {
      * Safely starts an activity.
      *
      * @param v View starting the activity.
-     * @param intent Base intent being launched.
+     * @param intent Base intent being launched. Note that this can be different from what the
+     * item defines (e.g. secondary actions launched from a shortcut).
      * @param item Item associated with the view.
      * @return RunnableList for listening for animation finish if the activity was properly
      *         or started, {@code null} if the launch finished
@@ -450,10 +451,11 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             return null;
         }
 
-        boolean isShortcut = (item instanceof WorkspaceItemInfo)
+        boolean isShortcutLaunch = (item instanceof WorkspaceItemInfo)
                 && item.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
-                && !((WorkspaceItemInfo) item).isPromise();
-        if (isShortcut && !WIDGETS_ENABLED) {
+                && !((WorkspaceItemInfo) item).isPromise()
+                && intent.filterEquals(item.getIntent());
+        if (isShortcutLaunch && !WIDGETS_ENABLED) {
             return null;
         }
         ActivityOptionsWrapper options = v != null ? getActivityLaunchOptions(v, item)
@@ -467,7 +469,7 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             intent.setSourceBounds(Utilities.getViewBounds(v));
         }
         try {
-            if (isShortcut && intent.getPackage() != null) {
+            if (isShortcutLaunch && intent.getPackage() != null) {
                 String id = ((WorkspaceItemInfo) item).getDeepShortcutId();
                 String packageName = intent.getPackage();
                 ((Context) this).getSystemService(LauncherApps.class).startShortcut(
