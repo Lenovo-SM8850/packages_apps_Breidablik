@@ -423,10 +423,7 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                 debugTouchableRegion.lastSetTouchableReason = SYSTEM_DRAG_TO_TASKBAR_IN_PROGRESS
             }
         } else if (context.isTaskbarWindowFullscreen) {
-            // Intercept entire fullscreen window.
-            touchableInsets = TOUCHABLE_INSETS_FRAME
-            debugTouchableRegion.lastSetTouchableReason = FULLSCREEN_TASKBAR_WINDOW
-            context.dragLayer.getBoundsInWindow(debugTouchableRegion.lastSetTouchableBounds, false)
+            touchableInsets = handleFullscreenTaskbarTouchability(insetsInfo)
         } else if (
             controllers.taskbarViewController.areIconsVisible() ||
                 context.isNavBarKidsModeActive ||
@@ -483,6 +480,28 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
         insetsInfo.setTouchableInsets(touchableInsets)
         debugTouchableRegion.lastSetTouchableInsets = touchableInsets
         debugTouchableRegion.lastSetTouchableBounds.set(insetsInfo.touchableRegion.bounds)
+    }
+
+    private fun handleFullscreenTaskbarTouchability(
+        insetsInfo: ViewTreeObserver.InternalInsetsInfo
+    ): Int {
+        debugTouchableRegion.lastSetTouchableReason = FULLSCREEN_TASKBAR_WINDOW
+        if (context.shouldExcludeStatusBarFromFullscreenTouchableRegion()) {
+            // Intercept the entire screen except the status bar so that status bar taps can be
+            // received by SystemUI.
+            insetsInfo.touchableRegion.set(
+                0,
+                context.deviceProfile.deviceProperties.insets.top,
+                context.deviceProfile.deviceProperties.widthPx,
+                context.deviceProfile.deviceProperties.heightPx,
+            )
+            debugTouchableRegion.lastSetTouchableBounds.set(insetsInfo.touchableRegion.bounds)
+            return TOUCHABLE_INSETS_REGION
+        } else {
+            // Intercept entire window (needed for drag gestures to capture all touches).
+            context.dragLayer.getBoundsInWindow(debugTouchableRegion.lastSetTouchableBounds, false)
+            return TOUCHABLE_INSETS_FRAME
+        }
     }
 
     /** Draws the last set touchableRegion as a red rectangle onto the given Canvas. */
