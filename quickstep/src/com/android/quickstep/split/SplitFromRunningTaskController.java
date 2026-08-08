@@ -49,6 +49,7 @@ import android.window.WindowContainerTransaction;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.R;
 import com.android.launcher3.anim.PendingAnimation;
@@ -173,7 +174,8 @@ public class SplitFromRunningTaskController {
      */
     public void enterSplitSelect(ActivityManager.RunningTaskInfo taskInfo,
             int splitPosition, Rect taskBounds, StatsLogManager.EventEnum logEvent,
-            boolean startRecents, @Nullable WindowContainerTransaction withRecentsWct) {
+            boolean startRecents, @Nullable WindowContainerTransaction withRecentsWct,
+            boolean skipHomeRevealAnimation) {
         Log.v(TAG, "enterSplitSelect, startRecents=" + startRecents);
 
         mTaskInfo = taskInfo;
@@ -209,13 +211,16 @@ public class SplitFromRunningTaskController {
                         RecentsAnimationTargets targets,
                         @Nullable TransitionInfo transitionInfo) {
                     mRecentsAnimationController = controller;
-                    animation.start(targets, () ->
-                            controller.finish(
-                                    /* toHome= */ true,
-                                    updateTaskbarRunnable,
-                                    /* sendUserLeaveHint= */ false,
-                                    /* reason= */ new ActiveGestureLog.CompoundString(
-                                            "SplitSelectStateController.enterSplitController")));
+                    animation.start(targets,
+                            () -> {
+                                controller.finish(
+                                        true /* toHome= */ ,
+                                        updateTaskbarRunnable,
+                                        false /* sendUserLeaveHint= */,
+                                        new ActiveGestureLog.CompoundString(
+                                                "SplitSelectStateController.enterSplitController"));
+                            },
+                            false /* skipHomeRevealAnimation */);
                 }
             });
 
@@ -239,7 +244,7 @@ public class SplitFromRunningTaskController {
                                 displayId);
             });
         } else {
-            animation.start(/* targets= */null, updateTaskbarRunnable);
+            animation.start(/* targets= */null, updateTaskbarRunnable, skipHomeRevealAnimation);
         }
     }
 
@@ -268,7 +273,8 @@ public class SplitFromRunningTaskController {
 
         void start(
                 @Nullable RecentsAnimationTargets targets,
-                @NonNull Runnable finishController) {
+                @NonNull Runnable finishController,
+                boolean skipHomeRevealAnimation) {
             mSplitSelectStateController.setInitialTaskSelect(mTaskInfo, mSplitPosition,
                     null, mLogEvent);
             if (mRecentsWindowManager != null) {
@@ -330,7 +336,7 @@ public class SplitFromRunningTaskController {
             });
             anim.add(mSplitSelectStateController.getSplitAnimationController()
                     .getShowSplitInstructionsAnim(mContainer).buildAnim());
-            if (mContainer instanceof QuickstepLauncher) {
+            if (mContainer instanceof QuickstepLauncher && !skipHomeRevealAnimation) {
                 // TODO: b/438065072 - Support createHomeRevealAnimation in non-default display
                 //  when there is no launcher.
                 anim.add(createHomeRevealAnimation());
@@ -417,7 +423,8 @@ public class SplitFromRunningTaskController {
      * Wrapper for the ISplitSelectListener stub to prevent lingering references to the launcher
      * activity via the controller.
      */
-    private static class SplitSelectListenerImpl extends ISplitSelectListener.Stub {
+    @VisibleForTesting
+    static class SplitSelectListenerImpl extends ISplitSelectListener.Stub {
 
         private final SplitFromRunningTaskController mController;
 
@@ -428,7 +435,8 @@ public class SplitFromRunningTaskController {
         @Override
         public void onRequestSplitSelect(ActivityManager.RunningTaskInfo taskInfo,
                 int splitPosition, Rect taskBounds, boolean startRecents,
-                @Nullable WindowContainerTransaction withRecentsWct) {
+                @Nullable WindowContainerTransaction withRecentsWct,
+                boolean skipHomeRevealAnimation) {
             if (!mController.ableToStartSplitSelectAnimation(taskInfo)) {
                 Log.v(TAG, "onRequestSplitSelect, controller not able to start "
                         + "animation for taskId: " + taskInfo.taskId);
@@ -447,7 +455,7 @@ public class SplitFromRunningTaskController {
                             : LAUNCHER_KEYBOARD_SHORTCUT_SPLIT_RIGHT_BOTTOM;
                 }
                 mController.enterSplitSelect(taskInfo, splitPosition, taskBounds,
-                        logEvent, startRecents, withRecentsWct);
+                        logEvent, startRecents, withRecentsWct, skipHomeRevealAnimation);
             });
         }
     }
