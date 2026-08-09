@@ -754,3 +754,12 @@ flag {
   bug: "485781043"
 }
 
+flag {
+  name: "enable_taskbar_dropped_pinned_apps_in_recents"
+  namespace: "launcher"
+  description: "Includes hotseat icons truncated from hotseat in taskbar recents."
+  bug: "544461356"
+  metadata {
+    purpose: PURPOSE_BUGFIX
+  }
+}
