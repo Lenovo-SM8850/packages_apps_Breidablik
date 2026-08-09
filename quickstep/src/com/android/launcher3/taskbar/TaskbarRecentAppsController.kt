@@ -605,9 +605,8 @@ class TaskbarRecentAppsController(
             return emptyList()
         }
         // Remove the current task.
-        val allRecentTasks = allRecentTasks.subList(0, allRecentTasks.size - 1)
-        var nextShownTasks =
-            dedupeHotseatTasks(allRecentTasks, shownHotseatItems).filterNot {
+        val candidates =
+            allRecentTasks.dropLast(1).filterNot {
                 it is SplitTask &&
                     it.isMultiSplit &&
                     it.tasks.any { task ->
@@ -617,11 +616,24 @@ class TaskbarRecentAppsController(
                         )
                     }
             }
-        if (nextShownTasks.size > MAX_RECENT_TASKS) {
-            // Remove any tasks older than MAX_RECENT_TASKS.
-            nextShownTasks =
-                nextShownTasks.subList(nextShownTasks.size - MAX_RECENT_TASKS, nextShownTasks.size)
-        }
+        // Reserve current recent slots before deduplication. If fewer survive, extra pins
+        // become visible and can only reduce the count further (at most MAX_RECENT_TASKS).
+        // Keep the complete hotseat for rendering and for subsequent recents changes.
+        var slots = minOf(MAX_RECENT_TASKS, candidates.size)
+        var nextShownTasks: List<GroupTask>
+        do {
+            val hidden =
+                if (Flags.enableTaskbarDroppedPinnedAppsInRecents()) {
+                    controllers.taskbarViewController.getHiddenPinnedIconCount(
+                        slots,
+                        shownHotseatItems.size,
+                    )
+                } else 0
+            val visiblePins = shownHotseatItems.dropLast(hidden)
+            nextShownTasks = dedupeHotseatTasks(candidates, visiblePins).takeLast(MAX_RECENT_TASKS)
+            if (hidden == 0 || nextShownTasks.size == slots) break
+            slots = nextShownTasks.size
+        } while (slots > 0)
 
         // Reuse matching previous GroupTasks, which may already tag a View and/or have BitmapInfo.
         val prevTasksSet = shownTasks.toSet()

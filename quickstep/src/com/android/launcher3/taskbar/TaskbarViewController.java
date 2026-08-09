@@ -1637,6 +1637,10 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
         return animator;
     }
 
+    int getHiddenPinnedIconCount(int recentCount, int pinnedCount) {
+        return mTaskbarView.getIgnoreCountForTaskbarIcons(recentCount, pinnedCount);
+    }
+
     /** Returns the number of pinned Taskbar icons to ignore/hide outside desktop mode. */
     public int getIgnorePinnedIconCountForNonDesktop() {
         return mTaskbarView.getIgnoreTaskbarIconCount();

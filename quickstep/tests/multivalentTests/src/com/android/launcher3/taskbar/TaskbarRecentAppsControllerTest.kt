@@ -53,6 +53,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.TaskItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.taskbar.TaskbarRecentAppsController.TaskState
+import com.android.launcher3.taskbar.customization.TaskbarSpecsEvaluator
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.LauncherMultivalentJUnit
 import com.android.launcher3.util.ListenableStream
@@ -120,6 +121,7 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
     @Mock private lateinit var mockDeviceProperties: DeviceProperties
     @Mock private lateinit var mockDeviceTaskbarConfiguration: TaskbarConfiguration
     @Mock private lateinit var mockDesktopModeCompatPolicy: DesktopModeCompatPolicy
+    @Mock private lateinit var mockTaskbarSpecsEvaluator: TaskbarSpecsEvaluator
 
     private var taskListChangeId: Int = 1
 
@@ -146,6 +148,8 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
         whenever(mockContext.getResources()).thenReturn(mockResources)
         whenever(mockResources.getBoolean(R.bool.config_isDesktopModeSupported)).thenReturn(true)
         whenever(taskbarActivityContext.deviceProfile).thenReturn(mockDeviceProfile)
+        whenever(taskbarActivityContext.taskbarSpecsEvaluator).thenReturn(mockTaskbarSpecsEvaluator)
+        whenever(mockTaskbarSpecsEvaluator.numShownHotseatIcons).thenReturn(6)
         whenever(mockDeviceProfile.deviceProperties).thenReturn(mockDeviceProperties)
         whenever(mockDeviceProperties.taskbarConfiguration)
             .thenReturn(mockDeviceTaskbarConfiguration)
@@ -692,6 +696,27 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
 
         // The other task of the same package is not in recentShownTasks
         assertThat(recentShownTasks).isEmpty()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_TASKBAR_DROPPED_PINNED_APPS_IN_RECENTS)
+    fun dedupeHotseatTasks_truncatedHotseatItem_shownInRecents() {
+        recentAppsController.canShowRecentApps = true
+        setInDesktopMode(false)
+        whenever(taskbarViewController.getHiddenPinnedIconCount(1, 2)).thenReturn(1)
+        whenever(taskbarViewController.getHiddenPinnedIconCount(2, 2)).thenReturn(1)
+
+        val item1 = createItemInfo(HOTSEAT_PACKAGE_1)
+        val item2 = createItemInfo(HOTSEAT_PACKAGE_2) // Truncated item.
+        recentAppsController.updateHotseatItemInfos(arrayOf(item1, item2))
+
+        updateRecentTasks(
+            runningTasks = emptyList(),
+            recentTaskPackages = listOf(HOTSEAT_PACKAGE_2, RECENT_PACKAGE_1)
+        )
+        val renderItems = recentAppsController.updateHotseatItemInfos(arrayOf(item1, item2))
+        assertThat(renderItems).asList().containsExactly(item1, item2).inOrder()
+        assertThat(recentShownTasks.map { it.key.packageName }).contains(HOTSEAT_PACKAGE_2)
     }
 
     @Test
