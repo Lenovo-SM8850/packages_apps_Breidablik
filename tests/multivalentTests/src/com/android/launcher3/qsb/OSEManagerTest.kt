@@ -30,17 +30,19 @@ import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.R
+import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
+import com.android.launcher3.logging.DumpManager
 import com.android.launcher3.pm.InstallSessionHelper
 import com.android.launcher3.pm.InstallSessionTracker
 import com.android.launcher3.pm.PackageInstallInfo
 import com.android.launcher3.pm.PackageInstallInfo.Companion.STATUS_INSTALLED
+import com.android.launcher3.qsb.OSEManager.Companion.OSE_LOOPER
 import com.android.launcher3.qsb.OSEManager.Companion.OVERLAY_ACTION
 import com.android.launcher3.qsb.OSEManager.OSEInfo
 import com.android.launcher3.testutil.rule.LazyInitRule.Companion.lazyRule
-import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.SandboxApplication
-import com.android.launcher3.util.SecureStringObserver
 import com.android.launcher3.util.TestUtil
 import com.google.common.truth.Truth.assertThat
 import org.junit.After
@@ -74,7 +76,7 @@ class OSEManagerTest {
 
     private val context: SandboxApplication by contextRule
 
-    private val settingsObserver: SecureStringObserver = mock()
+    private val searchRoleApi: SearchRoleApi = mock()
     private val installSessionHelper: InstallSessionHelper = mock()
     private lateinit var launcherApps: LauncherApps
     private lateinit var searchManager: SearchManager
@@ -82,8 +84,9 @@ class OSEManagerTest {
     private val installSessionTracker: InstallSessionTracker = mock()
     private val mockInstallSessionInfo: PackageInstaller.SessionInfo = mock()
     private val appInfoInstalled = ApplicationInfo()
+    private val singletonTracker by lazy { context.appComponent.daggerSingletonTracker }
     private val oseManager: OSEManager by lazy {
-        OSEManager(context, settingsObserver, installSessionHelper, UI_HELPER_EXECUTOR)
+        OSEManager(context, searchRoleApi, installSessionHelper, singletonTracker, DumpManager())
     }
     val sessionTrackerCaptor = argumentCaptor<OSEManager.SessionTrackerCallback>()
     private lateinit var res: Resources
@@ -93,8 +96,8 @@ class OSEManagerTest {
 
     @After
     fun tearDown() {
-        oseManager.close()
-        UI_HELPER_EXECUTOR.submit {}.get()
+        TestUtil.runOnExecutorSync(MAIN_EXECUTOR) { singletonTracker.close() }
+        OSE_LOOPER.submit {}.get()
         listenableRefClosable.close()
     }
 
@@ -108,8 +111,11 @@ class OSEManagerTest {
         doReturn(emptyArray<String>())
             .whenever(res)
             .getStringArray(eq(R.array.supported_overlay_apps))
-        listenableRefClosable = oseManager.oseInfo.forEach(UI_HELPER_EXECUTOR, mockCallback)
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) {}
+        doReturn(SafeCloseable {})
+            .whenever(searchRoleApi)
+            .registerHolderChangeListener(any(), any())
+        listenableRefClosable = oseManager.oseInfo.forEach(OSE_LOOPER, mockCallback)
+        TestUtil.runOnExecutorSync(OSE_LOOPER) {}
         reset(mockCallback)
         appInfoInstalled.isArchived = false
         appInfoInstalled.flags = ApplicationInfo.FLAG_INSTALLED
@@ -128,9 +134,9 @@ class OSEManagerTest {
 
     @Test
     fun testOseSettingsIsNull() {
-        doReturn(null).whenever(settingsObserver).getValue()
+        doReturn(null).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(BING_PKG)
         verifyNoInteractions(installSessionHelper)
@@ -138,7 +144,7 @@ class OSEManagerTest {
 
     @Test
     fun testOseSettingsIsNull_defaultSearchPackageDisabled() {
-        doReturn(null).whenever(settingsObserver).getValue()
+        doReturn(null).whenever(searchRoleApi).getRoleHolder()
         val appInfoDisabled = ApplicationInfo()
         appInfoDisabled.enabled = false
         launcherApps = context.spyService(LauncherApps::class.java)
@@ -146,7 +152,7 @@ class OSEManagerTest {
             .whenever(launcherApps)
             .getApplicationInfo(eq(BING_PKG), anyInt(), eq(Process.myUserHandle()))
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(null)
         verifyNoInteractions(installSessionHelper)
@@ -154,9 +160,9 @@ class OSEManagerTest {
 
     @Test
     fun `overlay null when supported_overlay_apps is empty`() {
-        doReturn(BING_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(BING_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(BING_PKG)
         assertThat(oseManager.oseInfo.value.overlayTarget).isNull()
@@ -164,13 +170,13 @@ class OSEManagerTest {
 
     @Test
     fun `overlay fallback to first entry in supported_overlay_apps for unsupported overlay`() {
-        doReturn(BING_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(BING_PKG)).whenever(searchRoleApi).getRoleHolder()
         context.packageManager.mockOverlayResolution(DUCK_PKG, mockResolverInfo(DUCK_PKG))
         doReturn(arrayOf(DUCK_PKG, GOOGLE_PACKAGE))
             .whenever(res)
             .getStringArray(eq(R.array.supported_overlay_apps))
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(BING_PKG)
         assertThat(oseManager.oseInfo.value.overlayTarget).isNotNull()
@@ -179,13 +185,13 @@ class OSEManagerTest {
 
     @Test
     fun `overlay matches the valid supported overlay`() {
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
         context.packageManager.mockOverlayResolution(DUCK_PKG, mockResolverInfo(DUCK_PKG))
         doReturn(arrayOf(GOOGLE_PACKAGE, DUCK_PKG, BING_PKG))
             .whenever(res)
             .getStringArray(eq(R.array.supported_overlay_apps))
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(DUCK_PKG)
         assertThat(oseManager.oseInfo.value.overlayTarget).isNotNull()
@@ -194,27 +200,27 @@ class OSEManagerTest {
 
     @Test
     fun `callback invoked when OseInfo changes`() {
-        doReturn(BING_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(BING_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(BING_PKG)
         Mockito.verify(mockCallback, times(1)).invoke(any())
 
         // OSE Package unchanged.
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
         Mockito.verify(mockCallback, times(1)).invoke(any())
 
         // Change the OSE package
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
         Mockito.verify(mockCallback, times(2)).invoke(any())
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(DUCK_PKG)
     }
 
     @Test
     fun `OseInfo defaults to globalSearchPackage when ose package is not installed`() {
-        doReturn(GOOGLE_PACKAGE).whenever(settingsObserver).getValue()
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        doReturn(RoleHolder(GOOGLE_PACKAGE)).whenever(searchRoleApi).getRoleHolder()
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(GOOGLE_PACKAGE)
         Mockito.verify(mockCallback, times(1)).invoke(any())
 
@@ -223,9 +229,9 @@ class OSEManagerTest {
             .whenever(launcherApps)
             .getApplicationInfo(eq(DUCK_PKG), anyInt(), eq(Process.myUserHandle()))
         // Change the OSE package to not installed package
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         // OseInfo defaults to global search package
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(BING_PKG)
@@ -234,8 +240,8 @@ class OSEManagerTest {
 
     @Test
     fun `OseInfo defaults to globalSearchPackage when ose package with no active install session`() {
-        doReturn(GOOGLE_PACKAGE).whenever(settingsObserver).getValue()
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        doReturn(RoleHolder(GOOGLE_PACKAGE)).whenever(searchRoleApi).getRoleHolder()
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(GOOGLE_PACKAGE)
         Mockito.verify(mockCallback, times(1)).invoke(any())
 
@@ -248,9 +254,9 @@ class OSEManagerTest {
             .whenever(installSessionHelper)
             .getActiveSessionInfo(eq(Process.myUserHandle()), eq(DUCK_PKG))
         // Change the OSE package to not installed package and no active install session
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         // OseInfo defaults to global search package
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(BING_PKG)
@@ -269,9 +275,9 @@ class OSEManagerTest {
             .getActiveSessionInfo(eq(Process.myUserHandle()), eq(DUCK_PKG))
         doReturn(true).whenever(installSessionHelper).verifySessionInfo(eq(mockInstallSessionInfo))
         // Change the OSE package to not installed package and no active install session
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         verify(installSessionHelper).registerInstallTracker(any())
         // OseInfo set to OseSettingsValue since there is active session
@@ -291,9 +297,9 @@ class OSEManagerTest {
             .getActiveSessionInfo(eq(Process.myUserHandle()), eq(DUCK_PKG))
         doReturn(true).whenever(installSessionHelper).verifySessionInfo(eq(mockInstallSessionInfo))
         // Change the OSE package and it has active install session
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         verify(installSessionHelper).registerInstallTracker(sessionTrackerCaptor.capture())
 
@@ -304,7 +310,7 @@ class OSEManagerTest {
             PackageInstallInfo(DUCK_PKG, STATUS_INSTALLED, 100, Process.myUserHandle())
         sessionTrackerCaptor.firstValue.onPackageStateChanged(packageInstalledInfo)
 
-        UI_HELPER_EXECUTOR.submit {}.get()
+        OSE_LOOPER.submit {}.get()
         verify(installSessionTracker).close()
         // OseInfo changes after ose package is installed
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(DUCK_PKG)
@@ -324,9 +330,9 @@ class OSEManagerTest {
             .getActiveSessionInfo(eq(Process.myUserHandle()), eq(DUCK_PKG))
         doReturn(true).whenever(installSessionHelper).verifySessionInfo(eq(mockInstallSessionInfo))
         // Change the OSE package and it has active install session
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
 
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
 
         // OseInfo set to oseSettingsValue since there is active install session
         assertThat(oseManager.oseInfo.value.pkg).isEqualTo(DUCK_PKG)
@@ -338,7 +344,7 @@ class OSEManagerTest {
             .getActiveSessionInfo(eq(Process.myUserHandle()), eq(DUCK_PKG))
 
         sessionTrackerCaptor.firstValue.onSessionFailure(DUCK_PKG, Process.myUserHandle())
-        UI_HELPER_EXECUTOR.submit {}.get()
+        OSE_LOOPER.submit {}.get()
 
         verify(installSessionTracker, times(1)).close()
         verify(installSessionHelper, times(2)).registerInstallTracker(any())
@@ -373,9 +379,9 @@ class OSEManagerTest {
         val tracker3: InstallSessionTracker = mock()
         doReturn(tracker1).whenever(installSessionHelper).registerInstallTracker(any())
         // Change the OSE package and it has active install session
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
-        UI_HELPER_EXECUTOR.submit {}.get()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
+        OSE_LOOPER.submit {}.get()
         verify(installSessionHelper).registerInstallTracker(sessionTrackerCaptor.capture())
         assertThat(sessionTrackerCaptor.firstValue.osePackage)
             .isEqualTo(oseManager.oseInfo.value.pkg)
@@ -383,10 +389,10 @@ class OSEManagerTest {
         assertThat(oseManager.tracker).isEqualTo(tracker1)
 
         // Change the OSE package and it has active install session
-        doReturn(GOOGLE_PACKAGE).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(GOOGLE_PACKAGE)).whenever(searchRoleApi).getRoleHolder()
         doReturn(tracker2).whenever(installSessionHelper).registerInstallTracker(any())
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
-        UI_HELPER_EXECUTOR.submit {}.get()
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
+        OSE_LOOPER.submit {}.get()
         verify(tracker1).close()
         verify(installSessionHelper, times(2))
             .registerInstallTracker(sessionTrackerCaptor.capture())
@@ -397,10 +403,10 @@ class OSEManagerTest {
 
         doReturn(tracker3).whenever(installSessionHelper).registerInstallTracker(any())
         // Change the OSE package and it has active install session
-        doReturn(DUCK_PKG).whenever(settingsObserver).getValue()
+        doReturn(RoleHolder(DUCK_PKG)).whenever(searchRoleApi).getRoleHolder()
         assertThat(oseManager.tracker).isEqualTo(tracker2)
-        TestUtil.runOnExecutorSync(UI_HELPER_EXECUTOR) { oseManager.reloadOse() }
-        UI_HELPER_EXECUTOR.submit {}.get()
+        TestUtil.runOnExecutorSync(OSE_LOOPER) { oseManager.reloadOse() }
+        OSE_LOOPER.submit {}.get()
         verify(tracker2).close()
         verify(installSessionHelper, times(3))
             .registerInstallTracker(sessionTrackerCaptor.capture())

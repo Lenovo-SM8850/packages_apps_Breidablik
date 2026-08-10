@@ -28,6 +28,7 @@ import com.android.internal.R
 import com.android.internal.policy.DesktopModeCompatPolicy
 import com.android.internal.util.LatencyTracker
 import com.android.launcher3.AbstractFloatingViewHelper
+import com.android.launcher3.Flags
 import com.android.launcher3.Flags.enableSystemDrag
 import com.android.launcher3.Launcher
 import com.android.launcher3.automation.AutomationRepository
@@ -51,6 +52,9 @@ import com.android.launcher3.logging.StatsLogManager.StatsLogger
 import com.android.launcher3.model.WellbeingModel
 import com.android.launcher3.qsb.QsbAppWidgetHost
 import com.android.launcher3.qsb.QuickstepQsbHostImpl
+import com.android.launcher3.qsb.SearchRoleApi
+import com.android.launcher3.qsb.SearchRoleApiImpl
+import com.android.launcher3.qsb.SecureSettingsRoleApiImpl
 import com.android.launcher3.secondarydisplay.SecondaryDisplayDelegate
 import com.android.launcher3.secondarydisplay.SecondaryDisplayQuickstepDelegateImpl
 import com.android.launcher3.testing.TestInformationHandler
@@ -101,6 +105,7 @@ import dagger.multibindings.ElementsIntoSet
 import java.io.File
 import java.util.function.Consumer
 import javax.inject.Named
+import javax.inject.Provider
 
 private object Modules {}
 
@@ -265,6 +270,13 @@ object StaticObjectModule {
         LatencyTracker.getInstance(context)
 
     @Provides fun provideQsbAppWidgetHost(): QsbAppWidgetHost = QuickstepQsbHostImpl.instance
+
+    @Provides
+    @LauncherAppSingleton
+    fun provideSearchRoleApi(
+        legacyImpl: Provider<SecureSettingsRoleApiImpl>,
+        impl: Provider<SearchRoleApiImpl>,
+    ): SearchRoleApi = if (Flags.useSearchRoleForOse()) impl.get() else legacyImpl.get()
 }
 
 @Module

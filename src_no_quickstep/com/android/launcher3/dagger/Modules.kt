@@ -18,6 +18,7 @@ package com.android.launcher3.dagger
 
 import android.content.Context
 import com.android.launcher3.AbstractFloatingViewHelper
+import com.android.launcher3.Flags
 import com.android.launcher3.automation.AutomationNoOpRepository
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.display.DisplayController
@@ -28,6 +29,9 @@ import com.android.launcher3.homescreenfiles.HomeScreenFilesNoOpProvider
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider
 import com.android.launcher3.qsb.QsbAppWidgetHost
 import com.android.launcher3.qsb.QsbAppWidgetHostImpl
+import com.android.launcher3.qsb.SearchRoleApi
+import com.android.launcher3.qsb.SearchRoleApiImpl
+import com.android.launcher3.qsb.SecureSettingsRoleApiImpl
 import com.android.launcher3.util.BaseDefaultsValueProvider
 import com.android.launcher3.util.DefaultsValueProvider
 import com.android.launcher3.util.MutableListenableRef
@@ -41,6 +45,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import javax.inject.Named
+import javax.inject.Provider
 
 private object Modules
 
@@ -80,6 +85,13 @@ object StaticObjectModule {
     fun provideRefreshRateTracker(tracker: RefreshRateTrackerImpl): RefreshRateTracker = tracker
 
     @Provides fun provideAbstractFloatingViewHelper() = AbstractFloatingViewHelper
+
+    @Provides
+    @LauncherAppSingleton
+    fun provideSearchRoleApi(
+        legacyImpl: Provider<SecureSettingsRoleApiImpl>,
+        impl: Provider<SearchRoleApiImpl>,
+    ): SearchRoleApi = if (Flags.useSearchRoleForOse()) impl.get() else legacyImpl.get()
 
     @Provides
     fun provideQsbAppWidgetHost(@ApplicationContext context: Context): QsbAppWidgetHost =
