@@ -76,6 +76,8 @@ import static com.android.launcher3.testing.shared.TestProtocol.HINT_STATE_TWO_B
 import static com.android.launcher3.testing.shared.TestProtocol.OVERVIEW_STATE_ORDINAL;
 import static com.android.launcher3.testing.shared.TestProtocol.QUICK_SWITCH_STATE_ORDINAL;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
+import static com.android.quickstep.fallback.RecentsStateUtilsKt.toLauncherState;
+import static com.android.quickstep.fallback.RecentsStateUtilsKt.toRecentsState;
 import static com.android.quickstep.split.SplitAnimationTimings.TABLET_HOME_TO_SPLIT;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY;
@@ -174,6 +176,7 @@ import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StateManager.AtomicAnimationFactory;
 import com.android.launcher3.statemanager.StateManager.StateHandler;
 import com.android.launcher3.statemanager.StateManager.StateListener;
+import com.android.launcher3.statemanager.StatefulContainer;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarUiState;
 import com.android.launcher3.taskbar.TaskbarUiStateMonitor;
@@ -219,7 +222,6 @@ import com.android.quickstep.RecentsModel;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskUtils;
 import com.android.quickstep.fallback.RecentsState;
-import com.android.quickstep.fallback.RecentsStateUtilsKt;
 import com.android.quickstep.split.SplitScreenAppResolver;
 import com.android.quickstep.split.SplitFromRunningTaskController;
 import com.android.quickstep.split.SplitSelectStateController;
@@ -846,7 +848,21 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 list.add(new PortraitStatesTouchController(this));
                 break;
         }
-        list.add(new StatusBarTouchController(this, () -> this.isInState(LauncherState.NORMAL)));
+        list.add(new StatusBarTouchController(this, () -> {
+            BaseContainerInterface<?, ?> containerInterface =
+                    OverviewComponentObserver.INSTANCE.get(this)
+                            .getContainerInterface(getDisplayId());
+            StatefulContainer<?> recentsViewContainer =
+                    containerInterface == null ? null : containerInterface.getCreatedContainer();
+            RecentsState recentsViewState = recentsViewContainer == null
+                    ? null : toRecentsState(recentsViewContainer.getStateManager().getState());
+
+            if (recentsViewState != null && recentsViewState.isRecentsViewVisible()) {
+                // Disable StatusBarTouchController when Recents is shown.
+                return false;
+            }
+            return this.isInState(LauncherState.NORMAL);
+        }));
         list.add(new TaskViewLaunchTouchController<>(this,
                 animController -> getStateManager().setCurrentUserControlledAnimation(
                         animController)));
@@ -1819,8 +1835,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     public void goToRecentsState(RecentsState recentsState, boolean animated,
             Animator.AnimatorListener listener) {
-        getStateManager().goToState(RecentsStateUtilsKt.toLauncherState(recentsState), animated,
-                listener);
+        getStateManager().goToState(toLauncherState(recentsState), animated, listener);
     }
 
     @Override
