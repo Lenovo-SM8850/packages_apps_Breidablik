@@ -37,8 +37,6 @@ class QuickstepQsbHostImpl private constructor() :
 
         override fun updateAppWidget(remoteViews: RemoteViews?) =
             updateAllCallbacks(widgetId) { views.dispatchValue(remoteViews) }
-
-        override fun onViewDataChanged(viewId: Int) {}
     }
 
     companion object {

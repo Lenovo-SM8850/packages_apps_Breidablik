@@ -32,7 +32,6 @@ import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
@@ -58,8 +57,6 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
             AppWidgetHostView::onUpdateProviderInfo;
     private static final UpdateKey<RemoteViews> KEY_VIEWS_UPDATE =
             AppWidgetHostView::updateAppWidget;
-    private static final UpdateKey<Integer> KEY_VIEW_DATA_CHANGED =
-            AppWidgetHostView::onViewDataChanged;
     private static final UpdateKey<AppWidgetEvent.Builder> KEY_COLLECT_WIDGET_EVENT =
             (view, event) -> {
                 event.merge(view.collectWidgetEvent());
@@ -94,8 +91,6 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
             if (pendingUpdate.remoteViews != null) {
                 KEY_VIEWS_UPDATE.accept(view, pendingUpdate.remoteViews);
             }
-            pendingUpdate.changedViews.forEach(
-                    viewId -> KEY_VIEW_DATA_CHANGED.accept(view, viewId));
         }
         mPendingUpdateMap.clear();
     }
@@ -120,12 +115,9 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
             // For provider change, remove all updates
             pendingUpdate.providerInfo = (AppWidgetProviderInfo) data;
             pendingUpdate.remoteViews = null;
-            pendingUpdate.changedViews.clear();
         } else if (KEY_VIEWS_UPDATE.equals(key)) {
             // For views update, remove all previous updates, except the provider
             pendingUpdate.remoteViews = (RemoteViews) data;
-        } else if (KEY_VIEW_DATA_CHANGED.equals(key)) {
-            pendingUpdate.changedViews.add((Integer) data);
         }
     }
 
@@ -267,12 +259,6 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
             executeOnMainExecutor(KEY_VIEWS_UPDATE, mRemoteViews);
         }
 
-        @Override
-        @AnyThread
-        public void onViewDataChanged(int viewId) {
-            executeOnMainExecutor(KEY_VIEW_DATA_CHANGED, viewId);
-        }
-
         @Nullable
         @Override
         public AppWidgetEvent collectWidgetEvent() {
@@ -314,7 +300,6 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
     }
 
     private static class PendingUpdate {
-        public final IntSet changedViews = new IntSet();
         public AppWidgetProviderInfo providerInfo;
         public RemoteViews remoteViews;
     }
