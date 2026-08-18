@@ -178,6 +178,10 @@ public class SplitFromRunningTaskController {
             boolean skipHomeRevealAnimation) {
         Log.v(TAG, "enterSplitSelect, startRecents=" + startRecents);
 
+        if (mSplitSelectStateController.isSplitSelectActive()) {
+            mSplitSelectStateController.resetState();
+        }
+
         mTaskInfo = taskInfo;
         PackageManager pm = mContext.getPackageManager();
         ThirdPartyIconProvider provider = new ThirdPartyIconProvider(mContext);
