@@ -300,6 +300,7 @@ public class SplitFromRunningTaskController {
                     setUpClosingWindowViews(anim, targets);
             final FloatingTaskView floatingTaskView = setUpStagingTaskView(anim);
 
+            mSplitSelectStateController.setStagingAnimationRunning(true);
             anim.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationStart(Animator animation) {
@@ -321,6 +322,7 @@ public class SplitFromRunningTaskController {
                 }
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    mSplitSelectStateController.setStagingAnimationRunning(false);
                     InteractionJankMonitorWrapper.end(CUJ_DESKTOP_MODE_MOVE_TO_SPLIT_SCREEN);
                     for (FloatingDesktopTaskView taskView : closingTaskViews) {
                         mContainer.getDragLayer().removeView(taskView);
@@ -329,6 +331,7 @@ public class SplitFromRunningTaskController {
                 }
                 @Override
                 public void onAnimationCancel(Animator animation) {
+                    mSplitSelectStateController.setStagingAnimationRunning(false);
                     InteractionJankMonitorWrapper.cancel(CUJ_DESKTOP_MODE_MOVE_TO_SPLIT_SCREEN);
                     mContainer.getDragLayer().removeView(floatingTaskView);
                     mSplitSelectStateController.getSplitAnimationController()
