@@ -250,4 +250,6 @@ class TaskbarInteractor(private val taskbarUIController: TaskbarUIController) {
 
     @AnyThread
     fun shouldAllowTaskbarToAutoStash() = taskbarUIController.shouldAllowTaskbarToAutoStash()
+
+    @AnyThread fun isDraggingItem(): Boolean = taskbarUIController.isDraggingItem
 }

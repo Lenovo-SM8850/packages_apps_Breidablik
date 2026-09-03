@@ -136,7 +136,7 @@ public class TaskbarDragController extends DragController implements
 
     private @Nullable TaskbarUiState mTaskbarUiState;
 
-    private boolean mIsTaskbarDragging;
+    private volatile boolean mIsTaskbarDragging;
     private @Nullable DragToBubbleController mDragToBubbleController;
 
     private @Nullable DragController.SystemDragHandler mSystemDragHandler;
@@ -245,6 +245,7 @@ public class TaskbarDragController extends DragController implements
             @Nullable Point iconShift,
             DragOptions dragOptions) {
         Trace.beginAsyncSection("TaskbarDragController.dragStartToDragEnd", INTERNAL_DRAG_COOKIE);
+        mIsTaskbarDragging = true;
         mActivity.onDragStart();
         btv.post(() -> {
             DragView dragView = startInternalDrag(btv, dragPreviewProvider, dragOptions);

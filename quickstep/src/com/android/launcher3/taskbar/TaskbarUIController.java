@@ -269,12 +269,16 @@ public class TaskbarUIController implements BubbleBarController.BubbleBarLocatio
      * originating from all apps using {@link TaskbarOverlayContext} is excluded.
      */
     public boolean isDraggingItem() {
-        boolean bubblesDragging = false;
-        if (mControllers.bubbleControllers.isPresent()) {
-            bubblesDragging =
-                    mControllers.bubbleControllers.get().bubbleDragController.isDragging();
+        TaskbarControllers controllers = mControllers;
+        if (controllers == null) {
+            return false;
         }
-        return mControllers.taskbarDragController.isDragging() || bubblesDragging;
+        boolean bubblesDragging = false;
+        if (controllers.bubbleControllers.isPresent()) {
+            bubblesDragging =
+                    controllers.bubbleControllers.get().bubbleDragController.isDragging();
+        }
+        return controllers.taskbarDragController.isDragging() || bubblesDragging;
     }
 
     @CallSuper

@@ -50,6 +50,8 @@ import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statemanager.StateManager;
+import com.android.launcher3.taskbar.TaskbarInteractor;
+import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.touch.SingleAxisSwipeDetector;
 import com.android.launcher3.util.TouchController;
 import com.android.quickstep.SystemUiProxy;
@@ -117,8 +119,18 @@ public class NavBarToHomeTouchController implements TouchController,
             return false;
         }
 
+        if (isDraggingTaskbarItem()) {
+            return false;
+        }
+
         onControllerTouchEvent(ev);
         return mSwipeDetector.isDraggingOrSettling();
+    }
+
+    private boolean isDraggingTaskbarItem() {
+        TaskbarInteractor interactor = mLauncher instanceof QuickstepLauncher launcher
+                ? launcher.getTaskbarInteractor() : null;
+        return interactor != null && interactor.isDraggingItem();
     }
 
     private boolean canInterceptTouch(MotionEvent ev) {
@@ -128,6 +140,9 @@ public class NavBarToHomeTouchController implements TouchController,
         }
         boolean cameFromNavBar = (ev.getEdgeFlags() & Utilities.EDGE_NAV_BAR) != 0;
         if (!cameFromNavBar) {
+            return false;
+        }
+        if (mStartState.isRecentsViewVisible && isDraggingTaskbarItem()) {
             return false;
         }
         if (mStartState.isRecentsViewVisible || mStartState == ALL_APPS || mFromHomeEdit) {
