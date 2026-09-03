@@ -395,6 +395,7 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
                 // the touch. (Gesture Navigation handles this in AbsSwipeUpHandler.)
                 mControllers.uiController.endAnimationToHotseat();
             }
+            mControllers.taskbarDragController.onDragLayerDispatchTouchEvent(ev);
         }
     }
 }
