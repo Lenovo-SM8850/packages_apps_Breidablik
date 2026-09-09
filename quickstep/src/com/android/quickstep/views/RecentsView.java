@@ -2877,6 +2877,9 @@ public abstract class RecentsView<
         //  This is was added because without it cancelling jobs was happening after work was
         //  scheduled for those jobs resulting in delays.
         mUtils.getTaskViews().forEach(TaskView::cancelJobs);
+        if (mDesktopRecentsTransitionController != null) {
+            mDesktopRecentsTransitionController.reset();
+        }
 
         // These are relatively expensive and don't need to be done this frame (RecentsView isn't
         // visible anyway), so defer by a frame to get off the critical path, e.g. app to home.
