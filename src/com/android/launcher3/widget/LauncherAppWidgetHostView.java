@@ -40,6 +40,7 @@ import android.widget.RemoteViews;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.android.internal.widget.remotecompose.player.RemoteComposePlayer;
 import com.android.launcher3.CheckLongPressHelper;
 import com.android.launcher3.Flags;
 import com.android.launcher3.R;
@@ -78,7 +79,6 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     private static final String TRACE_METHOD_NAME = "appwidget load-widget ";
 
-    private static final Integer NO_LAYOUT_ID = Integer.valueOf(0);
 
     private final CheckLongPressHelper mLongPressHelper;
     private final CustomEventsTouchHandler mCustomEventsTouchHandler;
@@ -184,6 +184,9 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     private boolean checkScrollableRecursively(ViewGroup viewGroup) {
         if (viewGroup instanceof AdapterView) {
             return true;
+        } else if (viewGroup instanceof RemoteComposePlayer player
+                && player.isVerticallyScrollable()) {
+            return true;
         } else {
             for (int i = 0; i < viewGroup.getChildCount(); i++) {
                 View child = viewGroup.getChildAt(i);
@@ -192,21 +195,6 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
                         return true;
                     }
                 }
-            }
-        }
-        return false;
-    }
-
-    private boolean isTaggedAsScrollable() {
-        // TODO: Introduce new api in AppWidgetHostView to indicate whether the widget is
-        // scrollable.
-        for (int i = 0; i < this.getChildCount(); i++) {
-            View child = this.getChildAt(i);
-            final Integer layoutId = (Integer) child.getTag(android.R.id.widget_frame);
-            if (layoutId != null) {
-                // The layout id is only set to 0 when RemoteViews is created from
-                // DrawInstructions.
-                return NO_LAYOUT_ID.equals(layoutId);
             }
         }
         return false;
@@ -322,7 +310,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        mIsScrollable = isTaggedAsScrollable() || checkScrollableRecursively(this);
+        mIsScrollable = checkScrollableRecursively(this);
     }
 
     /**
