@@ -2106,6 +2106,10 @@ public abstract class RecentsView<
             resetTouchState();
             if (isPageScrollsInitialized()) {
                 onPageScrollsInitialized();
+            } else {
+                // Page scrolls were reset above, but with no task views removed nothing triggers
+                // a layout to initialize them again, leaving pending callbacks waiting forever.
+                requestLayout();
             }
             return;
         }
