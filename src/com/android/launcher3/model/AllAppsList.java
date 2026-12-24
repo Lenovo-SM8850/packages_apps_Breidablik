@@ -151,6 +151,12 @@ public class AllAppsList {
         return new AppsListData(copyData(), mFlags);
     }
 
+    /** Returns whether the list has an app of the package for the user. */
+    public boolean hasPackage(String packageName, UserHandle user) {
+        return data.stream().anyMatch(
+                it -> user.equals(it.user) && packageName.equals(it.getTargetPackage()));
+    }
+
     /**
      * Add the supplied ApplicationInfo objects to the list, and enqueue it into the
      * list to broadcast when notify() is called.

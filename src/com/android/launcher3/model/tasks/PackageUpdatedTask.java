@@ -27,6 +27,7 @@ import android.content.Context;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
+import android.os.Process;
 import android.os.UserHandle;
 
 import androidx.annotation.NonNull;
@@ -103,8 +104,11 @@ public class PackageUpdatedTask implements ModelUpdateTask {
         boolean needsRestart = false;
         for (String packageName : mPackages) {
             iconCache.updateIconsForPkg(packageName, mUser);
+            boolean wasAvailable = appsList.hasPackage(packageName, mUser);
             activitiesLists.put(packageName, appsList.updatePackage(context, packageName, mUser));
-            if (isTargetPackage(packageName)) {
+            // Every component change ends up here too, which must not restart the launcher.
+            if (isTargetPackage(packageName) && !wasAvailable
+                    && appsList.hasPackage(packageName, mUser)) {
                 needsRestart = true;
             }
         }
@@ -239,6 +243,7 @@ public class PackageUpdatedTask implements ModelUpdateTask {
     }
 
     private boolean isTargetPackage(String packageName) {
-        return packageName.equals(Utilities.GSA_PACKAGE);
+        return packageName.equals(Utilities.GSA_PACKAGE)
+                && Process.myUserHandle().equals(mUser);
     }
 }
