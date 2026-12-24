@@ -18,12 +18,6 @@
      iconSizeOverride or a fixed minHeight; the row height follows the icon size. -->
 <com.android.launcher3.BubbleTextView xmlns:android="http://schemas.android.com/apk/res/android"
      xmlns:launcher="http://schemas.android.com/apk/res-auto"
-     style="@style/BaseIcon.AllApps"
+     style="@style/BaseIcon.AllApps.ListRow"
      android:id="@+id/icon"
-     android:gravity="start|center_vertical"
-     android:paddingTop="8dp"
-     android:paddingBottom="8dp"
-     android:includeFontPadding="false"
-     launcher:iconDisplay="all_apps"
-     launcher:layoutHorizontal="true"
-     launcher:centerVertically="false" />
+     launcher:iconDisplay="all_apps" />

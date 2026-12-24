@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- The label is laid out like all_apps_icon_horizontal_list, with an empty icon that FolderIcon
+     draws the preview over. The paddings stay on the label so that the whole row is tappable. -->
+<com.android.launcher3.folder.FolderIcon
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:launcher="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:focusable="true">
+    <com.android.launcher3.BubbleTextView
+        style="@style/BaseIcon.AllApps.ListRow"
+        android:id="@+id/folder_icon_name"
+        android:focusable="false"
+        android:stateListAnimator="@null"
+        launcher:iconDisplay="all_apps" />
+</com.android.launcher3.folder.FolderIcon>

@@ -21,6 +21,7 @@ import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.ICON_OVER
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer;
 import static com.android.launcher3.folder.PreviewItemManager.INITIAL_ITEM_ANIMATION_DURATION;
+import static com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_PRIMARY;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_SUGGESTIONS;
@@ -268,6 +269,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private void updateTextVisibility() {
         if (mFolderName == null || mActivity == null || mInfo == null) return;
         mFolderName.setVisibility(shouldShowFolderName() ? VISIBLE : INVISIBLE);
+        if (isListRow()) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mFolderName.getLayoutParams();
         lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
         mFolderName.setCompoundDrawables(null, null, null, null);
@@ -368,10 +370,15 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             if (name != null) folderInfo.setTitle(name, launcher.getModelWriter());
         }
         icon.mFolderName.applyLabel(folderInfo.title);
-        icon.mFolderName.setCompoundDrawablePadding(0);
+        if (icon.isListRow()) {
+            // Leaves the space of an app icon in front of the label, for the preview.
+            icon.mFolderName.setIconVisible(false);
+        } else {
+            icon.mFolderName.setCompoundDrawablePadding(0);
+        }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) icon.mFolderName.getLayoutParams();
         if (folderInfo.container == ItemInfo.NO_ID) {
-            lp.topMargin = grid.getAllAppsProfile().getIconSizePx()
+            lp.topMargin = icon.isListRow() ? 0 : grid.getAllAppsProfile().getIconSizePx()
                     + grid.getAllAppsProfile().getIconDrawablePaddingPx();
             icon.mBackground = new PreviewBackground(activity.getDragLayer().getContext());
         } else {
@@ -385,7 +392,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         icon.mInfo = folderInfo;
         icon.mActivity = activity;
         icon.mDotRenderer = new DotRenderer(
-                grid.getWorkspaceProfile().getIconSizePx()
+                icon.isListRow()
+                        ? grid.getAllAppsProfile().getIconSizePx()
+                        : grid.getWorkspaceProfile().getIconSizePx()
         );
 
         icon.updateDotInfo();
@@ -407,6 +416,21 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     public BubbleTextView getFolderName() {
         return mFolderName;
+    }
+
+    /** Whether this is a row of the app drawer list, with the label beside the preview. */
+    boolean isListRow() {
+        return mFolderName != null && mFolderName.isLayoutHorizontal();
+    }
+
+    /** Bounds of the preview in a list row: the visible area of the app icon it stands for. */
+    void getListRowPreviewBounds(Rect outBounds) {
+        mFolderName.getIconBounds(outBounds);
+        int size = Math.round(outBounds.width() * ICON_VISIBLE_AREA_FACTOR);
+        int inset = (outBounds.width() - size) / 2;
+        int left = mFolderName.getLeft() + outBounds.left + inset;
+        int top = mFolderName.getTop() + outBounds.top + inset;
+        outBounds.set(left, top, left + size, top + size);
     }
 
     public void getFolderBackgroundBounds(Rect outBounds) {
@@ -1141,7 +1165,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
             float iconScale = (float) mBackground.previewSize / iconSize;
             Utilities.scaleRectAboutCenter(iconBounds, iconScale);
-            if (isMultiSpanFolder()) {
+            if (isMultiSpanFolder() || isListRow()) {
                 mBackground.getBounds(iconBounds);
             }
 
@@ -1165,7 +1189,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         boolean shouldShowLabel = shouldShowFolderName();
         boolean shouldCenterIcon = mActivity.getDeviceProfile().getWorkspaceProfile()
                 .getIconCenterVertically();
-        if (!usesWorkspacePreviewLayout() && (shouldCenterIcon || !shouldShowLabel)) {
+        if (!usesWorkspacePreviewLayout() && !isListRow()
+                && (shouldCenterIcon || !shouldShowLabel)) {
             int iconSize = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
             Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
             int textHeight = shouldShowLabel ? (int) Math.ceil(fm.bottom - fm.top) : 0;

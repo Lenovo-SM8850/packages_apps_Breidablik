@@ -25,4 +25,14 @@
         <item name="android:textColor">?android:attr/textColorPrimary</item>
         <item name="android:fontFamily">@*android:string/config_headlineFontFamily</item>
     </style>
+
+    <!-- One app or folder per row: icon at the start, label beside it -->
+    <style name="BaseIcon.AllApps.ListRow">
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="layoutHorizontal">true</item>
+        <item name="centerVertically">false</item>
+    </style>
 </resources>

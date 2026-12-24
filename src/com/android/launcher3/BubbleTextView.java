@@ -1115,6 +1115,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         applyCompoundDrawables(getIconOrTransparentColor());
     }
 
+    /** Returns whether the label is beside the icon instead of below it. */
+    public boolean isLayoutHorizontal() {
+        return mLayoutHorizontal;
+    }
+
     /**
      * Sets whether to vertically center the content.
      */

@@ -265,6 +265,10 @@ public class PreviewBackground extends DelegatedCellDrawing {
             labelHeight,
             isWorkspace,
             mBackgroundBounds);
+        if (invalidateDelegate instanceof FolderIcon folderIcon && folderIcon.isListRow()) {
+            folderIcon.getListRowPreviewBounds(mBackgroundBounds);
+            previewSize = mBackgroundBounds.width();
+        }
         mTargetBackgroundBounds.set(mBackgroundBounds);
 
         // Stroke width is 1dp

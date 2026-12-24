@@ -433,7 +433,9 @@ public abstract class BaseAllAppsAdapter
                 // Use lookupContext inline to preserve the intersection type Context & ActivityContext
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 FolderIcon folderIcon = FolderIcon.inflateFolderAndIcon(
-                        R.layout.all_apps_folder_icon,
+                        AppDrawerStyle.isHorizontalList(getDrawerStyle())
+                                ? R.layout.all_apps_folder_icon_horizontal_list
+                                : R.layout.all_apps_folder_icon,
                         ActivityContext.lookupContext(mActivityContext.asContext()),
                         container, folderInfo);
                 if (mOverrideTextColor) {
