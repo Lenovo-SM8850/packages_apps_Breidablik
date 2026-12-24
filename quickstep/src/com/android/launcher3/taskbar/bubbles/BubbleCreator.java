@@ -48,6 +48,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.icons.BaseIconFactory.IconOptions;
 import com.android.launcher3.icons.BitmapInfo;
 import com.android.launcher3.icons.BubbleIconFactory;
+import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.shortcuts.ShortcutRequest;
 import com.android.launcher3.taskbar.bubbles.flyout.BubbleBarFlyoutMessage;
 import com.android.launcher3.taskbar.bubbles.model.BubbleIcon;
@@ -147,8 +148,9 @@ public class BubbleCreator {
                     + " with shortcutId: " + info.getShortcutId());
         }
 
-        UserIconInfo userIconInfo = new UserIconInfo(
-                UserHandle.of(info.getUserId()), info.getUserType());
+        UserHandle user = UserHandle.of(info.getUserId());
+        UserIconInfo userIconInfo = new UserIconInfo(user, info.getUserType(), user.hashCode(),
+                UserCache.INSTANCE.get(context).getUserInfo(user).badgeIndex);
 
         // Badged bubble image
         BubbleIcon bubbleIcon =

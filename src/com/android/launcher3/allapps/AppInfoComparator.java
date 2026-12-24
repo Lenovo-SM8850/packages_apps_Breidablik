@@ -27,6 +27,7 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.util.LabelComparator;
+import com.android.launcher3.util.UserIconInfo;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -121,9 +122,14 @@ public class AppInfoComparator implements Comparator<AppInfo> {
         if (mMyUser.equals(a.user)) {
             return -1;
         } else {
-            Long aUserSerial = mUserManager.getSerialNumberForUser(a.user);
-            Long bUserSerial = mUserManager.getSerialNumberForUser(b.user);
-            return aUserSerial.compareTo(bUserSerial);
+            // Clones come last, in the order of their numbers.
+            UserIconInfo aUser = mUserManager.getUserInfo(a.user);
+            UserIconInfo bUser = mUserManager.getUserInfo(b.user);
+            result = Boolean.compare(aUser.isCloned(), bUser.isCloned());
+            if (result == 0 && aUser.isCloned()) {
+                result = Integer.compare(aUser.badgeIndex, bUser.badgeIndex);
+            }
+            return result != 0 ? result : Long.compare(aUser.userSerial, bUser.userSerial);
         }
     }
 

@@ -149,6 +149,10 @@ constructor(
                                 else -> UserType.MAIN
                             },
                         userSerial = it.userSerialNumber.toLong(),
+                        badgeIndex =
+                            if (userType == USER_TYPE_PROFILE_CLONE)
+                                fetchSafe(0) { getUserInfo(user.identifier)?.profileBadge ?: 0 }
+                            else 0,
                     ),
                 isUnlocked = fetchSafe(false) { isUserUnlocked(user) },
                 isQuietModeEnabled = fetchSafe(false) { isQuietModeEnabled(user) },

@@ -17,6 +17,7 @@
 package com.android.launcher3.util;
 
 import android.content.ComponentName;
+import android.content.pm.UserInfo;
 import android.os.UserHandle;
 import android.os.UserManager;
 
@@ -48,21 +49,13 @@ public abstract class ItemInfoMatcher {
 
     public static Predicate<ItemInfo> ofCurrentOrDualUser(UserManager userManager, UserHandle user) {
         return itemInfo -> itemInfo != null && (
-                isDualAppUser(userManager, itemInfo.user) || itemInfo.user.equals(user)
+                itemInfo.user.equals(user) || isDualAppUser(userManager, itemInfo.user)
         );
     }
 
     private static boolean isDualAppUser(UserManager userManager, UserHandle user) {
-        return user.getIdentifier() == getCloneUserId(userManager);
-    }
-
-    public static int getCloneUserId(UserManager userManager) {
-        for (UserHandle userHandle : userManager.getUserProfiles()) {
-            if (userManager.getUserInfo(userHandle.getIdentifier()).isCloneProfile()) {
-                return userHandle.getIdentifier();
-            }
-        }
-        return -1;
+        UserInfo userInfo = userManager.getUserInfo(user.getIdentifier());
+        return userInfo != null && userInfo.isCloneProfile();
     }
 
     public static Predicate<ItemInfo> ofComponents(
