@@ -23,6 +23,7 @@ import com.android.launcher3.R
 import com.android.launcher3.responsive.ResponsiveSpec.Companion.ResponsiveSpecType
 import com.android.launcher3.responsive.ResponsiveSpec.DimensionType
 import com.android.launcher3.util.ResourceHelper
+import kotlin.math.roundToInt
 
 class ResponsiveCellSpecsProvider(groupOfSpecs: List<ResponsiveSpecGroup<CellSpec>>) {
     private val groupOfSpecs: List<ResponsiveSpecGroup<CellSpec>>
@@ -209,6 +210,16 @@ data class CalculatedCellSpec(
             else spec.iconTextMaxLineCount,
         iconTextMaxLineCountMatchesWorkspace = spec.iconTextMaxLineCountMatchesWorkspace,
     )
+
+    /** Scales the own sizes of this spec. Those that match the workspace are scaled already. */
+    fun scaledBy(iconScale: Float, textScale: Float): CalculatedCellSpec =
+        copy(
+            iconSize =
+                if (spec.iconSize.matchWorkspace) iconSize else (iconSize * iconScale).roundToInt(),
+            iconTextSize =
+                if (spec.iconTextSize.matchWorkspace) iconTextSize
+                else (iconTextSize * textScale).roundToInt(),
+        )
 
     companion object {
         private const val LOG_TAG = "CalculatedCellSpec"

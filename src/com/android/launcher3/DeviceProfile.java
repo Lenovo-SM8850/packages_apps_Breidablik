@@ -283,7 +283,9 @@ public class DeviceProfile {
             ResponsiveCellSpecsProvider workspaceCellSpecs = ResponsiveCellSpecsProvider.create(
                     new ResourceHelper(context, displayOptionSpec.workspaceCellSpecsId));
             mResponsiveWorkspaceCellSpec = workspaceCellSpecs.getCalculatedSpec(
-                    responsiveAspectRatio, mDeviceProperties.getHeightPx());
+                    responsiveAspectRatio, mDeviceProperties.getHeightPx())
+                    .scaledBy(LauncherPrefs.ICON_SIZE.get(context) / 100f,
+                            LauncherPrefs.FONT_SIZE.get(context) / 100f);
         }
 
         boolean showSearchBar = context.getSystemService(UserManager.class).isUserUnlocked()
@@ -374,7 +376,9 @@ public class DeviceProfile {
             mResponsiveAllAppsCellSpec = allAppsCellSpecs.getCalculatedSpec(
                     responsiveAspectRatio,
                     mResponsiveAllAppsHeightSpec.getAvailableSpace(),
-                    mResponsiveWorkspaceCellSpec);
+                    mResponsiveWorkspaceCellSpec)
+                    .scaledBy(LauncherPrefs.ICON_SIZE.get(context) / 100f,
+                            LauncherPrefs.FONT_SIZE.get(context) / 100f);
         }
 
         memInfoHeight = LauncherPrefs.RECENTS_MEMINFO.get(context) ? res.getDimensionPixelSize(
