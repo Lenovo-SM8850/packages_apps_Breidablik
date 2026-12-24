@@ -17,6 +17,7 @@
 package com.android.launcher3.widgetpicker
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.UserHandle
@@ -28,9 +29,11 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.lifecycle.LifecycleOwner
 import com.android.launcher3.BaseActivity
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
 import com.android.launcher3.dagger.LauncherComponentProvider
 import com.android.launcher3.dragndrop.SimpleDragLayer
+import com.android.launcher3.states.RotationHelper
 import com.android.launcher3.util.ScreenOnTracker
 import com.android.launcher3.util.SystemUiController
 import com.android.launcher3.util.Themes
@@ -52,6 +55,20 @@ open class WidgetPickerActivity :
         val component = LauncherComponentProvider.get(this)
         component.screenOnTracker.addListener(screenOnListener)
         mDeviceProfile = component.idp.getDeviceProfile(this)
+
+        // Keep the orientation of the home screen, so that the display does not turn for the list.
+        if (widgetPickerConfig.isForHomeScreen) {
+            val orientation =
+                RotationHelper.getFixedOrientation(
+                    component.idp.deviceType,
+                    /* isFixedLandscape= */ false,
+                    mDeviceProfile.deviceProperties.isDefaultLandscape,
+                    LauncherPrefs.get(this).get(LauncherPrefs.HOME_ROTATION),
+                )
+            if (orientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                requestedOrientation = orientation
+            }
+        }
 
         setContentView(R.layout.widget_picker_activity)
         _dragLayer = findViewById(R.id.drag_layer)

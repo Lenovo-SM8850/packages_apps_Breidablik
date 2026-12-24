@@ -637,6 +637,7 @@ android_app {
         "QuickSearchBox",
     ],
     required: [
+        "compat_framework_overrides_launcher",
         "privapp_whitelist_com.google.android.apps.nexuslauncher",
         "launcher.quickstep.protolog.pb",
     ],
@@ -760,5 +761,13 @@ prebuilt_etc {
     system_ext_specific: true,
     sub_dir: "permissions",
     src: "privapp_whitelist_com.google.android.apps.nexuslauncher.xml",
+    filename_from_src: true,
+}
+
+prebuilt_etc {
+    name: "compat_framework_overrides_launcher",
+    product_specific: true,
+    sub_dir: "appcompat",
+    src: "breidablik/compat_framework_overrides.xml",
     filename_from_src: true,
 }

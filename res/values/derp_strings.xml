@@ -419,4 +419,10 @@
     <string name="recents_layout_grid">Grid</string>
     <string name="recents_layout_small_grid">Small grid</string>
     <string name="recents_layout_row">Single row</string>
+
+    <!-- Home screen grid, rotation and widget replacement -->
+    <string name="home_rotation_title">Home screen rotation</string>
+    <string name="home_rotation_system">Follow system settings</string>
+    <string name="home_rotation_portrait">Portrait</string>
+    <string name="home_rotation_landscape">Landscape</string>
 </resources>

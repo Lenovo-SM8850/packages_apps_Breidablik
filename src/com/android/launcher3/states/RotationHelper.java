@@ -19,7 +19,11 @@ import static android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED;
 import static android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR;
 import static android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
 import static android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+import static android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT;
 
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET;
+import static com.android.launcher3.LauncherPrefs.HOME_ROTATION_LANDSCAPE;
+import static com.android.launcher3.LauncherPrefs.HOME_ROTATION_PORTRAIT;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 
@@ -33,6 +37,7 @@ import androidx.annotation.WorkerThread;
 
 import com.android.launcher3.BaseActivity;
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
@@ -49,7 +54,8 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
     public static final int REQUEST_ROTATE = 1;
     public static final int REQUEST_LOCK = 2;
 
-    private boolean mIsFixedLandscape = false;
+    // The orientation to stay in, or SCREEN_ORIENTATION_UNSPECIFIED to rotate.
+    private int mFixedOrientation = SCREEN_ORIENTATION_UNSPECIFIED;
 
     @NonNull
     private final BaseActivity mActivity;
@@ -138,14 +144,43 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
     }
 
     public boolean isFixedLandscape() {
-        return mIsFixedLandscape;
+        return mFixedOrientation == SCREEN_ORIENTATION_USER_LANDSCAPE;
     }
 
     /**
-     * If fixedLandscape is true then the Launcher become landscape until set false..
+     * Returns the orientation that the home screen has to stay in, or
+     * {@link android.content.pm.ActivityInfo#SCREEN_ORIENTATION_UNSPECIFIED} if it may rotate.
+     *
+     * @param isFixedLandscape whether the phone landscape grid is in use
+     * @param isDefaultLandscape whether the display is landscape in its natural orientation
+     * @param homeRotation the home screen rotation setting, which only applies to tablets
      */
-    public void setFixedLandscape(boolean fixedLandscape) {
-        mIsFixedLandscape = fixedLandscape;
+    public static int getFixedOrientation(
+            @InvariantDeviceProfile.DeviceType int deviceType,
+            boolean isFixedLandscape,
+            boolean isDefaultLandscape,
+            String homeRotation) {
+        if (isFixedLandscape) {
+            return SCREEN_ORIENTATION_USER_LANDSCAPE;
+        }
+        if (deviceType != TYPE_TABLET) {
+            return SCREEN_ORIENTATION_UNSPECIFIED;
+        }
+        return switch (homeRotation) {
+            // Large screens ignore a fixed portrait of apps with activity embedding, which the
+            // settings use, but keep the natural orientation when it is asked for.
+            case HOME_ROTATION_PORTRAIT -> isDefaultLandscape
+                    ? SCREEN_ORIENTATION_USER_PORTRAIT : SCREEN_ORIENTATION_NOSENSOR;
+            case HOME_ROTATION_LANDSCAPE -> SCREEN_ORIENTATION_USER_LANDSCAPE;
+            default -> SCREEN_ORIENTATION_UNSPECIFIED;
+        };
+    }
+
+    /**
+     * Keeps the launcher in the given orientation until SCREEN_ORIENTATION_UNSPECIFIED is set.
+     */
+    public void setFixedOrientation(int orientation) {
+        mFixedOrientation = orientation;
         notifyChange();
     }
 
@@ -192,8 +227,8 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
         }
 
         final int activityFlags;
-        if (mIsFixedLandscape) {
-            activityFlags = SCREEN_ORIENTATION_USER_LANDSCAPE;
+        if (mFixedOrientation != SCREEN_ORIENTATION_UNSPECIFIED) {
+            activityFlags = mFixedOrientation;
         } else if (mStateHandlerRequest != REQUEST_NONE) {
             activityFlags = mStateHandlerRequest == REQUEST_LOCK ?
                     SCREEN_ORIENTATION_LOCKED : SCREEN_ORIENTATION_UNSPECIFIED;
@@ -241,9 +276,9 @@ public class RotationHelper implements DeviceProfile.OnDeviceProfileChangeListen
     public String toString() {
         return String.format("[mStateHandlerRequest=%d, mCurrentStateRequest=%d, "
                         + "mLastActivityFlags=%d, mIgnoreAutoRotateSettings=%b, "
-                        + "mForceAllowRotationForTesting=%b, mDestroyed=%b, mIsFixedLandscape=%b]",
+                        + "mForceAllowRotationForTesting=%b, mDestroyed=%b, mFixedOrientation=%d]",
                 mStateHandlerRequest, mCurrentStateRequest, mLastActivityFlags,
                 mIgnoreAutoRotateSettings, mForceAllowRotationForTesting,
-                mDestroyed, mIsFixedLandscape);
+                mDestroyed, mFixedOrientation);
     }
 }

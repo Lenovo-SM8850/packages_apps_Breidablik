@@ -74,6 +74,19 @@
         <item>vertical</item>
     </string-array>
 
+    <!-- Home screen rotation -->
+    <string-array name="home_rotation_entries">
+        <item>@string/home_rotation_system</item>
+        <item>@string/home_rotation_portrait</item>
+        <item>@string/home_rotation_landscape</item>
+    </string-array>
+
+    <string-array name="home_rotation_values" translatable="false">
+        <item>system</item>
+        <item>portrait</item>
+        <item>landscape</item>
+    </string-array>
+
     <!-- App drawer sorting -->
     <string-array name="app_drawer_sort_mode_entries">
         <item>@string/app_drawer_sort_alphabetical</item>

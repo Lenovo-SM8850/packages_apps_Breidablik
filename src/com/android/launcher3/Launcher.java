@@ -430,6 +430,12 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
     };
 
+    private final LauncherPrefChangeListener mHomeRotationListener = key -> {
+        if (LauncherPrefs.HOME_ROTATION.getSharedPrefKey().equals(key)) {
+            updateFixedLandscape();
+        }
+    };
+
     private StartupLatencyLogger mStartupLatencyLogger;
 
     protected WallpaperThemeManager mWallpaperThemeManager;
@@ -465,6 +471,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 SHOW_SEARCH_BAR);
         LauncherPrefs.get(this).addListener(mFillEmptyCellsListener,
                 LauncherPrefs.FILL_EMPTY_CELLS);
+        LauncherPrefs.get(this).addListener(mHomeRotationListener,
+                LauncherPrefs.HOME_ROTATION);
         mAccessibilityDelegate = createAccessibilityDelegate();
 
         initDragController();
@@ -707,9 +715,12 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Tablet do not use fixed landscape mode, make sure it can't be activated by mistake
             LauncherPrefs.get(this).put(FIXED_LANDSCAPE_MODE, false);
         }
-        getRotationHelper().setFixedLandscape(
-                Objects.requireNonNull(mDeviceProfile.inv).isFixedLandscape
-        );
+        InvariantDeviceProfile idp = Objects.requireNonNull(mDeviceProfile.inv);
+        getRotationHelper().setFixedOrientation(RotationHelper.getFixedOrientation(
+                idp.deviceType,
+                idp.isFixedLandscape,
+                getDeviceProfile().getDeviceProperties().isDefaultLandscape(),
+                LauncherPrefs.get(this).get(LauncherPrefs.HOME_ROTATION)));
     }
 
     public void onAssistantVisibilityChanged(float visibility) {
@@ -1701,6 +1712,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 SHOW_SEARCH_BAR);
         LauncherPrefs.get(this).removeListener(mFillEmptyCellsListener,
                 LauncherPrefs.FILL_EMPTY_CELLS);
+        LauncherPrefs.get(this).removeListener(mHomeRotationListener,
+                LauncherPrefs.HOME_ROTATION);
 
         mAppWidgetHolder.stopListening();
         mAppWidgetHolder.destroy();

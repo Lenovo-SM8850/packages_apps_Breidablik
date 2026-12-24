@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- Large screens ignore the orientation that activities ask for. Make an exception for the
+     home screen, which only asks for one when the user fixes its rotation. -->
+<overrides>
+    <!-- OVERRIDE_RESPECT_REQUESTED_ORIENTATION -->
+    <change-overrides changeId="236283604">
+        <raw>
+            <raw-override-value packageName="com.google.android.apps.nexuslauncher"
+                minVersionCode="-9223372036854775808" maxVersionCode="9223372036854775807" enabled="true" />
+        </raw>
+    </change-overrides>
+    <!-- UNIVERSAL_RESIZABLE_BY_DEFAULT -->
+    <change-overrides changeId="357141415">
+        <raw>
+            <raw-override-value packageName="com.google.android.apps.nexuslauncher"
+                minVersionCode="-9223372036854775808" maxVersionCode="9223372036854775807" enabled="false" />
+        </raw>
+    </change-overrides>
+</overrides>

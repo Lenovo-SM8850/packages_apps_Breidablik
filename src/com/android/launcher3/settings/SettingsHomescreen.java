@@ -82,6 +82,9 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                 );
                 return !info.isLargeScreen(info.realBounds);
             }
+            if (LauncherPrefs.HOME_ROTATION.getSharedPrefKey().equals(preference.getKey())) {
+                return InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType == TYPE_TABLET;
+            }
             if (LauncherPrefs.ENABLE_MINUS_ONE.getSharedPrefKey().equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(), SEARCH_PACKAGE);
             }

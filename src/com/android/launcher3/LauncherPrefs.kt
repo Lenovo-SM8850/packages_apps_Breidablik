@@ -279,6 +279,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val FOLDER_POPUP = backedUpItem("pref_folder_popup", false)
         @JvmField val FILL_EMPTY_CELLS = backedUpItem("pref_fill_empty_cells", false)
         @JvmField val HOTSEAT_ICONS = backedUpItem("pref_hotseat_icons", "0")
+        /** Values of the setting for the rotation of the home screen on tablets. */
+        const val HOME_ROTATION_SYSTEM = "system"
+        const val HOME_ROTATION_PORTRAIT = "portrait"
+        const val HOME_ROTATION_LANDSCAPE = "landscape"
+        @JvmField val HOME_ROTATION = backedUpItem("pref_home_rotation", HOME_ROTATION_SYSTEM)
         @JvmField val ENABLE_MINUS_ONE = backedUpItem("pref_enable_minus_one", true)
         @JvmField val ALLOW_WALLPAPER_ZOOMING = backedUpItem("pref_allow_wallpaper_zooming", true)
         @JvmField val AUTO_HIDE_DOTS = backedUpItem("pref_auto_hide_dots", true)
