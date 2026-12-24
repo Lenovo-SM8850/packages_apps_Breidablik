@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+
+    <!-- Folder backgrounds, tone 30 of each hue. The folder text is tone 90 and 80. -->
+    <color name="folder_color_red">#77312A</color>
+    <color name="folder_color_orange">#703801</color>
+    <color name="folder_color_yellow">#554500</color>
+    <color name="folder_color_green">#1E511E</color>
+    <color name="folder_color_teal">#00504B</color>
+    <color name="folder_color_blue">#1D477E</color>
+    <color name="folder_color_purple">#553978</color>
+    <color name="folder_color_pink">#713052</color>
+</resources>

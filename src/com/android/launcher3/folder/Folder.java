@@ -72,6 +72,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.res.ResourcesCompat;
+import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Alarm;
@@ -114,6 +115,7 @@ import com.android.launcher3.touch.CustomEventsTouchHandler;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.util.BlurBackgroundHelper;
 import com.android.launcher3.util.LauncherBindableItemsContainer;
+import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
@@ -140,6 +142,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         LauncherBindableItemsContainer, CustomTouchDelegate {
     private static final String TAG = "Launcher.Folder";
     private static final boolean DEBUG = false;
+
+    /** Enough color to keep the dark folder text readable on a dark wallpaper. */
+    private static final int COLORED_BACKGROUND_ALPHA = 179;
+    /** Higher, as the wallpaper would tint the neutral default color. */
+    private static final int DEFAULT_BACKGROUND_ALPHA = 230;
 
     /**
      * Used for separating folder title when logging together.
@@ -320,6 +327,21 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public Drawable getBackground() {
         return mBackground;
+    }
+
+    /** Background color of the closed folder, where the open animation starts. */
+    int getClosedBackgroundColor() {
+        return FolderColorShortcut.getBackgroundColor(getContext(), mInfo.getColorIndex(),
+                Themes.getAttrColor(getContext(), R.attr.folderPreviewColor));
+    }
+
+    /** Background color of the open folder, which lets the blur behind it show through. */
+    int getOpenBackgroundColor() {
+        int color = getClosedBackgroundColor();
+        if (!mBlurBackgroundHelper.isBlurEnabled()) return color;
+        return ColorUtils.setAlphaComponent(color,
+                mInfo.getColorIndex() == FolderInfo.COLOR_DEFAULT
+                        ? DEFAULT_BACKGROUND_ALPHA : COLORED_BACKGROUND_ALPHA);
     }
 
     @Override

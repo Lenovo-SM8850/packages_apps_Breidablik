@@ -393,4 +393,8 @@
     <!-- Home screen gesture actions -->
     <string name="gesture_open_search">Open app search</string>
     <string name="gesture_open_app_list">Open app list</string>
+
+    <!-- Folder color -->
+    <string name="folder_color">Folder color</string>
+    <string name="folder_color_default">Default</string>
 </resources>

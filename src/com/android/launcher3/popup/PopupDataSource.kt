@@ -39,6 +39,7 @@ import com.android.launcher3.SecondaryDropTarget
 import com.android.launcher3.Utilities
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
 import com.android.launcher3.allapps.PrivateProfileManager
+import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.homescreenfiles.HomeScreenFilesRenameDialogFactory
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
 import com.android.launcher3.homescreenfiles.homeScreenFile
@@ -77,7 +78,12 @@ object PopupDataSource {
 object FolderSystemShortcuts : PopupDataMapper {
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? =
-        if (itemInfo.itemType == ITEM_TYPE_FOLDER) listOf(PopupDataSource.removePopupData) else null
+        if (itemInfo.itemType == ITEM_TYPE_FOLDER)
+            listOfNotNull(
+                PopupDataSource.removePopupData,
+                FolderColorShortcut.getPopupData(itemInfo),
+            )
+        else null
 }
 
 object AppPairSystemShortcuts : PopupDataMapper {

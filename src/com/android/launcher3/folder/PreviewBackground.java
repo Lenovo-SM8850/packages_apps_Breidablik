@@ -85,6 +85,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     float mScale = 1f;
+    private int mThemeBgColor;
     private int mBgColor;
     private int mStrokeColor;
     private float mStrokeWidth;
@@ -240,8 +241,9 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
         TypedArray ta = context.getTheme().obtainStyledAttributes(R.styleable.FolderIconPreview);
         mStrokeColor = ta.getColor(R.styleable.FolderIconPreview_folderIconBorderColor, 0);
-        mBgColor = ta.getColor(R.styleable.FolderIconPreview_folderPreviewColor, 0);
+        mThemeBgColor = ta.getColor(R.styleable.FolderIconPreview_folderPreviewColor, 0);
         ta.recycle();
+        updateBgColor();
 
         DeviceProfile grid = activity.getDeviceProfile();
         previewSize = grid.getFolderProfile().getFolderIconSizePx();
@@ -408,6 +410,15 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
     public int getBgColor() {
         return mBgColor;
+    }
+
+    /** Applies the color set for the folder, or the theme color if it has none. */
+    void updateBgColor() {
+        mBgColor = mInvalidateDelegate instanceof FolderIcon folderIcon && folderIcon.mInfo != null
+                ? FolderColorShortcut.getBackgroundColor(folderIcon.getContext(),
+                        folderIcon.mInfo.getColorIndex(), mThemeBgColor)
+                : mThemeBgColor;
+        invalidate();
     }
 
     boolean isBoundsAnimating() {

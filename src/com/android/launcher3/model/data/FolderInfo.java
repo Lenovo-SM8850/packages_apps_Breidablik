@@ -58,6 +58,16 @@ public class FolderInfo extends CollectionInfo {
 
     public static final int FLAG_MANUAL_FOLDER_NAME = 0x00000008;
 
+    /** Bits of {@link #options} that hold the index of the folder's color. */
+    private static final int COLOR_INDEX_MASK = 0x00000F00;
+    private static final int COLOR_INDEX_SHIFT = 8;
+
+    /** Color index of a folder that follows the theme. */
+    public static final int COLOR_DEFAULT = 0;
+
+    /** Number of known color indices, the default included. */
+    public static final int COLOR_COUNT = 9;
+
     /**
      * Different states of folder label.
      */
@@ -153,6 +163,25 @@ public class FolderInfo extends CollectionInfo {
         } else {
             options &= ~option;
         }
+        if (writer != null && oldOptions != options) {
+            writer.updateItemInDatabase(this);
+        }
+    }
+
+    /** Returns the index of the folder's color, {@link #COLOR_DEFAULT} if unset or unknown. */
+    public int getColorIndex() {
+        int index = (options & COLOR_INDEX_MASK) >> COLOR_INDEX_SHIFT;
+        return index < COLOR_COUNT ? index : COLOR_DEFAULT;
+    }
+
+    /**
+     * @param colorIndex color to use, from {@link #COLOR_DEFAULT} to {@link #COLOR_COUNT} - 1
+     * @param writer if not null, save changes to the db.
+     */
+    public void setColorIndex(int colorIndex, @Nullable IModelWriter writer) {
+        int oldOptions = options;
+        options = (options & ~COLOR_INDEX_MASK)
+                | ((colorIndex << COLOR_INDEX_SHIFT) & COLOR_INDEX_MASK);
         if (writer != null && oldOptions != options) {
             writer.updateItemInDatabase(this);
         }
