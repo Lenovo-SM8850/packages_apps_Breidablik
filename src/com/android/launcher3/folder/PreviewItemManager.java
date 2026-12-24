@@ -1048,15 +1048,13 @@ public class PreviewItemManager {
                         newInfo -> {
                             boolean updated = false;
                             for (PreviewItemDrawingParams drawingParams : mFirstPageParams) {
-                                if (drawingParams.item == newInfo
-                                        || (drawingParams.item != null && newInfo != null && drawingParams.item.id == newInfo.id)) {
+                                if (isSameItem(drawingParams.item, newInfo)) {
                                     setDrawableInternal(drawingParams, newInfo, false /* loadHighResIcon */);
                                     updated = true;
                                 }
                             }
                             for (PreviewItemDrawingParams drawingParams : mCurrentPageParams) {
-                                if (drawingParams.item == newInfo
-                                        || (drawingParams.item != null && newInfo != null && drawingParams.item.id == newInfo.id)) {
+                                if (isSameItem(drawingParams.item, newInfo)) {
                                     setDrawableInternal(drawingParams, newInfo, false /* loadHighResIcon */);
                                     updated = true;
                                 }
@@ -1073,6 +1071,10 @@ public class PreviewItemManager {
                         + " for " + info);
             }
         }
+    }
+
+    private static boolean isSameItem(@Nullable ItemInfo a, @Nullable ItemInfo b) {
+        return a == b || (a != null && b != null && a.id != ItemInfo.NO_ID && a.id == b.id);
     }
 
     private boolean maybeHandleAutomationExit(WorkspaceItemInfo wii, PreviewItemDrawingParams p) {
