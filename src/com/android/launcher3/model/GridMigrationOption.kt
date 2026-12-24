@@ -54,9 +54,16 @@ sealed class GridMigrationOption(val columns: Int, val rows: Int) {
                 FourBySix,
                 FiveByFive,
                 FiveBySix,
+                FiveBySeven,
+                FiveByTen,
+                SixBySix,
                 EightByThree,
                 SevenByThree -> validDestinationsForPhone
                 SixByFive -> validDestinationsForTablet
+                // Grids that both phones and tablets offer.
+                FiveByEight,
+                SixByEight,
+                SixByTen -> validDestinationsForPhone + SixByFive
             }
 
     private val validDestinationsForPhone: List<GridMigrationOption>
@@ -69,12 +76,18 @@ sealed class GridMigrationOption(val columns: Int, val rows: Int) {
                 FourBySix,
                 FiveByFive,
                 FiveBySix,
+                FiveBySeven,
+                FiveByEight,
+                FiveByTen,
+                SixBySix,
+                SixByEight,
+                SixByTen,
                 EightByThree,
                 SevenByThree,
             )
 
     private val validDestinationsForTablet: List<GridMigrationOption>
-        get() = listOf(SixByFive)
+        get() = listOf(SixByFive, FiveByEight, SixByEight, SixByTen)
 
     data object TwoByTwo : GridMigrationOption(columns = 2, rows = 2)
 
@@ -89,6 +102,18 @@ sealed class GridMigrationOption(val columns: Int, val rows: Int) {
     data object FiveByFive : GridMigrationOption(columns = 5, rows = 5)
 
     data object FiveBySix : GridMigrationOption(columns = 5, rows = 6)
+
+    data object FiveBySeven : GridMigrationOption(columns = 5, rows = 7)
+
+    data object FiveByEight : GridMigrationOption(columns = 5, rows = 8)
+
+    data object FiveByTen : GridMigrationOption(columns = 5, rows = 10)
+
+    data object SixBySix : GridMigrationOption(columns = 6, rows = 6)
+
+    data object SixByEight : GridMigrationOption(columns = 6, rows = 8)
+
+    data object SixByTen : GridMigrationOption(columns = 6, rows = 10)
 
     data object SixByFive : GridMigrationOption(columns = 6, rows = 5)
 
@@ -112,6 +137,12 @@ sealed class GridMigrationOption(val columns: Int, val rows: Int) {
                 columns == 4 && rows == 6 -> FourBySix
                 columns == 5 && rows == 5 -> FiveByFive
                 columns == 5 && rows == 6 -> FiveBySix
+                columns == 5 && rows == 7 -> FiveBySeven
+                columns == 5 && rows == 8 -> FiveByEight
+                columns == 5 && rows == 10 -> FiveByTen
+                columns == 6 && rows == 6 -> SixBySix
+                columns == 6 && rows == 8 -> SixByEight
+                columns == 6 && rows == 10 -> SixByTen
                 columns == 6 && rows == 5 -> SixByFive
                 columns == 8 && rows == 3 -> EightByThree
                 columns == 7 && rows == 3 -> SevenByThree
