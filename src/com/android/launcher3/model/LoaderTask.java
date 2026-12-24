@@ -669,6 +669,9 @@ public class LoaderTask implements Runnable {
             // Create the ApplicationInfos
             for (int i = 0; i < apps.size(); i++) {
                 LauncherActivityInfo app = apps.get(i);
+                if (AllAppsList.isSystemAppOfClone(app, cachedUserInfo.getIconInfo())) {
+                    continue;
+                }
                 AppInfo appInfo = new AppInfo(app, cachedUserInfo,
                         ApiWrapper.INSTANCE.get(mContext), mPmHelper, mAutomationRepo);
                 if (Flags.enableSupportForArchiving() && app.getApplicationInfo().isArchived) {

@@ -21,6 +21,7 @@ import static com.android.launcher3.model.data.AppInfo.EMPTY_ARRAY;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.os.LocaleList;
@@ -46,6 +47,7 @@ import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.util.CustomAppNameStore;
 import com.android.launcher3.util.FlagOp;
 import com.android.launcher3.util.PackageManagerHelper;
+import com.android.launcher3.util.UserIconInfo;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -155,6 +157,15 @@ public class AllAppsList {
     public boolean hasPackage(String packageName, UserHandle user) {
         return data.stream().anyMatch(
                 it -> user.equals(it.user) && packageName.equals(it.getTargetPackage()));
+    }
+
+    /**
+     * Returns whether the app is one of the system apps that every clone profile comes with, as
+     * opposed to an app the user cloned.
+     */
+    static boolean isSystemAppOfClone(LauncherActivityInfo app, UserIconInfo user) {
+        return user.isCloned()
+                && (app.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) != 0;
     }
 
     /**
@@ -324,7 +335,11 @@ public class AllAppsList {
         }
 
         // Add any new activities to the list
-        activityMap.values().forEach(lai -> add(new AppInfo(context, lai, user), lai));
+        activityMap.values().forEach(lai -> {
+            if (!isSystemAppOfClone(lai, userCache.getUserInfo(user))) {
+                add(new AppInfo(context, lai, user), lai);
+            }
+        });
         return matches;
     }
 
