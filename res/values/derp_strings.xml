@@ -409,4 +409,7 @@
 
     <!-- App list search results -->
     <string name="search_section_settings">Settings</string>
+    <string name="recents_layout_grid">Grid</string>
+    <string name="recents_layout_small_grid">Small grid</string>
+    <string name="recents_layout_row">Single row</string>
 </resources>

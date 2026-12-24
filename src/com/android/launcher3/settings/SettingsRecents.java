@@ -49,9 +49,10 @@ public class SettingsRecents extends SettingsCategoryActivity {
         @Override
         protected boolean initPreference(Preference preference) {
             String key = preference.getKey();
-            if (RECENTS_STYLE_PREF.equals(key)) {
+            boolean largeStyle = "pref_recents_style_large".equals(key);
+            if (RECENTS_STYLE_PREF.equals(key) || largeStyle) {
                 LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
-                return !info.isLargeScreen(info.realBounds);
+                return largeStyle == info.isLargeScreen(info.realBounds);
             }
             return super.initPreference(preference);
         }

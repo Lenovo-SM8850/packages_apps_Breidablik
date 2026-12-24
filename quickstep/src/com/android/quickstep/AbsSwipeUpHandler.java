@@ -573,6 +573,20 @@ public abstract class AbsSwipeUpHandler<
                 this::finishMagneticEffect);
     }
 
+    private final DeviceProfile.OnDeviceProfileChangeListener mProfileListener =
+            this::onGestureProfileChanged;
+
+    private void onGestureProfileChanged(DeviceProfile dp) {
+        if (mContainer != null && mRemoteTargetHandles.length > 0
+                && !mStateCallback.hasStates(STATE_HANDLER_INVALIDATED)) {
+            initTransitionEndpoints(dp);
+            if (isGestureOngoing()) {
+                mCurrentShift.value = getShiftFromDisplacement(mCurrentDisplacement);
+                onCurrentShiftUpdated();
+            }
+        }
+    }
+
     protected boolean onActivityInit(Boolean isHomeStarted) {
         if (mStateCallback.hasStates(STATE_HANDLER_INVALIDATED)) {
             return false;
@@ -603,6 +617,7 @@ public abstract class AbsSwipeUpHandler<
         }
         mWasLauncherAlreadyVisible = isHomeStarted;
         mContainer = container;
+        mContainer.addOnDeviceProfileChangeListener(mProfileListener);
         // Override the visibility of the activity until the gesture actually starts and we swipe
         // up, or until we transition home and the home animation is composed
         if (isHomeStarted) {
@@ -2529,6 +2544,7 @@ public abstract class AbsSwipeUpHandler<
      */
     private void resetLauncherListeners() {
         if (mContainer != null) {
+            mContainer.removeOnDeviceProfileChangeListener(mProfileListener);
             mContainer.removeEventCallback(EVENT_STARTED, mLauncherOnStartCallback);
             mContainer.removeEventCallback(EVENT_DESTROYED, mLauncherOnDestroyCallback);
 

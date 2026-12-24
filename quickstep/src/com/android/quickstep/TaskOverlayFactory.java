@@ -200,7 +200,12 @@ public class TaskOverlayFactory {
                 RecentsViewContainer container = containerFromContext(
                         mTaskContainer.getTaskView().getContext());
                 // The overview grid picks its task when an action is tapped.
-                if (!container.getDeviceProfile().getDeviceProperties().isLargeScreen()) {
+                TaskView view = mTaskContainer.getTaskView();
+                if (!container.getDeviceProfile().getOverviewProfile().getShowTasksAsGrid()
+                        && !(view instanceof GroupedTaskView)
+                        && !(view instanceof DesktopTaskView)
+                        && view.getRecentsView() != null
+                        && view.getRecentsView().getCurrentPageTaskView() == view) {
                     getActionsView().setCallbacks(mOverlayUICallbacks);
                 }
             }
@@ -242,9 +247,8 @@ public class TaskOverlayFactory {
         }
 
         protected void saveAppPair() {
-            GroupedTaskView taskView = (GroupedTaskView) mTaskContainer.getTaskView();
-            taskView.getRecentsView().getSplitSelectController().getAppPairsController()
-                    .saveAppPair(taskView);
+            RecentsView recentsView = mTaskContainer.getTaskView().getRecentsView();
+            if (recentsView != null) recentsView.saveCurrentAppPair();
         }
 
         private void clearAllTasks() {

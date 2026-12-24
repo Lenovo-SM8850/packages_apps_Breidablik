@@ -168,7 +168,7 @@ constructor(
     desktopState: DesktopState,
     displayController: DisplayController,
     @Ui private val uiExecutor: LooperExecutor,
-    invariantDeviceProfile: InvariantDeviceProfile,
+    private val invariantDeviceProfile: InvariantDeviceProfile,
     lifeCycle: PerDisplayCleanupTask,
     @Named(WINDOW_BLUR_STATE) private val blurState: ListenableRef<Boolean>,
 ) :
@@ -329,7 +329,13 @@ constructor(
 
     private var displayChangesSafeCloseable: SafeCloseable? = null
 
+    private val idpListener =
+        InvariantDeviceProfile.OnIDPChangeListener {
+            uiExecutor.execute { if (recentsView != null) onHandleConfigurationChanged() }
+        }
+
     init {
+        uiExecutor.execute { invariantDeviceProfile.addOnChangeListener(idpListener) }
         fallbackWindowInterface.setRecentsWindowManager(this)
         if (
             DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue &&
@@ -356,6 +362,7 @@ constructor(
             createSurfaceControlViewHost()
             return
         }
+        initDeviceProfile()
         surfaceControlViewHost?.let { cleanUpSurfaceControlViewHostInternal() }
 
         val applyStyle = { blurEnabled: Boolean ->
@@ -442,6 +449,7 @@ constructor(
         fallbackWindowInterface.setRecentsWindowManager(null)
         recentsView?.post { requestInputFocus(focused = false) }
         uiExecutor.execute {
+            invariantDeviceProfile.removeOnChangeListener(idpListener)
             onViewDestroyed()
             hideRecentsWindow()
             cleanUpSurfaceControlViewHostInternal()

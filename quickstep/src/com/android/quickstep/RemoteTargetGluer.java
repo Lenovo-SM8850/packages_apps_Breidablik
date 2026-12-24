@@ -20,6 +20,7 @@ import static com.android.wm.shell.shared.split.SplitBounds.KEY_EXTRA_SPLIT_BOUN
 
 import android.app.WindowConfiguration;
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.Log;
 import android.view.RemoteAnimationTarget;
 import android.window.TransitionInfo;
@@ -194,8 +195,16 @@ public class RemoteTargetGluer {
         final List<RemoteAnimationTarget> overlayTargets = Arrays.stream(targets.apps).filter(
                 target -> isOverlayTarget(target, leftTopTargets,
                         rightBottomTargets)).toList();
-        final int handleCount = leftTopTargets.size() + rightBottomTargets.size()
-                + overlayTargets.size();
+        List<RemoteAnimationTarget> members = new ArrayList<>(leftTopTargets);
+        members.addAll(rightBottomTargets);
+        boolean separateLeaves = members.size() >= 3 && members.size() <= 4
+                && members.size() == leftTopTargetIds.size() + rightBottomTargetIds.size()
+                && members.stream().map(target -> target.leash).distinct().count()
+                        == members.size();
+        if (!separateLeaves && !leftTopTargets.isEmpty() && !rightBottomTargets.isEmpty()) {
+            members = Arrays.asList(leftTopTargets.get(0), rightBottomTargets.get(0));
+        }
+        final int handleCount = members.size() + overlayTargets.size();
         if (handleCount > targets.apps.length) {
             throw new IllegalStateException("Attempting to animate app count:" + handleCount
                     + "but the total app count: " + targets.apps.length);
@@ -208,14 +217,27 @@ public class RemoteTargetGluer {
             reduceRemoteTargetHandles(handleCount);
         }
 
-        int taskIndex = 0;
-        for (final RemoteAnimationTarget target : leftTopTargets) {
-            setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
-                    rightBottomTargets, /* transitionInfo = */ null, mSplitBounds);
+        Rect groupBounds = new Rect();
+        if (separateLeaves) {
+            for (RemoteAnimationTarget member : members) {
+                groupBounds.union(member.screenSpaceBounds);
+            }
         }
-        for (final RemoteAnimationTarget target : rightBottomTargets) {
-            setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
-                    leftTopTargets, /* transitionInfo = */ null, mSplitBounds);
+        int taskIndex = 0;
+        for (RemoteAnimationTarget target : members) {
+            RemoteTargetHandle handle = mRemoteTargetHandles[taskIndex++];
+            if (separateLeaves) {
+                List<RemoteAnimationTarget> others = new ArrayList<>(members);
+                others.remove(target);
+                others.addAll(overlayTargets);
+                handle.mTransformParams.setTargetSet(
+                        createRemoteAnimationTargetsForTarget(targets, others));
+                handle.mTaskViewSimulator.setPreview(target, mSplitBounds, groupBounds);
+            } else {
+                setRemoteTargetHandle(handle, targets, target,
+                        leftTopTargets.contains(target) ? rightBottomTargets : leftTopTargets,
+                        /* transitionInfo = */ null, mSplitBounds);
+            }
         }
         // Set the remaining overlay tasks to be their own TaskViewSimulator as fullscreen tasks
         if (!overlayTargets.isEmpty()) {

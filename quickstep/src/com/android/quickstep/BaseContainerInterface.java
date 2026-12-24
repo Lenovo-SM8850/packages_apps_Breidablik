@@ -534,7 +534,8 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
         calculateLargeTileSize(context, dp, potentialTaskRect);
 
         float rowHeight = (potentialTaskRect.height()
-                - dp.getOverviewProfile().getRowSpacing()) / 2f;
+                - dp.getOverviewProfile().getRowSpacing()) / 2f
+                * dp.getOverviewProfile().getGridTaskScale();
 
         PointF taskDimension = getTaskDimension(dp);
         float scale = rowHeight / taskDimension.y;

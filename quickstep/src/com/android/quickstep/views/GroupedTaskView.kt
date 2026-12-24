@@ -121,19 +121,10 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private fun measurePanes(width: Int, height: Int) {
         val leaves = (groupTask as SplitTask).leafBounds
-        val rotation = Matrix().apply { setRotate(pagedOrientationHandler.degreesRotated) }
-        val source = RectF()
-        leaves.forEach { source.union(RectF(it)) }
-        rotation.mapRect(source)
-        val scale =
-            Matrix().apply {
-                setRectToRect(
-                    source,
-                    RectF(0f, 0f, width.toFloat(), height.toFloat()),
-                    Matrix.ScaleToFit.FILL,
-                )
-            }
-        rotation.postConcat(scale)
+        val source = Rect()
+        leaves.forEach { source.union(it) }
+        val rotation =
+            paneTransform(source, Rect(0, 0, width, height), pagedOrientationHandler.degreesRotated)
         taskContainers.forEachIndexed { index, member ->
             val pane = panes[index]
             RectF(leaves[index]).apply {
@@ -513,6 +504,17 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     companion object {
+        @JvmStatic
+        fun paneTransform(bounds: Rect, destination: Rect, degrees: Float): Matrix {
+            val rotation = Matrix().apply { setRotate(degrees) }
+            val source = RectF(bounds)
+            rotation.mapRect(source)
+            val scale =
+                Matrix().apply { setRectToRect(source, RectF(destination), Matrix.ScaleToFit.FILL) }
+            rotation.postConcat(scale)
+            return rotation
+        }
+
         private const val TAG = "GroupedTaskView"
     }
 }

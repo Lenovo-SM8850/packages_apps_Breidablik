@@ -179,9 +179,7 @@ constructor(
     private fun getSplitBannerConfig(): SplitBannerConfig {
         val splitBounds = splitBounds
         return when {
-            splitBounds == null ||
-                !recentsViewContainer.deviceProfile.deviceProperties.isLargeScreen ||
-                taskView.isLargeTile -> SplitBannerConfig.SPLIT_BANNER_FULLSCREEN
+            splitBounds == null || !taskView.isGridTask -> SplitBannerConfig.SPLIT_BANNER_FULLSCREEN
             // For portrait grid only height of task changes, not width. So we keep the text the
             // same
             !recentsViewContainer.deviceProfile.sysuiProfile.isLeftRightSplit ->

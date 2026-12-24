@@ -344,7 +344,13 @@ constructor(
         // Snap to next page if a single item is focusable, like the clear all button. Skip any
         // invisible views for focusing.
         val nextFocus: View? = recentsView.focusSearch(currentFocus, direction)
-        if (nextFocus == null || !nextFocus.isVisibleToUser) {
+        if (
+            nextFocus == null ||
+                !nextFocus.isVisibleToUser ||
+                (recentsView.isLargeScreenRow &&
+                    recentsView.isSplitSelectionActive &&
+                    findParentTaskView(nextFocus) is DesktopTaskView)
+        ) {
             return cycleTaskViews()
         }
 
@@ -672,7 +678,9 @@ constructor(
         outTopRowRect: Rect,
         outBottomRowRect: Rect,
     ) {
-        if (!getDeviceProfile().deviceProperties.isLargeScreen) {
+        if (!getDeviceProfile().overviewProfile.showTasksAsGrid) {
+            outTopRowRect.setEmpty()
+            outBottomRowRect.setEmpty()
             getRowRect(getFirstTaskView(), getLastTaskView(), outTaskViewRowRect)
             return
         }
@@ -739,7 +747,7 @@ constructor(
 
         val centralTaskIds: Set<Int> =
             when {
-                getDeviceProfile().deviceProperties.isLargeScreen -> emptySet()
+                getDeviceProfile().overviewProfile.showTasksAsGrid -> emptySet()
                 isInExpectedScrollPosition(currentPageTaskView) -> currentPageTaskView!!.taskIdSet
                 else -> emptySet()
             }
@@ -893,16 +901,14 @@ constructor(
                     val taskViewSimulator = remoteTargetHandle.taskViewSimulator
                     animatorSet.play(taskViewSimulator.carouselScale.animateToValue(1f))
                     animatorSet.play(
-                        taskViewSimulator.taskGridTranslationX.animateToValue(
-                            runningTaskGridTranslationX
-                        )
-                    )
-                    animatorSet.play(
-                        taskViewSimulator.taskGridTranslationY.animateToValue(
-                            runningTaskGridTranslationY
+                        taskViewSimulator.animateGridTranslation(
+                            runningTaskGridTranslationX,
+                            runningTaskGridTranslationY,
                         )
                     )
                 }
+            } else if (!getDeviceProfile().overviewProfile.showTasksAsGrid) {
+                remoteTargetHandles.forEach { it.taskViewSimulator.resetGridTransforms() }
             }
             animatorSet.play(
                 immediateObjectAnimator(

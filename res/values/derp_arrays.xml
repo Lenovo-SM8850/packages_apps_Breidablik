@@ -115,4 +115,15 @@
         <item>7</item>
         <item>8</item>
     </string-array>
+    <string-array name="recents_styles_large_entries">
+        <item>@string/recents_layout_grid</item>
+        <item>@string/recents_layout_small_grid</item>
+        <item>@string/recents_layout_row</item>
+    </string-array>
+
+    <string-array name="recents_styles_large_values" translatable="false">
+        <item>default</item>
+        <item>small_grid</item>
+        <item>row</item>
+    </string-array>
 </resources>

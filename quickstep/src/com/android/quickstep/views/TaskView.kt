@@ -154,7 +154,7 @@ constructor(
 
     val isGridTask: Boolean
         /** Returns whether the task is part of overview grid and not being focused. */
-        get() = container.deviceProfile.deviceProperties.isLargeScreen && !isLargeTile
+        get() = container.deviceProfile.overviewProfile.showTasksAsGrid && !isLargeTile
 
     val isRunningTask: Boolean
         get() = this === recentsView?.runningTaskView
@@ -744,7 +744,7 @@ constructor(
             pivotX = modalPivot.x
             pivotY = modalPivot.y
         } else {
-            if (container.deviceProfile.deviceProperties.isLargeScreen) {
+            if (container.deviceProfile.overviewProfile.showTasksAsGrid) {
                 pivotX =
                     (if (layoutDirection == LAYOUT_DIRECTION_RTL) 0 else right - left).toFloat()
                 pivotY = 0f
@@ -758,6 +758,9 @@ constructor(
     override fun onRecycle() {
         isBeingDraggedForDismissal = false
         isBeingDismissed = false
+        // Another recents style does not write them again.
+        curveScale = 1f
+        rotationY = 0f
         resetPersistentViewTransforms()
 
         groupTask = null
@@ -1225,7 +1228,7 @@ constructor(
         val boxTranslationY: Float
         val expectedWidth: Int
         val expectedHeight: Int
-        if (container.deviceProfile.deviceProperties.isLargeScreen) {
+        if (container.deviceProfile.overviewProfile.showTasksAsGrid) {
             val boxWidth: Int
             val boxHeight: Int
 
@@ -1643,7 +1646,7 @@ constructor(
             return true
         }
         if (
-            !container.deviceProfile.deviceProperties.isLargeScreen && !recentsView.isClearAllHidden
+            !container.deviceProfile.overviewProfile.showTasksAsGrid && !recentsView.isClearAllHidden
         ) {
             recentsView.snapToPage(recentsView.indexOfChild(this))
             return false

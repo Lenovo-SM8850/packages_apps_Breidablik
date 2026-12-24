@@ -30,14 +30,34 @@ data class OverviewProfile(
     val pageSpacing: Int,
     val rowSpacing: Int,
     val gridSideMargin: Int,
+    val largeStyle: String,
+    val showTasksAsGrid: Boolean,
 ) {
 
+    /** Size of the small grid cards, relative to the size at which two rows fill a large card. */
+    val gridTaskScale: Float
+        get() = if (largeStyle == "small_grid") 0.75f else 1f
+
     companion object Factory {
-        fun createOverviewProfile(res: Resources): OverviewProfile {
+        fun resolveLargeStyle(isLargeScreen: Boolean, storedLargeStyle: String): String =
+            if (isLargeScreen && (storedLargeStyle == "row" || storedLargeStyle == "small_grid")) {
+                storedLargeStyle
+            } else {
+                "default"
+            }
+
+        fun createOverviewProfile(
+            res: Resources,
+            isLargeScreen: Boolean,
+            storedLargeStyle: String,
+        ): OverviewProfile {
+            val largeStyle = resolveLargeStyle(isLargeScreen, storedLargeStyle)
             val taskIconSizePx =
                 res.getDimensionPixelSize(R.dimen.task_thumbnail_icon_menu_drawable_touch_size)
             val taskMarginPx = res.getDimensionPixelSize(R.dimen.overview_task_margin)
             return OverviewProfile(
+                largeStyle = largeStyle,
+                showTasksAsGrid = isLargeScreen && largeStyle != "row",
                 taskMarginPx = taskMarginPx,
                 taskIconSizePx = taskIconSizePx,
                 taskIconDrawableSizePx =

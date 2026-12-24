@@ -17,6 +17,7 @@
 package com.android.launcher3;
 
 import static com.android.launcher3.LauncherPrefs.DB_FILE;
+import static com.android.launcher3.LauncherPrefs.RECENTS_STYLE_LARGE;
 import static com.android.launcher3.LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE;
 import static com.android.launcher3.LauncherPrefs.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.LauncherPrefs.FONT_SIZE;
@@ -231,6 +232,7 @@ public class InvariantDeviceProfile {
     public int allAppsCellSpecsTwoPanelId = INVALID_RESOURCE_HANDLE;
 
     private String mLocale = "";
+    public String recentsStyleLarge = "default";
     public boolean enableTwoLinesInAllApps = false;
 
     // If non-negative, the workspace row with which top of the all apps container is to be aligned
@@ -326,17 +328,20 @@ public class InvariantDeviceProfile {
             } else if (ALLAPPS_THEMED_ICONS.getSharedPrefKey().equals(key)
                     || DRAWER_OPEN_KEYBOARD.getSharedPrefKey().equals(key)
                     || ICON_SIZE.getSharedPrefKey().equals(key)
+                    || RECENTS_STYLE_LARGE.getSharedPrefKey().equals(key)
                     || FONT_SIZE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
         prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
-                ALLAPPS_THEMED_ICONS, DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE);
+                ALLAPPS_THEMED_ICONS, DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
+                RECENTS_STYLE_LARGE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
-                ALLAPPS_THEMED_ICONS, DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE));
+                ALLAPPS_THEMED_ICONS, DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
+                RECENTS_STYLE_LARGE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -418,6 +423,7 @@ public class InvariantDeviceProfile {
     private void initGridForDisplayOption(
             LauncherDisplayInfo displayInfo, DisplayOption displayOption) {
         Context context = displayInfo.context;
+        recentsStyleLarge = mPrefs.get(RECENTS_STYLE_LARGE);
         enableTwoLinesInAllApps = mPrefs.get(ENABLE_TWOLINE_ALLAPPS_TOGGLE);
         mLocale = context.getResources().getConfiguration().locale.toString();
 

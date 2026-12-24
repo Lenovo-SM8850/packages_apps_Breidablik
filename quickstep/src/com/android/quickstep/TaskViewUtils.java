@@ -108,6 +108,22 @@ import java.util.List;
  * Utility class for helpful methods related to {@link TaskView} objects and their tasks.
  */
 public final class TaskViewUtils {
+    @Nullable
+    static int[] matchLeafTargets(int[] taskIds, int[] targetIds) {
+        if (taskIds.length < 3 || taskIds.length > 4) return null;
+        int[] matches = new int[taskIds.length];
+        for (int i = 0; i < taskIds.length; i++) {
+            matches[i] = -1;
+            for (int j = 0; j < targetIds.length; j++) {
+                if (targetIds[j] == taskIds[i]) {
+                    matches[i] = j;
+                    break;
+                }
+            }
+            if (matches[i] < 0) return null;
+        }
+        return matches;
+    }
 
     private TaskViewUtils() {}
 
@@ -368,7 +384,7 @@ public final class TaskViewUtils {
         }
 
         int taskIndex = recentsView.indexOfChild(taskView);
-        boolean parallaxCenterAndAdjacentTask = !dp.getDeviceProperties().isLargeScreen()
+        boolean parallaxCenterAndAdjacentTask = !dp.getOverviewProfile().getShowTasksAsGrid()
                 && taskIndex != recentsView.getCurrentPage();
         if (!skipViewChanges && parallaxCenterAndAdjacentTask && topMostSimulators != null) {
             out.addFloat(taskView, VIEW_ALPHA, 1, 0, clampToProgress(LINEAR, 0.2f, 0.4f));
@@ -392,9 +408,14 @@ public final class TaskViewUtils {
             //    Mt K(0)` K(t) Mt`
             View[] thumbnails = taskView.getSnapshotViews();
 
-            // Every leaf follows its outer branch even when several share one leash.
             final boolean multi = taskView instanceof GroupedTaskView grouped
-                    && grouped.isMultiSplit() && simulatorCopies.length == 2;
+                    && grouped.isMultiSplit() && simulatorCopies.length >= 2;
+            int[] leafTargets = multi ? matchLeafTargets(
+                    taskView.getTaskContainers().stream()
+                            .mapToInt(c -> c.getTask().key.id).toArray(),
+                    Arrays.stream(simulatorCopies)
+                            .mapToInt(h -> h.getTaskViewSimulator().getPreviewTaskId()).toArray())
+                    : null;
             final int matrixSize = multi ? thumbnails.length
                     : Math.min(simulatorCopies.length, thumbnails.length);
             final RemoteTargetHandle[] branches = new RemoteTargetHandle[matrixSize];
@@ -403,7 +424,9 @@ public final class TaskViewUtils {
             Matrix[] mti = new Matrix[matrixSize];
             for (int i = 0; i < matrixSize; i++) {
                 int branch = i;
-                if (multi) {
+                if (leafTargets != null) {
+                    branch = leafTargets[i];
+                } else if (multi) {
                     branch = taskView.getTaskContainers().get(i).getStagePosition()
                             == STAGE_POSITION_TOP_OR_LEFT ? 0 : 1;
                 }
@@ -875,7 +898,7 @@ public final class TaskViewUtils {
         }
         int scrollOffset = recentsView.getScrollOffset(
                 recentsView.indexOfChild(taskView));
-        int gridTranslationY = deviceProfile.getDeviceProperties().isLargeScreen()
+        int gridTranslationY = deviceProfile.getOverviewProfile().getShowTasksAsGrid()
                 ? (int) taskView.getGridTranslationY() : 0;
 
         for (RemoteTargetHandle handle : handleList) {

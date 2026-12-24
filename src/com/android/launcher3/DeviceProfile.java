@@ -183,7 +183,7 @@ public class DeviceProfile {
                 0,
                 0,
                 0,
-                0
+                0, "default", false
         );
         mHotseatProfile = new HotseatProfile(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, false);
@@ -245,7 +245,8 @@ public class DeviceProfile {
 
         final Resources res = context.getResources();
 
-        overviewProfile = OverviewProfile.Factory.createOverviewProfile(res);
+        overviewProfile = OverviewProfile.Factory.createOverviewProfile(
+                res, mDeviceProperties.isLargeScreen(), inv.recentsStyleLarge);
 
         mMetrics = res.getDisplayMetrics();
 

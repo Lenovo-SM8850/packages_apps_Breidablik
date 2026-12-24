@@ -124,7 +124,9 @@ constructor(
         isSplitSelection: Boolean,
     ): SpringSet? {
         val isDismissingHomeTask = recentsView.homeTaskView === dismissedTaskView
-        val gridEndData = getGridEndData(dismissedTaskView, isDismissingHomeTask)
+        val gridEndData =
+            if (recentsView.isLargeScreenRow) GridEndData(0f, false, 0f, false)
+            else getGridEndData(dismissedTaskView, isDismissingHomeTask)
         val dismissedTaskSecondaryDimension =
             if (dismissedTaskView == null)
                 recentsView.pagedOrientationHandler.getSecondarySize(
@@ -549,6 +551,13 @@ constructor(
         isSplitSelection: Boolean,
         reflowSplitFromDesktopTile: Boolean,
     ): Pair<SpringSet?, List<TaskView>> {
+        if (
+            isSplitSelection &&
+                recentsView.isLargeScreenRow &&
+                recentsView.currentPageTaskView is DesktopTaskView
+        ) {
+            return createRowSplitReflow(dismissedTaskView) to emptyList()
+        }
         val towardsStart = if (recentsView.isRtl) dismissedTaskGap < 0 else dismissedTaskGap > 0
         // Grid end translation to run after all reflow animations have completed.
         val gridEndSpringSet =
@@ -646,9 +655,44 @@ constructor(
             .toList()
     }
 
+    private fun createRowSplitReflow(dismissed: TaskView?): SpringSet? =
+        with(recentsView) {
+            val remaining = mUtils.taskViews.filter { it !is DesktopTaskView && it !== dismissed }
+            val first = remaining.firstOrNull() ?: return@with null
+            val start = pagedOrientationHandler.getPrimaryScroll(this)
+            val firstPage = indexOfChild(first)
+            val removedPage = indexOfChild(dismissed)
+            mTaskViewsDismissPrimaryTranslations.clear()
+            var result: SpringSet? = null
+            // Page scrolls already include the layout direction and page spacing.
+            remaining
+                .groupBy { task ->
+                    val page = indexOfChild(task)
+                    val slot = if (removedPage in firstPage until page) page - 1 else page
+                    start - getScrollForPage(firstPage) + getScrollForPage(slot) -
+                        getScrollForPage(page)
+                }
+                .forEach { (delta, tasks) ->
+                    val target = delta.toFloat()
+                    val driver =
+                        SpringAnimation(FloatValueHolder())
+                            .setSpring(createExpressiveGridReflowSpringForce(target))
+                    val springs = SpringSet(driver, target)
+                    buildDismissReflowSpringAnimationChain(
+                        tasks.mapIndexed { index, task -> task to index },
+                        target,
+                        driver,
+                        springs,
+                        isSplitSelection = true,
+                    )
+                    result = result?.playTogether(springs) ?: springs
+                }
+            result
+        }
+
     private fun getSlidingTranslation(isSplitSelection: Boolean) =
         with(recentsView) {
-            if (isSplitSelection && currentPageTaskView is DesktopTaskView) {
+            if (isSplitSelection && !isLargeScreenRow && currentPageTaskView is DesktopTaskView) {
                 val nextSnappedPage = indexOfChild(mUtils.getFirstNonDesktopTaskView())
                 val newClearAllShortTotalWidthTranslation =
                     getGridEndData(dismissedTaskView = null).newClearAllShortTotalWidthTranslation
@@ -1032,8 +1076,7 @@ constructor(
 
             // Page snapping and relayout to run after all animations have completed.
             val onFinishComplete = {
-                val isCustomStyle =
-                    com.android.launcher3.LauncherPrefs.RECENTS_STYLE.get(context) != "default"
+                val isCustomStyle = recentsView.isCustomRecentsStyleActive
                 val previousScales = mutableMapOf<Int, Float>()
                 val previousScaleYs = mutableMapOf<Int, Float>()
                 val animatedTaskViews = recentsView.taskViews
@@ -1058,8 +1101,13 @@ constructor(
 
                 // Get page to snap to before removing dismissed task.
                 val dismissedTaskViewId = dismissedTaskView?.taskViewId ?: INVALID_TASK_ID
+                val splitFromDesktop =
+                    dismissingForSplitSelection &&
+                        isLargeScreenRow &&
+                        currentPageTaskView is DesktopTaskView
                 val pageToSnapTo =
                     when {
+                        splitFromDesktop -> currentPage
                         (dismissedTaskView != null &&
                             (!showAsGrid() || dismissedTaskView.isLargeTile)) -> {
                             getPageToSnapTo(dismissedTaskView)
@@ -1077,7 +1125,12 @@ constructor(
                 mTopRowIdSet.remove(dismissedTaskViewId)
 
                 // Update the UI after removal and snap to page.
-                updateUiAfterTaskRemoval(dismissedTaskView, pageToSnapTo, isDismissingHomeTask)
+                val destination =
+                    if (splitFromDesktop) {
+                        mUtils.getFirstNonDesktopTaskView()?.let { indexOfChild(it) }
+                            ?: getLastViewIndex().coerceAtLeast(0)
+                    } else pageToSnapTo
+                updateUiAfterTaskRemoval(dismissedTaskView, destination, isDismissingHomeTask)
 
                 if (isCustomStyle) {
                     val scaleAnimators = ArrayList<android.animation.Animator>()
@@ -1320,8 +1373,8 @@ constructor(
                     isClearAllHidden &&
                         !(mContainer as ActivityContext)
                             .getDeviceProfile()
-                            .deviceProperties
-                            .isLargeScreen
+                            .overviewProfile
+                            .showTasksAsGrid
                 ) {
                     actionsView.updateDisabledFlags(OverviewActionsView.DISABLED_SCROLLING, false)
                 }
