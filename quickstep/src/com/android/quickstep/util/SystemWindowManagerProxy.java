@@ -28,6 +28,7 @@ import android.view.WindowManager;
 import android.view.WindowMetrics;
 
 import com.android.internal.policy.SystemBarUtils;
+import com.android.launcher3.R;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.util.WindowBounds;
 import com.android.launcher3.util.window.CachedDisplayInfo;
@@ -67,6 +68,12 @@ public class SystemWindowManagerProxy extends WindowManagerProxy {
         }
         return displayInfoContext.getResources().getConfiguration()
                 .windowConfiguration.getWindowingMode() == WINDOWING_MODE_FREEFORM;
+    }
+
+    @Override
+    public int getAddDeskLabel() {
+        return mDesktopState.canEnterDesktopMode()
+                ? R.string.add_desk_button_content_description : 0;
     }
 
     @Override

@@ -49,6 +49,7 @@ import android.view.WindowManager;
 import android.view.WindowMetrics;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.R;
@@ -115,6 +116,14 @@ public class WindowManagerProxy {
      */
     public boolean isDisplayDesktopFirst(Context displayInfoContext) {
         return false;
+    }
+
+    /**
+     * Returns the label of the action that creates a desk, or 0 if desks are not supported.
+     */
+    @StringRes
+    public int getAddDeskLabel() {
+        return 0;
     }
 
     /**

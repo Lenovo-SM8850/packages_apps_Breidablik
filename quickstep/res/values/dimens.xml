@@ -131,6 +131,8 @@
     <!-- Overrideable in overlay that provides the Overview Actions. -->
     <dimen name="overview_actions_top_margin">24dp</dimen>
     <dimen name="overview_actions_height">48dp</dimen>
+    <!-- Height of the button backgrounds inside the row -->
+    <dimen name="overview_actions_button_visible_height">36dp</dimen>
     <dimen name="overview_actions_button_spacing">16dp</dimen>
     <dimen name="overview_actions_button_radius">28dp</dimen>
     <dimen name="overview_actions_button_vertical_padding">10dp</dimen>

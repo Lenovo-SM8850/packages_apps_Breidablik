@@ -26,7 +26,7 @@ import kotlin.math.sqrt
 class ShakeUtils(context: Context) : SensorEventListener {
     private val mSensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val sensor = mSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private var mOnShakeListeners = ArrayList<OnShakeListener>()
+    private val mOnShakeListeners = LinkedHashSet<OnShakeListener>()
 
     // Last time we triggered shake
     private var mLastShakeTime = 0L

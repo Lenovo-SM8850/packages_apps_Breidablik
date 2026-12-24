@@ -298,6 +298,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val RECENTS_STYLE = backedUpItem("pref_recents_style", "default")
         @JvmField val RECENTS_SCREENSHOT = backedUpItem("pref_recents_screenshot", true)
         @JvmField val RECENTS_SPLIT_SCREEN = backedUpItem("pref_recents_split_screen", false)
+        @JvmField val RECENTS_ADD_DESK = backedUpItem("pref_recents_add_desk", false)
         @JvmField val HOMESCREEN_DT_GESTURES = backedUpItem("pref_homescreen_dt_gestures", "1")
         @JvmField
         val HOMESCREEN_SWIPE_DOWN_GESTURES = backedUpItem("pref_homescreen_swipe_down_gestures", "0")

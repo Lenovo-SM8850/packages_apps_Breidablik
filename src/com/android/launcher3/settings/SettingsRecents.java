@@ -25,6 +25,7 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
+import com.android.launcher3.util.window.WindowManagerProxy;
 
 /**
  * Settings activity for recents preferences.
@@ -53,6 +54,14 @@ public class SettingsRecents extends SettingsCategoryActivity {
             if (RECENTS_STYLE_PREF.equals(key) || largeStyle) {
                 LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
                 return largeStyle == info.isLargeScreen(info.realBounds);
+            }
+            if (LauncherPrefs.RECENTS_ADD_DESK.getSharedPrefKey().equals(key)) {
+                int label = WindowManagerProxy.INSTANCE.get(getContext()).getAddDeskLabel();
+                if (label == 0) {
+                    return false;
+                }
+                preference.setTitle(label);
+                return true;
             }
             return super.initPreference(preference);
         }

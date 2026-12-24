@@ -424,6 +424,7 @@ constructor(
 
     fun onCanCreateDesksChanged(canCreateDesks: Boolean) {
         recentsView.addDeskButton?.isInvisible = !canCreateDesks
+        recentsView.updateButtonsInActions()
     }
 
     /** Animates the alpha of the AddDesktopButton when a gesture ends. */
@@ -530,6 +531,10 @@ constructor(
             currentPageChild?.let { setCurrentPage(indexOfChild(it)) }
             // Reset visuals for the newly created desk.
             resetTaskVisuals(desktopTaskView)
+            if (isReplacedByAction(addDeskButton)) {
+                // The action can be used from any page, so bring the new desk into view.
+                snapToPage(indexOfChild(desktopTaskView))
+            }
         }
     }
 
@@ -586,7 +591,8 @@ constructor(
      * Gets the list of accessibility children. Currently all the children of RecentsViews are
      * added, and in the reverse order to the list.
      */
-    fun getAccessibilityChildren(): List<View> = recentsView.children.toList().reversed()
+    fun getAccessibilityChildren(): List<View> =
+        recentsView.children.filterNot { recentsView.isReplacedByAction(it) }.toList().reversed()
 
     @JvmOverloads
     /** Returns the first [TaskView], with some tasks possibly hidden in the carousel. */

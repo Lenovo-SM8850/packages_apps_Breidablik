@@ -275,7 +275,7 @@
     </style>
 
     <style name="OverviewActionChip" parent="@android:style/Widget.DeviceDefault.Button">
-        <item name="android:background">@drawable/bg_overview_actions_button</item>
+        <item name="android:background">?attr/addDesktopButtonBackgroundDrawable</item>
         <item name="android:minWidth">60dp</item>
         <item name="android:minHeight">32dp</item>
         <item name="android:stateListAnimator">@null</item>

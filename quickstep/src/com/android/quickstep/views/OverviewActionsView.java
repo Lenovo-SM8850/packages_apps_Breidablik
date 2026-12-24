@@ -26,6 +26,7 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.View.OnClickListener;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -47,6 +48,8 @@ import com.android.launcher3.util.ShakeUtils;
 import com.android.launcher3.util.VibratorWrapper;
 import com.android.quickstep.TaskOverlayFactory.OverlayUICallbacks;
 import com.android.quickstep.util.LayoutUtils;
+import com.android.quickstep.util.OverviewActionButtons;
+import com.android.quickstep.util.OverviewActionsSpacing;
 import com.android.wm.shell.shared.TypefaceUtils;
 import com.android.wm.shell.shared.TypefaceUtils.FontFamily;
 
@@ -150,17 +153,30 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     /** Index used for grouped-task actions in the mMultiValueAlphas array */
     private static final int GROUP_ACTIONS_ALPHAS = 1;
 
-    /** Container for the action buttons below a focused, non-split Overview tile. */
+    /** Actions that do not need a task, so they work whatever tile is focused. */
+    public interface RecentsActions {
+        /** User wants to dismiss all tasks in overview. */
+        void onClearAllTasksRequested();
+
+        /** User wants to create one more desk. */
+        void onAddDeskRequested();
+    }
+
+    /** Container for all buttons, which places them on the screen. */
+    private View mActionRow;
+    /** Container for the action buttons, except "save app pair". */
     protected LinearLayout mActionButtons;
     private View mSplitButton;
     /**
      * The "save app pair" button. Currently this is the only button that is not contained in
-     * mActionButtons, since it is the sole button that appears for a grouped task.
+     * mActionButtons, since it is the sole button that needs a grouped task.
      */
     private Button mSaveAppPairButton;
 
     @ActionsHiddenFlags
     private int mHiddenFlags;
+    private boolean mIsVisible;
+    private boolean mIsRecentsOpen;
 
     @ActionsDisabledFlags
     protected int mDisabledFlags;
@@ -170,6 +186,11 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     @Nullable
     protected T mCallbacks;
+
+    @Nullable
+    private RecentsActions mRecentsActions;
+    @Nullable
+    private MemInfoView mMemInfoView;
 
     @Nullable
     protected DeviceProfile mDp;
@@ -182,7 +203,12 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     private boolean mClearAll;
     private boolean mLens;
     private boolean mSplitScreenEnabled;
+    private boolean mAddDesk;
     private boolean mShakeClearAll;
+    private boolean mCanAddDesk;
+    // False while no single task is focused, which leaves the buttons that do not need one.
+    private boolean mShowTaskActions = true;
+    private OverviewActionButtons mButtons;
     private final ShakeUtils mShakeUtils;
 
     private SharedPreferences mPrefs;
@@ -199,19 +225,63 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     public OverviewActionsView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr, 0);
         mPrefs = LauncherPrefs.getPrefs(context);
+        readSettings();
+        mShakeUtils = new ShakeUtils(context);
+    }
+
+    private void readSettings() {
+        Context context = getContext();
         mUseChips = LauncherPrefs.RECENTS_CHIPS.get(context);
         mScreenshot = LauncherPrefs.RECENTS_SCREENSHOT.get(context);
         mClearAll = LauncherPrefs.RECENTS_CLEAR_ALL.get(context);
         mLens = LauncherPrefs.RECENTS_LENS.get(context);
         mSplitScreenEnabled = LauncherPrefs.RECENTS_SPLIT_SCREEN.get(context);
+        mAddDesk = LauncherPrefs.RECENTS_ADD_DESK.get(context);
         mShakeClearAll = LauncherPrefs.RECENTS_SHAKE_CLEAR_ALL.get(context);
-        mShakeUtils = new ShakeUtils(context);
+    }
+
+    /**
+     * Brings the buttons up to date when recents opens.
+     *
+     * @param canAddDesk whether one more desk can be created on this display.
+     */
+    public void updateSettings(boolean canAddDesk) {
+        if (mPrefsRegistered && mCanAddDesk == canAddDesk) {
+            return;
+        }
+        mCanAddDesk = canAddDesk;
+        // Changes are not seen while this view is detached.
+        readSettings();
+        updateShakeListener();
+        updateVisibilities();
+    }
+
+    /** Whether the settings put a "clear all" button here. */
+    public boolean hasClearAllButton() {
+        return mButtons.clearAll;
+    }
+
+    /** Whether the settings put a button that creates a desk here. */
+    public boolean hasAddDeskButton() {
+        return mButtons.addDesk;
     }
 
     @Override
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
-        if (isVisible && mShakeClearAll) {
+        mIsVisible = isVisible;
+        updateShakeListener();
+    }
+
+    /** Sets whether recents is open. This view stays visible, with hidden buttons, without it. */
+    public void setRecentsOpen(boolean isOpen) {
+        mIsRecentsOpen = isOpen;
+        updateShakeListener();
+    }
+
+    private void updateShakeListener() {
+        int noTasksShown = HIDDEN_NO_TASKS | HIDDEN_SPLIT_SELECT_ACTIVE;
+        if (mIsVisible && mIsRecentsOpen && mShakeClearAll && (mHiddenFlags & noTasksShown) == 0) {
             mShakeUtils.registerShakeListener(this);
         } else {
             mShakeUtils.unregisterShakeListener(this);
@@ -220,8 +290,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     @Override
     public void onShake(double speed) {
-        if (mCallbacks != null) {
-            mCallbacks.onClearAllTasksRequested();
+        if (mRecentsActions != null) {
+            mRecentsActions.onClearAllTasksRequested();
         }
     }
 
@@ -232,6 +302,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             mPrefs.registerOnSharedPreferenceChangeListener(this);
             mPrefsRegistered = true;
         }
+        // Detaching clears the click listeners.
+        updateVisibilities();
     }
 
     @Override
@@ -256,14 +328,17 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         if ((v = findViewById(R.id.action2_clear_all)) != null) v.setOnClickListener(null);
         if ((v = findViewById(R.id.action_lens)) != null) v.setOnClickListener(null);
         if ((v = findViewById(R.id.action2_lens)) != null) v.setOnClickListener(null);
+        if ((v = findViewById(R.id.action_add_desk)) != null) v.setOnClickListener(null);
+        if ((v = findViewById(R.id.action2_add_desk)) != null) v.setOnClickListener(null);
     }
 
     @Override
     protected void onFinishInflate() {
         super.onFinishInflate();
-        // Initialize 2 view containers: one for single tasks, one for grouped tasks.
-        // These will take up the same space on the screen and alternate visibility as needed.
+        // Initialize 2 view containers: one for all buttons that do not need a grouped task, one
+        // for grouped tasks. They share a row and only take up space in it as needed.
         // Currently, the only grouped task action is "save app pairs".
+        mActionRow = findViewById(R.id.action_row);
         mActionButtons = findViewById(R.id.action_buttons);
         mSaveAppPairButton = findViewById(R.id.action_save_app_pair);
         mSplitButton = findViewById(R.id.action_split);
@@ -271,7 +346,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         // Initialize a list to hold alphas for mActionButtons and any group action buttons.
         mMultiValueAlphas[ACTIONS_ALPHAS] = new MultiValueAlpha(mActionButtons, NUM_ALPHAS);
         mMultiValueAlphas[GROUP_ACTIONS_ALPHAS] =
-                new MultiValueAlpha(mSaveAppPairButton, NUM_ALPHAS);
+                new MultiValueAlpha(mSaveAppPairButton, NUM_ALPHAS, GONE);
         Arrays.stream(mMultiValueAlphas).forEach(a -> a.setUpdateVisibility(true));
         // To control alpha simultaneously on mActionButtons and any group action buttons, we set up
         // an AnimatedFloat for each alpha property.
@@ -288,12 +363,16 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     }
 
     private void updateVisibilities() {
-        LayoutParams lp = (LayoutParams) mActionButtons.getLayoutParams();
+        ViewGroup.LayoutParams lp = mActionButtons.getLayoutParams();
         // Spread over a phone screen, but keep the chips together on a large one.
         boolean isLargeScreen = mDp != null && mDp.getDeviceProperties().isLargeScreen();
         lp.width = mUseChips && !isLargeScreen
                 ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
         mActionButtons.setLayoutParams(lp);
+
+        mButtons = new OverviewActionButtons(mUseChips, isLargeScreen, mScreenshot, mClearAll,
+                mSplitScreenEnabled, mLens && Utilities.isGSAEnabled(getContext()),
+                mAddDesk && mCanAddDesk);
 
         findViewById(R.id.end_space).setVisibility(mUseChips ? VISIBLE : GONE);
         findViewById(!mUseChips ? R.id.action2_screenshot : R.id.action_screenshot)
@@ -302,35 +381,46 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
                 .setVisibility(GONE);
         findViewById(!mUseChips ? R.id.action2_lens : R.id.action_lens).setVisibility(GONE);
         findViewById(!mUseChips ? R.id.action2_split : R.id.action_split).setVisibility(GONE);
+        findViewById(!mUseChips ? R.id.action2_add_desk : R.id.action_add_desk)
+                .setVisibility(GONE);
 
+        boolean showScreenshot = mButtons.screenshot && mShowTaskActions;
         View screenshot = findViewById(
                 mUseChips ? R.id.action2_screenshot : R.id.action_screenshot);
         screenshot.setOnClickListener(this);
-        screenshot.setVisibility(mScreenshot ? VISIBLE : GONE);
+        screenshot.setVisibility(showScreenshot ? VISIBLE : GONE);
         findViewById(R.id.screenshot_space).setVisibility(
-                mUseChips && mScreenshot ? VISIBLE : GONE);
+                mUseChips && showScreenshot ? VISIBLE : GONE);
 
         View clearall = findViewById(mUseChips ? R.id.action2_clear_all : R.id.action_clear_all);
         clearall.setOnClickListener(this);
-        clearall.setVisibility(mClearAll ? VISIBLE : GONE);
-        findViewById(R.id.clear_all_space).setVisibility(mUseChips && mClearAll ? VISIBLE : GONE);
+        clearall.setVisibility(mButtons.clearAll ? VISIBLE : GONE);
+        findViewById(R.id.clear_all_space).setVisibility(
+                mUseChips && mButtons.clearAll ? VISIBLE : GONE);
+
+        View addDesk = findViewById(mUseChips ? R.id.action2_add_desk : R.id.action_add_desk);
+        addDesk.setOnClickListener(this);
+        addDesk.setVisibility(mButtons.addDesk ? VISIBLE : GONE);
+        findViewById(R.id.add_desk_space).setVisibility(
+                mUseChips && mButtons.addDesk ? VISIBLE : GONE);
 
         View lens = findViewById(mUseChips ? R.id.action2_lens : R.id.action_lens);
         lens.setOnClickListener(this);
-        // Only show at most 2 buttons if chips are disabled (phones).
-        boolean actualLensVisibility = mLens && Utilities.isGSAEnabled(getContext())
-                && (mUseChips || !mScreenshot || !mClearAll
-                || (mDp != null && mDp.getDeviceProperties().isLargeScreen()));
+        boolean actualLensVisibility = mButtons.lens && mShowTaskActions;
         lens.setVisibility(actualLensVisibility ? VISIBLE : GONE);
         findViewById(R.id.lens_space).setVisibility(
                 actualLensVisibility && mUseChips ? VISIBLE : GONE);
 
         mSplitButton = findViewById(mUseChips ? R.id.action2_split : R.id.action_split);
         mSplitButton.setOnClickListener(this);
-        mSplitButton.setVisibility(mSplitScreenEnabled ? VISIBLE : GONE);
+        boolean showSplit = mButtons.split && mShowTaskActions;
+        mSplitButton.setVisibility(showSplit ? VISIBLE : GONE);
         findViewById(R.id.action_split_space).setVisibility(
-                mSplitScreenEnabled && mUseChips ? VISIBLE : GONE);
+                showSplit && mUseChips ? VISIBLE : GONE);
         mSaveAppPairButton.setOnClickListener(this);
+
+        getActionsAlphas().get(INDEX_GROUPED_ALPHA).setValue(
+                mShowTaskActions || mButtons.hasTasklessButton ? 1 : 0);
     }
 
     /**
@@ -342,12 +432,47 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         mCallbacks = callbacks;
     }
 
+    /** Sets the memory info, which is placed together with the buttons on large screens. */
+    public void setMemInfoView(@Nullable MemInfoView memInfoView) {
+        mMemInfoView = memInfoView;
+    }
+
+    /** Sets the listener for the actions that do not need a task. */
+    public void setRecentsActions(RecentsActions recentsActions) {
+        mRecentsActions = recentsActions;
+    }
+
+    /**
+     * Moves the keyboard focus to the button that replaces one of the task list.
+     *
+     * @param clearAll true for "clear all", false for the button that creates a desk.
+     */
+    public boolean requestTasklessButtonFocus(boolean clearAll) {
+        View button = clearAll
+                ? findViewById(mUseChips ? R.id.action2_clear_all : R.id.action_clear_all)
+                : findViewById(mUseChips ? R.id.action2_add_desk : R.id.action_add_desk);
+        return button.isShown() && button.requestFocus();
+    }
+
     @Override
     public void onClick(View view) {
+        final int id = view.getId();
+        boolean isClearAll = id == R.id.action_clear_all || id == R.id.action2_clear_all;
+        if (isClearAll || id == R.id.action_add_desk || id == R.id.action2_add_desk) {
+            if (mRecentsActions == null) {
+                return;
+            }
+            VibratorWrapper.INSTANCE.get(getContext()).vibrate(VibratorWrapper.EFFECT_CLICK);
+            if (isClearAll) {
+                mRecentsActions.onClearAllTasksRequested();
+            } else {
+                mRecentsActions.onAddDeskRequested();
+            }
+            return;
+        }
         if (mCallbacks == null) {
             return;
         }
-        final int id = view.getId();
         if (id == R.id.action_screenshot || id == R.id.action2_screenshot) {
             mCallbacks.onScreenshot();
             return; // skip vibration since SystemUI handles it
@@ -359,8 +484,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             mCallbacks.onSaveAppPair();
         } else if (id == R.id.action_lens || id == R.id.action2_lens) {
             mCallbacks.onLens();
-        } else if (id == R.id.action_clear_all || id == R.id.action2_clear_all) {
-            mCallbacks.onClearAllTasksRequested();
         }
     }
 
@@ -389,13 +512,11 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             mLens = prefs.getBoolean(key, false);
         } else if (LauncherPrefs.RECENTS_SPLIT_SCREEN.getSharedPrefKey().equals(key)) {
             mSplitScreenEnabled = LauncherPrefs.RECENTS_SPLIT_SCREEN.get(getContext());
+        } else if (LauncherPrefs.RECENTS_ADD_DESK.getSharedPrefKey().equals(key)) {
+            mAddDesk = LauncherPrefs.RECENTS_ADD_DESK.get(getContext());
         } else if (LauncherPrefs.RECENTS_SHAKE_CLEAR_ALL.getSharedPrefKey().equals(key)) {
             mShakeClearAll = LauncherPrefs.RECENTS_SHAKE_CLEAR_ALL.get(getContext());
-            if (isShown() && mShakeClearAll) {
-                mShakeUtils.registerShakeListener(this);
-            } else {
-                mShakeUtils.unregisterShakeListener(this);
-            }
+            updateShakeListener();
         } else {
             return;
         }
@@ -408,8 +529,13 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         } else {
             mHiddenFlags &= ~visibilityFlags;
         }
-        boolean isHidden = mHiddenFlags != 0;
+        updateShakeListener();
+        // A desk only hides the actions that need a single task.
+        boolean isHidden = (mHiddenFlags & ~HIDDEN_DESKTOP) != 0;
         mAlphaProperties[INDEX_HIDDEN_FLAGS_ALPHA].updateValue(isHidden ? 0 : 1);
+        if ((visibilityFlags & HIDDEN_DESKTOP) != 0) {
+            updateActionButtonsVisibility();
+        }
     }
 
     /**
@@ -428,6 +554,13 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         }
         boolean isEnabled = (mDisabledFlags & ~DISABLED_ROTATED) == 0;
         LayoutUtils.setViewEnabled(this, isEnabled);
+        if (!isEnabled && (mDisabledFlags & DISABLED_SCROLLING) == 0) {
+            // The state of the task does not matter to the buttons that do not need one.
+            findViewById(mUseChips ? R.id.action2_clear_all : R.id.action_clear_all)
+                    .setEnabled(true);
+            findViewById(mUseChips ? R.id.action2_add_desk : R.id.action_add_desk)
+                    .setEnabled(true);
+        }
     }
 
     /**
@@ -462,7 +595,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         if (mDp == null) {
             return;
         }
-        boolean showSingleTaskActions = !mIsGroupedTask;
+        boolean showSingleTaskActions = !mIsGroupedTask && (mHiddenFlags & HIDDEN_DESKTOP) == 0;
         boolean showGroupActions = mIsGroupedTask && mDp.getDeviceProperties().isLargeScreen()
                 && mCanSaveAppPair
                 && !getContext().getSystemService(ActivityManager.class).isLowRamDevice();
@@ -470,7 +603,10 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         Log.d(TAG, "updateActionButtonsVisibility() called: showSingleTaskActions = ["
                 + showSingleTaskActions + "], showGroupActions = [" + showGroupActions + "]");
         }
-        getActionsAlphas().get(INDEX_GROUPED_ALPHA).setValue(showSingleTaskActions ? 1 : 0);
+        if (mShowTaskActions != showSingleTaskActions) {
+            mShowTaskActions = showSingleTaskActions;
+            updateVisibilities();
+        }
         getGroupActionsAlphas().get(INDEX_GROUPED_ALPHA).setValue(showGroupActions ? 1 : 0);
     }
 
@@ -505,7 +641,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         } else {
             mSplitButtonHiddenFlags &= ~flag;
         }
-        int desiredVisibility = (mSplitButtonHiddenFlags == 0 && mSplitScreenEnabled)
+        int desiredVisibility = (mSplitButtonHiddenFlags == 0 && mSplitScreenEnabled
+                && mShowTaskActions)
                 ? VISIBLE : GONE;
         if (splitButton.getVisibility() != desiredVisibility) {
             splitButton.setVisibility(desiredVisibility);
@@ -555,8 +692,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     /** Updates vertical margins for different navigation mode or configuration changes. */
     public void updateVerticalMargin(NavigationMode mode) {
-        updateActionBarPosition(mActionButtons);
-        updateActionBarPosition(mSaveAppPairButton);
+        updateActionBarPosition(mActionRow);
     }
 
     /** Positions actions buttons according to device settings and insets. */
@@ -577,9 +713,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         }
 
         if (mDp.getDeviceProperties().isLargeScreen()) {
-            // Above the memory info, which sits right above the taskbar.
-            return mDp.getOverviewActionsClaimedSpaceBelow() + mDp.memInfoHeight
-                    + mDp.getOverviewProfile().getActionsTopMarginPx();
+            return updateLargeScreenSpacing();
         }
 
         // Align to bottom of task Rect.
@@ -587,6 +721,28 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
                 - mTaskSize.bottom
                 - mDp.getOverviewProfile().getActionsTopMarginPx()
                 - mDp.getOverviewProfile().getActionsHeight();
+    }
+
+    /** Spreads the buttons and the memory info below the tasks, and returns the margin here. */
+    private int updateLargeScreenSpacing() {
+        boolean hasTaskbar =
+                mDp.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent();
+        // The space claimed for a floating taskbar includes a margin above it.
+        int bottom = mDp.getOverviewActionsClaimedSpaceBelow()
+                - (hasTaskbar ? mDp.getTaskbarProfile().getBottomMargin() : 0);
+        int space = mDp.getDeviceProperties().getHeightPx() - bottom - mTaskSize.bottom;
+        int buttonHeight = getResources().getDimensionPixelSize(
+                R.dimen.overview_actions_button_visible_height);
+        int infoHeight = mMemInfoView != null && mDp.memInfoHeight > 0
+                ? mMemInfoView.getContentHeight() : 0;
+        OverviewActionsSpacing spacing =
+                new OverviewActionsSpacing(space, bottom, buttonHeight, infoHeight);
+        if (mMemInfoView != null) {
+            mMemInfoView.setLargeScreenMargin(spacing.infoMargin);
+        }
+        // The buttons are centered in their row.
+        return spacing.buttonMargin
+                - (mDp.getOverviewProfile().getActionsHeight() - buttonHeight) / 2;
     }
 
     /**

@@ -24,6 +24,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Debug;
 import android.os.Handler;
@@ -66,6 +67,8 @@ public class MemInfoView extends TextView implements Insettable {
             };
 
     private final Rect mInsets = new Rect();
+
+    private int mLargeScreenMargin;
 
     private DeviceProfile mDp;
     private MultiValueAlpha mAlpha;
@@ -157,6 +160,21 @@ public class MemInfoView extends TextView implements Insettable {
         return mAlpha.get(alphaType).getValue();
     }
 
+    /** Returns the height of this view, whether it is shown or not. */
+    int getContentHeight() {
+        Paint.FontMetricsInt metrics = getPaint().getFontMetricsInt();
+        int textHeight = getIncludeFontPadding()
+                ? metrics.bottom - metrics.top : metrics.descent - metrics.ascent;
+        return textHeight + getPaddingTop() + getPaddingBottom();
+    }
+
+    /** Sets the distance from the bottom of the screen on large screens. */
+    void setLargeScreenMargin(int margin) {
+        mLargeScreenMargin = margin;
+        updateVerticalMargin(DisplayController.getNavigationMode(getContext()));
+        requestLayout();
+    }
+
     public void updateVerticalMargin(NavigationMode mode) {
         if (mDp == null) {
             return;
@@ -171,7 +189,9 @@ public class MemInfoView extends TextView implements Insettable {
         float density = getContext().getResources().getDisplayMetrics().density;
         int spacingAboveNavBar = (int) (16 * density + 0.5f);
 
-        int bottomMargin = mDp.getOverviewActionsClaimedSpaceBelow() + spacingAboveNavBar;
+        int bottomMargin = mDp.getDeviceProperties().isLargeScreen() && mLargeScreenMargin > 0
+                ? mLargeScreenMargin
+                : mDp.getOverviewActionsClaimedSpaceBelow() + spacingAboveNavBar;
 
         lp.setMargins(lp.leftMargin, lp.topMargin, lp.rightMargin, bottomMargin);
         lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;

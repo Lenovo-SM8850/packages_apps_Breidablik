@@ -589,6 +589,9 @@ public abstract class RecentsView<
     protected final TaskOverlayFactory mTaskOverlayFactory;
 
     protected boolean mDisallowScrollToClearAll;
+    // Whether the actions below the tasks replace the buttons inside the list.
+    private boolean mClearAllInActions;
+    private boolean mAddDeskInActions;
     private boolean mOverlayEnabled;
     protected boolean mFreezeViewVisibility;
     private boolean mOverviewGridEnabled;
@@ -919,6 +922,18 @@ public abstract class RecentsView<
         }
     }
 
+    private final OverviewActionsView.RecentsActions mRecentsActions =
+            new OverviewActionsView.RecentsActions() {
+                @Override
+                public void onClearAllTasksRequested() {
+                    dismissAllTasks();
+                }
+
+                @Override
+                public void onAddDeskRequested() {
+                    createDesk();
+                }
+            };
     private MemInfoView mMemInfoView;
 
     @Nullable
@@ -1161,6 +1176,9 @@ public abstract class RecentsView<
         // OverviewActionsView related.
         mIs3PLauncher = !mOverviewComponentObserver.isHomeAndOverviewSame();
         mActionsView = actionsView;
+        mActionsView.setRecentsActions(mRecentsActions);
+        mActionsView.setRecentsOpen(mOverviewStateEnabled);
+        updateButtonsInActions();
         mActionsView.updateHiddenFlags(HIDDEN_NO_TASKS, !hasTaskViews());
         // Update flags for 1p/3p launchers
         mActionsView.updateFor3pLauncher(mIs3PLauncher);
@@ -1195,6 +1213,7 @@ public abstract class RecentsView<
                 () -> mSystemUiProxy.getPipAnimationListeners().register(mIPipAnimationListener));
         updateEmptyMessage();
         mMemInfoView = memInfoView;
+        mActionsView.setMemInfoView(memInfoView);
     }
 
     public SplitSelectStateController getSplitSelectController() {
@@ -1692,9 +1711,12 @@ public abstract class RecentsView<
             mHelper.startPreloading();
         }
         mOverviewStateEnabled = enabled;
+        if (mActionsView != null) mActionsView.setRecentsOpen(enabled);
         updateTaskStackListenerState();
         mOrientationState.setRotationWatcherEnabled(enabled);
-        if (!enabled) {
+        if (enabled) {
+            updateButtonsInActions();
+        } else {
             mSplitBoundsConfig = null;
             mTaskOverlayFactory.clearAllActiveState();
         }
@@ -1723,7 +1745,41 @@ public abstract class RecentsView<
      * button fully visible, center page is Clear All button.
      */
     public boolean isClearAllHidden() {
-        return mClearAllButton.getAlpha() != 1f;
+        return mClearAllInActions || mClearAllButton.getAlpha() != 1f;
+    }
+
+    /**
+     * Hides the buttons inside the list that the actions below the tasks offer as well. The
+     * buttons are kept while the actions are hidden because the phone is rotated.
+     */
+    void updateButtonsInActions() {
+        if (mActionsView == null) {
+            return;
+        }
+        boolean canAddDesk = mAddDesktopButton != null
+                && mDesktopVisibilityController.getCanCreateDesks().getValue();
+        mActionsView.updateSettings(canAddDesk);
+        boolean hasActions = !mOrientationState.shouldHideActionButtons();
+
+        mAddDeskInActions = hasActions && mActionsView.hasAddDeskButton();
+        if (mAddDesktopButton != null) {
+            mAddDesktopButton.setVisibility(
+                    canAddDesk && !mAddDeskInActions ? VISIBLE : INVISIBLE);
+        }
+
+        boolean clearAllInActions = hasActions && mActionsView.hasClearAllButton();
+        if (mClearAllInActions != clearAllInActions) {
+            mClearAllInActions = clearAllInActions;
+            mClearAllButton.setVisibility(clearAllInActions ? INVISIBLE : VISIBLE);
+            updateMinAndMaxScrollX();
+            updateCurveProperties();
+        }
+    }
+
+    /** Whether the child is a button that the actions below the tasks replace. */
+    boolean isReplacedByAction(@Nullable View child) {
+        return (mClearAllInActions && child == mClearAllButton)
+                || (mAddDeskInActions && child == mAddDesktopButton);
     }
 
     @Override
@@ -1826,7 +1882,7 @@ public abstract class RecentsView<
                     } else {
                         updateDeadZoneRects();
                         final boolean clearAllButtonDeadZoneConsumed =
-                                mClearAllButton.getAlpha() == 1
+                                !isClearAllHidden()
                                         && mClearAllButtonDeadZoneRect.contains(x, y);
                         final boolean cameFromNavBar = (ev.getEdgeFlags() & EDGE_NAV_BAR) != 0;
                         int adjustedX = x + getScrollX();
@@ -2344,6 +2400,7 @@ public abstract class RecentsView<
             updateCurrentTaskActionsVisibility();
             mUtils.updateCentralTask();
         }
+        updateButtonsInActions();
     }
 
     private void updateOrientationHandler() {
@@ -2381,6 +2438,7 @@ public abstract class RecentsView<
                 HIDDEN_NON_ZERO_ROTATION,
                 mOrientationState.shouldHideActionButtons()
         );
+        updateButtonsInActions();
 
         // Recalculate DeviceProfile dependent layout.
         updateSizeAndPadding();
@@ -2629,7 +2687,8 @@ public abstract class RecentsView<
         mClearAllButton.onRecentsViewScroll(scroll, mOverviewGridEnabled);
 
         // Clear all button alpha was set by the previous line.
-        mActionsView.getIndexScrollAlpha().updateValue(1 - mClearAllButton.getScrollAlpha());
+        mActionsView.getIndexScrollAlpha().updateValue(
+                mClearAllInActions ? 1 : 1 - mClearAllButton.getScrollAlpha());
     }
 
     @Override
@@ -3728,8 +3787,12 @@ public abstract class RecentsView<
             return false;
         }
         final int newPage = (newPageUnbound + pageCount) % pageCount;
-        snapToPage(newPage);
         View child = getChildAt(newPage);
+        // The action that replaces a button of the list also takes its place in the key order.
+        if (isReplacedByAction(child)) {
+            return mActionsView.requestTasklessButtonFocus(child == mClearAllButton);
+        }
+        snapToPage(newPage);
         if (child != null) {
             // TAB focuses first focusable (or last if direction reversed), including task itself.
             if (direction == TaskGridNavHelper.TaskNavDirection.TAB) {
@@ -3919,12 +3982,13 @@ public abstract class RecentsView<
             }
             switch (direction) {
                 case FOCUS_FORWARD:
-                    setCurrentPage(0);
+                    setCurrentPage(isReplacedByAction(getChildAt(0)) ? 1 : 0);
                     break;
                 case FOCUS_BACKWARD:
                 case FOCUS_RIGHT:
                 case FOCUS_LEFT:
-                    setCurrentPage(getChildCount() - 1);
+                    int last = getChildCount() - 1;
+                    setCurrentPage(isReplacedByAction(getChildAt(last)) ? last - 1 : last);
                     break;
             }
         }
@@ -5511,7 +5575,7 @@ public abstract class RecentsView<
 
     int getLastViewIndex() {
         final View lastView;
-        if (!mDisallowScrollToClearAll) {
+        if (!mDisallowScrollToClearAll && !mClearAllInActions) {
             // When ClearAllButton is present, it always end with ClearAllButton.
             lastView = mClearAllButton;
         } else if (mShowAsGridLastOnLayout) {
