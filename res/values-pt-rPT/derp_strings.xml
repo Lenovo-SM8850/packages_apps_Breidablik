@@ -89,9 +89,6 @@
     <string name="recents_style_title">Estilo de layout dos recentes</string>
     <string name="recents_style_default">Padrão</string>
     <string name="recents_style_stock">Efeito de escala</string>
-    <string name="recents_style_staple">Estilo Kami</string>
-    <string name="recents_style_ios">Estilo iOS</string>
-    <string name="recents_style_oxygen">Estilo OxigenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Capturar ecrã</string>

@@ -180,9 +180,9 @@
     <string name="recents_style_title">Recents layout style</string>
     <string name="recents_style_default">Default</string>
     <string name="recents_style_stock">Scale effect</string>
-    <string name="recents_style_staple">Kami style</string>
-    <string name="recents_style_ios">iOS style</string>
-    <string name="recents_style_oxygen">OxygenOS style</string>
+    <string name="recents_layout_stack">Stack</string>
+    <string name="recents_layout_side_stack">Side stack</string>
+    <string name="recents_layout_overlap">Overlap</string>
 
     <!-- Recents icons -->
     <string name="recents_chips_title">Use compact action design</string>

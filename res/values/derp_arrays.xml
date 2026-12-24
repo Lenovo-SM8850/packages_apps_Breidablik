@@ -103,9 +103,9 @@
     <string-array name="recents_styles_entries">
         <item>@string/recents_style_default</item>
         <item>@string/recents_style_stock</item>
-        <item>@string/recents_style_staple</item>
-        <item>@string/recents_style_ios</item>
-        <item>@string/recents_style_oxygen</item>
+        <item>@string/recents_layout_stack</item>
+        <item>@string/recents_layout_side_stack</item>
+        <item>@string/recents_layout_overlap</item>
     </string-array>
 
     <string-array name="recents_styles_values" translatable="false">

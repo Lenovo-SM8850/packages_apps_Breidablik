@@ -88,9 +88,6 @@
     <string name="recents_style_title">Recente lay-out stijl</string>
     <string name="recents_style_default">Standaard</string>
     <string name="recents_style_stock">Schaal effect</string>
-    <string name="recents_style_staple">Kami stijl</string>
-    <string name="recents_style_ios">iOS stijl</string>
-    <string name="recents_style_oxygen">OxygenOS stijl</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Schermafbeelding</string>

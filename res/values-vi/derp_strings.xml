@@ -90,9 +90,6 @@
     <string name="recents_style_title">Kiểu bố cục ứng dụng gần đây</string>
     <string name="recents_style_default">Mặc định</string>
     <string name="recents_style_stock">Hiệu ứng thu phóng</string>
-    <string name="recents_style_staple">Kiểu mới</string>
-    <string name="recents_style_ios">iOS</string>
-    <string name="recents_style_oxygen">Kiểu OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Chụp ảnh màn hình</string>

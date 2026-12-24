@@ -88,8 +88,6 @@
     <string name="recents_style_title">Estilo de layout recentes</string>
     <string name="recents_style_default">Padrão</string>
     <string name="recents_style_stock">Efeito de escala</string>
-    <string name="recents_style_staple">Estilo cartão</string>
-    <string name="recents_style_oxygen">Estilo OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Capturar tela</string>

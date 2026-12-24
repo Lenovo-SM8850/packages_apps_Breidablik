@@ -88,9 +88,6 @@
     <string name="recents_style_title">Stil aspect recente</string>
     <string name="recents_style_default">Prestabilit</string>
     <string name="recents_style_stock">Efect scală</string>
-    <string name="recents_style_staple">Stil Kami</string>
-    <string name="recents_style_ios">Stil iOS</string>
-    <string name="recents_style_oxygen">Stil OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Captură ecran</string>

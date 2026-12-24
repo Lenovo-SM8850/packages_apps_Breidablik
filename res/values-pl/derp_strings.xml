@@ -90,9 +90,6 @@
     <string name="recents_style_title">Styl układu ostatnich aplikacji</string>
     <string name="recents_style_default">Domyślny</string>
     <string name="recents_style_stock">Efekt skali</string>
-    <string name="recents_style_staple">Styl Kami</string>
-    <string name="recents_style_ios">Styl iOS</string>
-    <string name="recents_style_oxygen">Styl OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Zrzut ekranu</string>

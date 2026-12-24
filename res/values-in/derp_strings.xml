@@ -89,9 +89,6 @@
     <string name="recents_style_title">Gaya tata letak Terkini</string>
     <string name="recents_style_default">Bawaan</string>
     <string name="recents_style_stock">Efek skala</string>
-    <string name="recents_style_staple">Gaya pokok</string>
-    <string name="recents_style_ios">Gaya iOS</string>
-    <string name="recents_style_oxygen">Gaya OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Tangkapan layar</string>

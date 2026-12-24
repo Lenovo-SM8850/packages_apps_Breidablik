@@ -88,9 +88,6 @@
     <string name="recents_style_title">سبک چیدمان برنامه‌های اخیر</string>
     <string name="recents_style_default">پیش‌فرض</string>
     <string name="recents_style_stock">افکت مقیاس</string>
-    <string name="recents_style_staple">سبک Kami</string>
-    <string name="recents_style_ios">سبک ios</string>
-    <string name="recents_style_oxygen">سبک oxygenos </string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">عکس گرفتن از صفحه</string>

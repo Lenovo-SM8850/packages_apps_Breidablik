@@ -87,9 +87,6 @@
     <string name="recents_style_title">Style de mise en page des applications récentes</string>
     <string name="recents_style_default">Par défaut</string>
     <string name="recents_style_stock">Effet d\'écailles</string>
-    <string name="recents_style_staple">Style Kami</string>
-    <string name="recents_style_ios">Style iOS</string>
-    <string name="recents_style_oxygen">Style OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Capture d\'écran</string>

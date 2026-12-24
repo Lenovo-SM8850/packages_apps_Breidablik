@@ -394,9 +394,6 @@
     <string name="recents_style_title">Стиль макета нещодавніх</string>
     <string name="recents_style_default">За замовчанням</string>
     <string name="recents_style_stock">Ефект масштабу</string>
-    <string name="recents_style_staple">Стиль Kami</string>
-    <string name="recents_style_ios">Стиль iOS</string>
-    <string name="recents_style_oxygen">Стиль OxygenOS</string>
 
     <!-- Dark app drawer text -->
     <string name="all_apps_dark_text_title">Темні мітки додатків</string>

@@ -90,9 +90,6 @@
     <string name="recents_style_title">レイアウトスタイル</string>
     <string name="recents_style_default">デフォルト</string>
     <string name="recents_style_stock">スケール効果</string>
-    <string name="recents_style_staple">カードスタイル</string>
-    <string name="recents_style_ios">iOSスタイル</string>
-    <string name="recents_style_oxygen">OxygenOSスタイル</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">スクリーンショット</string>

@@ -90,9 +90,6 @@
     <string name="recents_style_title">Стиль недавних приложений</string>
     <string name="recents_style_default">По умолчанию</string>
     <string name="recents_style_stock">Эффект масштабирования</string>
-    <string name="recents_style_staple">Ками стиль</string>
-    <string name="recents_style_ios">iOS стиль</string>
-    <string name="recents_style_oxygen">Стиль OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Снимок экрана</string>

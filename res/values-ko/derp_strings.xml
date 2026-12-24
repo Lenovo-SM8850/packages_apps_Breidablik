@@ -90,9 +90,6 @@
     <string name="recents_style_title">최근 앱 레이아웃 스타일</string>
     <string name="recents_style_default">기본값</string>
     <string name="recents_style_stock">스케일 효과</string>
-    <string name="recents_style_staple">Kami 스타일</string>
-    <string name="recents_style_ios">iOS 스타일</string>
-    <string name="recents_style_oxygen">OxygenOS 스타일</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">스크린샷</string>

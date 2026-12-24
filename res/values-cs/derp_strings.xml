@@ -89,9 +89,6 @@
     <string name="recents_style_title">Styl rozložení nedávných aplikací</string>
     <string name="recents_style_default">Výchozí</string>
     <string name="recents_style_stock">Efekt měřítka</string>
-    <string name="recents_style_staple">Styl Kami</string>
-    <string name="recents_style_ios">Styl iOS</string>
-    <string name="recents_style_oxygen">Styl OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Snímek obrazovky</string>

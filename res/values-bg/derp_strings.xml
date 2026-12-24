@@ -87,9 +87,6 @@
     <string name="recents_style_title">Стил на скорошните</string>
     <string name="recents_style_default">По подразбиране</string>
     <string name="recents_style_stock">Ефект на разширяване</string>
-    <string name="recents_style_staple">Kami стил</string>
-    <string name="recents_style_ios">стил по iOS</string>
-    <string name="recents_style_oxygen">Стил по OxygenOS</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Екранна снимка</string>

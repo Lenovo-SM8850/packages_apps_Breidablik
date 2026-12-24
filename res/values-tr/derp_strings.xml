@@ -90,9 +90,6 @@
     <string name="recents_style_title">Son kullanılanlar düzeni stili</string>
     <string name="recents_style_default">Varsayılan</string>
     <string name="recents_style_stock">Ölçek etkisi</string>
-    <string name="recents_style_staple">Kami stili</string>
-    <string name="recents_style_ios">iOS stili</string>
-    <string name="recents_style_oxygen">OxygenOS stili</string>
 
     <!-- Recents icons -->
     <string name="recents_screenshot_title">Ekran görüntüsü</string>
