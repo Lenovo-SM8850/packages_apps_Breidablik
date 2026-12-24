@@ -52,7 +52,7 @@ import androidx.annotation.Nullable;
 
 import com.android.launcher3.R;
 import com.android.launcher3.anim.PendingAnimation;
-import com.android.launcher3.icons.IconProvider;
+import com.android.launcher3.icons.ThirdPartyIconProvider;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
@@ -178,7 +178,7 @@ public class SplitFromRunningTaskController {
 
         mTaskInfo = taskInfo;
         PackageManager pm = mContext.getPackageManager();
-        IconProvider provider = new IconProvider(mContext);
+        ThirdPartyIconProvider provider = new ThirdPartyIconProvider(mContext);
         int displayId = ExternalDisplaysKt.getSafeDisplayId(taskInfo);
 
         try {

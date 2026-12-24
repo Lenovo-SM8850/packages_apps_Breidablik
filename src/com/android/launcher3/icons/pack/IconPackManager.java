@@ -1,5 +1,6 @@
 package com.android.launcher3.icons.pack;
 
+import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -8,7 +9,9 @@ import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ThemeEngine;
 import android.os.Handler;
+import android.os.UserHandle;
 import android.util.Log;
 
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
@@ -24,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.android.launcher3.customization.IconDatabase;
 import com.android.launcher3.util.AppReloader;
@@ -39,7 +43,12 @@ public class IconPackManager extends BroadcastReceiver {
             "com.gau.go.launcherex.theme",
             "org.adw.launcher.THEMES",
             "net.oneplus.launcher.icons.ACTION_PICK_ICON",
-            "org.adw.launcher.icons.ACTION_PICK_ICON"
+            "org.adw.launcher.icons.ACTION_PICK_ICON",
+            "com.dlto.atom.launcher.THEME",
+            "ch.deletescape.lawnchair.ICONPACK",
+            "ginlemon.smartlauncher.THEMES",
+            "com.sonymobile.home.ICON_PACK",
+            "app.lawnchair.icons.THEMED_ICON"
     };
 
     private static final Intent[] ICON_INTENTS = new Intent[ICON_INTENT_ACTIONS.length];
@@ -65,13 +74,19 @@ public class IconPackManager extends BroadcastReceiver {
     private static final String META_DATA_THEMED = "org.derpfest.iconpack.THEMED";
 
     private final Context mContext;
-    private final Map<String, IconPack> mProviders = new HashMap<>();
-    private final Map<String, Boolean> mThemedPacks = new HashMap<>();
+    private final Map<String, IconPack> mProviders = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> mThemedPacks = new ConcurrentHashMap<>();
     private final Handler mHandler = new Handler(MODEL_EXECUTOR.getLooper());
+    private final ThemeEngine mThemeEngine;
 
     private IconPackManager(Context context) {
         mContext = context;
+        mThemeEngine = ThemeEngine.getInstance(context);
         reloadProviders();
+        if (mThemeEngine != null) {
+            mThemeEngine.addThemeChangeListener(category -> mHandler.post(this::onThemeChanged));
+        }
+        syncGlobalPack();
 
         IntentFilter filter = new IntentFilter();
         filter.addDataScheme("package");
@@ -130,6 +145,39 @@ public class IconPackManager extends BroadcastReceiver {
         }
         mThemedPacks.put(packageName, themed);
         return themed;
+    }
+
+    private void onThemeChanged() {
+        // Called on every configuration change too, so do nothing unless the pack has changed.
+        if (syncGlobalPack()) {
+            AppReloader.reloadIcons(mContext);
+        }
+    }
+
+    /**
+     * Copies the icon pack selected in Settings to the global preference.
+     * @return whether the selection changed.
+     */
+    private boolean syncGlobalPack() {
+        // The theme engine reports the selection of the user in the foreground.
+        if (mThemeEngine == null || ActivityManager.getCurrentUser() != UserHandle.myUserId()) {
+            return false;
+        }
+        String pack = mThemeEngine.getIconPackPackage();
+        if (pack == null) {
+            pack = IconDatabase.VALUE_DEFAULT;
+        } else if (!mProviders.containsKey(pack)) {
+            // The pack may have been installed just before it was selected.
+            reloadProviders();
+            if (!mProviders.containsKey(pack)) {
+                pack = IconDatabase.VALUE_DEFAULT;
+            }
+        }
+        if (pack.equals(IconDatabase.getGlobal(mContext))) {
+            return false;
+        }
+        IconDatabase.setGlobal(mContext, pack);
+        return true;
     }
 
     private void reloadProviders() {
@@ -209,10 +257,10 @@ public class IconPackManager extends BroadcastReceiver {
      */
     public IconResolver resolve(Context dbContext, ComponentKey key) {
         String packPackage = IconDatabase.getByComponent(dbContext, key);
-        if (mProviders.containsKey(packPackage)) {
+        IconPack pack = mProviders.get(packPackage);
+        if (pack != null) {
             // The icon provider package is available.
             try {
-                IconPack pack = mProviders.get(packPackage);
                 IconPack.Data data = pack.getData(mContext.getPackageManager());
                 String explicitDrawable =
                         IconDatabase.getExplicitDrawableForComponent(dbContext, key);

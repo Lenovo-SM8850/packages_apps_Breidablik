@@ -1,8 +1,11 @@
 package com.android.launcher3.icons;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ComponentInfo;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageItemInfo;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -17,6 +20,8 @@ import com.android.launcher3.icons.pack.IconPackManager;
 import com.android.launcher3.icons.pack.IconResolver;
 import com.android.launcher3.util.ComponentKey;
 
+import java.util.List;
+
 public class ThirdPartyIconProvider extends IconProvider {
 
     public ThirdPartyIconProvider(Context context) {
@@ -25,10 +30,10 @@ public class ThirdPartyIconProvider extends IconProvider {
 
     @Override
     public Drawable getIcon(PackageItemInfo info, ApplicationInfo appInfo, int iconDpi) {
-        if (info instanceof ComponentInfo ci && ci.name != null) {
-            ComponentKey key = new ComponentKey(
-                    ci.getComponentName(),
-                    UserHandle.getUserHandleForUid(appInfo.uid));
+        UserHandle user = UserHandle.getUserHandleForUid(appInfo.uid);
+        ComponentName component = getIconPackComponent(info, user);
+        if (component != null) {
+            ComponentKey key = new ComponentKey(component, user);
             IconResolver.DefaultDrawableProvider fallback =
                     () -> super.getIcon(info, appInfo, iconDpi);
             Drawable icon = ThirdPartyIconUtils.getByKey(mContext, key, iconDpi, fallback);
@@ -47,6 +52,20 @@ public class ThirdPartyIconProvider extends IconProvider {
             }
         }
         return super.getIcon(info, appInfo, iconDpi);
+    }
+
+    /** Returns the component whose icon pack entry applies to {@code info}, if there is one. */
+    private ComponentName getIconPackComponent(PackageItemInfo info, UserHandle user) {
+        if (info instanceof ComponentInfo ci) {
+            return ci.name != null ? ci.getComponentName() : null;
+        }
+        // Icon packs list activities, so use the main one for icons of a whole app.
+        if (info instanceof ApplicationInfo && !IconDatabase.getGlobal(mContext).isEmpty()) {
+            List<LauncherActivityInfo> activities = mContext.getSystemService(LauncherApps.class)
+                    .getActivityList(info.packageName, user);
+            return activities.isEmpty() ? null : activities.get(0).getComponentName();
+        }
+        return null;
     }
 
     private void applyThemedPackColors(Drawable icon) {

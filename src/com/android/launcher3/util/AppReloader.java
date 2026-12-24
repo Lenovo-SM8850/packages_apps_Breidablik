@@ -6,9 +6,11 @@ import android.content.pm.LauncherApps;
 import android.os.UserHandle;
 import android.os.UserManager;
 
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.customization.IconDatabase;
+import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.icons.pack.IconPackManager;
 
 import java.util.Collection;
@@ -18,6 +20,19 @@ import java.util.Set;
 public class AppReloader {
     public static AppReloader get(Context context) {
         return new AppReloader(context);
+    }
+
+    /**
+     * Drops every cached icon and reloads the model. Icons loaded from an icon pack are only
+     * rebuilt during a model load, so an in-place cache update would leave an already rendered
+     * preview or workspace showing the previous icons.
+     */
+    public static void reloadIcons(Context context) {
+        LauncherAppState appState = LauncherAppState.getInstance(context);
+        InvariantDeviceProfile idp = LauncherAppState.getIDP(context);
+        LauncherComponentProvider.get(context).getIconPool().clear();
+        appState.getIconCache().updateIconParams(idp.fillResIconDpi, idp.iconBitmapSize);
+        appState.getModel().reloadIfActive("icon-pack-changed");
     }
 
     private final Context mContext;
