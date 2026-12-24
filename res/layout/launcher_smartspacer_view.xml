@@ -19,6 +19,8 @@
     android:id="@+id/launcher_smartspacer_view"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/first_page_status_start_padding"
+    android:layout_marginEnd="@dimen/first_page_pinned_item_horizontal_margin"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:paddingEnd="@dimen/first_page_pinned_item_horizontal_margin">

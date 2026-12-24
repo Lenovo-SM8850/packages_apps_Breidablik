@@ -20,13 +20,10 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipChildren="false"
-    android:clipToPadding="false"
-    android:paddingStart="@dimen/first_page_status_start_padding"
-    android:paddingEnd="@dimen/first_page_pinned_item_horizontal_margin">
+    android:clipToPadding="false">
 
-    <com.android.launcher3.views.FirstPageStatusView
+    <include
         android:id="@+id/launcher_smartspacer_fallback"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        layout="@layout/search_container_workspace" />
 
 </com.android.launcher3.smartspacer.LauncherSmartspacerContainer>

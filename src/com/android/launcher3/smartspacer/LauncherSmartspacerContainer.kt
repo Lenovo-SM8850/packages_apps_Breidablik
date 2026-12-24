@@ -93,12 +93,13 @@ class LauncherSmartspacerContainer @JvmOverloads constructor(
 
     private fun showSmartspacer() {
         ensureSmartspacerView().visibility = View.VISIBLE
-        fallbackView.visibility = View.GONE
+        // Its cards would go on updating behind the other view.
+        if (fallbackView.parent != null) removeView(fallbackView)
     }
 
     private fun showFallback() {
         clearSmartspacerView()
-        fallbackView.visibility = View.VISIBLE
+        if (fallbackView.parent == null) addView(fallbackView)
     }
 
     private fun ensureSmartspacerView(): View {

@@ -38,6 +38,7 @@ import com.android.launcher3.WorkspaceFreeMode;
 import com.android.launcher3.derpfest.DerpFestUtils;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
+import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants;
 
 /**
  * Settings activity for home screen preferences.
@@ -83,6 +84,10 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             }
             if (LauncherPrefs.ENABLE_MINUS_ONE.getSharedPrefKey().equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(), SEARCH_PACKAGE);
+            }
+            if (LauncherPrefs.SMARTSPACER_ENABLED.getSharedPrefKey().equals(preference.getKey())) {
+                return DerpFestUtils.isPackageEnabled(getContext(),
+                        SmartspacerConstants.SMARTSPACER_PACKAGE_NAME);
             }
             if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(preference.getKey())) {
                 updateFillEmptyCells(preference, WorkspaceFreeMode.isEnabled(getContext()));

@@ -23,7 +23,9 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.util.Themes
 import com.android.launcher3.views.OptionsPopupView
@@ -76,13 +78,27 @@ class LauncherSmartspacerView @JvmOverloads constructor(
                 createDismissOption(context, target, dismissAction),
             ).ifEmpty {
                 listOf(createSettingsFallbackOption(context))
-            }
+            } + listOfNotNull(createRemoveOption(context))
             val popup = OptionsPopupView.show<Launcher>(launcher, RectF(pos), options, true)
             return object : Popup {
                 override fun dismiss() {
                     popup.close(true)
                 }
             }
+        }
+    }
+
+    /** Turns At a Glance off, which also removes Smartspacer from the first page. */
+    private fun createRemoveOption(context: Context): OptionsPopupView.OptionItem? {
+        if (!Utilities.isWorkspaceEditAllowed(context)) return null
+        return OptionsPopupView.OptionItem(
+            context,
+            R.string.remove_system_shortcut_label,
+            R.drawable.ic_remove_no_shadow,
+            StatsLogManager.LauncherEvent.IGNORE,
+        ) {
+            LauncherPrefs.get(context).put(LauncherPrefs.SHOW_AT_A_GLANCE, false)
+            true
         }
     }
 

@@ -110,6 +110,7 @@
             android:key="pref_enable_smartspacer"
             android:title="@string/pref_enable_smartspacer_title"
             android:summary="@string/pref_enable_smartspacer_summary"
+            android:dependency="pref_show_at_a_glance"
             android:defaultValue="false"
             android:persistent="true" />
 
