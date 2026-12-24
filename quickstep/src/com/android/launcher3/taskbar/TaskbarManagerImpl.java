@@ -147,7 +147,7 @@ public class TaskbarManagerImpl {
             LineageSettings.System.NAVIGATION_BAR_HINT);
 
     public static final Uri NAVBAR_IME_SPACE_URI = Settings.Secure.getUriFor(
-            Settings.Secure.NAVBAR_IME_SPACE);
+            "sysui_show_nav_bar_ime");
 
     private final Context mBaseContext;
     private final int mPrimaryDisplayId;
