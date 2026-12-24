@@ -164,6 +164,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.popup.OptionsPopupDialog;
 import com.android.launcher3.popup.DisableAppShortcut;
+import com.android.launcher3.popup.FloatingWindowAppShortcut;
 import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.proxy.ProxyActivityStarter;
@@ -584,6 +585,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         }
 
         shortcuts.addAll(getSplitShortcuts());
+        if (!mSplitSelectStateController.isSplitSelectActive()) {
+            shortcuts.add((SystemShortcut.Factory<QuickstepLauncher>)
+                    FloatingWindowAppShortcut::create);
+        }
         shortcuts.add(WellbeingModel.PAUSE_APPS);
         shortcuts.add(WIDGETS);
         shortcuts.add(INSTALL);

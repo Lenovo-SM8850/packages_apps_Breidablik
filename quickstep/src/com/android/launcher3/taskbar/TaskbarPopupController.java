@@ -51,6 +51,7 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.TaskItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.popup.FloatingWindowAppShortcut;
 import com.android.launcher3.popup.PinToTaskbarShortcut;
 import com.android.launcher3.popup.Popup;
 import com.android.launcher3.popup.PopupCategory;
@@ -145,6 +146,10 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
             ||!mControllers.taskbarDesktopModeController
                 .shouldShowDesktopTasksInTaskbar(mContext.getDisplayId())) {
             shortcuts.addAll(mControllers.uiController.getSplitMenuOptions().toList());
+        }
+        // Floating windows are hidden while Overview is showing.
+        if (!mControllers.taskbarStashController.isInOverview()) {
+            shortcuts.add(FloatingWindowAppShortcut::create);
         }
         if (mControllers.taskbarActivityContext.areAppBubblesSupported()) {
             shortcuts.add(BUBBLE);

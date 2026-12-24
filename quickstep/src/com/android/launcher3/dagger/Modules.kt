@@ -77,6 +77,7 @@ import com.android.quickstep.AspectRatioSystemShortcut
 import com.android.quickstep.AutomationRepositoryImpl
 import com.android.quickstep.DesktopShortcut
 import com.android.quickstep.ExternalDisplayShortcut
+import com.android.quickstep.FloatingWindowShortcut
 import com.android.quickstep.InstantAppResolverImpl
 import com.android.quickstep.LauncherRestoreEventLoggerImpl
 import com.android.quickstep.QuickstepTestInformationHandler
@@ -330,6 +331,7 @@ object TaskOverlayModule {
     @LauncherAppSingleton
     fun providePerTaskShortcutFactories(
         desktopShortcutFactory: DesktopShortcut.Factory,
+        floatingWindowShortcutFactory: FloatingWindowShortcut.Factory,
         externalDisplayShortcutFactory: ExternalDisplayShortcut.Factory,
         aspectRatioSystemShortcutFactory: AspectRatioSystemShortcut.Factory,
         wellbeingShortcutFactory: WellbeingShortcut.Factory,
@@ -339,6 +341,7 @@ object TaskOverlayModule {
             TaskShortcutFactory.LOCKED,
             TaskShortcutFactory.SPLIT_SELECT,
             TaskShortcutFactory.FREE_FORM,
+            floatingWindowShortcutFactory,
             desktopShortcutFactory,
             externalDisplayShortcutFactory,
             aspectRatioSystemShortcutFactory,
