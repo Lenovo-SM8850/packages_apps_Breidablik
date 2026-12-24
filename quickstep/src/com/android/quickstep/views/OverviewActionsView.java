@@ -289,7 +289,10 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     private void updateVisibilities() {
         LayoutParams lp = (LayoutParams) mActionButtons.getLayoutParams();
-        lp.width = mUseChips ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
+        // Spread over a phone screen, but keep the chips together on a large one.
+        boolean isLargeScreen = mDp != null && mDp.getDeviceProperties().isLargeScreen();
+        lp.width = mUseChips && !isLargeScreen
+                ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
         mActionButtons.setLayoutParams(lp);
 
         findViewById(R.id.end_space).setVisibility(mUseChips ? VISIBLE : GONE);
@@ -451,6 +454,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         assert mDp != null;
         // Update flags to see if split button should be hidden.
         updateSplitButtonHiddenFlags(FLAG_SMALL_SCREEN_HIDE_SPLIT, false);
+        updateVisibilities();
         updateActionButtonsVisibility();
     }
 
@@ -573,10 +577,9 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         }
 
         if (mDp.getDeviceProperties().isLargeScreen()) {
-            int modalTaskbarHeight = mDp.getTaskbarProfile().isTransientTaskbar()
-                    ? mDp.getTaskbarProfile().getStashedTaskbarHeight()
-                    : mDp.getTaskbarProfile().getHeight();
-            return modalTaskbarHeight + mDp.getOverviewProfile().getActionsTopMarginPx();
+            // Above the memory info, which sits right above the taskbar.
+            return mDp.getOverviewActionsClaimedSpaceBelow() + mDp.memInfoHeight
+                    + mDp.getOverviewProfile().getActionsTopMarginPx();
         }
 
         // Align to bottom of task Rect.

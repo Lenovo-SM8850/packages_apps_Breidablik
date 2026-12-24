@@ -164,6 +164,12 @@ public class TaskOverlayFactory {
             return thumbnailPosition != null && thumbnailPosition.isRotated();
         }
 
+        /** Returns the actions of this task, or null while its thumbnail is not loaded. */
+        @Nullable
+        public OverlayUICallbacks getUICallbacks() {
+            return mOverlayUICallbacks;
+        }
+
         protected T getActionsView() {
             if (mActionsView == null) {
                 mActionsView = (T) containerFromContext(
@@ -191,7 +197,12 @@ public class TaskOverlayFactory {
                 boolean rotated) {
             if (thumbnail != null) {
                 mOverlayUICallbacks = new OverlayUICallbacksImpl(isRealSnapshot(), task);
-                getActionsView().setCallbacks(mOverlayUICallbacks);
+                RecentsViewContainer container = containerFromContext(
+                        mTaskContainer.getTaskView().getContext());
+                // The overview grid picks its task when an action is tapped.
+                if (!container.getDeviceProfile().getDeviceProperties().isLargeScreen()) {
+                    getActionsView().setCallbacks(mOverlayUICallbacks);
+                }
             }
         }
 
@@ -254,6 +265,7 @@ public class TaskOverlayFactory {
          * Called when the overlay is no longer used.
          */
         public void reset() {
+            mOverlayUICallbacks = null;
             setThumbnailState(null);
         }
 

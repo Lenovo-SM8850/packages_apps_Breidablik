@@ -1096,9 +1096,8 @@ public class DeviceProfile {
 
     /** Gets the space that the overview actions will take, including bottom margin. */
     public int getOverviewActionsClaimedSpace() {
-        int overviewActionsSpace = mDeviceProperties.isLargeScreen()
-                ? 0
-                : (overviewProfile.getActionsTopMarginPx() + overviewProfile.getActionsHeight());
+        int overviewActionsSpace =
+                overviewProfile.getActionsTopMarginPx() + overviewProfile.getActionsHeight();
         return overviewActionsSpace + memInfoHeight + getOverviewActionsClaimedSpaceBelow();
     }
 

@@ -64,7 +64,6 @@ import static com.android.quickstep.TaskUtils.checkCurrentOrManagedUserId;
 import static com.android.quickstep.fallback.RecentsStateUtilsKt.toRecentsState;
 import static com.android.quickstep.util.ExternalDisplaysKt.isExternalDisplay;
 import static com.android.quickstep.util.LogUtils.splitFailureMessage;
-import static com.android.quickstep.views.OverviewActionsView.HIDDEN_ACTIONS_IN_MENU;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_DESKTOP;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NON_ZERO_ROTATION;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_RECENTS;
@@ -199,6 +198,7 @@ import com.android.quickstep.SplitRecentsAnimUtils;
 import com.android.quickstep.SplitSelectionListener;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskOverlayFactory;
+import com.android.quickstep.TaskOverlayFactory.OverlayUICallbacks;
 import com.android.quickstep.TaskViewUtils;
 import com.android.quickstep.TopTaskTracker;
 import com.android.quickstep.fallback.RecentsState;
@@ -856,6 +856,42 @@ public abstract class RecentsView<
     private TaskView mMovingTaskView;
 
     private OverviewActionsView mActionsView;
+    // Actions of the overview grid, which has no current task.
+    private final OverlayUICallbacks mGridActionsCallbacks = new OverlayUICallbacks() {
+        @Override
+        public void onScreenshot() {
+            runOnCenterTask(OverlayUICallbacks::onScreenshot);
+        }
+
+        @Override
+        public void onSplit() {
+            runOnCenterTask(OverlayUICallbacks::onSplit);
+        }
+
+        @Override
+        public void onSaveAppPair() {
+            // Offered in the menu of each split task.
+        }
+
+        @Override
+        public void onLens() {
+            runOnCenterTask(OverlayUICallbacks::onLens);
+        }
+
+        @Override
+        public void onClearAllTasksRequested() {
+            dismissAllTasks();
+        }
+
+        private void runOnCenterTask(Consumer<OverlayUICallbacks> action) {
+            TaskView taskView = getSingleTaskViewNearestToCenter();
+            OverlayUICallbacks callbacks = taskView == null ? null
+                    : taskView.getFirstTaskContainer().getOverlay().getUICallbacks();
+            if (callbacks != null) {
+                action.accept(callbacks);
+            }
+        }
+    };
     private MemInfoView mMemInfoView;
 
     @Nullable
@@ -2240,8 +2276,6 @@ public abstract class RecentsView<
         DeviceProfile dp = mContainer.getDeviceProfile();
         setOverviewGridEnabled(
                 getStateManager().getState().displayOverviewTasksAsGrid(dp));
-        mActionsView.updateHiddenFlags(HIDDEN_ACTIONS_IN_MENU,
-                dp.getDeviceProperties().isLargeScreen());
         setPageSpacing(dp.getOverviewProfile().getPageSpacing());
 
         // Propagate DeviceProfile change event.
@@ -2475,6 +2509,45 @@ public abstract class RecentsView<
 
     protected OverviewActionsView getActionsView() {
         return mActionsView;
+    }
+
+    private static boolean isSingleTaskView(TaskView taskView) {
+        return !(taskView instanceof GroupedTaskView || taskView instanceof DesktopTaskView);
+    }
+
+    private boolean hasSingleTaskView() {
+        for (TaskView taskView : getTaskViews()) {
+            if (isSingleTaskView(taskView)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns the fully visible single task closest to the center of the screen, if any. */
+    @Nullable
+    private TaskView getSingleTaskViewNearestToCenter() {
+        int[] location = new int[2];
+        getLocationOnScreen(location);
+        float centerX = location[0] + getWidth() / 2f;
+        float centerY = location[1] + getHeight() / 2f;
+        TaskView nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (TaskView taskView : getTaskViews()) {
+            if (!isSingleTaskView(taskView) || taskView.isBeingDismissed()
+                    || !isTaskViewFullyVisible(taskView)
+                    || taskView.getFirstTaskContainer() == null) {
+                continue;
+            }
+            Rect bounds = taskView.getFirstTaskContainer().getOverlay().getTaskSnapshotBounds();
+            double distance = Math.hypot(
+                    bounds.exactCenterX() - centerX, bounds.exactCenterY() - centerY);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = taskView;
+            }
+        }
+        return nearest;
     }
 
     /**
@@ -3483,7 +3556,12 @@ public abstract class RecentsView<
      * We only show split option if device is large screen.
      */
     protected void updateCurrentTaskActionsVisibility() {
-        TaskView taskView = getCurrentPageTaskView();
+        // Large screens show several tasks at once, so the actions do not follow the current page.
+        boolean isLargeScreen = mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen();
+        TaskView taskView = isLargeScreen ? null : getCurrentPageTaskView();
+        if (isLargeScreen) {
+            mActionsView.setCallbacks(mGridActionsCallbacks);
+        }
         boolean isCurrentSplit = taskView instanceof GroupedTaskView;
         GroupedTaskView groupedTaskView = isCurrentSplit ? (GroupedTaskView) taskView : null;
         // Update flags to see if entire actions bar should be hidden.
@@ -3494,7 +3572,9 @@ public abstract class RecentsView<
                 && !mIs3PLauncher
                 && getSplitSelectController().getAppPairsController().canSaveAppPair(
                         groupedTaskView);
-        mActionsView.updateForGroupedTask(isCurrentSplit, canSaveAppPair);
+        // Offer the actions of single tasks on large screens as long as there is one.
+        mActionsView.updateForGroupedTask(isCurrentSplit || (isLargeScreen && !hasSingleTaskView()),
+                canSaveAppPair);
 
         boolean isCurrentDesktop = taskView instanceof DesktopTaskView;
         mActionsView.updateHiddenFlags(HIDDEN_DESKTOP, isCurrentDesktop);
@@ -5596,6 +5676,9 @@ public abstract class RecentsView<
         if (mOverlayEnabled != overlayEnabled) {
             mOverlayEnabled = overlayEnabled;
             updateEnabledOverlays();
+            if (overlayEnabled) {
+                updateCurrentTaskActionsVisibility();
+            }
 
             mRecentsViewModel.setOverlayEnabled(overlayEnabled);
         }
