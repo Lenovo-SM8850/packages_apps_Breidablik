@@ -483,7 +483,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
 
     private void updatePageIndicator() {
         if (mPageIndicator != null) {
-            mPageIndicator.setActiveMarker(getNextPage());
+            mPageIndicator.setActiveMarker(getIndicatorPage());
         }
     }
     protected void pageBeginTransition() {
@@ -549,10 +549,26 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         }
     }
 
+    protected int getIndicatorPage() {
+        return getNextPage();
+    }
+
+    protected int getMinScrollLimit() {
+        return mMinScroll;
+    }
+
+    protected int getMaxScrollLimit() {
+        return mMaxScroll;
+    }
+
+    protected boolean canSwipePastEdge(boolean forward) {
+        return false;
+    }
+
     @Override
     public void scrollTo(int x, int y) {
         x = Utilities.boundToRange(x,
-                mOrientationHandler.getPrimaryValue(mMinScroll, 0), mMaxScroll);
+                mOrientationHandler.getPrimaryValue(getMinScrollLimit(), 0), getMaxScrollLimit());
         y = Utilities.boundToRange(y,
                 mOrientationHandler.getPrimaryValue(0, mMinScroll), mMaxScroll);
         super.scrollTo(x, y);
@@ -589,11 +605,11 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
             }
 
             if (mAllowOverScroll) {
-                if (newPos < mMinScroll && oldPos >= mMinScroll) {
+                if (newPos < getMinScrollLimit() && oldPos >= getMinScrollLimit()) {
                     mEdgeGlowLeft.onAbsorb((int) mScroller.getCurrVelocity());
                     abortScrollerAnimation(false);
                     onEdgeAbsorbingScroll();
-                } else if (newPos > mMaxScroll && oldPos <= mMaxScroll) {
+                } else if (newPos > getMaxScrollLimit() && oldPos <= getMaxScrollLimit()) {
                     mEdgeGlowRight.onAbsorb((int) mScroller.getCurrVelocity());
                     abortScrollerAnimation(false);
                     onEdgeAbsorbingScroll();
@@ -1381,12 +1397,12 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
                     if (mAllowOverScroll) {
                         final float pulledToX = oldScroll + delta;
 
-                        if (pulledToX < mMinScroll) {
+                        if (pulledToX < getMinScrollLimit()) {
                             mEdgeGlowLeft.onPullDistance(-delta / size, 1.f - displacement, ev);
                             if (!mEdgeGlowRight.isFinished()) {
                                 mEdgeGlowRight.onRelease(ev);
                             }
-                        } else if (pulledToX > mMaxScroll) {
+                        } else if (pulledToX > getMaxScrollLimit()) {
                             mEdgeGlowRight.onPullDistance(delta / size, displacement, ev);
                             if (!mEdgeGlowLeft.isFinished()) {
                                 mEdgeGlowLeft.onRelease(ev);
@@ -1456,14 +1472,16 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
                     // move to the left and fling to the right will register as a fling to the right.
 
                     if (((isSignificantMove && !isDeltaLeft && !isFling) ||
-                            (isFling && !isVelocityLeft)) && mCurrentPage > 0) {
+                            (isFling && !isVelocityLeft)) &&
+                            (mCurrentPage > 0 || canSwipePastEdge(false))) {
                         finalPage = returnToOriginalPage
                                 ? mCurrentPage : mCurrentPage - getPanelCount();
                         runOnPageScrollsInitialized(
                                 () -> snapToPageWithVelocity(finalPage, velocity));
                     } else if (((isSignificantMove && isDeltaLeft && !isFling) ||
                             (isFling && isVelocityLeft)) &&
-                            mCurrentPage < (getChildCount() - getPanelCount())) {
+                            (mCurrentPage < (getChildCount() - getPanelCount())
+                                    || canSwipePastEdge(true))) {
                         finalPage = returnToOriginalPage
                                 ? mCurrentPage : mCurrentPage + getPanelCount();
                         runOnPageScrollsInitialized(

@@ -330,6 +330,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     // State related to Launcher Overlay
     private OverlayEdgeEffect mOverlayEdgeEffect;
+    private boolean mLoopPages;
+    private final LauncherPrefChangeListener mLoopListener =
+            key -> mLoopPages = LauncherPrefs.LOOP_PAGES.get(getContext());
+    private WorkspaceLoopScroller mLoop;
+    private View mLoopPage;
+    private int mLoopTranslation;
+    private int mLoopSnapOffset;
     private boolean mOverlayShown = false;
     private float mOverlayProgress; // 1 -> overlay completely visible, 0 -> home visible
     private final List<LauncherOverlayCallbacks> mOverlayCallbacks = new ArrayList<>();
@@ -427,6 +434,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         setHapticFeedbackEnabled(false);
         initWorkspace();
+        mLoopPages = LauncherPrefs.LOOP_PAGES.get(context);
+        LauncherPrefs.get(context).addListener(mLoopListener, LauncherPrefs.LOOP_PAGES);
 
         // Disable multitouch across the workspace/all apps/customize tray
         setMotionEventSplittingEnabled(true);
@@ -585,6 +594,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     public void onDragStart(DragObject dragObject, DragOptions options) {
+        cancelLoop();
         if (ENFORCE_DRAG_EVENT_ORDER) {
             enforceDragParity("onDragStart", 0, 0);
         }
@@ -757,6 +767,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     public void onViewAdded(View child) {
+        cancelLoop();
         if (!(child instanceof CellLayout)) {
             throw new IllegalArgumentException("A Workspace can only have CellLayout children.");
         }
@@ -764,6 +775,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         cl.setOnInterceptTouchListener(this);
         cl.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         super.onViewAdded(child);
+    }
+
+    @Override
+    public void onViewRemoved(View child) {
+        cancelLoop();
+        super.onViewRemoved(child);
     }
 
     /**
@@ -853,6 +870,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         newScreen.setCellLayoutContainer(this);
 
+        cancelLoop();
         mWorkspaceScreens.put(screenId, newScreen);
         mScreenOrder.add(insertIndex, screenId);
         addView(newScreen, insertIndex);
@@ -1303,7 +1321,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (isTrackpadMultiFingerSwipe(ev)) {
             return false;
         }
-        return super.onTouchEvent(ev);
+        boolean handled = super.onTouchEvent(ev);
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && mScroller.isFinished()
+                && hasPendingWrap()) {
+            if (hasOverlay() && isHandlingTouch()) {
+                // The feed clamps a rebased scroll. Keep the last page as the release origin.
+                mNextPage = INVALID_PAGE;
+                return handled;
+            }
+            // The next down may arrive before the first frame of the wrap.
+            setLoopTranslation(mLoop.translation(mScroller.getFinalX()));
+            computeScrollHelper();
+        }
+        return handled;
     }
 
     @Override
@@ -1352,6 +1382,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     protected void updateIsBeingDraggedOnTouchDown(MotionEvent ev) {
         super.updateIsBeingDraggedOnTouchDown(ev);
+        int count = getChildCount();
+        int stride = mLoopPages && count > 1 ? mMaxScroll / (count - 1) : 0;
+        if (stride > 0 && isPageScrollsInitialized()
+                && mLauncher.isInState(NORMAL) && !mIsSwitchingState && !isTwoPanelEnabled()
+                && !mDragController.isDragging() && !hasExtraEmptyScreens()
+                && !mLayoutTransition.isRunning()) {
+            mLoop = new WorkspaceLoopScroller(count, mIsRtl, hasOverlay(), stride);
+        } else {
+            cancelLoop();
+        }
         float x = ev.getX();
         float y = ev.getY();
 
@@ -1470,6 +1510,111 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         onOverlayScrollChanged(0);
     }
 
+    @Override
+    protected int getMinScrollLimit() {
+        return mLoop == null ? super.getMinScrollLimit() : mLoop.getMinScroll();
+    }
+
+    @Override
+    protected int getMaxScrollLimit() {
+        return mLoop == null ? super.getMaxScrollLimit() : mLoop.getMaxScroll();
+    }
+
+    @Override
+    protected boolean canSwipePastEdge(boolean forward) {
+        return mLoop != null && mLoop.allows(forward);
+    }
+
+    @Override
+    protected int getDestinationPage(int scroll) {
+        int nearest = super.getDestinationPage(scroll);
+        return mLoop == null ? nearest : mLoop.destination(scroll, nearest);
+    }
+
+    @Override
+    protected boolean snapToPageWithVelocity(int page, int velocity) {
+        int offset = mLoop == null ? 0 : mLoop.snapOffset(page);
+        if (offset == 0) {
+            return super.snapToPageWithVelocity(page, velocity);
+        }
+        // Keep mNextPage real, even for the virtual page at -1 (INVALID_PAGE).
+        mLoopSnapOffset = offset;
+        boolean result = super.snapToPageWithVelocity(mLoop.translatedPage(offset), velocity);
+        mLoopSnapOffset = 0;
+        return result;
+    }
+
+    @Override
+    public int getScrollDelta(int page) {
+        return super.getScrollDelta(page) + mLoopSnapOffset;
+    }
+
+    @Override
+    protected int getIndicatorPage() {
+        return mLoopSnapOffset == 0 ? super.getIndicatorPage() : mCurrentPage;
+    }
+
+    @Override
+    protected float getScrollProgress(int center, View child, int page) {
+        // Fade widgets and shortcuts relative to the displayed position.
+        int offset = child == mLoopPage ? mLoopTranslation : 0;
+        return super.getScrollProgress(center - offset, child, page);
+    }
+
+    @Override
+    public int getLayoutTransitionOffsetForPage(int index) {
+        int offset = super.getLayoutTransitionOffsetForPage(index);
+        return mLoopPage != null && mLoopPage == getChildAt(index) && isPageScrollsInitialized()
+                ? offset - mLoopTranslation : offset;
+    }
+
+    private void setLoopTranslation(int offset) {
+        if (offset == mLoopTranslation) return;
+        if (mLoopPage != null) {
+            mLoopPage.setTranslationX(mLoopPage.getTranslationX() - mLoopTranslation);
+        }
+        mLoopTranslation = offset;
+        mLoopPage = offset == 0 ? null : getChildAt(mLoop.translatedPage(offset));
+        if (mLoopPage != null) {
+            mLoopPage.setTranslationX(mLoopPage.getTranslationX() + offset);
+        }
+    }
+
+    private boolean hasPendingWrap() {
+        return mLoop != null && mNextPage != INVALID_PAGE
+                && mLoop.translation(mScroller.getFinalX()) != 0;
+    }
+
+    private void clearLoop() {
+        setLoopTranslation(0);
+        mLoop = null;
+    }
+
+    @Override
+    protected void resetTouchState() {
+        super.resetTouchState();
+        if (mNextPage == INVALID_PAGE) {
+            cancelLoop();
+        }
+    }
+
+    private void cancelLoop() {
+        if (mLoop == null) return;
+        if (mLoopPage == null) {
+            clearLoop();
+            return;
+        }
+        int nearest = mLoop.nearestRealPage(getScrollX());
+        clearLoop();
+        forceFinishScroller();
+        if (isPageScrollsInitialized()) {
+            setCurrentPage(nearest);
+        } else {
+            mCurrentPage = Math.max(0, Math.min(nearest, getChildCount() - 1));
+            scrollTo(mPageScrolls[mCurrentPage], getScrollY());
+        }
+    }
+
     public boolean hasOverlay() {
         return mOverlayEdgeEffect != null;
     }
@@ -1479,12 +1624,26 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mOverlayEdgeEffect != null && !mOverlayEdgeEffect.isFinished()) {
             snapToPageImmediately(0);
         } else {
+            if (mLoopPage != null && getDestinationPage() == indexOfChild(mLoopPage)) {
+                mLoopSnapOffset = mLoopTranslation;
+            }
             super.snapToDestination();
+            mLoopSnapOffset = 0;
         }
     }
 
     @Override
     protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+        if (mLoop != null) {
+            // A wrap crosses directly to the opposite edge, including setCurrentPage()
+            // when a down event catches the last few pixels of a snap.
+            boolean wrapped = mLoopPage != null
+                    && (mLoopTranslation > 0 ? l <= 0 : l >= mMaxScroll);
+            setLoopTranslation(mLoop.translation(l));
+            if (wrapped) {
+                mWallpaperOffset.syncWithScroll(true);
+            }
+        }
         super.onScrollChanged(l, t, oldl, oldt);
 
         // Update the page indicator progress.
@@ -1504,7 +1663,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     public void showPageIndicatorAtCurrentScroll() {
         if (mPageIndicator != null) {
-            mPageIndicator.setScroll(getScrollX(), computeMaxScroll());
+            int max = computeMaxScroll();
+            int scroll = mLoop == null ? getScrollX() : Utilities.boundToRange(getScrollX(), 0, max);
+            mPageIndicator.setScroll(scroll, max);
         }
     }
 
@@ -1556,6 +1717,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     protected void notifyPageSwitchListener(int prevPage) {
+        if (mLoop != null) {
+            if (mLoopPage != null && mLoopPage == getChildAt(mCurrentPage)) {
+                // Keep both visible pages under the finger when taking over a wrap.
+                int scroll = isHandlingTouch() ? getScrollX() - mLoopTranslation
+                        : getScrollForPage(mCurrentPage);
+                scrollTo(scroll, getScrollY());
+            }
+            if (!isHandlingTouch()) {
+                clearLoop();
+            }
+        }
         super.notifyPageSwitchListener(prevPage);
         if (prevPage != mCurrentPage) {
             StatsLogManager.EventEnum event = (prevPage < mCurrentPage)
@@ -1654,6 +1826,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     protected void onDetachedFromWindow() {
+        cancelLoop();
         super.onDetachedFromWindow();
         mWallpaperOffset.setWindowToken(null);
         mWallpaperOffset.destroy();
@@ -1666,6 +1839,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        if (changed) {
+            cancelLoop();
+        }
         mHasOnLayoutBeenCalled = true; // b/349929393 - is the required call to onLayout not done?
         if (mUnlockWallpaperFromDefaultPageOnLayout) {
             mWallpaperOffset.setLockToDefaultPage(false);
@@ -1766,6 +1942,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private void onStartStateTransition() {
+        cancelLoop();
         mIsSwitchingState = true;
         mTransitionProgress = 0;
 
@@ -4543,7 +4720,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public void moveToDefaultScreen() {
         int page = DEFAULT_PAGE;
-        if (!workspaceInModalState()) {
+        if (workspaceInModalState()) {
+            cancelLoop();
+        } else if (mLoopPage != null || hasPendingWrap()) {
+            // Go directly home without first settling on the outgoing edge.
+            forceFinishScroller();
+            setCurrentPage(page);
+        } else {
+            cancelLoop();
             if (getNextPage() != page) {
                 snapToPage(page);
             } else {

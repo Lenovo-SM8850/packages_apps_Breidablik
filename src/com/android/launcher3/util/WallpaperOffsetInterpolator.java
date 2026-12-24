@@ -194,10 +194,14 @@ public class WallpaperOffsetInterpolator implements
     }
 
     public void syncWithScroll() {
+        syncWithScroll(false);
+    }
+
+    public void syncWithScroll(boolean animate) {
         int numScreens = getNumScrollableScreensExcludingEmpty();
         wallpaperOffsetForScroll(mWorkspace.getScrollX(), numScreens, sTempInt);
-        Message msg = Message.obtain(mHandler, MSG_UPDATE_OFFSET, sTempInt[0], sTempInt[1],
-                mWindowToken);
+        Message msg = Message.obtain(mHandler, animate ? MSG_START_ANIMATION : MSG_UPDATE_OFFSET,
+                sTempInt[0], sTempInt[1], mWindowToken);
         if (numScreens != mNumScreens) {
             if (mNumScreens > 0) {
                 // Don't animate if we're going from 0 screens

@@ -26,6 +26,7 @@ import android.platform.test.flag.junit.SetFlagsRule
 import android.provider.DocumentsContract.Document.MIME_TYPE_DIR
 import android.util.Size
 import android.view.DragAndDropPermissions
+import android.view.MotionEvent
 import android.view.View
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,6 +58,8 @@ import com.android.launcher3.util.SandboxApplication
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,6 +84,94 @@ class WorkspaceTest {
     @get:Rule val launcherActivity = LauncherActivityScenarioRule<Launcher>()
 
     private val nextUniqueId = AtomicInteger(1)
+
+    private fun withLoopWorkspace(block: Workspace<*>.() -> Unit) {
+        launcherActivity.executeOnLauncher { launcher ->
+            LauncherPrefs.get(launcher).put(LauncherPrefs.LOOP_PAGES, true)
+            val workspace = launcher.workspace
+            while (workspace.childCount < 3) {
+                workspace.insertNewWorkspaceScreen(1000 + workspace.childCount)
+            }
+        }
+        launcherActivity.waitUntil("Workspace pages have not been laid out") {
+            it.workspace.isPageScrollsInitialized && !it.workspace.isLayoutRequested
+        }
+        launcherActivity.executeOnLauncher {
+            assumeTrue(it.workspace.panelCount == 1)
+            it.workspace.block()
+        }
+    }
+
+    private fun Workspace<*>.touchDown() {
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, width / 2f, height / 2f, 0)
+        try {
+            onTouchEvent(down)
+        } finally {
+            down.recycle()
+        }
+    }
+
+    @Test
+    fun touchDownDuringOrdinarySnapKeepsPendingPage() {
+        withLoopWorkspace {
+            setCurrentPage(0)
+            touchDown()
+            snapToPage(1)
+            touchDown()
+            assertTrue(isHandlingTouch)
+            computeScroll()
+            assertEquals(1, currentPage)
+            assertTrue(canSwipePastEdge(true))
+        }
+    }
+
+    @Test
+    fun touchDownDuringWrapKeepsVisiblePagesUnderFinger() {
+        withLoopWorkspace {
+            val last = childCount - 1
+            val stride = getScrollForPage(1) - getScrollForPage(0)
+            setCurrentPage(last)
+            touchDown()
+            scrollBy(stride / 2, 0)
+            val first = getChildAt(0)
+            val position = first.x - scrollX
+            val scroll = scrollX
+            val translation = first.translationX
+            assertTrue(snapToPageWithVelocity(childCount, 0))
+            touchDown()
+            computeScroll()
+            assertEquals(position, first.x - scrollX, 0.01f)
+            if (hasOverlay()) {
+                assertEquals(last, currentPage)
+                assertEquals(scroll, scrollX)
+                assertEquals(translation, first.translationX, 0f)
+            } else {
+                assertEquals(0, currentPage)
+                assertEquals(0f, first.translationX, 0f)
+            }
+            assertTrue(canSwipePastEdge(true))
+        }
+    }
+
+    @Test
+    fun translatingFirstPageKeepsWallpaperAtLastPageUntilWrapSettles() {
+        withLoopWorkspace {
+            val last = childCount - 1
+            val edge = getScrollForPage(last)
+            val step = if (edge > getScrollForPage(0)) 1 else -1
+            setCurrentPage(last)
+            touchDown()
+            mWallpaperOffset.setLockToDefaultPage(false)
+            computeScroll()
+            val offset = mWallpaperOffset.wallpaperOffsetForScroll(edge)
+            assertTrue(offset != mWallpaperOffset.wallpaperOffsetForScroll(getScrollForPage(0)))
+            scrollBy(step, 0)
+            assertTrue(getChildAt(0).translationX != 0f)
+            assertEquals(offset, mWallpaperOffset.wallpaperOffsetForScroll(scrollX), 0f)
+            scrollBy(-step, 0)
+            assertEquals(offset, mWallpaperOffset.wallpaperOffsetForScroll(scrollX), 0f)
+        }
+    }
 
     @Test
     @EnableFlags(FLAG_ENABLE_CURSOR_DRIVEN_WORKFLOWS)
