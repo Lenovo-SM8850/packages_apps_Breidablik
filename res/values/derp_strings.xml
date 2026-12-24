@@ -377,4 +377,8 @@
     <!-- Resizable workspace folders -->
     <string name="folder_resized">Folder resized to width %1$d height %2$d</string>
     <string name="folder_frame_name">Resize folder %1$s</string>
+
+    <!-- Pop-up folders -->
+    <string name="folder_popup_title">Pop-up folders</string>
+    <string name="folder_popup_summary">Open folders in the center of the screen</string>
 </resources>

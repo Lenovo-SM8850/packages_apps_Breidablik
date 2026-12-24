@@ -83,6 +83,7 @@ import com.android.launcher3.DropTarget;
 import com.android.launcher3.ExtendedEditText;
 import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.OnAlarmListener;
 import com.android.launcher3.R;
 import com.android.launcher3.ShortcutAndWidgetContainer;
@@ -1333,8 +1334,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         int centeredTop = centerY - height / 2;
 
         sTempRect.set(mActivityContext.getFolderBoundingBox());
-        int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
-        int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
+        int targetLeft = centeredLeft;
+        int targetTop = centeredTop;
+        // Taskbar folders stay next to their icon.
+        if (mLauncherDelegate.getLauncher() != null
+                && LauncherPrefs.FOLDER_POPUP.get(getContext())) {
+            targetLeft = sTempRect.centerX() - width / 2;
+            targetTop = sTempRect.centerY() - height / 2;
+        }
+        int left = Utilities.boundToRange(targetLeft, sTempRect.left, sTempRect.right - width);
+        int top = Utilities.boundToRange(targetTop, sTempRect.top, sTempRect.bottom - height);
         int[] inOutPosition = new int[]{left, top};
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];
