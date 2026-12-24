@@ -80,6 +80,7 @@ constructor(
     private val customWidgetManager: CustomWidgetManager,
     private val installSessionHelper: InstallSessionHelper,
     private val homeScreenFilesProvider: HomeScreenFilesProvider,
+    private val hiddenApps: HiddenApps,
     private val lifeCycle: DaggerSingletonTracker,
     private val homeScreenFilesUpdateTask: HomeScreenFilesUpdateTask.Factory,
     private val iconChangeTracker: IconChangeTracker,
@@ -141,6 +142,9 @@ constructor(
         lifeCycle.addCloseable(
             userCache.userChanges.forEach(MODEL_EXECUTOR) { handleUserEvent(model, it) }
         )
+
+        // Apps hidden or shown again
+        lifeCycle.addCloseable(hiddenApps.observe { model.reloadIfActive("hidden-apps-changed") })
 
         // Private space settings changes
         lifeCycle.addCloseable(

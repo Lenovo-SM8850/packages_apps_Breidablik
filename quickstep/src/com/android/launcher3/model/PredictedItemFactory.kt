@@ -60,6 +60,7 @@ constructor(
     private val apiWrapper: ApiWrapper,
     private val iconCache: IconCache,
     private val automationRepo: AutomationRepository,
+    private val hiddenApps: HiddenApps,
     @Assisted private val maxItemCount: Int,
     @Assisted private val predictorState: PredictorState,
 ) : ItemFactory<ItemInfo> {
@@ -70,6 +71,9 @@ constructor(
 
     override fun createInfo(itemType: Int, user: UserHandle, intent: Intent): PredictedItemInfo? {
         if (readCount >= maxItemCount) {
+            return null
+        }
+        if (hiddenApps.isHidden(intent.component?.packageName ?: intent.`package`, user)) {
             return null
         }
         return when (itemType) {

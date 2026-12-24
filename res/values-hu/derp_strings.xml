@@ -207,10 +207,4 @@
     <string name="icon_picker_search_hint">Ikonok keresése</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Rejtett és védett alkalmazások</string>
-    <string name="trust_apps_auth_manager">Feloldás a rejtett és védett alkalmazások kezeléséhez</string>
-    <string name="trust_apps_loading">Betöltés\u2026</string>
-    <string name="trust_apps_no_lock_error">Kérjük, állítson be biztonságos (védett) képernyőzárat az alkalmazás-hozzáférések korlátozására</string>
-    <string name="trust_apps_help">Súgó</string>
-    <string name="trust_apps_info_hidden">A rejtett alkalmazások és kisalkalmazásaik az alkalmazásfiókban sem láthatóak</string>
 </resources>

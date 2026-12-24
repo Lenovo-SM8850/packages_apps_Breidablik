@@ -208,10 +208,4 @@
     <string name="icon_picker_search_hint">Szukaj ikon</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Ukryte i chronione aplikacje</string>
-    <string name="trust_apps_auth_manager">Odblokuj, aby zarządzać ukrytymi i chronionymi aplikacjami</string>
-    <string name="trust_apps_loading">Wczytywanie\u2026</string>
-    <string name="trust_apps_no_lock_error">Ustaw bezpieczny ekran blokady, aby ograniczyć dostęp do aplikacji</string>
-    <string name="trust_apps_help">Pomoc</string>
-    <string name="trust_apps_info_hidden">Ukryte aplikacje oraz ich widżety są ukryte również w szufladzie aplikacji</string>
 </resources>

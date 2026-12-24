@@ -208,10 +208,4 @@
     <string name="icon_picker_search_hint">البحث في الأيقونات</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">إخفاء &amp; تطبيقات محمية</string>
-    <string name="trust_apps_auth_manager">افتح لإدارة التطبيقات المخفية والمحمية</string>
-    <string name="trust_apps_loading">جارٍ التحميل…\u2026</string>
-    <string name="trust_apps_no_lock_error">يرجى إعداد فقل شاشة الجهاز لتقييد الوصول إلى التطبيق</string>
-    <string name="trust_apps_help">مساعدة</string>
-    <string name="trust_apps_info_hidden">التطبيقات المخفية و الأدوات الخاصة بها ستكون مخفية أيضاً من واجهة التشغيل</string>
 </resources>

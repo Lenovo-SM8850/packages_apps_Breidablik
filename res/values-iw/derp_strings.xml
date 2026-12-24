@@ -106,10 +106,4 @@
     <string name="cloudy_shape_title">מעונן</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">&amp; יישומים מוגנים מוסתרים</string>
-    <string name="trust_apps_auth_manager">ביטול נעילה כדי לנהל את היישומים המוסתרים והמוגנים</string>
-    <string name="trust_apps_loading">טעינת \u2026</string>
-    <string name="trust_apps_no_lock_error">נדרש להגדיר מסך נעילה מאובטח להגבלת גישה ליישומים</string>
-    <string name="trust_apps_help">עזרה</string>
-    <string name="trust_apps_info_hidden">יישומים מוסתרים והווידג\'טים שלהם אינם מוצגים במגירת היישומים</string>
 </resources>

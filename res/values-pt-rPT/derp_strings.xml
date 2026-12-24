@@ -194,10 +194,4 @@
     <string name="auto_hide_dots_summary">Ocultar os pontos indicadores da página automaticamente</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Apps ocultas e protegidas</string>
-    <string name="trust_apps_auth_manager">Desbloquear para gerir as apps ocultas e protegidas</string>
-    <string name="trust_apps_loading">A carregar\u2026</string>
-    <string name="trust_apps_no_lock_error">Configure um ecrã de bloqueio seguro para restringir o acesso às apps</string>
-    <string name="trust_apps_help">Ajuda</string>
-    <string name="trust_apps_info_hidden">As apps ocultas e seus widgets estão escondidos da gaveta de apps</string>
 </resources>

@@ -206,10 +206,4 @@
     <string name="icon_picker_search_hint">جستجوی آیکون‌ها</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">برنامه‌های پنهان &amp; محافظت شده</string>
-    <string name="trust_apps_auth_manager">برای مدیریت برنامه‌های پنهان و محافظت شده قفل را باز کنید</string>
-    <string name="trust_apps_loading">در حال بارگزاری\u2026</string>
-    <string name="trust_apps_no_lock_error">لطفا یک قفل برای کنترل برنامه‌های پنهان و محافظت شده، تنظیم کنید</string>
-    <string name="trust_apps_help">کمک</string>
-    <string name="trust_apps_info_hidden">برنامه‌های مخفی و ویجت‌هایشان از فهرست برنامه ها پنهان هستند</string>
 </resources>

@@ -205,10 +205,4 @@
     <string name="icon_picker_search_hint">Buscar iconos</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Aplicaciones ocultas y protegidas</string>
-    <string name="trust_apps_auth_manager">Desbloquea para gestionar las aplicaciones ocultas y protegidas</string>
-    <string name="trust_apps_loading">Cargando\u2026</string>
-    <string name="trust_apps_no_lock_error">Por favor, configura un bloqueo de pantalla seguro para restringir el acceso a las aplicaciones</string>
-    <string name="trust_apps_help">Ayuda</string>
-    <string name="trust_apps_info_hidden">Las aplicaciones ocultas y sus widgets están ocultos del cajón</string>
 </resources>

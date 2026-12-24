@@ -202,10 +202,4 @@
     <string name="icon_picker_search_hint">Caută pictograme</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Aplicații ascunse &amp; protejate</string>
-    <string name="trust_apps_auth_manager">Deblochează pentru a gestiona aplicațiile ascunse și protejate</string>
-    <string name="trust_apps_loading">Încărcare\u2026</string>
-    <string name="trust_apps_no_lock_error">Vă rugăm să configurați un ecran de blocare securizat pentru a restricționa accesul aplicației</string>
-    <string name="trust_apps_help">Ajutor</string>
-    <string name="trust_apps_info_hidden">Aplicațiile ascunse și widget-urile lor sunt ascunse din sertar</string>
 </resources>

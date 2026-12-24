@@ -34,6 +34,7 @@ import android.app.StatsManager;
 import android.app.prediction.AppPredictionContext;
 import android.app.prediction.AppTargetEvent;
 import android.content.Context;
+import android.os.Process;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.StatsEvent;
@@ -50,7 +51,6 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
-import com.android.launcher3.lineage.trust.db.TrustDatabaseHelper;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.InstanceIdSequence;
@@ -331,8 +331,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
     }
 
     private int getHiddenPackageCount() {
-        TrustDatabaseHelper trustData = TrustDatabaseHelper.getInstance(mContext);
-        return trustData != null ? trustData.getTotalPackageHidden() : 0;
+        return HiddenApps.INSTANCE.get(mContext).getPackages(Process.myUserHandle()).size();
     }
 
     @VisibleForTesting

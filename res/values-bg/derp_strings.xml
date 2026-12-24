@@ -195,10 +195,4 @@
     <string name="auto_hide_dots_summary">Скрий точките на индикатор за на страницата автоматично</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Скрити &amp; Защитени приложения</string>
-    <string name="trust_apps_auth_manager">Отключете за да управлявате скритите и защитените приложения</string>
-    <string name="trust_apps_loading">Зарежда се\u2026</string>
-    <string name="trust_apps_no_lock_error">Моля, задайте сигурно заключване на екрана за да ограничи достъпа до дадено приложение</string>
-    <string name="trust_apps_help">Помощ</string>
-    <string name="trust_apps_info_hidden">Скритите приложения и техните приспособления са скрити от менюто с приложения</string>
 </resources>

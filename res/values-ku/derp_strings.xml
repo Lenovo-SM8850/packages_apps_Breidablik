@@ -79,10 +79,4 @@
     <string name="background_opacity_title">Nerazîbûna paşperdeyê</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Veşartî &amp; Serlêdanên parastî</string>
-    <string name="trust_apps_auth_manager">Ji bo birêvebirina sepanên veşartî û parastî vekin</string>
-    <string name="trust_apps_loading">Barkirin\u2026</string>
-    <string name="trust_apps_no_lock_error">Ji kerema xwe ekranek kilîtkirî ya ewledar saz bikin da ku gihîştina sepanê sînordar bikin</string>
-    <string name="trust_apps_help">Alîkarî</string>
-    <string name="trust_apps_info_hidden">Serlêdanên veşartî û widgetên wan ji berkêşkê têne veşartin</string>
 </resources>

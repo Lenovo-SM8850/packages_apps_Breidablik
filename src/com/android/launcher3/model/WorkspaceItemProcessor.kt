@@ -107,6 +107,8 @@ class WorkspaceItemProcessor(
 
     private val tempPackageKey = PackageUserKey(null, null)
 
+    private val hiddenApps = HiddenApps.INSTANCE[context]
+
     /**
      * This is the entry point for processing 1 workspace item. This method is like the midfielder
      * that delegates the actual processing to either processAppShortcut, processFolder, or
@@ -172,6 +174,10 @@ class WorkspaceItemProcessor(
                 "No target package for item id=${c.id}",
                 RestoreError.APP_NO_TARGET_PACKAGE,
             )
+            return
+        }
+        if (hiddenApps.isHidden(targetPkg, c.user)) {
+            c.markDeleted("Hidden by the user", RestoreError.APP_NO_LAUNCH_INTENT)
             return
         }
         val appInfoWrapper = ApplicationInfoWrapper(context, targetPkg, c.user)
@@ -543,6 +549,10 @@ class WorkspaceItemProcessor(
      */
     private fun processWidget() {
         val component = ComponentName.unflattenFromString(c.appWidgetProvider!!)!!
+        if (hiddenApps.isHidden(component.packageName, c.user)) {
+            c.markDeleted("Hidden by the user", RestoreError.APP_NO_LAUNCH_INTENT)
+            return
+        }
         val appWidgetInfo = LauncherAppWidgetInfo(c.appWidgetId, component)
         c.applyCommonProperties(appWidgetInfo)
         appWidgetInfo.spanX = c.spanX

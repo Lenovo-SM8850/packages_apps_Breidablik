@@ -113,10 +113,4 @@
     <string name="auto_hide_dots_summary">Nascondi automaticamente i punti dell\'indicatore di pagina</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">App nascoste &amp; protette</string>
-    <string name="trust_apps_auth_manager">Sblocca per gestire le app nascoste e protette</string>
-    <string name="trust_apps_loading">Caricamento\u2026</string>
-    <string name="trust_apps_no_lock_error">Per favore imposta una schermata di blocco sicura per limitare l\'accesso alle app</string>
-    <string name="trust_apps_help">Aiuto</string>
-    <string name="trust_apps_info_hidden">Le app nascoste e i relativi widget sono nascosti dal drawer</string>
 </resources>

@@ -206,10 +206,4 @@
     <string name="icon_picker_search_hint">Vyhledat ikony</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Skryté a\u00a0zabezpečené aplikace</string>
-    <string name="trust_apps_auth_manager">Pro správu skrytých a\u00a0zabezpečených aplikací nejdříve odemkněte obrazovku</string>
-    <string name="trust_apps_loading">Načítání\u2026</string>
-    <string name="trust_apps_no_lock_error">Pro omezení přístupu k\u00a0aplikaci prosím nastavte zabezpečenou obrazovku uzamčení</string>
-    <string name="trust_apps_help">Nápověda</string>
-    <string name="trust_apps_info_hidden">Skryté aplikace, včetně jejich widgetů, jsou skryty ze seznamu aplikací</string>
 </resources>

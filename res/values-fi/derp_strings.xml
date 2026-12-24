@@ -100,10 +100,4 @@
     <string name="cloudy_shape_title">Pilvinen</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Piilotetut &amp; Suojatut sovellukset</string>
-    <string name="trust_apps_auth_manager">Avaa hallitaksesi piilotettuja ja suojattuja sovelluksia</string>
-    <string name="trust_apps_loading">Ladataan\u2026</string>
-    <string name="trust_apps_no_lock_error">Aseta turvallinen näytön lukitus rajataksesi pääsyä sovelluksiin</string>
-    <string name="trust_apps_help">Ohje</string>
-    <string name="trust_apps_info_hidden">Piilotetut sovellukset ja niiden widgetit piilotetaan sovellusvalikosta</string>
 </resources>

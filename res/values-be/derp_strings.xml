@@ -103,10 +103,4 @@
     <string name="cloudy_shape_title">Воблачна</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Схаваныя і абароненыя праграмы</string>
-    <string name="trust_apps_auth_manager">Разблакуйце для кіравання ўтоенымі і абароненымі праграмамі</string>
-    <string name="trust_apps_loading">Загрузка\u2026</string>
-    <string name="trust_apps_no_lock_error">Калі ласка, усталюйце блакаванне экрана для абмежавання доступу да праграм</string>
-    <string name="trust_apps_help">Дапамога</string>
-    <string name="trust_apps_info_hidden">Схаваныя праграмы і іх віджэты схаваны з меню</string>
 </resources>

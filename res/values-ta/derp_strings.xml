@@ -44,6 +44,4 @@
     <string name="background_opacity_title">பின்னணி ஒளிபுகாத்தன்மை</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_loading">ஏற்றுகிறது...</string>
-    <string name="trust_apps_help">உதவி</string>
 </resources>

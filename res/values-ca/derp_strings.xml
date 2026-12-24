@@ -87,10 +87,4 @@
     <string name="background_opacity_title">Opacitat del fons</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Aplicacions amagades i protegides</string>
-    <string name="trust_apps_auth_manager">Desbloqueja per gestionar les aplicacions amagades i protegides</string>
-    <string name="trust_apps_loading">S\'està carregant\u2026</string>
-    <string name="trust_apps_no_lock_error">Si us plau, configura un bloqueig de pantalla segur per a restringir l\'accés a aplicacions</string>
-    <string name="trust_apps_help">Ajuda</string>
-    <string name="trust_apps_info_hidden">Les aplicacions amagades i els seus widgets estan amagades del calaix</string>
 </resources>

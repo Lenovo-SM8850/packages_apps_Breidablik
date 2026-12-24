@@ -208,10 +208,4 @@
     <string name="icon_picker_search_hint">Tìm kiếm biểu tượng</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Ẩn hoặc bảo vệ ứng dụng</string>
-    <string name="trust_apps_auth_manager">Mở khóa để quản lý các ứng dụng ẩn hoặc được bảo vệ</string>
-    <string name="trust_apps_loading">Đang tải\u2026</string>
-    <string name="trust_apps_no_lock_error">Hãy thiết lập màn hình khóa an toàn để hạn chế quyền truy cập ứng dụng</string>
-    <string name="trust_apps_help">Trợ giúp</string>
-    <string name="trust_apps_info_hidden">Ứng dụng cùng với tiện ích sẽ bị ẩn khỏi ngăn chứa ứng dụng</string>
 </resources>

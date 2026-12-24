@@ -43,10 +43,15 @@
         android:persistent="true" />
 
     <Preference
-        android:key="pref_trust_apps"
+        android:key="pref_hidden_apps"
         android:persistent="false"
-        android:title="@string/trust_apps_manager_name"
-        android:summary="@string/trust_apps_info_hidden" />
+        android:title="@string/hidden_apps_title"
+        android:summary="@string/hidden_apps_summary">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="com.crdroid.sandbox"
+            android:targetClass="com.crdroid.sandbox.MainActivity" />
+    </Preference>
 
     <androidx.preference.PreferenceScreen
         android:key="pref_suggestions"

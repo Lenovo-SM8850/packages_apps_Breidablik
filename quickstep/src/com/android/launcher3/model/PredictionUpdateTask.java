@@ -83,7 +83,11 @@ public class PredictionUpdateTask implements ModelUpdateTask {
                         .collect(Collectors.toSet());
 
         List<ItemInfo> items = new ArrayList<>(mTargets.size());
+        HiddenApps hiddenApps = HiddenApps.INSTANCE.get(context);
         for (AppTarget target : mTargets) {
+            if (hiddenApps.isHidden(target.getPackageName(), target.getUser())) {
+                continue;
+            }
             WorkspaceItemInfo itemInfo;
             ShortcutInfo si = target.getShortcutInfo();
             if (si != null) {

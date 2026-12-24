@@ -202,10 +202,4 @@
     <string name="icon_picker_search_hint">Rechercher des icônes</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Applications cachées &amp; protégées</string>
-    <string name="trust_apps_auth_manager">Déverrouiller pour gérer les applications cachées et protégées</string>
-    <string name="trust_apps_loading">Chargement\u2026</string>
-    <string name="trust_apps_no_lock_error">Veuillez configurer un écran de verrouillage pour restreindre l\'accès aux applications</string>
-    <string name="trust_apps_help">Aide</string>
-    <string name="trust_apps_info_hidden">Les applications cachées et leurs widgets sont cachés du tiroir d\'applications</string>
 </resources>

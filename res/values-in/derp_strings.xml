@@ -207,10 +207,4 @@
     <string name="icon_picker_search_hint">Cari simbol</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Tersembunyi &amp; Aplikasi dilindungi</string>
-    <string name="trust_apps_auth_manager">Buka kunci untuk mengelola aplikasi yang disembunyikan dan dilindungi</string>
-    <string name="trust_apps_loading">Memuat\u2026</string>
-    <string name="trust_apps_no_lock_error">Silakan mengatur kunci layar untuk membatasi akses aplikasi</string>
-    <string name="trust_apps_help">Bantuan</string>
-    <string name="trust_apps_info_hidden">Aplikasi tersembunyi beserta widgetnya akan disembunyikan dari laci aplikasi</string>
 </resources>

@@ -208,10 +208,4 @@
     <string name="icon_picker_search_hint">Поиск значков</string>
 
     <!-- Hidden apps -->
-    <string name="trust_apps_manager_name">Скрыть и защитить приложения</string>
-    <string name="trust_apps_auth_manager">Разблокируйте, чтобы управлять скрытыми и защищёнными приложениями</string>
-    <string name="trust_apps_loading">Загрузка\u2026</string>
-    <string name="trust_apps_no_lock_error">Пожалуйста, настройте блокировку экрана, чтобы ограничить доступ к приложениям</string>
-    <string name="trust_apps_help">Помощь</string>
-    <string name="trust_apps_info_hidden">Не показывать скрытые приложения и их виджеты в меню приложений</string>
 </resources>
