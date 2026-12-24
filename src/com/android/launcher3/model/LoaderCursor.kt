@@ -88,6 +88,8 @@ constructor(
 
     private val itemsToRemove = IntArray()
     private val restoredRows = IntArray()
+    private var workspaceGrid: GridFit.Grid? = null
+    private var loader: LoaderTask? = null
     private val occupied = IntSparseArrayMap<GridOccupancy>()
 
     // CollectionInfo objects, which have not yet been loaded from the DB, but are expected to
@@ -309,16 +311,19 @@ constructor(
      *
      * @return true is any item was removed.
      */
-    fun commitDeleted(): Boolean {
+    fun commitDeleted(): Boolean = synchronized(loader ?: this) {
+        // Serialize the final check and deletion with LoaderTask.stopLocked().
+        loader?.verifyWorkspaceCurrent(checkNotNull(workspaceGrid))
         if (itemsToRemove.size() > 0) {
             // Remove dead items
             model.modelDbController.delete(
                 Utilities.createDbSelectionQuery(_ID, itemsToRemove),
                 null,
             )
-            return true
+            true
+        } else {
+            false
         }
-        return false
     }
 
     /** Marks the current item as restored */
@@ -428,6 +433,11 @@ constructor(
         }
     }
 
+    fun setWorkspaceGrid(grid: GridFit.Grid, task: LoaderTask?) {
+        workspaceGrid = grid
+        loader = task
+    }
+
     /** Use the same capacity as relocation even if the profile changes during this load. */
     fun setHotseatCapacity(count: Int) {
         occupied.put(CONTAINER_HOTSEAT, GridOccupancy(count, 1))
@@ -466,8 +476,8 @@ constructor(
             return true
         }
 
-        val countX = idp.numColumns
-        val countY = idp.numRows
+        val countX = workspaceGrid?.columns ?: idp.numColumns
+        val countY = workspaceGrid?.rows ?: idp.numRows
         if (
             item.container == CONTAINER_DESKTOP && item.cellX < 0 ||
                 item.cellY < 0 ||
@@ -486,7 +496,8 @@ constructor(
 
         if (!occupied.containsKey(item.screenId)) {
             val screen = GridOccupancy(countX + 1, countY + 1)
-            if (firstPagePinnedItemEnabled(context) && item.screenId == Workspace.FIRST_SCREEN_ID) {
+            val pinned = workspaceGrid?.pinnedFirstRow ?: firstPagePinnedItemEnabled(context)
+            if (pinned && item.screenId == Workspace.FIRST_SCREEN_ID) {
                 // Reserve the first row on screen 0 for the fixed pinned item.
                 screen.markCells(0, 0, countX, 1, true)
             }

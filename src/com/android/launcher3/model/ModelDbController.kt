@@ -391,15 +391,29 @@ internal constructor(
         }
     }
 
+    @Synchronized
     @WorkerThread
-    fun relocateHotseatOverflow(): Int {
+    fun fitWorkspace(grid: GridFit.Grid): Int {
+        GridFit.fitIfNeeded(
+            openHelper.writableDatabase, grid, WorkspaceFreeMode.isFreeDb(openHelper.databaseName)
+        )
+        return relocateHotseatOverflow(grid)
+    }
+
+    @WorkerThread
+    fun relocateHotseatOverflow(): Int =
+        relocateHotseatOverflow(
+            GridFit.Grid(idp.numColumns, idp.numRows, firstPagePinnedItemEnabled(context))
+        )
+
+    private fun relocateHotseatOverflow(grid: GridFit.Grid): Int {
         val count = idp.numDatabaseHotseatIcons
         HotseatOverflow.relocate(
             openHelper.writableDatabase,
             count,
-            idp.numColumns,
-            idp.numRows,
-            firstPagePinnedItemEnabled(context),
+            grid.columns,
+            grid.rows,
+            grid.pinnedFirstRow,
             WorkspaceFreeMode.isFreeDb(openHelper.databaseName),
         )
         return count

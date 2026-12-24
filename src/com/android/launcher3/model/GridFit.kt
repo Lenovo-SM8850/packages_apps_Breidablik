@@ -1,0 +1,188 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.android.launcher3.model
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import com.android.launcher3.LauncherSettings.Favorites.*
+import com.android.launcher3.LauncherSettings.Favorites._ID
+import com.android.launcher3.WorkspaceFreeMode.UNSET
+import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
+import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
+import com.android.launcher3.util.GridOccupancy
+import java.util.TreeMap
+
+object GridFit {
+    data class Grid(val columns: Int, val rows: Int, val pinnedFirstRow: Boolean)
+
+    data class Item(
+        val id: Int,
+        val page: Int,
+        val x: Int,
+        val y: Int,
+        val width: Int,
+        val height: Int,
+    ) {
+        fun firstRow(grid: Grid, freeLayout: Boolean) =
+            if (!freeLayout && grid.pinnedFirstRow && page == FIRST_SCREEN_ID) 1 else 0
+
+        fun fits(grid: Grid, freeLayout: Boolean): Boolean {
+            val top = firstRow(grid, freeLayout)
+            return width in 1..grid.columns &&
+                height in 1..(grid.rows - top) &&
+                x in 0..(grid.columns - width) &&
+                y in top..(grid.rows - height)
+        }
+    }
+
+    /** Returns only the rows that need updating. */
+    fun place(items: List<Item>, grid: Grid, freeLayout: Boolean): List<Item> {
+        val pages = TreeMap<Int, GridOccupancy>()
+        val changes = mutableListOf<Item>()
+        val pending = mutableListOf<Item>()
+        val order = compareBy<Item>({ it.page }, { it.y }, { it.x }, { it.id })
+        fun reserve(item: Item) {
+            pages.getValue(item.page).markCells(item.x, item.y, item.width, item.height, true)
+        }
+
+        val priority = compareByDescending<Item> { it.width.toLong() * it.height }.then(order)
+        for (item in items.sortedWith(priority)) {
+            val top = item.firstRow(grid, freeLayout)
+            val width = item.width.coerceIn(1, grid.columns)
+            val height = item.height.coerceIn(1, grid.rows - top)
+            if (freeLayout) {
+                val fitted =
+                    item.copy(
+                        x = item.x.coerceIn(0, grid.columns - width),
+                        y = item.y.coerceIn(0, grid.rows - height),
+                        width = width,
+                        height = height,
+                    )
+                if (fitted != item) changes.add(fitted)
+                continue
+            }
+            val page = pages.getOrPut(item.page) { GridOccupancy(grid.columns, grid.rows) }
+            if (
+                item.fits(grid, false) &&
+                    width == item.width &&
+                    height == item.height &&
+                    page.isRegionVacant(item.x, item.y, width, height)
+            ) {
+                reserve(item)
+            } else {
+                pending.add(item.copy(width = width, height = height))
+            }
+        }
+
+        for (item in pending.sortedWith(priority)) {
+            val fitted =
+                pages.tailMap(item.page).entries.firstNotNullOfOrNull { (page, occupied) ->
+                    val target = item.copy(page = page)
+                    var best: Item? = null
+                    var distance = Double.POSITIVE_INFINITY
+                    for (y in target.firstRow(grid, false)..(grid.rows - item.height)) {
+                        for (x in 0..(grid.columns - item.width)) {
+                            if (!occupied.isRegionVacant(x, y, item.width, item.height)) continue
+                            val dx = x.toDouble() - item.x
+                            val dy = y.toDouble() - item.y
+                            val candidate = dx * dx + dy * dy
+                            if (candidate < distance) {
+                                best = target.copy(x = x, y = y)
+                                distance = candidate
+                            }
+                        }
+                    }
+                    best
+                }
+                    ?: run {
+                        val page = Math.addExact(pages.lastKey(), 1)
+                        pages[page] = GridOccupancy(grid.columns, grid.rows)
+                        item.copy(page = page, x = 0, y = 0)
+                    }
+            reserve(fitted)
+            changes.add(fitted)
+        }
+        return changes
+    }
+
+    fun fit(
+        db: SQLiteDatabase,
+        columns: Int,
+        rows: Int,
+        pinnedFirstRow: Boolean,
+        freeLayout: Boolean,
+    ) {
+        applyFit(db, Grid(columns, rows, pinnedFirstRow), freeLayout, false)
+    }
+
+    fun fitIfNeeded(db: SQLiteDatabase, grid: Grid, freeLayout: Boolean) {
+        applyFit(db, grid, freeLayout, true)
+    }
+
+    private fun applyFit(
+        db: SQLiteDatabase,
+        grid: Grid,
+        freeLayout: Boolean,
+        onlyOutside: Boolean,
+    ) {
+        if (db.inTransaction()) {
+            fitInTransaction(db, grid, freeLayout, onlyOutside)
+        } else {
+            SQLiteTransaction(db).use {
+                fitInTransaction(db, grid, freeLayout, onlyOutside)
+                it.commit()
+            }
+        }
+    }
+
+    private fun fitInTransaction(
+        db: SQLiteDatabase,
+        grid: Grid,
+        freeLayout: Boolean,
+        onlyOutside: Boolean,
+    ) {
+        val desktop = "$CONTAINER = $CONTAINER_DESKTOP"
+        val items = mutableListOf<Item>()
+        db.query(
+                TABLE_NAME,
+                arrayOf(_ID, SCREEN, CELLX, CELLY, SPANX, SPANY),
+                desktop,
+                null,
+                null,
+                null,
+                null,
+            )
+            .use { c ->
+                while (c.moveToNext()) {
+                    items.add(
+                        Item(
+                            c.getInt(0),
+                            c.getInt(1),
+                            c.getInt(2),
+                            c.getInt(3),
+                            c.getInt(4),
+                            c.getInt(5),
+                        )
+                    )
+                }
+            }
+        if (onlyOutside && items.all { it.fits(grid, freeLayout) }) return
+        for (item in place(items, grid, freeLayout)) {
+            val values =
+                ContentValues().apply {
+                    put(SCREEN, item.page)
+                    put(CELLX, item.x)
+                    put(CELLY, item.y)
+                    put(SPANX, item.width)
+                    put(SPANY, item.height)
+                    if (!freeLayout) {
+                        put(FREEX, UNSET)
+                        put(FREEY, UNSET)
+                    }
+                }
+            val args = arrayOf(item.id.toString())
+            check(db.update(TABLE_NAME, values, "$desktop AND $_ID = ?", args) == 1)
+        }
+    }
+}

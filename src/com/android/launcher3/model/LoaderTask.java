@@ -171,7 +171,7 @@ public class LoaderTask implements Runnable {
 
     private List<IconRequestInfo<WorkspaceItemInfo>> mWorkspaceIconRequestInfos = new ArrayList<>();
 
-    private boolean mStopped;
+    private volatile boolean mStopped;
 
     private final Set<PackageUserKey> mPendingPackages = new HashSet<>();
     private String mDbName;
@@ -447,6 +447,16 @@ public class LoaderTask implements Runnable {
         TraceHelper.INSTANCE.endSection();
     }
 
+    void verifyWorkspaceCurrent(GridFit.Grid grid) {
+        verifyNotStopped();
+        if (grid.getColumns() != mIDP.numColumns || grid.getRows() != mIDP.numRows
+                || (!grid.getPinnedFirstRow() && Utilities.firstPagePinnedItemEnabled(mContext))
+                || (mDbName != null
+                        && !mDbName.equals(mModel.getModelDbController().getDatabaseName()))) {
+            throw new CancellationException("Workspace changed during load");
+        }
+    }
+
     public synchronized void stopLocked(String callerName) {
         mStopped = true;
         FileLog.w(TAG, "stopLocked: Loader [" + name + "] stopping be caller: " + callerName);
@@ -458,6 +468,8 @@ public class LoaderTask implements Runnable {
             String selection,
             @Nullable LoaderMemoryLogger memoryLogger,
             @Nullable LauncherRestoreEventLogger restoreEventLogger) {
+        final GridFit.Grid grid = new GridFit.Grid(mIDP.numColumns, mIDP.numRows,
+                Utilities.firstPagePinnedItemEnabled(mContext));
         final boolean isSdCardReady = Utilities.isBootCompleted();
         final WidgetInflater widgetInflater = new WidgetInflater(mContext, mIsSafeModeEnabled);
 
@@ -473,7 +485,8 @@ public class LoaderTask implements Runnable {
         if (dbController.loadDefaultFavoritesIfNecessary()) {
             mPrefs.put(PREF_MIGRATION_PENDING, true);
         }
-        final int hotseatCount = dbController.relocateHotseatOverflow();
+        verifyWorkspaceCurrent(grid);
+        final int hotseatCount = dbController.fitWorkspace(grid);
 
         synchronized (mBgDataModel) {
             mBgDataModel.clear();
@@ -494,6 +507,7 @@ public class LoaderTask implements Runnable {
                     mUserManagerState,
                     mIsRestoreFromBackup ? restoreEventLogger : null);
             c.setHotseatCapacity(hotseatCount);
+            c.setWorkspaceGrid(grid, this);
             final Bundle extras = c.getExtras();
             mDbName = extras == null ? null : extras.getString(ModelDbController.EXTRA_DB_NAME);
             WorkspaceItemProcessor itemProcessor;

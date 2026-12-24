@@ -409,7 +409,13 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     private @Nullable SafeCloseable mNaturalScrollingChangedSafeCloseable;
 
-    private final LauncherPrefChangeListener mLayoutPreferenceChangedListener = key -> recreate();
+    private final LauncherPrefChangeListener mLayoutPreferenceChangedListener = key -> {
+        if (SHOW_AT_A_GLANCE.getSharedPrefKey().equals(key)
+                && Utilities.firstPagePinnedItemEnabled(this)) {
+            mModel.reloadIfActive("At a Glance enabled");
+        }
+        recreate();
+    };
 
     private static final String SELECTED_ITEM_IDS = "launcher.selected_item_ids";
     private final WorkspaceSelectionActions mWorkspaceSelection = new WorkspaceSelectionActions(this);

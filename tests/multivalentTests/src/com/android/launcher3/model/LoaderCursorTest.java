@@ -22,6 +22,8 @@ import static android.platform.test.flag.junit.SetFlagsRule.DefaultInitValueType
 import static androidx.test.InstrumentationRegistry.getContext;
 
 import static com.android.launcher3.LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE;
+import static com.android.launcher3.LauncherSettings.Favorites.CELLX;
+import static com.android.launcher3.LauncherSettings.Favorites.CELLY;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
@@ -30,6 +32,9 @@ import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
 import static com.android.launcher3.LauncherSettings.Favorites.PROFILE_ID;
+import static com.android.launcher3.LauncherSettings.Favorites.SCREEN;
+import static com.android.launcher3.LauncherSettings.Favorites.SPANX;
+import static com.android.launcher3.LauncherSettings.Favorites.SPANY;
 import static com.android.launcher3.LauncherSettings.Favorites.TITLE;
 import static com.android.launcher3.LauncherSettings.Favorites._ID;
 import static com.android.launcher3.LauncherSettings.Favorites.getColumnsToTypes;
@@ -50,7 +55,9 @@ import static junit.framework.Assert.assertNull;
 import static junit.framework.Assert.assertTrue;
 
 import android.content.ComponentName;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.graphics.Bitmap;
 import android.platform.test.annotations.DisableFlags;
@@ -222,6 +229,39 @@ public class LoaderCursorTest {
 
         assertFalse(mLoaderCursor.checkItemPlacement(
                 newItemInfo(3, 2, 1, 2, CONTAINER_DESKTOP, 1)));
+    }
+
+    @Test
+    public void checkItemPlacement_usesPinnedRowAndGridFromFit() {
+        ModelDbController controller = mApp.getModel().getModelDbController();
+        ContentValues values = new ContentValues();
+        values.put(_ID, 101);
+        values.put(CONTAINER, CONTAINER_DESKTOP);
+        values.put(ITEM_TYPE, ITEM_TYPE_APPLICATION);
+        values.put(SCREEN, 0);
+        values.put(CELLX, 3);
+        values.put(CELLY, 0);
+        values.put(SPANX, 1);
+        values.put(SPANY, 1);
+        assertTrue(controller.insert(values) >= 0);
+
+        GridFit.Grid grid = new GridFit.Grid(4, 4, true);
+        controller.fitWorkspace(grid);
+        mLoaderCursor.setWorkspaceGrid(grid, null);
+        mIDP.numColumns = 3;
+        mIDP.numRows = 3;
+        try (Cursor row = controller.query(new String[]{CELLX, CELLY}, _ID + " = 101",
+                null, null)) {
+            assertTrue(row.moveToFirst());
+            assertEquals(3, row.getInt(0));
+            assertEquals(1, row.getInt(1));
+            assertTrue(mLoaderCursor.checkItemPlacement(newItemInfo(
+                    row.getInt(0), row.getInt(1), 1, 1, CONTAINER_DESKTOP, 0)));
+        }
+        assertFalse(mLoaderCursor.checkItemPlacement(
+                newItemInfo(0, 0, 1, 1, CONTAINER_DESKTOP, 0)));
+        assertTrue(mLoaderCursor.checkItemPlacement(
+                newItemInfo(0, 3, 1, 1, CONTAINER_DESKTOP, 0)));
     }
 
     @Test
