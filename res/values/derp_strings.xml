@@ -167,8 +167,10 @@
     <string name="pref_homescreen_gestures_qs_panel">QS panel</string>
     <string name="pref_homescreen_gestures_powermenu">Power menu</string>
     <string name="pref_homescreen_gestures_clear_all_apps">Clear all apps</string>
-    <string name="recents_shake_clear_all_title">Shake phone to clear all tasks</string>
-    <string name="recents_shake_clear_all_summary">Clear all recent tasks when you shake the phone</string>
+    <string name="recents_shake_clear_all_title" product="default">Shake device to clear all tasks</string>
+    <string name="recents_shake_clear_all_title" product="tablet">Shake tablet to clear all tasks</string>
+    <string name="recents_shake_clear_all_summary" product="default">Clear all recent tasks when you shake the phone</string>
+    <string name="recents_shake_clear_all_summary" product="tablet">Clear all recent tasks when you shake the tablet</string>
     <string name="restarting_launcher_changes">Restarting launcher to apply changes…</string>
 
     <!-- Recents layout -->
