@@ -16,12 +16,16 @@
 package com.android.launcher3.uioverrides
 
 import android.app.ActivityOptions
+import android.app.ActivityTaskManager
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.app.smartspace.SmartspaceConfig
 import android.app.smartspace.SmartspaceManager
 import android.app.smartspace.SmartspaceSession
 import android.app.smartspace.SmartspaceTarget
+import android.app.smartspace.SmartspaceTargetEvent
+import android.appwidget.AppWidgetHostView
 import android.content.ComponentName
 import android.content.Context
 import android.content.IIntentReceiver
@@ -43,9 +47,11 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Bundle
 import android.os.IBinder
+import android.os.RemoteException
 import android.os.UserHandle
 import android.text.TextUtils
 import android.util.Log
+import android.util.Pair
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import android.view.SurfaceControlViewHost
@@ -55,6 +61,7 @@ import android.view.WindowManager.ScreenshotSource.SCREENSHOT_OTHER
 import android.view.WindowManager.TAKE_SCREENSHOT_FULLSCREEN
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.TextView
 import android.widget.Toast
 import android.window.RemoteTransition
@@ -64,15 +71,20 @@ import android.app.smartspace.uitemplatedata.Icon as SmartspaceTemplateIcon
 import com.android.internal.util.ScreenshotRequest
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.Flags.enablePrivateSpace
+import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
+import com.android.launcher3.model.HiddenApps
 import com.android.launcher3.notification.NotificationListener
+import com.android.launcher3.pm.UserCache
 import com.android.launcher3.proxy.ProxyActivityStarter
 import com.android.launcher3.uioverrides.touchcontrollers.StatusBarTouchController
 import com.android.launcher3.util.ApiWrapper
 import com.android.launcher3.util.Executors
+import com.android.launcher3.util.SafeCloseable
+import com.android.launcher3.util.ScreenOnTracker
 import com.android.launcher3.util.StartActivityParams
 import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.util.FadeOutRemoteTransition
@@ -97,6 +109,8 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
         val baseElapsedRealtime: Long = -1L,
         val shouldCountDown: Boolean = false,
     )
+
+    private val homeSmartspace = HomeSmartspace()
 
     companion object {
         private const val TAG = "SystemApiWrapper"
@@ -243,17 +257,288 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
 
     override fun createMediaDataProvider(): MediaDataProvider = ActiveMediaDataProvider()
 
+    override fun createCardDataProvider(): CardDataProvider = SmartspaceCardDataProvider()
+
+    private fun createSmartspaceSession(
+        smartspaceManager: SmartspaceManager,
+        surface: String,
+        listener: SmartspaceSession.OnTargetsAvailableListener,
+    ): SmartspaceSession {
+        return smartspaceManager.createSmartspaceSession(
+            SmartspaceConfig.Builder(mContext, surface)
+                .setSmartspaceTargetCount(8)
+                .build()
+        ).also { session ->
+            session.addOnTargetsAvailableListener(Executors.MAIN_EXECUTOR, listener)
+        }
+    }
+
+    private fun closeSmartspaceSession(
+        session: SmartspaceSession?,
+        listener: SmartspaceSession.OnTargetsAvailableListener,
+    ) {
+        if (session == null) {
+            return
+        }
+        try {
+            session.removeOnTargetsAvailableListener(listener)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to unregister smartspace listener", e)
+        }
+        try {
+            session.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to close smartspace session", e)
+        }
+    }
+
+    /** The home screen session, open while anything listens. Used on the main thread only. */
+    private inner class HomeSmartspace {
+        private val listeners = LinkedHashSet<(List<SmartspaceTarget>) -> Unit>()
+        private var session: SmartspaceSession? = null
+        private var targets: List<SmartspaceTarget> = emptyList()
+        private val targetsListener =
+            SmartspaceSession.OnTargetsAvailableListener { newTargets ->
+                // An update may still be queued when the session closes.
+                if (session != null) {
+                    Log.d(
+                        TAG,
+                        "Received ${newTargets.size} home targets, feature types " +
+                            newTargets.map { it.featureType },
+                    )
+                    targets = newTargets
+                    listeners.toList().forEach { it(newTargets) }
+                }
+            }
+
+        /** Returns the targets received so far. The listener is called for later ones only. */
+        fun addListener(listener: (List<SmartspaceTarget>) -> Unit): List<SmartspaceTarget> {
+            if (session == null) {
+                val smartspaceManager = mContext.getSystemService(SmartspaceManager::class.java)
+                session =
+                    smartspaceManager?.let {
+                        createSmartspaceSession(it, HOME_SMARTSPACE_SURFACE, targetsListener)
+                    }
+            }
+            listeners.add(listener)
+            return targets
+        }
+
+        fun removeListener(listener: (List<SmartspaceTarget>) -> Unit) {
+            listeners.remove(listener)
+            if (listeners.isEmpty()) {
+                closeSmartspaceSession(session, targetsListener)
+                session = null
+                targets = emptyList()
+            }
+        }
+
+        fun notifyEvent(
+            eventType: Int,
+            target: SmartspaceTarget? = null,
+            actionId: String? = null,
+        ) {
+            val event =
+                SmartspaceTargetEvent.Builder(eventType)
+                    .apply {
+                        target?.let { setSmartspaceTarget(it) }
+                        actionId?.let { setSmartspaceActionId(it) }
+                    }
+                    .build()
+            try {
+                session?.notifySmartspaceEvent(event)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to report smartspace event $eventType", e)
+            }
+        }
+    }
+
+    private inner class SmartspaceCardDataProvider : CardDataProvider {
+        private var callback: CardInfoListener? = null
+        private var isStarted = false
+        private var targets: List<SmartspaceTarget> = emptyList()
+        private var cardTargets: Map<String, SmartspaceTarget> = emptyMap()
+        /** Kept until reported as hidden, as a card can expire while it is shown. */
+        private val shownTargets = HashMap<String, SmartspaceTarget>()
+        private var userChanges: SafeCloseable? = null
+        private val refresh = Runnable { dispatchCards() }
+        private val targetsListener: (List<SmartspaceTarget>) -> Unit = {
+            targets = it
+            dispatchCards()
+        }
+        /** Sensitive cards depend on the lock state, and timers do not run in deep sleep. */
+        private val screenOnListener =
+            object : ScreenOnTracker.ScreenOnListener {
+                override fun onScreenOnChanged(isOn: Boolean) = dispatchCards()
+
+                override fun onUserPresent() = dispatchCards()
+            }
+
+        override fun setCallback(callback: CardInfoListener?) {
+            this.callback = callback
+        }
+
+        override fun start() {
+            if (isStarted) {
+                return
+            }
+            isStarted = true
+            try {
+                targets = homeSmartspace.addListener(targetsListener)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to start card smartspace session", e)
+            }
+            ScreenOnTracker.INSTANCE[mContext].addListener(screenOnListener)
+            userChanges =
+                UserCache.INSTANCE[mContext].userChanges.forEach(Executors.MAIN_EXECUTOR) {
+                    dispatchCards()
+                }
+            dispatchCards()
+        }
+
+        override fun stop() {
+            if (!isStarted) {
+                return
+            }
+            isStarted = false
+            Executors.MAIN_EXECUTOR.handler.removeCallbacks(refresh)
+            userChanges?.close()
+            userChanges = null
+            ScreenOnTracker.INSTANCE[mContext].removeListener(screenOnListener)
+            homeSmartspace.removeListener(targetsListener)
+            targets = emptyList()
+            cardTargets = emptyMap()
+            shownTargets.clear()
+        }
+
+        override fun onSurfaceVisibilityChanged(isVisible: Boolean) {
+            if (isStarted) {
+                homeSmartspace.notifyEvent(
+                    if (isVisible) SmartspaceTargetEvent.EVENT_UI_SURFACE_SHOWN
+                    else SmartspaceTargetEvent.EVENT_UI_SURFACE_HIDDEN
+                )
+                // An app may have been hidden while At a Glance was not visible.
+                if (isVisible) dispatchCards()
+            }
+        }
+
+        override fun onCardShown(cardId: String) {
+            val target = cardTargets[cardId] ?: return
+            shownTargets[cardId] = target
+            homeSmartspace.notifyEvent(SmartspaceTargetEvent.EVENT_TARGET_SHOWN, target)
+        }
+
+        override fun onCardHidden(cardId: String) {
+            val target = shownTargets.remove(cardId) ?: return
+            homeSmartspace.notifyEvent(SmartspaceTargetEvent.EVENT_TARGET_HIDDEN, target)
+        }
+
+        override fun onCardTapped(cardId: String) {
+            val target = cardTargets[cardId] ?: return
+            homeSmartspace.notifyEvent(
+                SmartspaceTargetEvent.EVENT_TARGET_INTERACTION,
+                target,
+                SmartspaceCardFilter.getTap(target)?.actionId ?: target.headerAction?.id,
+            )
+        }
+
+        override fun setTapHandler(
+            hostView: AppWidgetHostView,
+            launcher: Launcher,
+            launchView: View,
+            onTap: Runnable,
+        ) {
+            hostView.setInteractionHandler(
+                RemoteViews.InteractionHandler { view, pendingIntent, response ->
+                    if (launcher.isSplitSelectionActive) {
+                        launcher.handleIncorrectSplitTargetSelection()
+                        return@InteractionHandler true
+                    }
+                    onTap.run()
+                    val options = launcher.getActivityLaunchOptions(launchView, null).options
+                    options.setPendingIntentLaunchFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (!pendingIntent.isActivity) {
+                        // A broadcast or service may open the activity, so animate the next one.
+                        try {
+                            ActivityTaskManager.getService()
+                                .registerRemoteAnimationForNextActivityStart(
+                                    pendingIntent.creatorPackage,
+                                    options.remoteAnimationAdapter,
+                                    options.launchCookie,
+                                )
+                        } catch (e: RemoteException) {
+                            Log.w(TAG, "Failed to register card launch animation", e)
+                        }
+                    }
+                    val fillInIntent = response.getLaunchOptions(view).first
+                    RemoteViews.startPendingIntent(
+                        launchView,
+                        pendingIntent,
+                        Pair.create(fillInIntent, options),
+                    )
+                }
+            )
+        }
+
+        private fun dispatchCards() {
+            val handler = Executors.MAIN_EXECUTOR.handler
+            handler.removeCallbacks(refresh)
+            if (!isStarted) {
+                return
+            }
+            val now = System.currentTimeMillis()
+            val keyguardManager = mContext.getSystemService(KeyguardManager::class.java)
+            val hiddenApps = HiddenApps.INSTANCE[mContext]
+            val selected =
+                SmartspaceCardFilter.select(
+                    targets,
+                    now,
+                    isDeviceLocked = { keyguardManager?.isDeviceLocked(it.identifier) == true },
+                    isUserAvailable = ::isUserAvailable,
+                    isAppHidden = hiddenApps::isHidden,
+                )
+            cardTargets = selected.associateBy { it.smartspaceTargetId }
+            SmartspaceCardFilter.getNextChange(targets, now)?.let {
+                handler.postDelayed(refresh, it - now)
+            }
+            callback?.onCardsUpdated(selected.map(::createCardInfo))
+        }
+
+        private fun isUserAvailable(user: UserHandle): Boolean {
+            val userCache = UserCache.INSTANCE[mContext]
+            return !userCache.isPrivate(user) &&
+                !userCache.userManagerState.isUserQuiet(user) &&
+                userCache.isUserUnlocked(user)
+        }
+
+        private fun createCardInfo(target: SmartspaceTarget): CardInfo {
+            val templateData = target.templateData
+            val templateIcon = templateData?.subtitleItem?.icon ?: templateData?.primaryItem?.icon
+            val tap = SmartspaceCardFilter.getTap(target)
+            return CardInfo(
+                target.smartspaceTargetId,
+                SmartspaceCardFilter.getTitle(target) ?: "",
+                SmartspaceCardFilter.getSubtitle(target),
+                (templateIcon?.icon ?: target.headerAction?.icon)?.loadDrawable(mContext),
+                templateIcon?.shouldTint() ?: true,
+                tap?.intent,
+                tap?.pendingIntent,
+                tap?.user ?: target.userHandle,
+                target.remoteViews,
+            )
+        }
+    }
+
     private inner class SmartspaceWeatherDataProvider : WeatherDataProvider {
         private var callback: WeatherInfoListener? = null
-        private var homeSmartspaceSession: SmartspaceSession? = null
+        private var isStarted = false
         private var lockscreenSmartspaceSession: SmartspaceSession? = null
         private var homeTargets: List<SmartspaceTarget> = emptyList()
         private var lockscreenTargets: List<SmartspaceTarget> = emptyList()
-        private val homeListener =
-            SmartspaceSession.OnTargetsAvailableListener { targets ->
-                homeTargets = targets
-                dispatchStatusInfo()
-            }
+        private val homeListener: (List<SmartspaceTarget>) -> Unit = { targets ->
+            homeTargets = targets
+            dispatchStatusInfo()
+        }
         private val lockscreenListener =
             SmartspaceSession.OnTargetsAvailableListener { targets ->
                 lockscreenTargets = targets
@@ -265,7 +550,7 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
         }
 
         override fun start() {
-            if (homeSmartspaceSession != null || lockscreenSmartspaceSession != null) {
+            if (isStarted) {
                 return
             }
             val smartspaceManager = mContext.getSystemService(SmartspaceManager::class.java)
@@ -273,19 +558,19 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
                 callback?.onWeatherInfoUpdated(null)
                 return
             }
+            isStarted = true
             try {
-                homeSmartspaceSession =
-                    createSmartspaceSession(
-                        smartspaceManager,
-                        HOME_SMARTSPACE_SURFACE,
-                        homeListener,
-                    )
+                homeTargets = homeSmartspace.addListener(homeListener)
                 lockscreenSmartspaceSession =
                     createSmartspaceSession(
                         smartspaceManager,
                         LOCKSCREEN_SMARTSPACE_SURFACE,
                         lockscreenListener,
                     )
+                // The home session may already be open for the cards.
+                if (homeTargets.any { it.featureType == SmartspaceTarget.FEATURE_WEATHER }) {
+                    dispatchStatusInfo()
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to start weather smartspace session", e)
                 callback?.onWeatherInfoUpdated(null)
@@ -293,9 +578,9 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
         }
 
         override fun stop() {
-            closeSmartspaceSession(homeSmartspaceSession, homeListener)
+            isStarted = false
+            homeSmartspace.removeListener(homeListener)
             closeSmartspaceSession(lockscreenSmartspaceSession, lockscreenListener)
-            homeSmartspaceSession = null
             lockscreenSmartspaceSession = null
             homeTargets = emptyList()
             lockscreenTargets = emptyList()
@@ -303,39 +588,6 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
 
         private fun dispatchStatusInfo() {
             callback?.onWeatherInfoUpdated(extractWeatherInfo(homeTargets, lockscreenTargets))
-        }
-
-        private fun createSmartspaceSession(
-            smartspaceManager: SmartspaceManager,
-            surface: String,
-            listener: SmartspaceSession.OnTargetsAvailableListener,
-        ): SmartspaceSession {
-            return smartspaceManager.createSmartspaceSession(
-                SmartspaceConfig.Builder(mContext, surface)
-                    .setSmartspaceTargetCount(8)
-                    .build()
-            ).also { session ->
-                session.addOnTargetsAvailableListener(Executors.MAIN_EXECUTOR, listener)
-            }
-        }
-
-        private fun closeSmartspaceSession(
-            session: SmartspaceSession?,
-            listener: SmartspaceSession.OnTargetsAvailableListener,
-        ) {
-            if (session == null) {
-                return
-            }
-            try {
-                session.removeOnTargetsAvailableListener(listener)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to unregister weather listener", e)
-            }
-            try {
-                session.close()
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to close weather smartspace session", e)
-            }
         }
 
         private fun extractWeatherInfo(

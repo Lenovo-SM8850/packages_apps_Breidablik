@@ -19,8 +19,10 @@ package com.android.launcher3.util;
 import static com.android.launcher3.LauncherConstants.ActivityCodes.REQUEST_HOME_ROLE;
 
 import android.app.ActivityOptions;
+import android.app.PendingIntent;
 import android.app.Person;
 import android.app.role.RoleManager;
+import android.appwidget.AppWidgetHostView;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.LauncherActivityInfo;
@@ -34,6 +36,8 @@ import android.os.UserHandle;
 import android.view.DragAndDropPermissions;
 import android.view.DragEvent;
 import android.view.SurfaceControlViewHost;
+import android.view.View;
+import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -48,6 +52,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.icons.BitmapRenderer;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -207,6 +212,11 @@ public class ApiWrapper {
         return null;
     }
 
+    @Nullable
+    public CardDataProvider createCardDataProvider() {
+        return null;
+    }
+
     public interface WeatherDataProvider {
 
         void setCallback(@Nullable WeatherInfoListener callback);
@@ -233,6 +243,41 @@ public class ApiWrapper {
     public interface MediaInfoListener {
 
         void onMediaInfoUpdated(@Nullable MediaInfo mediaInfo);
+    }
+
+    /** Provides the At a Glance cards of the home screen. */
+    public interface CardDataProvider {
+
+        void setCallback(@Nullable CardInfoListener callback);
+
+        void start();
+
+        void stop();
+
+        /** Called when At a Glance becomes visible or invisible. */
+        void onSurfaceVisibilityChanged(boolean isVisible);
+
+        void onCardShown(@NonNull String cardId);
+
+        void onCardHidden(@NonNull String cardId);
+
+        void onCardTapped(@NonNull String cardId);
+
+        /**
+         * Opens what is tapped inside the layout of a card with the animation of the launcher.
+         *
+         * @param hostView the view that is about to show {@link CardInfo#getRemoteViews()}
+         * @param launchView the view to start the animation from
+         * @param onTap called for each tap that opens something
+         */
+        void setTapHandler(@NonNull AppWidgetHostView hostView, @NonNull Launcher launcher,
+                @NonNull View launchView, @NonNull Runnable onTap);
+    }
+
+    public interface CardInfoListener {
+
+        /** Called with all current cards, in the order to show them. */
+        void onCardsUpdated(@NonNull List<CardInfo> cards);
     }
 
     public static final class WeatherInfo {
@@ -318,6 +363,93 @@ public class ApiWrapper {
 
         public boolean shouldCountDownTimer() {
             return mShouldCountDownTimer;
+        }
+    }
+
+    public static final class CardInfo {
+        @NonNull
+        private final String mId;
+        @NonNull
+        private final CharSequence mTitle;
+        @Nullable
+        private final CharSequence mSubtitle;
+        @Nullable
+        private final Drawable mIcon;
+        private final boolean mShouldTintIcon;
+        @Nullable
+        private final Intent mIntent;
+        @Nullable
+        private final PendingIntent mPendingIntent;
+        @NonNull
+        private final UserHandle mUser;
+        @Nullable
+        private final RemoteViews mRemoteViews;
+
+        public CardInfo(
+                @NonNull String id,
+                @NonNull CharSequence title,
+                @Nullable CharSequence subtitle,
+                @Nullable Drawable icon,
+                boolean shouldTintIcon,
+                @Nullable Intent intent,
+                @Nullable PendingIntent pendingIntent,
+                @NonNull UserHandle user,
+                @Nullable RemoteViews remoteViews) {
+            mId = id;
+            mTitle = title;
+            mSubtitle = subtitle;
+            mIcon = icon;
+            mShouldTintIcon = shouldTintIcon;
+            mIntent = intent;
+            mPendingIntent = pendingIntent;
+            mUser = user;
+            mRemoteViews = remoteViews;
+        }
+
+        @NonNull
+        public String getId() {
+            return mId;
+        }
+
+        @NonNull
+        public CharSequence getTitle() {
+            return mTitle;
+        }
+
+        @Nullable
+        public CharSequence getSubtitle() {
+            return mSubtitle;
+        }
+
+        @Nullable
+        public Drawable getIcon() {
+            return mIcon;
+        }
+
+        public boolean shouldTintIcon() {
+            return mShouldTintIcon;
+        }
+
+        @Nullable
+        public Intent getIntent() {
+            return mIntent;
+        }
+
+        @Nullable
+        public PendingIntent getPendingIntent() {
+            return mPendingIntent;
+        }
+
+        /** The user to start {@link #getIntent()} for. */
+        @NonNull
+        public UserHandle getUser() {
+            return mUser;
+        }
+
+        /** The layout to show instead of the title, subtitle and icon. */
+        @Nullable
+        public RemoteViews getRemoteViews() {
+            return mRemoteViews;
         }
     }
 

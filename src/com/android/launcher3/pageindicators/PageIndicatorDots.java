@@ -313,6 +313,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
             mAnimator.cancel();
             mAnimator = null;
         }
+        mIsMoveAnimationQueued = false;
         mFinalPosition = mActivePage;
         CURRENT_POSITION.set(this, mFinalPosition);
     }
