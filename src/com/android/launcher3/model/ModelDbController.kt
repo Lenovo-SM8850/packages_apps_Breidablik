@@ -38,8 +38,9 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.backedUpItem
 import com.android.launcher3.LauncherPrefs.Companion.get
 import com.android.launcher3.LauncherSettings.Favorites
-import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.LauncherSettings.Favorites.*
+import com.android.launcher3.Utilities.firstPagePinnedItemEnabled
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError.Companion.GRID_MIGRATION_FAILURE
 import com.android.launcher3.dagger.ApplicationContext
@@ -388,6 +389,20 @@ internal constructor(
                 oldHelper.close()
             }
         }
+    }
+
+    @WorkerThread
+    fun relocateHotseatOverflow(): Int {
+        val count = idp.numDatabaseHotseatIcons
+        HotseatOverflow.relocate(
+            openHelper.writableDatabase,
+            count,
+            idp.numColumns,
+            idp.numRows,
+            firstPagePinnedItemEnabled(context),
+            WorkspaceFreeMode.isFreeDb(openHelper.databaseName),
+        )
+        return count
     }
 
     /** Returns the underlying model database */

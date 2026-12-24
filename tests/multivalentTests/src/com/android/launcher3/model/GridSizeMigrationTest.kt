@@ -85,6 +85,59 @@ class GridSizeMigrationTest {
         db.close()
     }
 
+    @Test
+    fun customHotseatDoesNotDuplicateItemBeyondStoredCount() {
+        LauncherPrefs.get(context).putSync(LauncherPrefs.HOTSEAT_ICONS.to("5"))
+        addItem(ITEM_TYPE_APPLICATION, 4, CONTAINER_HOTSEAT, 4, 0, testPackage1, 10, TMP_TABLE)
+        addItem(ITEM_TYPE_APPLICATION, 4, CONTAINER_HOTSEAT, 4, 0, testPackage1, 11, TABLE_NAME)
+
+        context.appComponent.createNewGridSizeMigrationLogic().migrateHotseat(
+            3,
+            5,
+            DbReader(db, TMP_TABLE, context),
+            DbReader(db, TABLE_NAME, context),
+            dbHelper,
+            mutableListOf(),
+        )
+
+        db.query(TABLE_NAME, arrayOf(_ID), null, null, null, null, null).use { c ->
+            assertThat(c.count).isEqualTo(1)
+            assertThat(c.moveToFirst()).isTrue()
+            assertThat(c.getInt(0)).isEqualTo(11)
+        }
+    }
+
+    @Test
+    fun customHotseatMigratesOverflowBeforeRelocation() {
+        LauncherPrefs.get(context).putSync(LauncherPrefs.HOTSEAT_ICONS.to("3"))
+        val packages = listOf(testPackage1, testPackage2, testPackage3, testPackage4)
+        packages.forEachIndexed { slot, pkg ->
+            addItem(ITEM_TYPE_APPLICATION, slot, CONTAINER_HOTSEAT, 0, 0, pkg, slot + 1, TMP_TABLE)
+        }
+
+        context.appComponent.createNewGridSizeMigrationLogic().migrateHotseat(
+            4,
+            3,
+            DbReader(db, TMP_TABLE, context),
+            DbReader(db, TABLE_NAME, context),
+            dbHelper,
+            mutableListOf(),
+        )
+        HotseatOverflow.relocate(db, 3, 4, 4, pinned = false, freeLayout = false)
+
+        db.query(TABLE_NAME, arrayOf(CONTAINER, INTENT), null, null, null, null, null).use { c ->
+            val containers = mutableListOf<Int>()
+            val intents = mutableListOf<String>()
+            while (c.moveToNext()) {
+                containers.add(c.getInt(0))
+                intents.add(c.getString(1))
+            }
+            assertThat(containers.count { it == CONTAINER_HOTSEAT }).isEqualTo(3)
+            assertThat(containers.count { it == CONTAINER_DESKTOP }).isEqualTo(1)
+            packages.forEach { pkg -> assertThat(intents.any { pkg in it }).isTrue() }
+        }
+    }
+
     /** Old migration logic, should be modified once is not needed anymore */
     @Test
     @Throws(Exception::class)

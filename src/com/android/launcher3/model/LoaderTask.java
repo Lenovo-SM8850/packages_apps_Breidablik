@@ -473,6 +473,7 @@ public class LoaderTask implements Runnable {
         if (dbController.loadDefaultFavoritesIfNecessary()) {
             mPrefs.put(PREF_MIGRATION_PENDING, true);
         }
+        final int hotseatCount = dbController.relocateHotseatOverflow();
 
         synchronized (mBgDataModel) {
             mBgDataModel.clear();
@@ -492,6 +493,7 @@ public class LoaderTask implements Runnable {
                     dbController.query(null, selection, null, null),
                     mUserManagerState,
                     mIsRestoreFromBackup ? restoreEventLogger : null);
+            c.setHotseatCapacity(hotseatCount);
             final Bundle extras = c.getExtras();
             mDbName = extras == null ? null : extras.getString(ModelDbController.EXTRA_DB_NAME);
             WorkspaceItemProcessor itemProcessor;

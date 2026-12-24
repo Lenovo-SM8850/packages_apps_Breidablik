@@ -179,7 +179,10 @@ constructor(
         // We want to filter out the hotseat items that are placed beyond the size of the source
         // grid as we always want to keep those extra items from the destination grid.
         var filteredDstHotseatItems = dstHotseatItems
-        if (srcHotseatSize < destHotseatSize) {
+        // A dock-only change does not refresh the stored source grid size.
+        val dock = launcherPrefs.get(LauncherPrefs.HOTSEAT_ICONS)
+        val customDock = dock.length == 1 && dock[0] in '3'..'8'
+        if (!customDock && srcHotseatSize < destHotseatSize) {
             filteredDstHotseatItems =
                 filteredDstHotseatItems.filter { entry -> entry.screenId < srcHotseatSize }
         }
@@ -211,10 +214,22 @@ constructor(
 
         val remainingDstHotseatItems = destReader.loadHotseatEntries()
 
+        // Preserve the real grid sizes for comparison. Only placement needs temporary
+        // slots for overflow, which the loader relocates after migration.
+        val capacity =
+            if (customDock) {
+                maxOf(
+                    destHotseatSize,
+                    remainingDstHotseatItems.size + itemsToBeAdded.size,
+                    (remainingDstHotseatItems.maxOfOrNull { it.screenId } ?: -1) + 1,
+                )
+            } else {
+                destHotseatSize
+            }
         placeHotseatItems(
             itemsToBeAdded,
             remainingDstHotseatItems,
-            destHotseatSize,
+            capacity,
             helper,
             srcReader,
             destReader,

@@ -25,6 +25,7 @@ import android.content.SharedPreferences;
 
 import androidx.preference.Preference;
 
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
@@ -53,6 +54,11 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
 
         @Override
         protected boolean initPreference(Preference preference) {
+            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(preference.getKey())) {
+                preference.setSummaryProvider(pref -> Integer.toString(
+                        InvariantDeviceProfile.INSTANCE.get(pref.getContext()).numShownHotseatIcons));
+                return true;
+            }
             if (LauncherPrefs.ENABLE_MINUS_ONE.getSharedPrefKey().equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(), SEARCH_PACKAGE);
             }
@@ -119,6 +125,10 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(key)) {
+                InvariantDeviceProfile.INSTANCE.get(getContext()).onHotseatIconsChanged();
+                return;
+            }
             if (LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey().equals(key)
                     || LauncherPrefs.SHOW_STATUS_BAR.getSharedPrefKey().equals(key)
                     || LauncherPrefs.SHORT_PARALLAX.getSharedPrefKey().equals(key)

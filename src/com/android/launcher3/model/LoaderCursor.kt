@@ -428,38 +428,39 @@ constructor(
         }
     }
 
+    /** Use the same capacity as relocation even if the profile changes during this load. */
+    fun setHotseatCapacity(count: Int) {
+        occupied.put(CONTAINER_HOTSEAT, GridOccupancy(count, 1))
+    }
+
     /** check & update map of what's occupied; used to discard overlapping/invalid items */
     fun checkItemPlacement(item: ItemInfo): Boolean {
         val containerIndex = item.screenId
         val allowOverlap = allowOverlappingItems(item)
         if (item.container == CONTAINER_HOTSEAT) {
-            val hotseatOccupancy = occupied[CONTAINER_HOTSEAT]
-
-            if (item.screenId >= idp.numDatabaseHotseatIcons) {
+            val hotseatOccupancy =
+                occupied[CONTAINER_HOTSEAT]
+                    ?: GridOccupancy(idp.numDatabaseHotseatIcons, 1).also {
+                        occupied.put(CONTAINER_HOTSEAT, it)
+                    }
+            val count = hotseatOccupancy.cells.size
+            if (item.screenId >= count) {
                 Log.e(
                     TAG,
-                    "Error loading shortcut $item into hotseat position ${item.screenId}, position out of bounds: (0 to ${idp.numDatabaseHotseatIcons - 1})",
+                    "Error loading shortcut $item into hotseat position ${item.screenId}, position out of bounds: (0 to ${count - 1})",
                 )
                 return false
             }
 
-            if (hotseatOccupancy != null) {
-                if (hotseatOccupancy.cells[item.screenId][0] && !allowOverlap) {
-                    Log.e(
-                        TAG,
-                        "Error loading shortcut into hotseat $item into position (${item.screenId}:${item.cellX},${item.cellY}) already occupied",
-                    )
-                    return false
-                } else {
-                    hotseatOccupancy.cells[item.screenId][0] = true
-                    return true
-                }
-            } else {
-                val occupancy = GridOccupancy(idp.numDatabaseHotseatIcons, 1)
-                occupancy.cells[item.screenId][0] = true
-                occupied.put(CONTAINER_HOTSEAT, occupancy)
-                return true
+            if (hotseatOccupancy.cells[item.screenId][0] && !allowOverlap) {
+                Log.e(
+                    TAG,
+                    "Error loading shortcut into hotseat $item into position (${item.screenId}:${item.cellX},${item.cellY}) already occupied",
+                )
+                return false
             }
+            hotseatOccupancy.cells[item.screenId][0] = true
+            return true
         } else if (item.container != CONTAINER_DESKTOP) {
             // Skip further checking if it is not the hotseat or workspace container
             return true

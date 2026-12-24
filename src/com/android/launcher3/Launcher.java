@@ -2179,6 +2179,13 @@ public class Launcher extends StatefulActivity<LauncherState>
                 }
             }
 
+            // The dock can show fewer cells than are stored, for example beside navigation buttons.
+            // The items beyond them stay stored and are bound again when the cells return.
+            if (item.container == CONTAINER_HOTSEAT
+                    && item.screenId >= Math.max(mHotseat.getCountX(), mHotseat.getCountY())) {
+                continue;
+            }
+
             View view = e.second;
             if (view == null) {
                 continue;

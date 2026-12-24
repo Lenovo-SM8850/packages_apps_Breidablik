@@ -73,6 +73,7 @@ import com.android.launcher3.model.DeviceGridState;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.launcher3.util.DaggerSingletonTracker;
+import com.android.launcher3.util.IconSizeSteps;
 import com.android.launcher3.util.ListenableDiffAwareRef;
 import com.android.launcher3.util.LooperExecutor;
 import com.android.launcher3.util.Partner;
@@ -178,6 +179,7 @@ public class InvariantDeviceProfile {
      * Number of icons inside the hotseat area.
      */
     public int numShownHotseatIcons;
+    private boolean mHasCustomHotseat;
 
     /**
      * Number of icons inside the hotseat area that is stored in the database. This is greater than
@@ -473,9 +475,15 @@ public class InvariantDeviceProfile {
 
         horizontalMargin = displayOption.horizontalMargin;
 
-        numShownHotseatIcons = closestProfile.numHotseatIcons;
-        numDatabaseHotseatIcons = deviceType == TYPE_MULTI_DISPLAY || deviceType == TYPE_DESKTOP
-                ? closestProfile.numDatabaseHotseatIcons : closestProfile.numHotseatIcons;
+        String dock = mPrefs.get(LauncherPrefs.HOTSEAT_ICONS);
+        mHasCustomHotseat = dock.length() == 1 && dock.charAt(0) >= '3' && dock.charAt(0) <= '8';
+        if (mHasCustomHotseat) {
+            numShownHotseatIcons = numDatabaseHotseatIcons = Integer.parseInt(dock);
+        } else {
+            numShownHotseatIcons = closestProfile.numHotseatIcons;
+            numDatabaseHotseatIcons = deviceType == TYPE_MULTI_DISPLAY || deviceType == TYPE_DESKTOP
+                    ? closestProfile.numDatabaseHotseatIcons : closestProfile.numHotseatIcons;
+        }
 
         hotseatBarBottomSpace = displayOption.hotseatBarBottomSpace;
         hotseatQsbSpace = displayOption.hotseatQsbSpace;
@@ -505,6 +513,61 @@ public class InvariantDeviceProfile {
         // Supported overrides: numRows, numColumns, iconSize
         applyPartnerDeviceProfileOverrides(context, metrics);
 
+        List<DeviceProfile> profiles = buildSupportedProfiles(displayInfo);
+        if (!mHasCustomHotseat) {
+            int tabletCount = profiles.stream()
+                    .filter(dp -> dp.getDeviceProperties().isLargeScreen())
+                    .mapToInt(dp -> dp.getHotseatProfile().getNumShownIcons())
+                    .min().orElse(0);
+            profiles.stream()
+                    .filter(dp -> dp.getDeviceProperties().isLargeScreen())
+                    .forEach(dp -> dp.recalculateHotseatWidthAndBorderSpace(tabletCount));
+        } else {
+            // Navigation mode changes insets and icon scaling. Use the smallest icon step
+            // for the full-span upper bound before checking each profile's actual fit.
+            int minIconSize = new IconSizeSteps(context.getResources()).minimumIconSize();
+            int capacity = numDatabaseHotseatIcons;
+            for (DeviceProfile dp : profiles) {
+                var properties = dp.getDeviceProperties();
+                int span = dp.isVerticalBarLayout() ? properties.getHeightPx()
+                        : properties.getWidthPx();
+                int gap = dp.getHotseatProfile().getMinIconSpacePx();
+                capacity = Math.min(capacity, Math.max(1, (span + gap) / (minIconSize + gap)));
+            }
+            numDatabaseHotseatIcons = capacity;
+            while (numShownHotseatIcons > 1) {
+                int count = capacity;
+                for (DeviceProfile dp : profiles) {
+                    count = Math.min(count, fittingHotseatCount(context, dp));
+                }
+                if (count >= numShownHotseatIcons) break;
+                numDatabaseHotseatIcons = numShownHotseatIcons = count;
+                profiles = buildSupportedProfiles(displayInfo);
+            }
+        }
+        supportedProfiles = Collections.unmodifiableList(profiles);
+    }
+
+    private int fittingHotseatCount(Context context, DeviceProfile dp) {
+        var hotseat = dp.getHotseatProfile();
+        int count = hotseat.getNumShownIcons();
+        var properties = dp.getDeviceProperties();
+        if (!dp.isVerticalBarLayout() && isScalable
+                && !properties.getDeviceConfiguration().isExternalDisplay()) {
+            return hotseat.getBorderSpace() < hotseat.getMinIconSpacePx()
+                    ? Math.max(1, count - 1) : count;
+        }
+        // Non-scalable layouts distribute space through the cells, with zero border.
+        Rect padding = dp.getHotseatLayoutPadding(context);
+        int span = dp.isVerticalBarLayout()
+                ? properties.getHeightPx() - padding.top - padding.bottom
+                : properties.getWidthPx() - padding.left - padding.right;
+        int required = count * dp.getWorkspaceProfile().getIconSizePx()
+                + (count - 1) * hotseat.getMinIconSpacePx();
+        return required > span ? Math.max(1, count - 1) : count;
+    }
+
+    private List<DeviceProfile> buildSupportedProfiles(LauncherDisplayInfo displayInfo) {
         final List<DeviceProfile> localSupportedProfiles = new ArrayList<>();
         defaultWallpaperSize = new Point(displayInfo.currentSize);
         for (WindowBounds bounds : displayInfo.supportedBounds) {
@@ -531,25 +594,7 @@ public class InvariantDeviceProfile {
             defaultWallpaperSize.x =
                     Math.max(defaultWallpaperSize.x, Math.round(parallaxFactor * displayWidth));
         }
-        supportedProfiles = Collections.unmodifiableList(localSupportedProfiles);
-
-        int numMinShownHotseatIconsForTablet = supportedProfiles
-                .stream()
-                .filter(deviceProfile -> deviceProfile.getDeviceProperties().isLargeScreen())
-                .mapToInt(
-                        deviceProfile -> deviceProfile.getHotseatProfile().getNumShownIcons()
-                )
-                .min()
-                .orElse(0);
-
-        supportedProfiles
-                .stream()
-                .filter(deviceProfile -> deviceProfile.getDeviceProperties().isLargeScreen())
-                .forEach(deviceProfile ->
-                    deviceProfile.recalculateHotseatWidthAndBorderSpace(
-                            numMinShownHotseatIconsForTablet
-                    )
-                );
+        return localSupportedProfiles;
     }
 
     DeviceProfile.Builder newDPBuilder(LauncherDisplayInfo info) {
@@ -582,6 +627,11 @@ public class InvariantDeviceProfile {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
                 iconBitmapSize, fillResIconDpi, numDatabaseAllAppsColumns, dbFile, mLocale};
+    }
+
+    /** Recompute the dock after the settings list persists its selection. */
+    public void onHotseatIconsChanged() {
+        onConfigChanged();
     }
 
     /** Updates IDP using the provided context. Notifies listeners of change. */
@@ -900,7 +950,8 @@ public class InvariantDeviceProfile {
                 }
             }
             numShownHotseatIcons =
-                    isTwoPanels ? inv.numDatabaseHotseatIcons : inv.numShownHotseatIcons;
+                    isTwoPanels && !inv.mHasCustomHotseat
+                            ? inv.numDatabaseHotseatIcons : inv.numShownHotseatIcons;
             numAllAppsColumns = isTwoPanels ? inv.numDatabaseAllAppsColumns : inv.numAllAppsColumns;
             hotseatSpecsId = isTwoPanels ? inv.hotseatSpecsTwoPanelId : inv.hotseatSpecsId;
             workspaceCellSpecsId = isTwoPanels ? inv.workspaceCellSpecsTwoPanelId

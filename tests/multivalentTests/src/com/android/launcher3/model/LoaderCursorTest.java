@@ -225,6 +225,21 @@ public class LoaderCursorTest {
     }
 
     @Test
+    public void checkItemPlacement_usesCapacityFromRelocation() {
+        ModelDbController controller = mApp.getModel().getModelDbController();
+        controller.getTable();
+        mIDP.numDatabaseHotseatIcons = 5;
+        int count = controller.relocateHotseatOverflow();
+        mIDP.numDatabaseHotseatIcons = 3;
+
+        mLoaderCursor.setHotseatCapacity(count);
+        assertTrue(mLoaderCursor.checkItemPlacement(
+                newItemInfo(0, 0, 1, 1, CONTAINER_HOTSEAT, 4)));
+        assertFalse(mLoaderCursor.checkItemPlacement(
+                newItemInfo(0, 0, 1, 1, CONTAINER_HOTSEAT, 5)));
+    }
+
+    @Test
     public void checkItemPlacement_hotseat() {
         mIDP.numRows = 4;
         mIDP.numColumns = 4;

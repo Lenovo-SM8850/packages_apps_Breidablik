@@ -18,6 +18,9 @@ package com.android.launcher3.nonquickstep
 import androidx.test.filters.SmallTest
 import com.android.launcher3.AbstractDeviceProfileTest
 import com.android.launcher3.DeviceProfile
+import com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+import com.android.launcher3.LauncherPrefs
+import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -61,6 +64,22 @@ class DeviceProfileDumpTest : AbstractDeviceProfileTest() {
                 "Landscape"
             }
         assertDump(dp, instance.filename(testName))
+    }
+
+    @Test
+    fun sameAsGridKeepsBothCountsWithThreeButtons() {
+        initializeDevice(instance.deviceName, isGestureMode = false, isLandscape = true)
+        val prefs = context.appComponent.launcherPrefs
+        prefs.putSync(LauncherPrefs.HOTSEAT_ICONS.to("0"))
+        val idp = context.appComponent.idp
+        val gridName = prefs.get(LauncherPrefs.GRID_NAME)
+        val grid = idp.parseAllGridOptions(context).first { it.name == gridName }
+        val databaseCount =
+            if (idp.deviceType == TYPE_MULTI_DISPLAY) grid.numDatabaseHotseatIcons
+            else grid.numHotseatIcons
+
+        assertThat(idp.numShownHotseatIcons).isEqualTo(grid.numHotseatIcons)
+        assertThat(idp.numDatabaseHotseatIcons).isEqualTo(databaseCount)
     }
 
     @Test

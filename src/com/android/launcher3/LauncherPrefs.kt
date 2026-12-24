@@ -277,6 +277,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField val LOOP_PAGES = backedUpItem("pref_loop_pages", false)
         @JvmField val FOLDER_POPUP = backedUpItem("pref_folder_popup", false)
+        @JvmField val HOTSEAT_ICONS = backedUpItem("pref_hotseat_icons", "0")
         @JvmField val ENABLE_MINUS_ONE = backedUpItem("pref_enable_minus_one", true)
         @JvmField val ALLOW_WALLPAPER_ZOOMING = backedUpItem("pref_allow_wallpaper_zooming", true)
         @JvmField val AUTO_HIDE_DOTS = backedUpItem("pref_auto_hide_dots", true)

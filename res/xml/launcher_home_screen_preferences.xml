@@ -202,6 +202,16 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
+        <ListPreference
+            android:key="pref_hotseat_icons"
+            android:title="@string/hotseat_icons_title"
+            android:summary="%s"
+            android:entries="@array/hotseat_icons_names"
+            android:entryValues="@array/hotseat_icons_values"
+            android:defaultValue="0"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
         <SwitchPreferenceCompat
             android:key="pref_show_hotseat_bg"
             android:title="@string/hotseat_bg_title"
