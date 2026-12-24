@@ -37,6 +37,7 @@ import com.android.internal.util.synkaeon.Utils;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
+import com.android.launcher3.anim.AnimatorListeners;
 
 /**
  * Shared home-screen gesture actions used by double-tap and swipe-down.
@@ -104,6 +105,12 @@ public final class GestureActions {
                 break;
             case 9:
                 clearAllApps(launcher);
+                break;
+            case 10:
+                openAppList(launcher, /* focusSearch= */ true);
+                break;
+            case 11:
+                openAppList(launcher, /* focusSearch= */ false);
                 break;
             default:
                 break;
@@ -180,7 +187,8 @@ public final class GestureActions {
         // The current state is reported right after registration. Give up when it is not, so that
         // a late report does not switch the torch.
         manager.registerTorchCallback(callback, handler);
-        handler.postDelayed(() -> callback.onTorchModeUnavailable(cameraId), TORCH_STATE_TIMEOUT_MS);
+        handler.postDelayed(
+                () -> callback.onTorchModeUnavailable(cameraId), TORCH_STATE_TIMEOUT_MS);
     }
 
     @Nullable
@@ -231,6 +239,21 @@ public final class GestureActions {
                 // Overview panel is only RecentsView in the Quickstep build.
             }
         });
+    }
+
+    private static void openAppList(@Nullable Launcher launcher, boolean focusSearch) {
+        if (launcher == null || !launcher.isInState(LauncherState.NORMAL)) {
+            return;
+        }
+        // With DRAWER_OPEN_KEYBOARD the launcher focuses the field itself.
+        if (focusSearch && LauncherPrefs.DRAWER_SEARCH.get(launcher)
+                && !LauncherPrefs.DRAWER_OPEN_KEYBOARD.get(launcher)) {
+            launcher.getStateManager().goToState(LauncherState.ALL_APPS, true,
+                    AnimatorListeners.forSuccessCallback(
+                            () -> launcher.getAppsView().getSearchUiManager().focusSearchField()));
+        } else {
+            launcher.getStateManager().goToState(LauncherState.ALL_APPS, true);
+        }
     }
 
     private static int parseMode(String value, int fallback) {

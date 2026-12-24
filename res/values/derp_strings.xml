@@ -381,4 +381,8 @@
     <!-- Pop-up folders -->
     <string name="folder_popup_title">Pop-up folders</string>
     <string name="folder_popup_summary">Open folders in the center of the screen</string>
+
+    <!-- Home screen gesture actions -->
+    <string name="gesture_open_search">Open app search</string>
+    <string name="gesture_open_app_list">Open app list</string>
 </resources>
