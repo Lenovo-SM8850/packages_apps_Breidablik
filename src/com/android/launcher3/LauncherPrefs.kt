@@ -279,6 +279,9 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val FOLDER_POPUP = backedUpItem("pref_folder_popup", false)
         @JvmField val FILL_EMPTY_CELLS = backedUpItem("pref_fill_empty_cells", false)
         @JvmField val HOTSEAT_ICONS = backedUpItem("pref_hotseat_icons", "0")
+        /** Home screen grid size, 0 to follow the grid chosen in Wallpaper & style. */
+        @JvmField val GRID_COLUMNS = backedUpItem("pref_grid_columns", 0)
+        @JvmField val GRID_ROWS = backedUpItem("pref_grid_rows", 0)
         /** Values of the setting for the rotation of the home screen on tablets. */
         const val HOME_ROTATION_SYSTEM = "system"
         const val HOME_ROTATION_PORTRAIT = "portrait"

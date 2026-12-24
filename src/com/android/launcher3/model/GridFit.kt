@@ -136,11 +136,12 @@ object GridFit {
         }
     }
 
-    private fun fitInTransaction(
+    internal fun fitInTransaction(
         db: SQLiteDatabase,
         grid: Grid,
         freeLayout: Boolean,
         onlyOutside: Boolean,
+        onUpdate: (Int, ContentValues) -> Unit = { _, _ -> },
     ) {
         val desktop = "$CONTAINER = $CONTAINER_DESKTOP"
         val items = mutableListOf<Item>()
@@ -183,6 +184,7 @@ object GridFit {
                 }
             val args = arrayOf(item.id.toString())
             check(db.update(TABLE_NAME, values, "$desktop AND $_ID = ?", args) == 1)
+            onUpdate(item.id, values)
         }
     }
 }

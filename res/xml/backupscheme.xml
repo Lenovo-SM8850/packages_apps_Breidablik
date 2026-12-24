@@ -1,21 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <include domain="database" path="launcher.db" />
-    <include domain="database" path="launcher_5_by_8.db" />
-    <include domain="database" path="launcher_5_by_10.db" />
-    <include domain="database" path="launcher_6_by_8.db" />
-    <include domain="database" path="launcher_6_by_10.db" />
-    <include domain="database" path="launcher_6_by_5.db" />
-    <include domain="database" path="launcher_5_by_6.db" />
-    <include domain="database" path="launcher_4_by_6.db" />
-    <include domain="database" path="launcher_4_by_5.db" />
-    <include domain="database" path="launcher_4_by_4.db" />
-    <include domain="database" path="launcher_3_by_3.db" />
     <include domain="database" path="launcher_2_by_2.db" />
+    <include domain="database" path="launcher_2_by_3.db" />
+    <include domain="database" path="launcher_2_by_4.db" />
+    <include domain="database" path="launcher_2_by_5.db" />
+    <include domain="database" path="launcher_2_by_6.db" />
+    <include domain="database" path="launcher_2_by_7.db" />
+    <include domain="database" path="launcher_2_by_8.db" />
+    <include domain="database" path="launcher_2_by_9.db" />
+    <include domain="database" path="launcher_2_by_10.db" />
+    <include domain="database" path="launcher_3_by_2.db" />
+    <include domain="database" path="launcher_3_by_3.db" />
+    <include domain="database" path="launcher_3_by_4.db" />
+    <include domain="database" path="launcher_3_by_5.db" />
+    <include domain="database" path="launcher_3_by_6.db" />
+    <include domain="database" path="launcher_3_by_7.db" />
+    <include domain="database" path="launcher_3_by_8.db" />
+    <include domain="database" path="launcher_3_by_9.db" />
+    <include domain="database" path="launcher_3_by_10.db" />
+    <include domain="database" path="launcher_4_by_2.db" />
+    <include domain="database" path="launcher_4_by_3.db" />
+    <include domain="database" path="launcher_4_by_4.db" />
+    <include domain="database" path="launcher_4_by_5.db" />
+    <include domain="database" path="launcher_4_by_6.db" />
+    <include domain="database" path="launcher_4_by_7.db" />
+    <include domain="database" path="launcher_4_by_8.db" />
+    <include domain="database" path="launcher_4_by_9.db" />
+    <include domain="database" path="launcher_4_by_10.db" />
+    <include domain="database" path="launcher_5_by_2.db" />
+    <include domain="database" path="launcher_5_by_3.db" />
+    <include domain="database" path="launcher_5_by_4.db" />
+    <include domain="database" path="launcher.db" />
+    <include domain="database" path="launcher_5_by_6.db" />
+    <include domain="database" path="launcher_5_by_7.db" />
+    <include domain="database" path="launcher_5_by_8.db" />
+    <include domain="database" path="launcher_5_by_9.db" />
+    <include domain="database" path="launcher_5_by_10.db" />
+    <include domain="database" path="launcher_6_by_2.db" />
+    <include domain="database" path="launcher_6_by_3.db" />
+    <include domain="database" path="launcher_6_by_4.db" />
+    <include domain="database" path="launcher_6_by_5.db" />
+    <include domain="database" path="launcher_6_by_6.db" />
+    <include domain="database" path="launcher_6_by_7.db" />
+    <include domain="database" path="launcher_6_by_8.db" />
+    <include domain="database" path="launcher_6_by_9.db" />
+    <include domain="database" path="launcher_6_by_10.db" />
+    <include domain="database" path="launcher_7_by_2.db" />
     <include domain="database" path="launcher_7_by_3.db" />
+    <include domain="database" path="launcher_7_by_4.db" />
+    <include domain="database" path="launcher_7_by_5.db" />
+    <include domain="database" path="launcher_7_by_6.db" />
+    <include domain="database" path="launcher_7_by_7.db" />
+    <include domain="database" path="launcher_7_by_8.db" />
+    <include domain="database" path="launcher_7_by_9.db" />
+    <include domain="database" path="launcher_7_by_10.db" />
+    <include domain="database" path="launcher_8_by_2.db" />
     <include domain="database" path="launcher_8_by_3.db" />
+    <include domain="database" path="launcher_8_by_4.db" />
+    <include domain="database" path="launcher_8_by_5.db" />
+    <include domain="database" path="launcher_8_by_6.db" />
+    <include domain="database" path="launcher_8_by_7.db" />
+    <include domain="database" path="launcher_8_by_8.db" />
+    <include domain="database" path="launcher_8_by_9.db" />
+    <include domain="database" path="launcher_8_by_10.db" />
+    <include domain="database" path="launcher_9_by_2.db" />
+    <include domain="database" path="launcher_9_by_3.db" />
+    <include domain="database" path="launcher_9_by_4.db" />
+    <include domain="database" path="launcher_9_by_5.db" />
+    <include domain="database" path="launcher_9_by_6.db" />
+    <include domain="database" path="launcher_9_by_7.db" />
+    <include domain="database" path="launcher_9_by_8.db" />
+    <include domain="database" path="launcher_9_by_9.db" />
+    <include domain="database" path="launcher_9_by_10.db" />
+    <include domain="database" path="launcher_10_by_2.db" />
+    <include domain="database" path="launcher_10_by_3.db" />
+    <include domain="database" path="launcher_10_by_4.db" />
     <include domain="database" path="launcher_10_by_5.db" />
+    <include domain="database" path="launcher_10_by_6.db" />
+    <include domain="database" path="launcher_10_by_7.db" />
+    <include domain="database" path="launcher_10_by_8.db" />
+    <include domain="database" path="launcher_10_by_9.db" />
+    <include domain="database" path="launcher_10_by_10.db" />
     <include domain="database" path="launcher_11_by_5.db" />
     <include domain="database" path="launcher_13_by_6.db" />
     <include domain="database" path="launcher_16_by_8.db" />

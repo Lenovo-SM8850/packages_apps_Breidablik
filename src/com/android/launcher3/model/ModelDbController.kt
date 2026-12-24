@@ -18,6 +18,7 @@ package com.android.launcher3.model
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.net.Uri.Builder
@@ -26,6 +27,7 @@ import android.os.Process
 import android.os.UserHandle
 import android.text.TextUtils
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import com.android.launcher3.ConstantItem
@@ -36,9 +38,10 @@ import com.android.launcher3.LauncherAppState.Companion.getIDP
 import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.backedUpItem
-import com.android.launcher3.LauncherPrefs.Companion.get
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.*
+import com.android.launcher3.LauncherSettings.Favorites._ID
+import com.android.launcher3.R
 import com.android.launcher3.Utilities.firstPagePinnedItemEnabled
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
@@ -53,9 +56,11 @@ import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.LauncherDbUtils.tableExists
 import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.provider.RestoreDbTask.Companion.sendMetricsForFailedMigration
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.util.WriteProtectedSQLiteTable
 import com.android.launcher3.widget.LauncherWidgetHolder
+import java.util.concurrent.CancellationException
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -87,10 +92,22 @@ internal constructor(
     @Synchronized
     private fun createDbIfNotExists() {
         if (!::openHelper.isInitialized) {
-            // Initialize the restore task before opening the DB
+            if (!RestoreDbTask.isPending(prefs)) {
+                openHelper = openActiveStoreLocked()
+                return
+            }
+            val source = DeviceGridState(prefs)
+            // createRestoreTask removes every other grid file before returning.
+            if (!validStore(source) || !hasFavorites(source.dbFile)) {
+                FileLog.e(TAG, "Missing restore source, retaining other launcher databases")
+                prefs.removeSync(LauncherPrefs.RESTORE_DEVICE)
+                openHelper = openActiveStoreLocked()
+                return
+            }
             val restoreTask = RestoreDbTask.createRestoreTask(context)
-            openHelper = openActiveStoreLocked()
+            openHelper = createDatabaseHelper(forMigration = false, source.dbFile)
             restoreTask.accept(this)
+            if (WorkspaceFreeMode.isEnabled(context)) switchActiveStore()
         }
     }
 
@@ -194,20 +211,25 @@ internal constructor(
             else Runnable { prefs.putSync(getEmptyDbCreatedKey(dbFile).to(true)) }
 
         val databaseHelper = DatabaseHelper(context, dbFile, onEmptyDbCreateCallback)
-        // Table creation sometimes fails silently, which leads to a crash loop.
-        // This way, we will try to create a table every time after crash, so the device
-        // would eventually be able to recover.
-        if (!tableExists(databaseHelper.readableDatabase, Favorites.TABLE_NAME)) {
-            Log.e(TAG, "Tables are missing after onCreate has been called. Trying to recreate")
-            // This operation is a no-op if the table already exists.
-            Favorites.addTableToDb(
-                databaseHelper.writableDatabase,
-                getSerialNumberForUser(Process.myUserHandle()),
-                true, /* optional */
-            )
+        try {
+            // Table creation sometimes fails silently, which leads to a crash loop.
+            // This way, we will try to create a table every time after crash, so the device
+            // would eventually be able to recover.
+            if (!tableExists(databaseHelper.readableDatabase, Favorites.TABLE_NAME)) {
+                Log.e(TAG, "Tables are missing after onCreate has been called. Trying to recreate")
+                // This operation is a no-op if the table already exists.
+                Favorites.addTableToDb(
+                    databaseHelper.writableDatabase,
+                    getSerialNumberForUser(Process.myUserHandle()),
+                    true, /* optional */
+                )
+            }
+            databaseHelper.initIds()
+            return databaseHelper
+        } catch (e: Exception) {
+            databaseHelper.close()
+            throw e
         }
-        databaseHelper.initIds()
-        return databaseHelper
     }
 
     /** Refer [SQLiteDatabase.query] */
@@ -329,65 +351,239 @@ internal constructor(
         return false
     }
 
-    /** Migrates the DB. If the migration failed, it clears the DB. */
+    @JvmOverloads
+    @Synchronized
     @Throws(Exception::class)
     fun attemptMigrateDb(
         restoreEventLogger: LauncherRestoreEventLogger?,
         modelDelegate: ModelDelegate,
+        grid: GridFit.Grid =
+            GridFit.Grid(idp.numColumns, idp.numRows, firstPagePinnedItemEnabled(context)),
     ) {
+        val src = DeviceGridState(prefs)
+        val dest = DeviceGridState(idp)
+        val custom = idp.hasCustomGridSize
+        checkCurrent(dest, grid, custom)
+        // A custom size can use a listed file, even after the user cleared both size keys.
+        val wasCustom = prefs.backedUpPrefs.getString(CUSTOM_GRID_DB, null) == src.dbFile
+        val afterRestore = prefs.get(LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE)
+        val target = from(dest.columns, dest.rows)
+        val legacy =
+            target != null && validStore(src) &&
+                from(src.columns, src.rows)?.canMigrate(target, afterRestore) == true
+        if (custom || wasCustom || (src.dbFile.isNotEmpty() && !legacy)) {
+            try {
+                check(validStore(dest))
+                if (src.dbFile.isEmpty()) {
+                    check(prefs.get(LauncherPrefs.WORKSPACE_SIZE).isEmpty())
+                    check(!RestoreDbTask.isPending(prefs))
+                } else {
+                    check(validStore(src))
+                    if (!src.isCompatible(dest) && !::openHelper.isInitialized) {
+                        // Opening a missing source would manufacture an empty database and flag.
+                        check(hasFavorites(src.dbFile))
+                    }
+                }
+                createDbIfNotExists()
+                checkCurrent(dest, grid, custom)
+                if (src.dbFile.isEmpty() || src.isCompatible(dest)) {
+                    check(WorkspaceFreeMode.baseDbName(openHelper.databaseName) == dest.dbFile)
+                    val populated = listOf(dest.dbFile, WorkspaceFreeMode.freeDbName(dest.dbFile))
+                        .filter { prefs.get(getEmptyDbCreatedKey(it)) && hasFavorites(it) }
+                    if (src.dbFile.isEmpty() || custom != wasCustom || populated.isNotEmpty()) {
+                        publishGrid(dest, custom, populated)
+                    }
+                } else {
+                    migrateStores(src, dest, grid, custom)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FileLog.e(TAG, "Failed to change grid", e)
+                MAIN_EXECUTOR.execute {
+                    if (idp.dbFile == dest.dbFile && idp.hasCustomGridSize == custom) {
+                        if (validStore(src)) idp.setGridSize(src.columns, src.rows)
+                        Toast.makeText(context, R.string.grid_size_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                throw CancellationException("Grid migration failed").apply { initCause(e) }
+            }
+            return
+        }
+
         createDbIfNotExists()
         if (shouldResetDb()) {
             resetLauncherDb(restoreEventLogger)
             return
         }
-
+        if (src.isCompatible(dest)) return
         val oldHelper = openHelper
-
         try {
-            // This is the current grid we have, given by the mContext
-            val srcDeviceState = DeviceGridState(context)
-            // This is the state we want to migrate to that is given by the idp
-            val destDeviceState = DeviceGridState(idp)
-
-            val isAfterRestore = get(context).get(LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE)
-            val gridSizeMigrationLogic = migrationLogicFactory.get()
-
-            // Check if the migration path from source to destination is valid before migrating.
-            val sourceGridMigrationOption = from(srcDeviceState.columns, srcDeviceState.rows)
-            val destinationGridMigrationOption = from(destDeviceState.columns, destDeviceState.rows)
-            if (
-                sourceGridMigrationOption != null &&
-                    destinationGridMigrationOption != null &&
-                    sourceGridMigrationOption.canMigrate(
-                        destinationGridMigrationOption,
-                        isAfterRestore,
-                    )
-            ) {
-                openHelper =
-                    createDatabaseHelper(forMigration = true, resolveActiveDbFile(destDeviceState.dbFile))
-                gridSizeMigrationLogic.migrateGrid(
-                    srcDeviceState,
-                    destDeviceState,
-                    openHelper,
-                    oldHelper.writableDatabase,
-                    modelDelegate,
-                )
-            } else {
-                FileLog.e(
-                    TAG,
-                    ("Cannot migrate from source: " +
-                        srcDeviceState +
-                        " to destination: " +
-                        destDeviceState),
-                )
-            }
+            openHelper = createDatabaseHelper(forMigration = true, resolveActiveDbFile(dest.dbFile))
+            migrationLogicFactory.get().migrateGrid(
+                src, dest, openHelper, oldHelper.writableDatabase, modelDelegate
+            )
         } catch (e: Exception) {
             resetLauncherDb(restoreEventLogger)
             throw Exception("attemptMigrateDb: Failed to migrate grid", e)
         } finally {
-            if (openHelper !== oldHelper) {
-                oldHelper.close()
+            if (openHelper !== oldHelper) oldHelper.close()
+        }
+    }
+
+    private fun validStore(state: DeviceGridState): Boolean =
+        state.dbFile in LauncherFiles.GRID_DB_FILES &&
+            runCatching {
+                state.dbFile == LauncherFiles.getGridDbFile(state.columns, state.rows)
+            }.getOrDefault(false)
+
+    private fun checkCurrent(dest: DeviceGridState, grid: GridFit.Grid, custom: Boolean) {
+        if (dest.columns != grid.columns || dest.rows != grid.rows ||
+            idp.numColumns != grid.columns || idp.numRows != grid.rows ||
+            idp.dbFile != dest.dbFile || idp.hasCustomGridSize != custom
+        ) throw CancellationException("Grid changed during migration")
+    }
+
+    private fun readStore(name: String): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(
+            context.getDatabasePath(name).absolutePath, null,
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        ) { error("Corrupt launcher store") }
+
+    private fun hasFavorites(name: String): Boolean =
+        WorkspaceFreeMode.storeExists(context, name) &&
+            readStore(name).use { DatabaseUtils.queryNumEntries(it, TABLE_NAME) > 0 }
+
+    private fun migrateStores(
+        src: DeviceGridState, dest: DeviceGridState, grid: GridFit.Grid, custom: Boolean,
+    ) {
+        val old = openHelper
+        check(WorkspaceFreeMode.baseDbName(old.databaseName) == src.dbFile)
+        val free = WorkspaceFreeMode.freeDbName(src.dbFile)
+        val sources = mutableListOf(src.dbFile)
+        if (context.getDatabasePath(free).exists()) sources.add(free)
+        check(old.databaseName in sources)
+        val copies = sources.associate { name ->
+            val target = if (name == free) WorkspaceFreeMode.freeDbName(dest.dbFile) else dest.dbFile
+            check(WorkspaceFreeMode.storeExists(context, name))
+            val rows =
+                if (name == old.databaseName) snapshot(old.readableDatabase)
+                else readStore(name).use { snapshot(it) }
+            check(rows.isNotEmpty())
+            target to rows
+        }
+        val active = resolveActiveDbFile(dest.dbFile)
+        check(active in copies)
+        for ((name, rows) in copies) {
+            // SQLiteOpenHelper can reset an incompatible database before our transaction starts.
+            if (WorkspaceFreeMode.storeExists(context, name)) {
+                readStore(name).use { check(it.version == DatabaseHelper.SCHEMA_VERSION) }
             }
+            createDatabaseHelper(true, name).use { helper ->
+                val db = helper.writableDatabase
+                SQLiteTransaction(db).use { transaction ->
+                    val count = DatabaseUtils.queryNumEntries(db, TABLE_NAME)
+                    check(db.delete(TABLE_NAME, null, null).toLong() == count)
+                    for (row in rows.values) {
+                        check(db.insertOrThrow(TABLE_NAME, null, row) >= 0)
+                    }
+                    verifyCopy(db, rows)
+                    GridFit.fitInTransaction(db, grid, WorkspaceFreeMode.isFreeDb(name), false) {
+                        id, values ->
+                        val row = rows.getValue(id)
+                        for (key in values.keySet()) row.put(key, values.getAsLong(key))
+                    }
+                    verifyCopy(db, rows)
+                    transaction.commit()
+                }
+            }
+        }
+
+        // Reopening initializes the next item id from the copied rows.
+        val next = createDatabaseHelper(true, active)
+        try {
+            verifyCopy(next.readableDatabase, copies.getValue(active))
+            checkCurrent(dest, grid, custom)
+            check(active == resolveActiveDbFile(dest.dbFile))
+            publishGrid(dest, custom, copies.keys)
+        } catch (e: Exception) {
+            next.close()
+            throw e
+        }
+        openHelper = next
+        try {
+            old.close()
+        } catch (e: Exception) {
+            FileLog.e(TAG, "Failed to close previous grid", e)
+        }
+    }
+
+    private fun snapshot(db: SQLiteDatabase): Map<Int, ContentValues> {
+        val rows = mutableMapOf<Int, ContentValues>()
+        db.query(TABLE_NAME, null, null, null, null, null, null).use { c ->
+            val names = c.columnNames
+            while (c.moveToNext()) {
+                val row = ContentValues(names.size)
+                names.forEachIndexed { i, key ->
+                    when (c.getType(i)) {
+                        Cursor.FIELD_TYPE_NULL -> row.putNull(key)
+                        Cursor.FIELD_TYPE_INTEGER -> row.put(key, c.getLong(i))
+                        Cursor.FIELD_TYPE_FLOAT -> row.put(key, c.getDouble(i))
+                        Cursor.FIELD_TYPE_BLOB -> row.put(key, c.getBlob(i))
+                        else -> row.put(key, c.getString(i))
+                    }
+                }
+                val id = Math.toIntExact(checkNotNull(row.getAsLong(_ID)))
+                check(rows.put(id, row) == null)
+            }
+            check(rows.size == c.count)
+        }
+        return rows
+    }
+
+    private fun verifyCopy(db: SQLiteDatabase, expected: Map<Int, ContentValues>) {
+        val actual = snapshot(db)
+        check(actual.keys == expected.keys)
+        for ((id, row) in expected) {
+            val copy = actual.getValue(id)
+            check(row.keySet() == copy.keySet())
+            check(row.keySet().all { java.util.Objects.deepEquals(row.get(it), copy.get(it)) })
+        }
+    }
+
+    private fun publishGrid(dest: DeviceGridState, custom: Boolean, targets: Collection<String>) {
+        val storage = prefs.backedUpPrefs
+        val changes = storage.edit()
+            .putString(LauncherPrefs.WORKSPACE_SIZE.sharedPrefKey, "${dest.columns},${dest.rows}")
+            .putInt(LauncherPrefs.HOTSEAT_COUNT.sharedPrefKey, dest.numHotseat)
+            .putInt(LauncherPrefs.DEVICE_TYPE.sharedPrefKey, dest.deviceType)
+            .putInt(LauncherPrefs.GRID_TYPE.sharedPrefKey, dest.gridType)
+            .putString(LauncherPrefs.DB_FILE.sharedPrefKey, dest.dbFile)
+            .putString(CUSTOM_GRID_DB, if (custom) dest.dbFile else null)
+        for (name in targets) changes.remove(getEmptyDbCreatedKey(name).sharedPrefKey)
+        // A failed commit still updates the in-process SharedPreferences map.
+        val before = storage.all
+        try {
+            check(changes.commit()) { "Failed to publish grid" }
+        } catch (e: Exception) {
+            val rollback = storage.edit()
+            val keys = listOf(
+                LauncherPrefs.WORKSPACE_SIZE,
+                LauncherPrefs.HOTSEAT_COUNT,
+                LauncherPrefs.DEVICE_TYPE,
+                LauncherPrefs.GRID_TYPE, LauncherPrefs.DB_FILE,
+            ).map { it.sharedPrefKey } + CUSTOM_GRID_DB +
+                targets.map { getEmptyDbCreatedKey(it).sharedPrefKey }
+            for (key in keys) {
+                when (val value = before[key]) {
+                    is String -> rollback.putString(key, value)
+                    is Int -> rollback.putInt(key, value)
+                    is Boolean -> rollback.putBoolean(key, value)
+                    else -> rollback.remove(key)
+                }
+            }
+            rollback.commit()
+            throw e
         }
     }
 
@@ -533,6 +729,7 @@ internal constructor(
 
     companion object {
         private const val TAG = "ModelDbController"
+        private const val CUSTOM_GRID_DB = "custom_grid_db"
 
         private const val EMPTY_DATABASE_CREATED = "EMPTY_DATABASE_CREATED"
         const val EXTRA_DB_NAME: String = "db_name"

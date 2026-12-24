@@ -28,6 +28,7 @@ import static com.android.launcher3.model.data.AppsListData.FLAG_QUIET_MODE_ENAB
 import static com.android.launcher3.model.data.AppsListData.FLAG_WORK_PROFILE_QUIET_MODE_ENABLED;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_INSTALL_SESSION_ACTIVE;
 import static com.android.launcher3.model.tasks.BrowserIconMigrator.PREF_MIGRATION_PENDING;
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 import static com.android.launcher3.util.Executors.THREAD_POOL_EXECUTOR;
 import static com.android.launcher3.util.LooperExecutor.CALLER_LOADER_TASK;
@@ -439,6 +440,8 @@ public class LoaderTask implements Runnable {
         } catch (CancellationException e) {
             // Loader stopped, ignore
             FileLog.w(TAG, "LoaderTask cancelled");
+            // A new grid cancels the load too, and its change event only reloads an active model.
+            MAIN_EXECUTOR.execute(mModel::activate);
         } catch (Exception e) {
             memoryLogger.printLogs();
             throw e;
@@ -476,11 +479,14 @@ public class LoaderTask implements Runnable {
         ModelDbController dbController = mModel.getModelDbController();
 
         try {
-            dbController.attemptMigrateDb(restoreEventLogger, mModelDelegate);
+            dbController.attemptMigrateDb(restoreEventLogger, mModelDelegate, grid);
+        } catch (CancellationException e) {
+            throw e;
         } catch (Exception e) {
             FileLog.e(TAG, "Failed to migrate grid", e);
         }
 
+        verifyWorkspaceCurrent(grid);
         Log.d(TAG, "loadWorkspace: loading default favorites if necessary");
         if (dbController.loadDefaultFavoritesIfNecessary()) {
             mPrefs.put(PREF_MIGRATION_PENDING, true);

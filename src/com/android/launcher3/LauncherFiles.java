@@ -47,28 +47,24 @@ public class LauncherFiles {
     public static final String WIDGET_PREVIEWS_DB = "widgetpreviews.db";
     public static final String APP_ICONS_DB = "app_icons.db";
 
-    public static final List<String> GRID_DB_FILES = Collections.unmodifiableList(Arrays.asList(
-            LAUNCHER_DB,
-            LAUNCHER_5_BY_10_DB,
-            LAUNCHER_5_BY_8_DB,
-            LAUNCHER_5_BY_7_DB,
-            LAUNCHER_6_BY_10_DB,
-            LAUNCHER_6_BY_8_DB,            
-            LAUNCHER_6_BY_6_DB,
-            LAUNCHER_6_BY_5_DB,
-            LAUNCHER_4_BY_5_DB,
-            LAUNCHER_4_BY_6_DB,
-            LAUNCHER_5_BY_6_DB,
-            LAUNCHER_4_BY_4_DB,
-            LAUNCHER_3_BY_3_DB,
-            LAUNCHER_2_BY_2_DB,
-            LAUNCHER_7_BY_3_DB,
-            LAUNCHER_8_BY_3_DB,
-            LAUNCHER_10_BY_5_DB,
-            LAUNCHER_11_BY_5_DB,
-            LAUNCHER_13_BY_6_DB,
-            LAUNCHER_16_BY_8_DB,
-            LAUNCHER_22_BY_11_DB));
+    public static String getGridDbFile(int columns, int rows) {
+        return columns == 5 && rows == 5
+                ? LAUNCHER_DB : "launcher_" + columns + "_by_" + rows + ".db";
+    }
+
+    private static List<String> createGridDbFiles() {
+        ArrayList<String> files = new ArrayList<>();
+        for (int columns = 2; columns <= 10; columns++) {
+            for (int rows = 2; rows <= 10; rows++) {
+                files.add(getGridDbFile(columns, rows));
+            }
+        }
+        Collections.addAll(files, LAUNCHER_11_BY_5_DB, LAUNCHER_13_BY_6_DB,
+                LAUNCHER_16_BY_8_DB, LAUNCHER_22_BY_11_DB);
+        return Collections.unmodifiableList(files);
+    }
+
+    public static final List<String> GRID_DB_FILES = createGridDbFiles();
 
     public static final List<String> OTHER_FILES = Collections.unmodifiableList(Arrays.asList(
             BACKUP_DB,

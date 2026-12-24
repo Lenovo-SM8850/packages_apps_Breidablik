@@ -21,7 +21,9 @@ import static com.android.launcher3.LauncherPrefs.RECENTS_STYLE_LARGE;
 import static com.android.launcher3.LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE;
 import static com.android.launcher3.LauncherPrefs.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.LauncherPrefs.FONT_SIZE;
+import static com.android.launcher3.LauncherPrefs.GRID_COLUMNS;
 import static com.android.launcher3.LauncherPrefs.GRID_NAME;
+import static com.android.launcher3.LauncherPrefs.GRID_ROWS;
 import static com.android.launcher3.LauncherPrefs.ICON_SIZE;
 import static com.android.launcher3.LauncherPrefs.NON_FIXED_LANDSCAPE_GRID_NAME;
 import static com.android.launcher3.LauncherPrefs.ALLAPPS_THEMED_ICONS;
@@ -71,6 +73,7 @@ import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.DeviceGridState;
+import com.android.launcher3.provider.RestoreDbTask;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.launcher3.util.DaggerSingletonTracker;
@@ -142,6 +145,9 @@ public class InvariantDeviceProfile {
      */
     public int numRows;
     public int numColumns;
+    public int baseNumColumns;
+    public int baseNumRows;
+    public boolean hasCustomGridSize;
     public int numSearchContainerColumns;
 
     /**
@@ -365,6 +371,14 @@ public class InvariantDeviceProfile {
     }
 
     private void initGrid(String gridName) {
+        if (RestoreDbTask.isPending(mPrefs) && mPrefs.has(GRID_COLUMNS, GRID_ROWS)) {
+            int columns = mPrefs.get(GRID_COLUMNS);
+            int rows = mPrefs.get(GRID_ROWS);
+            if (columns != 0 || rows != 0) {
+                mPrefs.putSync(GRID_COLUMNS.to(Math.max(2, Math.min(10, columns))),
+                        GRID_ROWS.to(Math.max(2, Math.min(10, rows))));
+            }
+        }
         LauncherDisplayInfo displayInfo = mDisplayController.getInfo();
         List<DisplayOption> allOptions = getPredefinedDeviceProfiles(
                 displayInfo,
@@ -435,6 +449,21 @@ public class InvariantDeviceProfile {
         dbFile = closestProfile.dbFile;
         gridType = closestProfile.gridType;
         defaultLayoutId = closestProfile.defaultLayoutId;
+        baseNumColumns = numColumns;
+        baseNumRows = numRows;
+        int columns = mPrefs.get(GRID_COLUMNS);
+        int rows = mPrefs.get(GRID_ROWS);
+        hasCustomGridSize = !closestProfile.isFixedLandscape
+                && displayInfo.getDeviceType() != TYPE_DESKTOP
+                && columns >= 2 && columns <= 10 && rows >= 2 && rows <= 10
+                && (columns != baseNumColumns || rows != baseNumRows);
+        if (hasCustomGridSize) {
+            numColumns = columns;
+            numRows = rows;
+            dbFile = LauncherFiles.getGridDbFile(columns, rows);
+            numSearchContainerColumns = numSearchContainerColumns == baseNumColumns
+                    ? columns : Math.min(numSearchContainerColumns, columns);
+        }
 
         numFolderRows = closestProfile.numFolderRows;
         numFolderColumns = closestProfile.numFolderColumns;
@@ -629,10 +658,40 @@ public class InvariantDeviceProfile {
         });
     }
 
+    /** Returns whether the request was saved. The model reports migration failures at load. */
+    public boolean setGridSize(int columns, int rows) {
+        boolean clear = (columns == 0 && rows == 0)
+                || (columns == baseNumColumns && rows == baseNumRows);
+        if (!clear && (columns < 2 || columns > 10 || rows < 2 || rows > 10)) {
+            return false;
+        }
+        SharedPreferences prefs = mPrefs.getBackedUpPrefs();
+        String x = GRID_COLUMNS.getSharedPrefKey();
+        String y = GRID_ROWS.getSharedPrefKey();
+        SharedPreferences.Editor rollback = prefs.edit();
+        if (prefs.contains(x)) rollback.putInt(x, mPrefs.get(GRID_COLUMNS));
+        else rollback.remove(x);
+        if (prefs.contains(y)) rollback.putInt(y, mPrefs.get(GRID_ROWS));
+        else rollback.remove(y);
+        SharedPreferences.Editor edit = prefs.edit();
+        if (clear) {
+            edit.remove(x).remove(y);
+        } else {
+            edit.putInt(x, columns).putInt(y, rows);
+        }
+        if (!edit.commit()) {
+            rollback.commit();
+            return false;
+        }
+        mMainExecutor.execute(this::onConfigChanged);
+        return true;
+    }
+
     private Object[] toModelState() {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
-                iconBitmapSize, fillResIconDpi, numDatabaseAllAppsColumns, dbFile, mLocale};
+                iconBitmapSize, fillResIconDpi, numDatabaseAllAppsColumns, dbFile,
+                hasCustomGridSize, mLocale};
     }
 
     /** Recompute the dock after the settings list persists its selection. */
@@ -736,7 +795,7 @@ public class InvariantDeviceProfile {
             int numColumns = p.getIntValue(RES_GRID_NUM_COLUMNS, -1);
             float iconSizePx = p.getDimenValue(RES_GRID_ICON_SIZE_DP, -1);
 
-            if (numRows > 0 && numColumns > 0) {
+            if (!hasCustomGridSize && numRows > 0 && numColumns > 0) {
                 this.numRows = numRows;
                 this.numColumns = numColumns;
             }

@@ -421,6 +421,7 @@
     <string name="recents_layout_row">Single row</string>
 
     <!-- Home screen grid, rotation and widget replacement -->
+    <string name="grid_size_failed">Could not change the grid. Nothing was moved.</string>
     <string name="home_rotation_title">Home screen rotation</string>
     <string name="home_rotation_system">Follow system settings</string>
     <string name="home_rotation_portrait">Portrait</string>

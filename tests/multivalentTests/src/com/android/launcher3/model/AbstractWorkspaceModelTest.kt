@@ -19,6 +19,8 @@ import android.graphics.Rect
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.Utilities
+import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.util.IntArray
@@ -91,10 +93,14 @@ abstract class AbstractWorkspaceModelTest {
         mScreenOccupancy.append(screenId, occupancy)
         for (x in 0 until mIdp.numColumns) {
             for (y in 0 until mIdp.numRows) {
-                if (occupancy.cells[x][y]) {
+                // Items in the reserved row are moved to other cells by the loader.
+                if (occupancy.cells[x][y] && !(y == 0 && isFirstRowReserved(screenId))) {
                     mLayoutBuilder.atWorkspace(x, y, screenId).putApp(TEST_PACKAGE, TEST_ACTIVITY)
                 }
             }
         }
     }
+
+    private fun isFirstRowReserved(screenId: Int) =
+        screenId == FIRST_SCREEN_ID && Utilities.firstPagePinnedItemEnabled(mTargetContext)
 }
