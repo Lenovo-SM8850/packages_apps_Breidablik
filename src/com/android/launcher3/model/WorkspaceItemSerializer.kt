@@ -24,6 +24,7 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.UserHandle
+import android.os.UserManager
 import android.util.Log
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites.DESKTOP_ICON_FLAG
@@ -136,6 +137,10 @@ constructor(
     }
 
     fun decode(item: SerializedItemItem): ItemInfo? {
+        // The profile may have been removed while the item was queued.
+        val userProfiles = context.getSystemService(UserManager::class.java)!!.userProfiles
+        if (item.user !in userProfiles) return null
+
         when (item.itemType) {
             ITEM_TYPE_APPLICATION -> {
                 val packageName = item.intent.getPackage() ?: return null
