@@ -78,14 +78,24 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
             addFolderScaleAndTranslateAnimators(folder, animatorSet, folderAnimData)
             addClipRevealAnimators(folder, animatorSet, clipRevealData)
             addAlphaAndColorAnimators(folder, animatorSet, folderAnimData)
-            addWorkspaceAnimators(
-                folder.context,
-                animatorSet,
-                folderAnimData.isOpening,
-                launcherDelegate,
-            )
-            launcherDelegate.launcher?.depthController?.folderZoom?.let {
-                addWallpaperZoomAnimator(folder.context, animatorSet, folderAnimData.isOpening, it)
+            if (folder.isInAppDrawer) {
+                // The scrim view draws the drawer background, so leave it alone.
+                addDrawerBackdropAnimator(folder, animatorSet, folderAnimData.isOpening)
+            } else {
+                addWorkspaceAnimators(
+                    folder.context,
+                    animatorSet,
+                    folderAnimData.isOpening,
+                    launcherDelegate,
+                )
+                launcherDelegate.launcher?.depthController?.folderZoom?.let {
+                    addWallpaperZoomAnimator(
+                        folder.context,
+                        animatorSet,
+                        folderAnimData.isOpening,
+                        it,
+                    )
+                }
             }
             iconAnimData.forEach { addContentIconAnimators(folder.context, animatorSet, it) }
             return FolderSpringAnimatorSet(animatorSet)
@@ -349,6 +359,27 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                     )
                 }
             }
+        }
+
+        private fun addDrawerBackdropAnimator(
+            folder: Folder,
+            animatorSet: AnimatorSet,
+            isOpening: Boolean,
+        ) {
+            val appsView: View = folder.mActivityContext.appsView ?: return
+            playSpringAnimation(
+                context = folder.context,
+                animatorSet = animatorSet,
+                isOpening = isOpening,
+                startDelay = 0,
+                stiffness = STIFFNESS_LAUNCHER_SCRIM,
+                damping = DAMPING_LAUNCHER_SCRIM,
+                startValue = 0f,
+                endValue = 1f,
+                minVisibleChange = MIN_VISIBLE_CHANGE_ALPHA,
+                property = DrawerFolderBackdrop.createProgressProperty(folder),
+                view = appsView,
+            )
         }
 
         private fun addWorkspaceAnimators(

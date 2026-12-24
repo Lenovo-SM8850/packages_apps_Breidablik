@@ -1069,7 +1069,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         maybeApplyAutoShrink();
         mContent.setCurrentPage(0);
 
-        if (Flags.enableExpressiveFolderExpansion()) {
+        if (isInAppDrawer()) {
+            DrawerFolderBackdrop.reset(this);
+        } else if (Flags.enableExpressiveFolderExpansion()) {
             FolderAnimationSpringBuilderManager.resetLauncherScale(mLauncherDelegate);
             FolderAnimationSpringBuilderManager.resetScrimAndZoom(mLauncherDelegate);
         }
