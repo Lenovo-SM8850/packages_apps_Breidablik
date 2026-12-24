@@ -4,7 +4,6 @@
     <string name="about">Інфа</string>
     <string name="about_app_subtitle">Базовано на AOSP Launcher3</string>
     <!-- About info -->
-    <string name="about_app_title">DerpLauncher</string>
     <string name="about_app_version_text">Версія</string>
     <string name="about_app_version_value">BP4A.251205.006</string>
     <string name="about_summary">Інформація про DerpLauncher</string>

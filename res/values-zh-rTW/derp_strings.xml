@@ -142,7 +142,6 @@
     <string name="show_top_shadow_summary">在狀態列下方新增陰影</string>
 
     <!-- About info -->
-    <string name="about_app_title" translatable="false">DerpLauncher</string>
     <string name="about_app_subtitle">基於 AOSP Launcher3</string>
     <string name="about_app_version_text">版本</string>
     <string name="about_app_version_value" translatable="false">BP4A.251205.006</string>
