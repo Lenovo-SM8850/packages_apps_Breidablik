@@ -402,6 +402,9 @@ public abstract class BaseAllAppsAdapter
                         R.layout.all_apps_folder_icon,
                         ActivityContext.lookupContext(mActivityContext.asContext()),
                         container, folderInfo);
+                if (mOverrideTextColor) {
+                    folderIcon.getFolderName().setTextColor(mTextColor);
+                }
                 container.addView(folderIcon);
                 break;
             default:

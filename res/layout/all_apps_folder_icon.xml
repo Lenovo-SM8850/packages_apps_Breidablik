@@ -14,11 +14,14 @@
     android:paddingRight="@dimen/dynamic_grid_cell_padding_x"
     android:focusable="true">
     <com.android.launcher3.BubbleTextView
-        style="@style/BaseIcon"
+        style="@style/BaseIcon.AllApps"
         android:id="@+id/folder_icon_name"
         android:focusable="false"
         android:layout_gravity="top"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:paddingLeft="0dp"
+        android:paddingRight="0dp"
+        android:stateListAnimator="@null"
         app:iconDisplay="all_apps"/>
 </com.android.launcher3.folder.FolderIcon>
