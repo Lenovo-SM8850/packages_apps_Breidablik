@@ -46,6 +46,7 @@ import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.FolderInfo;
+import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.views.ActivityContext;
@@ -72,7 +73,11 @@ public abstract class BaseAllAppsAdapter
     public static final int VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO = 1 << 8;
     public static final int VIEW_TYPE_PRIVATE_SPACE_APP_ICON = 1 << 9;
     public static final int VIEW_TYPE_FOLDER = 1 << 10;
-    public static final int NEXT_ID = 11;
+    // Title above a group of search results that are not apps
+    public static final int VIEW_TYPE_SEARCH_SECTION_TITLE = 1 << 11;
+    // A shortcut or a settings screen found by search
+    public static final int VIEW_TYPE_SEARCH_ROW = 1 << 12;
+    public static final int NEXT_ID = 13;
 
     // Common view type masks
     public static final int VIEW_TYPE_MASK_DIVIDER = VIEW_TYPE_ALL_APPS_DIVIDER;
@@ -115,6 +120,10 @@ public abstract class BaseAllAppsAdapter
         public AppInfo itemInfo = null;
         // The associated FolderInfo for folder items
         public FolderInfo folderInfo = null;
+        // The target of a search row
+        public WorkspaceItemInfo searchRowInfo = null;
+        // The text of a search section title
+        public int titleRes;
         // Private App Decorator
         public SectionDecorationInfo decorationInfo = null;
         public AdapterItem(int viewType) {
@@ -136,6 +145,18 @@ public abstract class BaseAllAppsAdapter
             return item;
         }
 
+        public static AdapterItem asSearchSectionTitle(int titleRes) {
+            AdapterItem item = new AdapterItem(VIEW_TYPE_SEARCH_SECTION_TITLE);
+            item.titleRes = titleRes;
+            return item;
+        }
+
+        public static AdapterItem asSearchRow(WorkspaceItemInfo info) {
+            AdapterItem item = new AdapterItem(VIEW_TYPE_SEARCH_ROW);
+            item.searchRowInfo = info;
+            return item;
+        }
+
         public static AdapterItem asAppWithDecorationInfo(AppInfo appInfo,
                 SectionDecorationInfo decorationInfo, boolean isPrivateSpaceApp) {
             AdapterItem item = new AdapterItem(isPrivateSpaceApp ? VIEW_TYPE_PRIVATE_SPACE_APP_ICON
@@ -146,7 +167,8 @@ public abstract class BaseAllAppsAdapter
         }
 
         protected boolean isCountedForAccessibility() {
-            return viewType == VIEW_TYPE_ICON || viewType == VIEW_TYPE_FOLDER;
+            return viewType == VIEW_TYPE_ICON || viewType == VIEW_TYPE_FOLDER
+                    || viewType == VIEW_TYPE_SEARCH_ROW;
         }
 
         /**
@@ -171,6 +193,13 @@ public abstract class BaseAllAppsAdapter
                 }
                 return java.util.Objects.equals(folderInfo.title, other.folderInfo.title)
                         && folderInfo.getContents().size() == other.folderInfo.getContents().size();
+            }
+            if (viewType == VIEW_TYPE_SEARCH_SECTION_TITLE) {
+                return titleRes == other.titleRes;
+            }
+            if (viewType == VIEW_TYPE_SEARCH_ROW) {
+                // A search session builds one info for each target and keeps it.
+                return searchRowInfo == other.searchRowInfo;
             }
             return true;
         }
@@ -294,6 +323,11 @@ public abstract class BaseAllAppsAdapter
                         ViewGroup.LayoutParams.WRAP_CONTENT);
                 fl.setLayoutParams(lp);
                 return new ViewHolder(fl);
+            case VIEW_TYPE_SEARCH_SECTION_TITLE:
+                return new ViewHolder(mLayoutInflater.inflate(
+                        R.layout.search_section_title, parent, false));
+            case VIEW_TYPE_SEARCH_ROW:
+                return new ViewHolder(getSearchRowOnCreateSetup(parent));
             default:
                 if (mAdapterProvider.isViewSupported(viewType)) {
                     return mAdapterProvider.onCreateViewHolder(mLayoutInflater, parent, viewType);
@@ -407,6 +441,24 @@ public abstract class BaseAllAppsAdapter
                 }
                 container.addView(folderIcon);
                 break;
+            case VIEW_TYPE_SEARCH_SECTION_TITLE: {
+                TextView title = (TextView) holder.itemView;
+                title.setText(mApps.getAdapterItems().get(position).titleRes);
+                if (mOverrideTextColor) {
+                    title.setTextColor(mTextColor);
+                }
+                break;
+            }
+            case VIEW_TYPE_SEARCH_ROW: {
+                BubbleTextView row = (BubbleTextView) holder.itemView;
+                row.reset();
+                if (mOverrideTextColor) {
+                    row.setTextColor(mTextColor);
+                }
+                row.applyFromItemInfoWithIcon(
+                        mApps.getAdapterItems().get(position).searchRowInfo);
+                break;
+            }
             default:
                 if (mAdapterProvider.isViewSupported(holder.getItemViewType())) {
                     mAdapterProvider.onBindView(holder, position);
@@ -445,6 +497,16 @@ public abstract class BaseAllAppsAdapter
                     mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx();
         }
         return icon;
+    }
+
+    /** The app list row, for a target that can only be opened. */
+    private BubbleTextView getSearchRowOnCreateSetup(ViewGroup parent) {
+        BubbleTextView row = (BubbleTextView) mLayoutInflater.inflate(
+                R.layout.all_apps_icon_horizontal_list, parent, false);
+        row.setOnFocusChangeListener(mIconFocusListener);
+        row.setOnClickListener(mOnIconClickListener);
+        applyHorizontalListLayout(row);
+        return row;
     }
 
     /** Icon on the start side with the label right after it, spanning the full row. */

@@ -1940,6 +1940,11 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                                     .startShortcut(packageName, id, null,
                                             getSingleActivityLaunchOptions(info).toBundle(),
                                             info.user);
+                        } else if (intent.getAction() != null
+                                && !Intent.ACTION_MAIN.equals(intent.getAction())) {
+                            // A screen of an app, such as a settings page found by search, for
+                            // which an existing task of the app is no replacement.
+                            startActivity(intent, getSingleActivityLaunchOptions(info).toBundle());
                         } else {
                             launchFromTaskbar(recents, view, Collections.singletonList(info));
                         }

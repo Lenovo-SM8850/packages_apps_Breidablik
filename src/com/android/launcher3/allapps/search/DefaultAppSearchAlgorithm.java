@@ -33,6 +33,7 @@ import com.android.launcher3.util.LooperExecutor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The default search implementation.
@@ -42,6 +43,10 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
     private final LauncherAppState mAppState;
     private final Handler mResultHandler;
     private final boolean mAddNoResultsMessage;
+    // Changes with each new or cancelled query, so that older work is dropped.
+    private final AtomicInteger mGeneration = new AtomicInteger();
+    // Shortcuts and settings of this search session, null while nothing is searched.
+    private LocalSearchSources mLocalSources;
 
     public DefaultAppSearchAlgorithm(Context context, LooperExecutor uiExecutor) {
         this(context, uiExecutor, false);
@@ -57,19 +62,36 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
     @Override
     public void cancel(boolean interruptActiveRequests) {
         if (interruptActiveRequests) {
+            mGeneration.incrementAndGet();
+            mLocalSources = null;
             mResultHandler.removeCallbacksAndMessages(null);
         }
     }
 
     @Override
     public void doSearch(String query, SearchCallback<AdapterItem> callback) {
+        final int generation = mGeneration.incrementAndGet();
+        if (mLocalSources == null) {
+            mLocalSources = new LocalSearchSources(mAppState.getContext());
+        }
+        final LocalSearchSources localSources = mLocalSources;
         mAppState.getModel().enqueueModelUpdateTask((taskController, dataModel, apps) ->  {
+            if (generation != mGeneration.get()) {
+                return;
+            }
             ArrayList<AdapterItem> result = getTitleMatchResult(mAppState.getContext(), apps.data,
                     query);
+            result.addAll(localSources.search(query));
             if (mAddNoResultsMessage && result.isEmpty()) {
                 result.add(getEmptyMessageAdapterItem(query));
             }
-            mResultHandler.post(() -> callback.onSearchResult(query, result));
+            mResultHandler.post(() -> {
+                if (generation == mGeneration.get()) {
+                    callback.onSearchResult(query, result);
+                }
+            });
+            // Loaded after the first results, so that these do not wait for it.
+            localSources.preload();
         });
     }
 
