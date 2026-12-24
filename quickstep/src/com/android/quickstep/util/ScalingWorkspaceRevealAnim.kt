@@ -41,6 +41,7 @@ import com.android.launcher3.LauncherAnimUtils.WORKSPACE_SCALE_PROPERTY_FACTORY
 import com.android.launcher3.LauncherState
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.anim.AnimatorListeners
 import com.android.launcher3.anim.PendingAnimation
 import com.android.launcher3.anim.PropertySetter
@@ -210,10 +211,12 @@ class ScalingWorkspaceRevealAnim(
         // targeting the current position. Since we can't easily access this, instead we calculate
         // it using the animation of the whole of home.
         // We start by caching the final target position, as this is the base for the transforms.
-        // Hold the spring until this scale finishes, or it settles on an intermediate target and
-        // the real icon snaps to the final one.
+        // Hold the spring of a free-layout icon until this scale finishes, or it settles on an
+        // intermediate target and the real icon snaps to the final one.
         val originalTarget = RectF(windowTargetRect)
-        siblingAnimation?.setHoldEnd(true)
+        if (WorkspaceFreeMode.isEnabled(launcher)) {
+            siblingAnimation?.setHoldEnd(true)
+        }
         animation.addOnFrameListener {
             val transformed = RectF(originalTarget)
 
