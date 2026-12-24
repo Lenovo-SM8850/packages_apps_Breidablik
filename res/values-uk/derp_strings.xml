@@ -80,8 +80,6 @@
     <!-- App drawer searchbar -->
     <string name="drawer_search_title">Панель пошуку програм</string>
     <string name="feed_default">За замовчуванням</string>
-    <!-- LMOFreeform floating window -->
-    <string name="floating_window">Плаваюче вікно</string>
     <!-- Font size -->
     <string name="font_size_title">Розмір шрифту</string>
     <string name="general_category_title">Загальне</string>

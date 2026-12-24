@@ -47,7 +47,6 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.SecondaryDropTarget;
-import com.android.launcher3.Utilities;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.popup.SystemShortcut;
@@ -292,34 +291,6 @@ public interface TaskShortcutFactory {
         }
     }
 
-    class FloatingTaskShortcut extends SystemShortcut<RecentsViewContainer> {
-
-        private final TaskView mTaskView;
-
-        public FloatingTaskShortcut(RecentsViewContainer container, TaskContainer taskContainer) {
-            super(R.drawable.picture_in_picture_mobile_24px, R.string.floating_window,
-                    container, taskContainer.getItemInfo(), taskContainer.getTaskView());
-            mTaskView = taskContainer.getTaskView();
-        }
-
-        @Override
-        public void onClick(View view) {
-            dismissTaskMenuView();
-            Task task = mTaskView.getFirstTask();
-            if (task == null || task.getTopComponent() == null) {
-                return;
-            }
-            RecentsView rv = mTarget.getOverviewPanel();
-            rv.switchToScreenshot(() -> {
-                rv.finishRecentsAnimation(true /* toHome */, false /* shouldPip */, () -> {
-                    mTarget.returnToHomescreenAfterFreeformShortcut();
-                    rv.getHandler().post(() -> Utilities.startLmoFreeform(view.getContext(),
-                            task.getTopComponent(), task.key.userId, task.key.id));
-                });
-            });
-        }
-    }
-
     /**
      * Does NOT add split options in the following scenarios:
      * * 1. Taskbar is not present AND aren't at least 2 tasks in overview to show split options for
@@ -431,23 +402,6 @@ public interface TaskShortcutFactory {
                     container.asContext().getContentResolver(),
                     Settings.Global.DEVELOPMENT_ENABLE_FREEFORM_WINDOWS_SUPPORT, 0) != 0
                     && !DesktopModeStatus.canEnterDesktopMode(container.asContext());
-        }
-    };
-
-    TaskShortcutFactory FLOATING = new TaskShortcutFactory() {
-        @Override
-        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
-                TaskContainer taskContainer) {
-            if (UserHandle.myUserId() != 0) {
-                return null;
-            }
-
-            final Task task = taskContainer.getTask();
-            if (!task.isDockable) {
-                return null;
-            }
-
-            return Collections.singletonList(new FloatingTaskShortcut(container, taskContainer));
         }
     };
 

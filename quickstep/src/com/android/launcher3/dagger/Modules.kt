@@ -339,7 +339,6 @@ object TaskOverlayModule {
             TaskShortcutFactory.LOCKED,
             TaskShortcutFactory.SPLIT_SELECT,
             TaskShortcutFactory.FREE_FORM,
-            TaskShortcutFactory.FLOATING,
             desktopShortcutFactory,
             externalDisplayShortcutFactory,
             aspectRatioSystemShortcutFactory,

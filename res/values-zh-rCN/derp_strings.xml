@@ -95,10 +95,6 @@
     <!-- Kill App recents action shortcut -->
     <string name="recent_task_option_kill_app">强行停止</string>
     <string name="recents_app_killed" formatted="false">已关闭 %s</string>
-
-    <!-- LMOFreeform floating window -->
-    <string name="floating_window">自由窗口</string>
-
     <!-- Hotseat Background -->
     <string name="hotseat_bg_title">应用坞背景</string>
     <string name="hotseat_bg_summary">为应用坞添加半透明背景</string>

@@ -142,10 +142,6 @@
     <!-- Kill App recents action shortcut -->
     <string name="recent_task_option_kill_app">Force close</string>
     <string name="recents_app_killed" formatted="false">%s closed</string>
-
-    <!-- LMOFreeform -->
-    <string name="floating_window">Floating window</string>
-
     <!-- Gestures -->
     <string name="gestures_category_title">Gestures</string>
     <string name="pref_homescreen_dt_gestures_title">Double tap</string>

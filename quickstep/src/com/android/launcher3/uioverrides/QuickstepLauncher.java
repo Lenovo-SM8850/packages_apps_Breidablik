@@ -59,7 +59,6 @@ import static com.android.launcher3.popup.SystemShortcut.APP_LOCK;
 import static com.android.launcher3.popup.SystemShortcut.BUBBLE_SHORTCUT;
 import static com.android.launcher3.popup.SystemShortcut.CUSTOM_ICON;
 import static com.android.launcher3.popup.SystemShortcut.DONT_SUGGEST_APP;
-import static com.android.launcher3.popup.SystemShortcut.FLOATING;
 import static com.android.launcher3.popup.SystemShortcut.INSTALL;
 import static com.android.launcher3.popup.SystemShortcut.PRIVATE_PROFILE_INSTALL;
 import static com.android.launcher3.popup.SystemShortcut.REMOVE;
@@ -222,7 +221,6 @@ import com.android.quickstep.sysuiconnection.SysUIConnectionTracker;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.util.AnimUtils;
 import com.android.quickstep.util.AsyncClockEventDelegate;
-import com.android.quickstep.util.FreeformRecentsObserver;
 import com.android.quickstep.util.LauncherUnfoldAnimationController;
 import com.android.quickstep.util.QuickstepOnboardingPrefs;
 import com.android.quickstep.util.ScalingWorkspaceRevealAnim;
@@ -286,7 +284,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     private HotseatPredictionController mHotseatPredictionController;
     private LauncherDepthController mDepthController;
     private QuickstepTransitionManager mAppTransitionManager;
-    private final FreeformRecentsObserver mFreeformRecentsObserver = new FreeformRecentsObserver();
 
     private OverviewActionsView<?> mActionsView;
     private SysUIConnectionTracker mSysUIConnectionTracker;
@@ -579,7 +576,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         }
 
         shortcuts.addAll(getSplitShortcuts());
-        shortcuts.add(FLOATING);
         shortcuts.add(WellbeingModel.PAUSE_APPS);
         shortcuts.add(WIDGETS);
         shortcuts.add(INSTALL);
@@ -686,8 +682,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public void onDestroy() {
-        getStateManager().removeStateListener(mFreeformRecentsObserver);
-        mFreeformRecentsObserver.setRecentsVisible(false);
         if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
             getStateManager().removeStateListener(noStatusBarStateListener);
         }
@@ -849,7 +843,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                     savedInstanceState.getIBinder(PENDING_SPLIT_SELECT_INFO));
         }
         initUnfoldTransitionProgressProvider();
-        getStateManager().addStateListener(mFreeformRecentsObserver);
         mViewCapture = ViewCaptureFactory.getInstance(this).startCapture(getWindow());
         if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
             getStateManager().addStateListener(noStatusBarStateListener);
@@ -994,16 +987,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
-        mFreeformRecentsObserver.setRecentsVisible(
-                getStateManager().getState().isRecentsViewVisible);
-    }
-
-    @Override
     protected void onStop() {
         super.onStop();
-        mFreeformRecentsObserver.setRecentsVisible(false);
         TaskbarInteractor ti = mTaskbarInteractor;
         if (ti != null) {
             ti.onLauncherStop();
