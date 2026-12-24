@@ -115,6 +115,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -804,18 +805,22 @@ public class LoaderTask implements Runnable {
         provider.load(mBgAllAppsList.data,
                 FolderNameProvider.getCollectionForSuggestions(mBgDataModel));
 
+        Map<FolderInfo, ArrayList<WorkspaceItemInfo>> folders = new LinkedHashMap<>();
         synchronized (mBgDataModel) {
             mBgDataModel.itemsIdMap.stream()
                     .filter(item ->
                             item instanceof FolderInfo fi && fi.suggestedFolderNames == null)
                     .forEach(info -> {
                         FolderInfo fi = (FolderInfo) info;
-                        FolderNameInfos suggestionInfos = new FolderNameInfos();
-                        provider.getSuggestedFolderName(mContext, fi.getAppContents(),
-                                suggestionInfos);
-                        fi.suggestedFolderNames = suggestionInfos;
+                        folders.put(fi, new ArrayList<>(fi.getAppContents()));
                     });
         }
+        // Looks up every app, so do not keep others waiting for the model.
+        folders.forEach((folder, apps) -> {
+            FolderNameInfos suggestionInfos = new FolderNameInfos();
+            provider.getSuggestedFolderName(mContext, apps, suggestionInfos);
+            folder.suggestedFolderNames = suggestionInfos;
+        });
     }
 
     public static boolean isValidProvider(AppWidgetProviderInfo provider) {

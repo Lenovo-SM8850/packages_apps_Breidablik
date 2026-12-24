@@ -21,6 +21,7 @@ import android.annotation.SuppressLint;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.os.Process;
 import android.os.UserHandle;
 import android.text.TextUtils;
@@ -31,16 +32,23 @@ import androidx.annotation.WorkerThread;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.model.BgDataModel;
+import com.android.launcher3.model.HiddenApps;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.CollectionInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.util.ApplicationInfoWrapper;
 import com.android.launcher3.util.IntSparseArrayMap;
+import com.android.launcher3.util.PackageUserKey;
 import com.android.launcher3.util.Preconditions;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -114,9 +122,52 @@ public class FolderNameProvider {
             info.ifPresent(i -> setAsFirstSuggestion(
                     nameInfos, i.title == null ? "" : i.title.toString()));
         }
+
+        addCategorySuggestions(context, workspaceItemInfos, nameInfos);
         if (DEBUG) {
             Log.d(TAG, "getSuggestedFolderName:" + nameInfos.toString());
         }
+    }
+
+    /**
+     * Suggests the categories declared by at least two apps and at least half of the apps in the
+     * folder, the most common first.
+     */
+    @WorkerThread
+    private void addCategorySuggestions(Context context,
+            List<WorkspaceItemInfo> workspaceItemInfos, FolderNameInfos nameInfos) {
+        HiddenApps hiddenApps = HiddenApps.INSTANCE.get(context);
+        // An app and its shortcuts count once.
+        Set<PackageUserKey> apps = new HashSet<>();
+        Map<Integer, Integer> counts = new LinkedHashMap<>();
+        int appCount = 0;
+        for (WorkspaceItemInfo item : workspaceItemInfos) {
+            String packageName = item.getTargetPackage();
+            if (packageName == null || hiddenApps.isHidden(packageName, item.user)
+                    || !apps.add(new PackageUserKey(packageName, item.user))) {
+                continue;
+            }
+            ApplicationInfo info =
+                    new ApplicationInfoWrapper(context, packageName, item.user).getInfo();
+            if (info == null) {
+                continue;
+            }
+            appCount++;
+            if (info.category != ApplicationInfo.CATEGORY_UNDEFINED) {
+                counts.merge(info.category, 1, Integer::sum);
+            }
+        }
+
+        final int total = appCount;
+        counts.entrySet().stream()
+                .filter(e -> e.getValue() >= 2 && e.getValue() * 2 >= total)
+                .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+                .forEach(e -> {
+                    CharSequence title = ApplicationInfo.getCategoryTitle(context, e.getKey());
+                    if (title != null) {
+                        addSecondarySuggestion(nameInfos, title);
+                    }
+                });
     }
 
     @WorkerThread
@@ -171,6 +222,21 @@ public class FolderNameProvider {
         }
         // Overwrite the last suggestion.
         nameInfos.setLabel(labels.length - 1, label, 1.0f);
+    }
+
+    /** Fills a free slot after the first one, whose suggestion can name the folder by itself. */
+    private void addSecondarySuggestion(FolderNameInfos nameInfos, CharSequence label) {
+        if (nameInfos == null || nameInfos.contains(label)) {
+            return;
+        }
+        CharSequence[] labels = nameInfos.getLabels();
+        for (int i = 1; i < labels.length; i++) {
+            if (TextUtils.isEmpty(labels[i])) {
+                nameInfos.setStatus(FolderNameInfos.HAS_SUGGESTIONS);
+                nameInfos.setLabel(i, label, 1.0f);
+                return;
+            }
+        }
     }
 
     public static IntSparseArrayMap<CollectionInfo> getCollectionForSuggestions(

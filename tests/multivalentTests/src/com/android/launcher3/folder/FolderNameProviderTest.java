@@ -16,10 +16,18 @@
 package com.android.launcher3.folder;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherApps;
+import android.content.pm.PackageManager;
 import android.os.Process;
 import android.os.UserHandle;
 
@@ -29,6 +37,7 @@ import androidx.test.filters.SmallTest;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.util.Executors;
+import com.android.launcher3.util.SandboxApplication;
 import com.android.launcher3.util.TestActivityContext;
 
 import org.junit.Before;
@@ -37,12 +46,15 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 
 @SmallTest
 @RunWith(AndroidJUnit4.class)
 public final class FolderNameProviderTest {
     @Rule
     public TestActivityContext mContext = new TestActivityContext();
+    @Rule
+    public SandboxApplication mSandbox = new SandboxApplication();
 
     private WorkspaceItemInfo mItem1;
     private WorkspaceItemInfo mItem2;
@@ -82,5 +94,85 @@ public final class FolderNameProviderTest {
         assertEquals("Work", nameInfos.getLabels()[3]);
         assertTrue(nameInfos.hasSuggestions());
         assertTrue(nameInfos.hasPrimary());
+    }
+
+    @Test
+    public void getSuggestedFolderName_majorityCategoryIsNotPrimary() throws Exception {
+        UserHandle user = Process.myUserHandle();
+        FolderNameInfos nameInfos = suggest(
+                app("game.one", user, ApplicationInfo.CATEGORY_GAME),
+                app("game.two", user, ApplicationInfo.CATEGORY_GAME),
+                app("map.one", user, ApplicationInfo.CATEGORY_MAPS));
+
+        assertNull(nameInfos.getLabels()[0]);
+        assertEquals(categoryTitle(ApplicationInfo.CATEGORY_GAME), nameInfos.getLabels()[1]);
+        assertNull(nameInfos.getLabels()[2]);
+        assertTrue(nameInfos.hasSuggestions());
+        assertFalse(nameInfos.hasPrimary());
+    }
+
+    @Test
+    public void getSuggestedFolderName_tiedCategoriesFollowFolderOrder() throws Exception {
+        UserHandle user = Process.myUserHandle();
+        FolderNameInfos nameInfos = suggest(
+                app("map.one", user, ApplicationInfo.CATEGORY_MAPS),
+                app("game.one", user, ApplicationInfo.CATEGORY_GAME),
+                app("game.two", user, ApplicationInfo.CATEGORY_GAME),
+                app("map.two", user, ApplicationInfo.CATEGORY_MAPS));
+
+        assertEquals(categoryTitle(ApplicationInfo.CATEGORY_MAPS), nameInfos.getLabels()[1]);
+        assertEquals(categoryTitle(ApplicationInfo.CATEGORY_GAME), nameInfos.getLabels()[2]);
+    }
+
+    @Test
+    public void getSuggestedFolderName_noCategory() throws Exception {
+        UserHandle user = Process.myUserHandle();
+        FolderNameInfos nameInfos = suggest(
+                app("plain.one", user, ApplicationInfo.CATEGORY_UNDEFINED),
+                app("plain.two", user, ApplicationInfo.CATEGORY_UNDEFINED));
+
+        assertFalse(nameInfos.hasSuggestions());
+    }
+
+    @Test
+    public void getSuggestedFolderName_mixedUsersReadTheirOwnInfo() throws Exception {
+        UserHandle user = Process.myUserHandle();
+        UserHandle workUser = UserHandle.of(user.hashCode() + 1);
+        WorkspaceItemInfo personal =
+                app("game.one", user, ApplicationInfo.CATEGORY_UNDEFINED);
+        WorkspaceItemInfo work = app("game.one", workUser, ApplicationInfo.CATEGORY_GAME);
+        WorkspaceItemInfo otherWork = app("game.two", workUser, ApplicationInfo.CATEGORY_GAME);
+
+        FolderNameInfos nameInfos = suggest(personal, work, otherWork);
+
+        assertEquals(categoryTitle(ApplicationInfo.CATEGORY_GAME), nameInfos.getLabels()[1]);
+    }
+
+    private WorkspaceItemInfo app(String packageName, UserHandle user, int category)
+            throws PackageManager.NameNotFoundException {
+        ApplicationInfo info = new ApplicationInfo();
+        info.packageName = packageName;
+        info.enabled = true;
+        info.flags = ApplicationInfo.FLAG_INSTALLED;
+        info.category = category;
+        LauncherApps launcherApps = mSandbox.spyService(LauncherApps.class);
+        doReturn(info).when(launcherApps)
+                .getApplicationInfo(eq(packageName), anyInt(), eq(user));
+
+        ComponentName component = new ComponentName(packageName, packageName + ".Main");
+        return new WorkspaceItemInfo(new AppInfo(
+                component, packageName, user, new Intent().setComponent(component)));
+    }
+
+    private FolderNameInfos suggest(WorkspaceItemInfo... items) throws Exception {
+        ArrayList<WorkspaceItemInfo> list = new ArrayList<>(Arrays.asList(items));
+        FolderNameInfos nameInfos = new FolderNameInfos();
+        Executors.MODEL_EXECUTOR.submit(() ->
+                new FolderNameProvider().getSuggestedFolderName(mSandbox, list, nameInfos)).get();
+        return nameInfos;
+    }
+
+    private CharSequence categoryTitle(int category) {
+        return ApplicationInfo.getCategoryTitle(mSandbox, category);
     }
 }

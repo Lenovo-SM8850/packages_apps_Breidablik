@@ -46,6 +46,7 @@ class Flowerpot(
     val size get() = rules.size
     lateinit var apps: FlowerpotApps
 
+    @Synchronized
     fun ensureLoaded() {
         if (!loaded) {
             load()
