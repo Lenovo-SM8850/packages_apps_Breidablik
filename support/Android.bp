@@ -1,0 +1,39 @@
+android_library {
+
+    name: "VendorSupport-preference",
+
+    optimize: {
+        enabled: false,
+    },
+
+    srcs: [
+        "src/**/*.java",
+        "src/**/*.kt",
+    ],
+
+    static_libs: [
+        "androidx.core_core",
+        "androidx.preference_preference",
+        "androidx.appcompat_appcompat",
+        "androidx.recyclerview_recyclerview",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.foundation_foundation-layout",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui",
+        "androidx.lifecycle_lifecycle-common",
+        "androidx.lifecycle_lifecycle-runtime",
+        "androidx.lifecycle_lifecycle-runtime-ktx",
+        "SettingsLibMainSwitchPreference",
+        "SettingsLibSliderPreference",
+        "kotlin-stdlib",
+        "kotlinx_coroutines_android",
+        "kotlinx_coroutines",
+    ],
+
+    kotlincflags: [
+        "-Xjvm-default=all",
+    ],
+
+    resource_dirs: ["res"],
+
+}
