@@ -169,6 +169,8 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
             canvas.drawRect(0f, 0f, canvas.width.toFloat(), persistentTaskbarHeight, paint)
         } else {
             val persistentTaskbarHeight = min(maxPersistentTaskbarHeight, backgroundHeight)
+            // Fully stashed: without a bar the inverted corners would be left alone at the bottom.
+            if (persistentTaskbarHeight <= 0f) return
             canvas.translate(0f, canvas.height - persistentTaskbarHeight)
             // Draw the background behind taskbar content.
             canvas.drawRect(0f, 0f, canvas.width.toFloat(), persistentTaskbarHeight, paint)
