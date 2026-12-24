@@ -91,6 +91,7 @@ import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
 import com.android.launcher3.accessibility.FolderAccessibilityHelper;
+import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.anim.KeyboardInsetAnimationCallback;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
 import com.android.launcher3.config.FeatureFlags;
@@ -1968,7 +1969,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 return false;
             } else if (!dl.isEventOverView(this, ev)
                     && mLauncherDelegate.interceptOutsideTouch(ev, dl, this)) {
-                return true;
+                // The app drawer handle also takes the touch that closes the folder.
+                ActivityAllAppsContainerView<?> appsView = mActivityContext.getAppsView();
+                return isOpen() || !isInAppDrawer() || appsView == null
+                        || !appsView.isEventOverHandle(ev);
             }
         }
         return false;

@@ -52,4 +52,11 @@
         android:visibility="gone" />
 
     <include layout="@layout/all_apps_fast_scroller" />
+
+    <!-- Above the lists, which reach under the handle when there is no search bar -->
+    <View
+        android:id="@+id/bottom_sheet_handle_area"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/bottom_sheet_handle_area_height"
+        android:contentDescription="@string/app_drawer_menu" />
 </merge>

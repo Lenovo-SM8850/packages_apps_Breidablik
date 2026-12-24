@@ -20,6 +20,7 @@ import android.util.AttributeSet;
 
 import androidx.annotation.Nullable;
 
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.taskbar.overlay.TaskbarOverlayContext;
 
@@ -54,6 +55,19 @@ public class TaskbarAllAppsContainerView extends
     public boolean isInAllApps() {
         // All apps is always open
         return true;
+    }
+
+    @Override
+    protected void closeAppDrawer() {
+        AbstractFloatingView.closeOpenContainer(
+                mActivityContext, AbstractFloatingView.TYPE_TASKBAR_ALL_APPS);
+    }
+
+    @Override
+    protected void openAppDrawerSettings() {
+        super.openAppDrawerSettings();
+        // The overlay window would stay above the settings.
+        closeAppDrawer();
     }
 
     interface OnInvalidateHeaderListener {

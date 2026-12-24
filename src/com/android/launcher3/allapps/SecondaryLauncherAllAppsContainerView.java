@@ -43,4 +43,9 @@ public class SecondaryLauncherAllAppsContainerView extends
     public boolean isInAllApps() {
         return mActivityContext.isAppDrawerShown();
     }
+
+    @Override
+    protected void closeAppDrawer() {
+        mActivityContext.showAppDrawer(false);
+    }
 }

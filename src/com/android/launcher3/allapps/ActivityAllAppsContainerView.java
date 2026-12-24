@@ -23,9 +23,11 @@ import static com.android.launcher3.allapps.ActivityAllAppsContainerView.Adapter
 import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_PRIVATE_SPACE_HEADER;
 import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_WORK_DISABLED_CARD;
 import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_WORK_EDU_CARD;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.IGNORE;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_COUNT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_TAP_ON_PERSONAL_TAB;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_TAP_ON_WORK_TAB;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS;
 import static com.android.launcher3.util.ScrollableLayoutManager.PREDICTIVE_BACK_MIN_SCALE;
 import static com.android.launcher3.views.RecyclerViewFastScroller.FastScrollerLocation.ALL_APPS_SCROLLER;
 
@@ -33,6 +35,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -92,6 +95,7 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.repository.StringCacheRepository;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.recyclerview.AllAppsRecyclerViewPool;
+import com.android.launcher3.settings.SettingsAppDrawer;
 import com.android.launcher3.util.ItemInfoMatcher;
 import com.android.launcher3.util.Preconditions;
 import com.android.launcher3.util.Themes;
@@ -99,6 +103,7 @@ import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.pageindicators.PageIndicatorDots;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
+import com.android.launcher3.views.OptionsPopupView;
 import com.android.launcher3.views.RecyclerViewFastScroller;
 import com.android.launcher3.views.ScrimView;
 import com.android.launcher3.views.SpringRelativeLayout;
@@ -293,6 +298,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mAdditionalHeaderRows.addAll(getAdditionalHeaderRows());
         mBottomSheetBackground = findViewById(R.id.bottom_sheet_background);
         mBottomSheetHandleArea = findViewById(R.id.bottom_sheet_handle_area);
+        mBottomSheetHandleArea.setOnClickListener(v -> showHandleMenu());
         mSearchRecyclerView = findViewById(R.id.search_results_list_view);
         mFastScroller = findViewById(R.id.fast_scroller);
         mFastScroller.setPopupView(findViewById(R.id.fast_scroller_popup));
@@ -394,6 +400,11 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             } else {
                 mSearchContainer.setVisibility(View.GONE);
             }
+            if (!isSearchBarFloating()) {
+                layoutBelowSearchContainer(getAppsRecyclerViewContainer(), mUsingTabs);
+                layoutBelowSearchContainer(getSearchRecyclerView(), false /* includeTabsMargin */);
+                layoutBelowSearchContainer(mHeader, false /* includeTabsMargin */);
+            }
         } else if (LauncherPrefs.APP_DRAWER_SORT_MODE.getSharedPrefKey().equals(key)) {
             mAH.get(MAIN).mAppsList.onAppsUpdated();
             mAH.get(WORK).mAppsList.onAppsUpdated();
@@ -483,12 +494,48 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 });
     }
 
+    /** Returns whether the event is over the touch area of the handle at the top. */
+    public boolean isEventOverHandle(MotionEvent ev) {
+        return mActivityContext.getDragLayer().isEventOverView(mBottomSheetHandleArea, ev);
+    }
+
+    private void showHandleMenu() {
+        if (!isInAllApps()) {
+            return;
+        }
+        // Back would close the keyboard before the menu.
+        mActivityContext.hideKeyboard();
+        Rect handleBounds = new Rect();
+        mActivityContext.getDragLayer().getDescendantRectRelativeToSelf(
+                findViewById(R.id.bottom_sheet_handle), handleBounds);
+        OptionsPopupView.showWithoutWallpapers(mActivityContext, new RectF(handleBounds), List.of(
+                new OptionsPopupView.OptionItem(getContext(), R.string.close_app_drawer,
+                        R.drawable.ic_gm_close_24, IGNORE, v -> {
+                            closeAppDrawer();
+                            return true;
+                        }),
+                new OptionsPopupView.OptionItem(getContext(), R.string.app_drawer_settings,
+                        R.drawable.ic_setting, LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS, v -> {
+                            openAppDrawerSettings();
+                            return true;
+                        })));
+    }
+
+    /** Closes the app drawer. Each window that hosts it does this its own way. */
+    protected void closeAppDrawer() { }
+
+    /** Opens the app drawer settings from the menu of the handle. */
+    protected void openAppDrawerSettings() {
+        getContext().startActivity(new Intent(getContext(), SettingsAppDrawer.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
+
     public boolean shouldContainerScroll(MotionEvent ev) {
         BaseDragLayer dragLayer = mActivityContext.getDragLayer();
         // IF the MotionEvent is inside the search box or handle area, and the container keeps on
         // receiving touch input, container should move down.
         if (dragLayer.isEventOverView(mSearchContainer, ev)
-                || dragLayer.isEventOverView(mBottomSheetHandleArea, ev)) {
+                || isEventOverHandle(ev)) {
             return true;
         }
         if (mOneUiPagedView != null && !isSearching()) {
@@ -1071,8 +1118,17 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         RelativeLayout.LayoutParams layoutParams = (LayoutParams) v.getLayoutParams();
         layoutParams.addRule(RelativeLayout.BELOW, R.id.search_container_all_apps);
 
-        int topMargin = getContext().getResources().getDimensionPixelSize(
-                R.dimen.all_apps_search_bar_bottom_adjustment);
+        int topMargin;
+        if (mSearchContainer.getVisibility() == GONE) {
+            // With the top padding of the list, starts the first row below the handle's touch area.
+            topMargin = getResources().getDimensionPixelSize(
+                    R.dimen.bottom_sheet_handle_area_height)
+                    - getResources().getDimensionPixelSize(
+                    R.dimen.all_apps_search_bar_bottom_padding);
+        } else {
+            topMargin = getContext().getResources().getDimensionPixelSize(
+                    R.dimen.all_apps_search_bar_bottom_adjustment);
+        }
         if (includeTabsMargin) {
             topMargin += getContext().getResources().getDimensionPixelSize(
                     R.dimen.all_apps_header_pill_height)

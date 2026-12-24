@@ -216,6 +216,11 @@
     <string name="drawer_style_list">List style</string>
     <string name="drawer_style_oneui">OneUI style (paged)</string>
 
+    <!-- App drawer handle menu -->
+    <string name="app_drawer_menu">App drawer menu</string>
+    <string name="close_app_drawer">Close app drawer</string>
+    <string name="app_drawer_settings">App drawer settings</string>
+
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">App drawer sorting</string>
     <string name="app_drawer_sort_alphabetical">Sort alphabetically</string>

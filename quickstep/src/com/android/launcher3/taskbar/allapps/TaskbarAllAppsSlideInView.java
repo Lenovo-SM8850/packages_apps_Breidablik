@@ -39,6 +39,7 @@ import android.window.OnBackInvokedDispatcher;
 
 import androidx.annotation.Nullable;
 
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.R;
@@ -329,7 +330,12 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
 
     @Override
     public void onBackInvoked() {
-        if (mAllAppsCallbacks.handleSearchBackInvoked()) {
+        AbstractFloatingView handleMenu =
+                getTopOpenViewWithType(mActivityContext, TYPE_OPTIONS_POPUP);
+        if (handleMenu != null) {
+            handleMenu.close(true);
+            post(this::animateSwipeToDismissProgressToStart);
+        } else if (mAllAppsCallbacks.handleSearchBackInvoked()) {
             // We need to scale back taskbar all apps if we navigate back within search inside all
             // apps
             post(this::animateSwipeToDismissProgressToStart);

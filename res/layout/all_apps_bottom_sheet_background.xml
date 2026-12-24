@@ -19,11 +19,6 @@
     android:layout_height="match_parent">
 
     <View
-        android:id="@+id/bottom_sheet_handle_area"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/bottom_sheet_handle_area_height" />
-
-    <View
         android:id="@+id/bottom_sheet_handle"
         android:layout_width="@dimen/bottom_sheet_handle_width"
         android:layout_height="@dimen/bottom_sheet_handle_height"

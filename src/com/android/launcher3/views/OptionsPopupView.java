@@ -149,7 +149,15 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             RectF targetRect,
             List<OptionItem> items,
             boolean shouldAddArrow) {
-        return show(activityContext, targetRect, items, shouldAddArrow, 0 /* width */);
+        return show(activityContext, targetRect, items, shouldAddArrow, 0 /* width */,
+                true /* showWallpapers */);
+    }
+
+    /** Shows only {@code items}, without the recent wallpapers of the workspace menu. */
+    public static void showWithoutWallpapers(
+            ActivityContext activityContext, RectF targetRect, List<OptionItem> items) {
+        show(activityContext, targetRect, items, false /* shouldAddArrow */, 0 /* width */,
+                false /* showWallpapers */);
     }
 
     @Nullable
@@ -158,16 +166,23 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             RectF targetRect,
             List<OptionItem> items,
             boolean shouldAddArrow,
-            int width) {
+            int width,
+            boolean showWallpapers) {
         if (activityContext == null) {
             return null;
         }
 
-        final Context context = (Context) activityContext;
-        final List<com.android.launcher3.data.wallpaper.Wallpaper> wallpapers = 
-                WallpaperService.INSTANCE.get(context).getTopWallpapersBlocking();
-        final boolean isEmpty = wallpapers.isEmpty();
-        Log.d("OptionsPopupView", "Wallpapers in DB: " + wallpapers.size() + ", isEmpty: " + isEmpty);
+        final boolean isEmpty;
+        if (showWallpapers) {
+            final Context context = (Context) activityContext;
+            final List<com.android.launcher3.data.wallpaper.Wallpaper> wallpapers =
+                    WallpaperService.INSTANCE.get(context).getTopWallpapersBlocking();
+            isEmpty = wallpapers.isEmpty();
+            Log.d("OptionsPopupView",
+                    "Wallpapers in DB: " + wallpapers.size() + ", isEmpty: " + isEmpty);
+        } else {
+            isEmpty = true;
+        }
         var layout = isEmpty ? R.layout.longpress_options_menu : R.layout.wallpaper_options_popup;
 
         OptionsPopupView<T> popup = (OptionsPopupView<T>) activityContext.getLayoutInflater()

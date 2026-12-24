@@ -51,6 +51,11 @@ public class LauncherAllAppsContainerView extends ActivityAllAppsContainerView<L
     }
 
     @Override
+    protected void closeAppDrawer() {
+        mActivityContext.getStateManager().goToState(LauncherState.NORMAL);
+    }
+
+    @Override
     public boolean shouldFloatingSearchBarBePillWhenUnfocused() {
         if (!isSearchBarFloating()) {
             return false;
