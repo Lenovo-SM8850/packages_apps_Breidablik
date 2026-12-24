@@ -2054,7 +2054,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         RunnableList result = super.startActivitySafely(v, intent, item);
         if (shouldShowHomeBehindDesktop()) {
             Runnable endAction = () -> {
-                closeOpenViews();
+                if (areDesktopTasksVisible()) {
+                    closeOpenViews();
+                }
+                closeAppDrawerBehindDesktop();
             };
             if (result != null) {
                 result.add(endAction);
@@ -2988,7 +2991,14 @@ public class Launcher extends StatefulActivity<LauncherState>
         // If Launcher is in a mode where it can show behind desktop windows, dismiss AllApps when
         // another window becomes top-most to keep the background clear. In other cases,
         // AllApps is kept in the back stack so users can return to it via back navigation.
-        if (shouldShowHomeBehindDesktop() && !isTopResumed && isInState(ALL_APPS)) {
+        if (!isTopResumed) {
+            closeAppDrawerBehindDesktop();
+        }
+    }
+
+    private void closeAppDrawerBehindDesktop() {
+        // Fullscreen apps cover home, and their launch animation still needs the drawer.
+        if (shouldShowHomeBehindDesktop() && areDesktopTasksVisible() && isInState(ALL_APPS)) {
             getStateManager().goToState(NORMAL);
         }
     }

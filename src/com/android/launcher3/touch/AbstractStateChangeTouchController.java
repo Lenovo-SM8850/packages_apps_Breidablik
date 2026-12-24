@@ -115,7 +115,8 @@ public abstract class AbstractStateChangeTouchController
             } else {
                 directionsToDetectScroll = getSwipeDirection();
                 boolean ignoreWhenShownBehindDesktop = !mLauncher.isTopResumedActivity()
-                        && mLauncher.shouldShowHomeBehindDesktop();
+                        && mLauncher.shouldShowHomeBehindDesktop()
+                        && mLauncher.areDesktopTasksVisible();
                 boolean ignoreMouseScroll = ev.getSource() == InputDevice.SOURCE_MOUSE
                         && !isTrackpadScroll(ev) && !isTrackpadMultiFingerSwipe(ev)
                         && shouldEnableMouseInteractionChanges(
