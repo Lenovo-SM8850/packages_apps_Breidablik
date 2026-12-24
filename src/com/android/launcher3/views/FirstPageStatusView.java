@@ -41,8 +41,12 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.CheckLongPressHelper;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.pageindicators.PageIndicatorDots;
+import com.android.launcher3.popup.PopupCategory;
 import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
@@ -231,7 +235,7 @@ public class FirstPageStatusView extends FrameLayout
     /**
      * Opens the At a Glance menu if the given position, in drag layer coordinates, is on this view.
      */
-    public boolean showOptionsAt(float x, float y) {
+    private boolean showOptionsAt(float x, float y) {
         if (mLauncher == null) {
             return false;
         }
@@ -240,13 +244,28 @@ public class FirstPageStatusView extends FrameLayout
         if (!bounds.contains((int) x, (int) y)) {
             return false;
         }
-        List<PopupData> options = WorkspaceLongPressOptions.getAll(mLauncher).stream()
+        List<PopupData> options = new ArrayList<>();
+        if (Utilities.isWorkspaceEditAllowed(mLauncher)) {
+            options.add(createRemoveOption());
+        }
+        WorkspaceLongPressOptions.getAll(mLauncher).stream()
                 .filter(option -> option.getLabelResId() == R.string.settings_button_text)
                 .map(FirstPageStatusView::closeMenuOnClick)
-                .toList();
+                .forEach(options::add);
         Rect target = new Rect((int) x, (int) y, (int) x, (int) y);
         target.inset(-20, -20);
         return PopupContainer.Companion.showForMenuItems(mLauncher, this, options, target) != null;
+    }
+
+    /** Turns At a Glance off, as its switch in the home settings does. */
+    private static PopupData createRemoveOption() {
+        return new PopupData(R.drawable.ic_remove_no_shadow, R.string.remove_system_shortcut_label,
+                PopupCategory.SYSTEM_SHORTCUT_FIXED, LauncherEvent.IGNORE,
+                (activityContext, itemInfo, view) -> {
+            AbstractFloatingView.closeAllOpenViews(activityContext);
+            LauncherPrefs.get(view.getContext()).put(LauncherPrefs.SHOW_AT_A_GLANCE, false);
+            return Unit.INSTANCE;
+        });
     }
 
     /** The workspace options leave closing to the menu they were made for. */
