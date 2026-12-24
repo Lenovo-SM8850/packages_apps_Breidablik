@@ -133,7 +133,8 @@ class AppPairIcon :
 
     /** Updates the accessibility title with a formatted string template. */
     fun updateAccessibilityTitle() {
-        val a11yTitle = info.formatTitle(context, R.string.app_pair_name_format)
+        val apps = info.formatTitle(context, R.string.app_pair_name_format)
+        val a11yTitle = if (info.hasCustomTitle) "${info.title}, $apps" else apps
         contentDescription =
             if (info.shouldReportDisabled(context)) {
                 context.getString(R.string.disabled_app_label, a11yTitle)

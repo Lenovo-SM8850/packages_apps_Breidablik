@@ -39,11 +39,13 @@ import com.android.launcher3.SecondaryDropTarget
 import com.android.launcher3.Utilities
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
 import com.android.launcher3.allapps.PrivateProfileManager
+import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.homescreenfiles.HomeScreenFilesRenameDialogFactory
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
 import com.android.launcher3.homescreenfiles.homeScreenFile
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
@@ -54,6 +56,7 @@ import com.android.launcher3.util.ApiWrapper
 import com.android.launcher3.util.PackageManagerHelper
 import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.views.Dialog
 import com.android.launcher3.views.Snackbar
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.wm.shell.shared.bubbles.logging.EntryPoint
@@ -88,9 +91,26 @@ object FolderSystemShortcuts : PopupDataMapper {
 
 object AppPairSystemShortcuts : PopupDataMapper {
 
+    private val renamePopupData =
+        PopupData(
+            iconResId = R.drawable.ic_home_screen_files_context_menu_rename,
+            labelResId = R.string.rename_app_label,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+        ) { activityContext: ActivityContext, itemInfo: ItemInfo, view: View ->
+            if (itemInfo is AppPairInfo) {
+                AbstractFloatingView.closeAllOpenViews(activityContext)
+                val viewModel =
+                    AppPairRenameDialogViewModel(activityContext, itemInfo, view as? AppPairIcon)
+                Dialog(activityContext, viewModel).show()
+            }
+        }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? =
-        if (itemInfo.itemType == ITEM_TYPE_APP_GROUP) listOf(PopupDataSource.removePopupData)
-        else null
+        if (itemInfo.itemType == ITEM_TYPE_APP_GROUP) {
+            listOf(PopupDataSource.removePopupData, renamePopupData)
+        } else {
+            null
+        }
 }
 
 object AppWidgetSystemShortcuts : PopupDataMapper {

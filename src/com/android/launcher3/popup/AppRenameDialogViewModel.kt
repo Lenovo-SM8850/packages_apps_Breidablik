@@ -32,7 +32,14 @@ class AppRenameDialogViewModel(
 ) :
     DialogViewModel<AppRenameDialogViewModel>(
         title = activityContext.asContext().getString(R.string.rename_app_title),
-        content = { viewModel -> AppRenameDialogView(viewModel) },
+        content = { viewModel ->
+            ResettableRenameView(
+                viewModel = viewModel,
+                name = viewModel.name,
+                maxLength = MAX_APP_NAME_LENGTH,
+                onReset = if (viewModel.canReset) viewModel::resetToOriginalName else null,
+            )
+        },
         neutralButton =
             activityContext
                 .asContext()
@@ -112,19 +119,29 @@ class AppRenameDialogViewModel(
     }
 }
 
+/**
+ * Name field with a button below it that brings back the original name.
+ *
+ * @param onReset null if the name is the original one, which leaves out the button.
+ */
 @Composable
-private fun DialogScope.AppRenameDialogView(viewModel: AppRenameDialogViewModel) {
+internal fun <T : DialogViewModel<T>> DialogScope.ResettableRenameView(
+    viewModel: T,
+    name: MutableStateFlow<TextFieldValue>,
+    maxLength: Int,
+    onReset: (() -> Unit)?,
+) {
     Column {
         RenameDialogView(
             viewModel = viewModel,
-            name = viewModel.name,
+            name = name,
             selectUntilExtension = false,
-            maxLength = AppRenameDialogViewModel.MAX_APP_NAME_LENGTH,
+            maxLength = maxLength,
         )
-        if (viewModel.canReset) {
+        if (onReset != null) {
             TextButton(
                 onClick = {
-                    viewModel.resetToOriginalName()
+                    onReset()
                     dismiss(animate = true)
                 }
             ) {

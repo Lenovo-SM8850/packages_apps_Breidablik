@@ -363,6 +363,7 @@
     <!-- Rename app shortcut -->
     <string name="rename_app_label">Rename</string>
     <string name="rename_app_title">Rename app</string>
+    <string name="rename_app_pair_title">Rename app pair</string>
     <string name="rename_app_reset">Reset</string>
 
     <!-- Custom icon -->

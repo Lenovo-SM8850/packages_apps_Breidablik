@@ -23,6 +23,7 @@ import com.android.launcher3.LauncherSettings.Favorites.DESKTOP_ICON_FLAG
 import com.android.launcher3.R
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.logger.LauncherAtom
+import com.android.launcher3.util.ContentWriter
 import com.android.launcher3.util.window.WindowManagerProxy.MIN_TABLET_WIDTH
 import com.android.launcher3.views.ActivityContext
 
@@ -40,6 +41,9 @@ class AppPairInfo() : CollectionInfo() {
 
         private const val SHAPE_MASK = 0xFFFF
 
+        /** Bit of [options]: the user chose the title, so it does not follow the app names. */
+        private const val FLAG_CUSTOM_TITLE = 0x1
+
         @JvmStatic fun hasValidItemCount(count: Int) = count in MIN_ITEMS..MAX_ITEMS
 
         /** A pair starts on any display, a larger group only on a large one. */
@@ -49,6 +53,12 @@ class AppPairInfo() : CollectionInfo() {
     }
 
     private var contents = mutableListOf<WorkspaceItemInfo>()
+
+    /** The stored options of this app pair. */
+    var options = 0
+
+    val hasCustomTitle: Boolean
+        get() = options and FLAG_CUSTOM_TITLE != 0 && !title.isNullOrBlank()
 
     init {
         itemType = LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
@@ -62,6 +72,7 @@ class AppPairInfo() : CollectionInfo() {
     /** Creates a new AppPairInfo that is a copy of the provided one. */
     constructor(appPairInfo: AppPairInfo) : this() {
         contents = appPairInfo.contents.toMutableList()
+        options = appPairInfo.options
         copyFrom(appPairInfo)
     }
 
@@ -143,7 +154,24 @@ class AppPairInfo() : CollectionInfo() {
         return context.getString(pattern, getFirstApp().title, remaining)
     }
 
+    /** Sets the title that the user chose, or goes back to the app names if it is null. */
+    fun setCustomTitle(context: Context, customTitle: String?) {
+        if (customTitle != null) {
+            options = options or FLAG_CUSTOM_TITLE
+            title = customTitle
+        } else {
+            options = options and FLAG_CUSTOM_TITLE.inv()
+            generateTitle(context)
+        }
+    }
+
+    override fun onAddToDatabase(writer: ContentWriter) {
+        super.onAddToDatabase(writer)
+        writer.put(LauncherSettings.Favorites.OPTIONS, options)
+    }
+
     fun generateTitle(context: Context): CharSequence? {
+        if (hasCustomTitle) return title
         title =
             contents
                 .map { it.title?.toString().orEmpty() }

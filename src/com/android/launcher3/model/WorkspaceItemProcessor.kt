@@ -525,6 +525,7 @@ class WorkspaceItemProcessor(
         } else {
             // An app pair may be inside another folder, so it needs to preserve rank information.
             collection.rank = c.rank
+            (collection as? AppPairInfo)?.options = c.options
         }
 
         c.markRestored()
