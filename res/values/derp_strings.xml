@@ -386,6 +386,12 @@
     <string name="folder_popup_title">Pop-up folders</string>
     <string name="folder_popup_summary">Open folders in the center of the screen</string>
 
+    <!-- Fill empty spaces -->
+    <string name="fill_empty_cells_title">Fill empty spaces</string>
+    <string name="fill_empty_cells_summary">Move icons up when a space on the page becomes empty</string>
+    <string name="fill_empty_cells_warning">Icons on every home page will move to fill empty spaces. Widgets stay where they are.</string>
+    <string name="fill_empty_cells_unavailable">Not available with free layout</string>
+
     <!-- Dock icon count -->
     <string name="hotseat_icons_title">Dock icons</string>
     <string name="hotseat_icons_default">Same as grid</string>

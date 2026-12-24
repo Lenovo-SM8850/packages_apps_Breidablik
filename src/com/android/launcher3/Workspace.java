@@ -50,6 +50,8 @@ import static com.android.launcher3.config.FeatureFlags.FOLDABLE_SINGLE_PAGE;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_HOME;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPELEFT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPERIGHT;
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 
 import static java.util.Objects.requireNonNull;
 
@@ -74,6 +76,7 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.util.ArraySet;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.SparseArray;
@@ -104,6 +107,7 @@ import com.android.launcher3.celllayout.CellInfo;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.celllayout.CellPosMapper;
 import com.android.launcher3.celllayout.CellPosMapper.CellPos;
+import com.android.launcher3.celllayout.PageCompactor;
 import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dragndrop.BaseItemDragListener;
 import com.android.launcher3.dragndrop.DragController;
@@ -152,6 +156,7 @@ import com.android.launcher3.util.CellAndSpan;
 import com.android.launcher3.util.GestureActions;
 import com.android.launcher3.util.EdgeEffectCompat;
 import com.android.launcher3.util.Executors;
+import com.android.launcher3.util.GridOccupancy;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.IntSparseArrayMap;
@@ -232,6 +237,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Thunk
     boolean mDeferRemoveExtraEmptyScreen = false;
+
+    private static final int COMPACT_RETRY_DELAY_MS = 300;
+
+    /** Home pages which may have a new gap, until the launcher is idle. */
+    private final ArraySet<CellLayout> mPagesToCompact = new ArraySet<>();
+    private final Runnable mCompactPagesRunnable = this::compactPagesAfterModel;
+    private final OnHierarchyChangeListener mPageContentListener = new OnHierarchyChangeListener() {
+        @Override
+        public void onChildViewAdded(View parent, View child) {
+            compactPageWhenIdle((CellLayout) parent.getParent());
+        }
+
+        @Override
+        public void onChildViewRemoved(View parent, View child) {
+            compactPageWhenIdle((CellLayout) parent.getParent());
+        }
+    };
 
     /**
      * CellInfo for the cell that is currently being dragged
@@ -604,6 +626,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     ? dragObject.dragView.getContentViewParent().getParent()
                     : mDragInfo.cell.getParent().getParent());
             layout.markCellsAsUnoccupiedForView(mDragInfo.cell);
+            // A move within the page removes no view, so note the page the item leaves.
+            if (mDragInfo.container == CONTAINER_DESKTOP) {
+                compactPageWhenIdle(layout);
+            }
         }
 
         updateChildrenLayersEnabled();
@@ -869,6 +895,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     R.layout.workspace_screen, this, false /* attachToRoot */);
         }
         newScreen.setCellLayoutContainer(this);
+        newScreen.getShortcutsAndWidgets().setOnHierarchyChangeListener(mPageContentListener);
 
         cancelLoop();
         mWorkspaceScreens.put(screenId, newScreen);
@@ -4162,6 +4189,132 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             cell.setVisibility(VISIBLE);
         }
         mDragInfo = null;
+    }
+
+    /** Fills the empty cells of every home page once the launcher is idle. */
+    public void compactAllPages() {
+        mWorkspaceScreens.forEach(this::compactPageWhenIdle);
+    }
+
+    private void compactPageWhenIdle(CellLayout page) {
+        mPagesToCompact.add(page);
+        removeCallbacks(mCompactPagesRunnable);
+        post(mCompactPagesRunnable);
+    }
+
+    private void compactPagesAfterModel() {
+        // Round trip through the model thread, so that a reload or a new item already queued
+        // there is bound before the pages are read.
+        MODEL_EXECUTOR.execute(() -> MAIN_EXECUTOR.execute(this::compactPages));
+    }
+
+    private void compactPages() {
+        if (mPagesToCompact.isEmpty() || !isAttachedToWindow()) {
+            return;
+        }
+        Context context = getContext();
+        if (!LauncherPrefs.get(context).get(LauncherPrefs.FILL_EMPTY_CELLS)
+                || !Utilities.isWorkspaceEditAllowed(context)
+                || WorkspaceFreeMode.isEnabled(context)) {
+            mPagesToCompact.clear();
+            return;
+        }
+        if (!isIdleForCompaction()) {
+            removeCallbacks(mCompactPagesRunnable);
+            postDelayed(mCompactPagesRunnable, COMPACT_RETRY_DELAY_MS);
+            return;
+        }
+        for (CellLayout page : mPagesToCompact) {
+            int screenId = getCellLayoutId(page);
+            // Skips removed pages and the temporary drag pages.
+            if (screenId >= FIRST_SCREEN_ID) {
+                compactPage(page, screenId);
+            }
+        }
+        mPagesToCompact.clear();
+    }
+
+    private boolean isIdleForCompaction() {
+        return !mLauncher.isWorkspaceLocked()
+                && mLauncher.isInState(NORMAL)
+                && !mLauncher.getStateManager().isInTransition()
+                && !mIsSwitchingState
+                && !isPageInTransition()
+                && !mLauncher.isTouchInProgress()
+                && !mDragController.isDragging()
+                && mDragInfo == null
+                && mLauncher.getDragLayer().getAnimatedView() == null
+                // Open folders, popups and the undo snackbar.
+                && AbstractFloatingView.getTopOpenViewWithType(mLauncher,
+                        AbstractFloatingView.TYPE_TOUCH_CONTROLLER_NO_INTERCEPT) == null;
+    }
+
+    /** Moves the views and the database rows of one page together, or neither. */
+    private void compactPage(CellLayout page, int screenId) {
+        ShortcutAndWidgetContainer container = page.getShortcutsAndWidgets();
+        GridOccupancy blocked = new GridOccupancy(page.getCountX(), page.getCountY());
+        List<View> views = new ArrayList<>();
+        List<PageCompactor.Cell> cells = new ArrayList<>();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+            if (isMovableByCompaction(child, lp)) {
+                views.add(child);
+                cells.add(new PageCompactor.Cell(lp.getCellX(), lp.getCellY()));
+            } else {
+                blocked.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, true);
+            }
+        }
+
+        // Unless the page mirrors its columns, reading order starts at the right in RTL.
+        boolean rtl = Utilities.isRtl(getResources()) && !container.invertLayoutHorizontally();
+        List<PageCompactor.Move> moves = PageCompactor.compact(
+                cells, blocked, page.getCountX(), page.getCountY(), rtl);
+        if (moves == null) {
+            Log.e(TAG, "Not filling empty cells, items overlap on screen " + screenId);
+            return;
+        }
+        if (moves.isEmpty()) {
+            return;
+        }
+
+        int moved = 0;
+        for (PageCompactor.Move move : moves) {
+            if (!page.animateChildToPosition(views.get(move.getIndex()), move.getX(), move.getY(),
+                    CellLayout.REORDER_ANIMATION_DURATION, 0, true, true)) {
+                break;
+            }
+            moved++;
+        }
+        if (moved != moves.size()) {
+            Log.e(TAG, "Not filling empty cells, a move was refused on screen " + screenId);
+            for (int i = moved - 1; i >= 0; i--) {
+                int index = moves.get(i).getIndex();
+                page.animateChildToPosition(views.get(index), cells.get(index).getX(),
+                        cells.get(index).getY(), CellLayout.REORDER_ANIMATION_DURATION, 0,
+                        true, true);
+            }
+            return;
+        }
+
+        List<ItemInfo> items = new ArrayList<>();
+        for (PageCompactor.Move move : moves) {
+            ItemInfo info = (ItemInfo) views.get(move.getIndex()).getTag();
+            info.cellX = move.getX();
+            info.cellY = move.getY();
+            items.add(info);
+        }
+        mLauncher.getModelWriter().moveItemsInDatabase(items, CONTAINER_DESKTOP, screenId);
+    }
+
+    private boolean isMovableByCompaction(View view, CellLayoutLayoutParams lp) {
+        return view instanceof Reorderable
+                && view.getTag() instanceof ItemInfo info
+                && (info instanceof WorkspaceItemInfo || info instanceof FolderInfo
+                        || info instanceof AppPairInfo)
+                && info.container == CONTAINER_DESKTOP
+                && info.spanX == 1 && info.spanY == 1
+                && lp.cellHSpan == 1 && lp.cellVSpan == 1;
     }
 
     /**

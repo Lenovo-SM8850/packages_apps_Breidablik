@@ -24,6 +24,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import androidx.preference.Preference;
+import androidx.preference.TwoStatePreference;
 
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
@@ -62,12 +63,39 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             if (LauncherPrefs.ENABLE_MINUS_ONE.getSharedPrefKey().equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(), SEARCH_PACKAGE);
             }
+            if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(preference.getKey())) {
+                updateFillEmptyCells(preference, WorkspaceFreeMode.isEnabled(getContext()));
+                preference.setOnPreferenceChangeListener((pref, newValue) -> {
+                    if (!Boolean.TRUE.equals(newValue)) {
+                        return true;
+                    }
+                    Context context = getContext();
+                    if (context == null) {
+                        return false;
+                    }
+                    new AlertDialog.Builder(context)
+                            .setTitle(R.string.fill_empty_cells_title)
+                            .setMessage(R.string.fill_empty_cells_warning)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok,
+                                    (dialog, which) ->
+                                            ((TwoStatePreference) pref).setChecked(true))
+                            .show();
+                    return false;
+                });
+                return true;
+            }
             if (WorkspaceFreeMode.PREF_KEY.equals(preference.getKey())) {
                 preference.setOnPreferenceChangeListener((pref, newValue) -> {
                     boolean enabled = Boolean.TRUE.equals(newValue);
                     Context app = getContext().getApplicationContext();
                     LauncherPrefs.get(app).putSync(
                             LauncherPrefs.WORKSPACE_FREE_MODE.to(enabled));
+                    Preference fillEmptyCells = findPreference(
+                            LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey());
+                    if (fillEmptyCells != null) {
+                        updateFillEmptyCells(fillEmptyCells, enabled);
+                    }
                     MODEL_EXECUTOR.execute(() -> {
                         LauncherAppState.getInstance(app).getModel()
                                 .getModelDbController().switchActiveStore();
@@ -97,6 +125,13 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                 return true;
             }
             return super.initPreference(preference);
+        }
+
+        private void updateFillEmptyCells(Preference preference, boolean freeLayout) {
+            preference.setEnabled(!freeLayout);
+            preference.setSummary(freeLayout
+                    ? R.string.fill_empty_cells_unavailable
+                    : R.string.fill_empty_cells_summary);
         }
 
         private void clearFreeLayoutStore(Context context) {

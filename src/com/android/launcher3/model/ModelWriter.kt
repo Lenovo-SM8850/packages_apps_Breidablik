@@ -121,8 +121,12 @@ open class ModelWriter(
                     }
                 }
 
-            items.zip(contentValues).forEach { (item, value) ->
-                model.modelDbController.update(value, itemIdMatch(item.id), null)
+            // All or none: a partly written batch can leave two items on one cell.
+            model.modelDbController.newTransaction().use { t ->
+                items.zip(contentValues).forEach { (item, value) ->
+                    model.modelDbController.update(value, itemIdMatch(item.id), null)
+                }
+                t.commit()
             }
             bgDataModel.updateItems(items, modificationSource)
         }

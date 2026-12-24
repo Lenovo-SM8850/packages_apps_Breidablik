@@ -411,6 +411,12 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     private final LauncherPrefChangeListener mLayoutPreferenceChangedListener = key -> recreate();
 
+    private final LauncherPrefChangeListener mFillEmptyCellsListener = key -> {
+        if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(key)) {
+            mWorkspace.compactAllPages();
+        }
+    };
+
     private StartupLatencyLogger mStartupLatencyLogger;
 
     protected WallpaperThemeManager mWallpaperThemeManager;
@@ -444,6 +450,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 SMARTSPACER_ENABLED,
                 SHOW_AT_A_GLANCE,
                 SHOW_SEARCH_BAR);
+        LauncherPrefs.get(this).addListener(mFillEmptyCellsListener,
+                LauncherPrefs.FILL_EMPTY_CELLS);
         mAccessibilityDelegate = createAccessibilityDelegate();
 
         initDragController();
@@ -1669,6 +1677,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 SMARTSPACER_ENABLED,
                 SHOW_AT_A_GLANCE,
                 SHOW_SEARCH_BAR);
+        LauncherPrefs.get(this).removeListener(mFillEmptyCellsListener,
+                LauncherPrefs.FILL_EMPTY_CELLS);
 
         mAppWidgetHolder.stopListening();
         mAppWidgetHolder.destroy();
@@ -2292,7 +2302,9 @@ public class Launcher extends StatefulActivity<LauncherState>
      * <p>
      * Implementation of the method from LauncherModel.Callbacks.
      */
-    public void finishBindingItems(IntSet pagesBoundFirst) {}
+    public void finishBindingItems(IntSet pagesBoundFirst) {
+        mWorkspace.compactAllPages();
+    }
 
     private boolean canAnimatePageChange() {
         if (mDragController.isDragging()) {

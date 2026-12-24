@@ -31,6 +31,13 @@
             android:summaryOff="@string/settings_lock_layout_summary_off" />
 
         <SwitchPreferenceCompat
+            android:key="pref_fill_empty_cells"
+            android:title="@string/fill_empty_cells_title"
+            android:summary="@string/fill_empty_cells_summary"
+            android:defaultValue="false"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="pref_workspace_free_mode"
             android:persistent="true"
