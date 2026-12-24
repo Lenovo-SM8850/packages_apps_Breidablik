@@ -24,6 +24,7 @@ import static com.android.launcher3.LauncherPrefs.GRID_NAME;
 import static com.android.launcher3.LauncherPrefs.NON_FIXED_LANDSCAPE_GRID_NAME;
 import static com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+import static com.android.launcher3.util.Executors.THREAD_POOL_EXECUTOR;
 import static com.android.launcher3.widget.LauncherWidgetHolder.APPWIDGET_HOST_ID;
 
 import android.app.WallpaperColors;
@@ -119,7 +120,8 @@ public class PreviewSurfaceRenderer {
 
     private int[] mSeedColorList;
     private int mThemeStyle = -1;
-    private ColorsOverride mColorsOverride;
+    private int mRenderGeneration;
+    private volatile CompletableFuture<View> mRenderResult = new CompletableFuture<>();
 
     public PreviewSurfaceRenderer(Context context, RunnableList lifecycleTracker, Bundle bundle,
             int callingPid, boolean skipAnimations) throws Exception {
@@ -218,6 +220,7 @@ public class PreviewSurfaceRenderer {
 
     private void destroy() {
         mDestroyed = true;
+        mRenderResult.cancel(false);
         if (mSurfacePackage != null) {
             mSurfacePackage.release();
             mSurfacePackage = null;
@@ -236,8 +239,7 @@ public class PreviewSurfaceRenderer {
      * Generates the preview in background and returns the generated view
      */
     public CompletableFuture<View> loadAsync() {
-        LauncherPreviewRenderer renderer = mCurrentRenderer;
-        return renderer != null ? renderer.initialRender : CompletableFuture.completedFuture(null);
+        return mRenderResult;
     }
 
     /**
@@ -258,8 +260,9 @@ public class PreviewSurfaceRenderer {
      * @param bundle Bundle with an int array of color ids and an int array of overriding colors.
      */
     public void previewColor(Bundle bundle) {
-        if (!updateColorOverrides(bundle)) return;
-        MAIN_EXECUTOR.execute(this::recreatePreviewRenderer);
+        MAIN_EXECUTOR.execute(() -> {
+            if (!mDestroyed && updateColorOverrides(bundle)) recreatePreviewRenderer();
+        });
     }
 
     /**
@@ -320,6 +323,9 @@ public class PreviewSurfaceRenderer {
                 configuration.uiMode |= UI_MODE_NIGHT_NO;
             }
             context.applyOverrideConfiguration(configuration);
+        } else {
+            // Keep preview color loaders off the resources shared with other renderers.
+            context.applyOverrideConfiguration(new Configuration());
         }
 
         final int themeRes = mWallpaperColors == null
@@ -328,33 +334,61 @@ public class PreviewSurfaceRenderer {
 
         LocalColorExtractor localColorExtractor = mAppComponent.getLocalColorExtractor();
 
-        if (mSeedColorList != null) {
-            mColorsOverride = localColorExtractor
-                    .applyColorOverlay(context, mSeedColorList, mThemeStyle);
-        } else if (mPreviewColorOverride != null) {
-            mColorsOverride = localColorExtractor
-                    .applyColorsOverride(context, mPreviewColorOverride);
-        } else if (mWallpaperColors != null) {
-            mColorsOverride = localColorExtractor
-                    .applyColorsOverride(context, mWallpaperColors);
+        int generation = ++mRenderGeneration;
+        // A bitmap caller waiting on a superseded request still needs the latest view.
+        if (mRenderResult.isDone()) mRenderResult = new CompletableFuture<>();
+        int[] seeds = mSeedColorList;
+        int style = mThemeStyle;
+        SparseIntArray overrides = mPreviewColorOverride;
+        CompletableFuture<ColorsOverride> palette;
+        if (seeds == null && overrides == null && mWallpaperColors == null) {
+            palette = CompletableFuture.completedFuture(null);
         } else {
-            mColorsOverride = null;
+            palette = CompletableFuture.supplyAsync(() -> {
+                if (seeds != null) {
+                    return localColorExtractor.applyColorOverlay(context, seeds, style);
+                }
+                if (overrides != null) {
+                    return localColorExtractor.applyColorsOverride(context, overrides);
+                }
+                return localColorExtractor.applyColorsOverride(context, mWallpaperColors);
+            }, THREAD_POOL_EXECUTOR);
         }
+        Future<?> unused = palette.thenComposeAsync(colors -> {
+            if (mDestroyed || generation != mRenderGeneration) {
+                return CompletableFuture.<View>completedFuture(null);
+            }
+            return createRenderer(context, themeRes, colors, generation);
+        }, MAIN_EXECUTOR).whenCompleteAsync((view, error) -> {
+            if (mDestroyed || generation != mRenderGeneration) return;
+            if (error != null) {
+                mRenderResult.completeExceptionally(error);
+            } else {
+                mRenderResult.complete(view);
+            }
+        }, MAIN_EXECUTOR);
+    }
 
+    @UiThread
+    private CompletableFuture<View> createRenderer(ContextThemeWrapper context, int themeRes,
+            @Nullable ColorsOverride colors, int generation) {
         final LauncherPreviewRenderer oldRenderer = mCurrentRenderer;
         LauncherPreviewRenderer renderer = new LauncherPreviewRenderer(
                 context, mWorkspacePageId,
-                mColorsOverride, mAppComponent.getModel(), themeRes);
+                colors, mAppComponent.getModel(), themeRes);
         renderer.hideBottomRow(mHideQsb);
 
-        CompletableFuture<Void> renderTask = renderer.initialRender
-                .thenAcceptAsync(this::setContentRoot, MAIN_EXECUTOR);
+        CompletableFuture<View> renderTask = renderer.initialRender.thenApplyAsync(view -> {
+            if (!mDestroyed && generation == mRenderGeneration) setContentRoot(view);
+            return view;
+        }, MAIN_EXECUTOR);
         if (oldRenderer != null) {
             Future<?> unused = CompletableFuture.anyOf(renderTask)
                     .completeOnTimeout(null, 10, TimeUnit.SECONDS)
                     .thenRunAsync(oldRenderer::onViewDestroyed, MAIN_EXECUTOR);
         }
         mCurrentRenderer = renderer;
+        return renderTask;
     }
 
     private void setContentRoot(View view) {

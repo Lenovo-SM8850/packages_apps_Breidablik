@@ -21,6 +21,8 @@ import com.android.launcher3.model.ModelDelegate
 import com.android.launcher3.model.QuickstepModelDelegate
 import com.android.launcher3.util.BaseDefaultsValueProvider
 import com.android.launcher3.util.DefaultsValueProvider
+import com.android.launcher3.widget.LocalColorExtractor
+import com.android.launcher3.widget.SystemColorExtractor
 import com.android.quickstep.QuickstepProcessInitializer
 import dagger.Binds
 import dagger.Module
@@ -31,6 +33,8 @@ import dagger.Module
  */
 @Module
 abstract class AppModule {
+
+    @Binds abstract fun bindLocalColorExtractor(impl: SystemColorExtractor): LocalColorExtractor
 
     @Binds abstract fun bindModelDelegate(impl: QuickstepModelDelegate): ModelDelegate
 
