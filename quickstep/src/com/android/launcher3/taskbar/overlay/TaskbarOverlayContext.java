@@ -133,6 +133,11 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     }
 
     @Override
+    public boolean supportsDrawerFolders() {
+        return true;
+    }
+
+    @Override
     public TaskbarDragController getDragController() {
         return mDragController;
     }

@@ -34,6 +34,7 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.*
 import com.android.launcher3.Utilities
+import com.android.launcher3.allapps.folders.DrawerFolderStore
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.Companion.newInstance
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError
@@ -531,6 +532,7 @@ class RestoreDbTask {
             FileLog.d(TAG, "restore initiated from backup: DeviceGridState=$deviceGridState")
             LauncherPrefs.get(context)
                 .putSync(
+                    DrawerFolderStore.RELINK_PENDING.to(true),
                     LauncherPrefs.RESTORE_DEVICE.to(deviceGridState.deviceType),
                     LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE.to(true),
                 )

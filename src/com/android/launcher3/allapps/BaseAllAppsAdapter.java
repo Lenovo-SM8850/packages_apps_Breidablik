@@ -25,6 +25,7 @@ import static com.android.launcher3.allapps.SectionDecorationInfo.ROUND_TOP_RIGH
 import static com.android.launcher3.allapps.UserProfileManager.STATE_DISABLED;
 import static com.android.launcher3.allapps.UserProfileManager.STATE_ENABLED;
 
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -45,7 +46,10 @@ import com.android.launcher3.R;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.model.data.AppInfo;
+import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
+import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.touch.CustomActionsListener;
@@ -191,8 +195,13 @@ public abstract class BaseAllAppsAdapter
                 if (folderInfo == null || other.folderInfo == null) {
                     return folderInfo == other.folderInfo;
                 }
-                return java.util.Objects.equals(folderInfo.title, other.folderInfo.title)
-                        && folderInfo.getContents().size() == other.folderInfo.getContents().size();
+                if (folderInfo instanceof DrawerFolderInfo folder) {
+                    return other.folderInfo instanceof DrawerFolderInfo otherFolder
+                            && folder.getFolderId().equals(otherFolder.getFolderId());
+                }
+                // Category folders are told apart by their name.
+                return !(other.folderInfo instanceof DrawerFolderInfo)
+                        && java.util.Objects.equals(folderInfo.title, other.folderInfo.title);
             }
             if (viewType == VIEW_TYPE_SEARCH_SECTION_TITLE) {
                 return titleRes == other.titleRes;
@@ -209,7 +218,36 @@ public abstract class BaseAllAppsAdapter
          * as well. Returning true will prevent redrawing of thee item.
          */
         public boolean isContentSame(AdapterItem other) {
+            if (folderInfo != null && other.folderInfo != null) {
+                return isFolderContentSame(folderInfo, other.folderInfo);
+            }
             return itemInfo == null && other.itemInfo == null;
+        }
+
+        private static boolean isFolderContentSame(FolderInfo folder, FolderInfo other) {
+            java.util.List<ItemInfo> apps = folder.getContents();
+            java.util.List<ItemInfo> otherApps = other.getContents();
+            if (!TextUtils.equals(folder.title, other.title)
+                    || folder.getColorIndex() != other.getColorIndex()
+                    || apps.size() != otherApps.size()) {
+                return false;
+            }
+            for (int i = 0; i < apps.size(); i++) {
+                // The apps are copies made for each rebuild, so compare what their icons show.
+                ItemInfoWithIcon app = (ItemInfoWithIcon) apps.get(i);
+                ItemInfoWithIcon otherApp = (ItemInfoWithIcon) otherApps.get(i);
+                if (!java.util.Objects.equals(app.user, otherApp.user)
+                        || !java.util.Objects.equals(
+                                app.getTargetComponent(), otherApp.getTargetComponent())
+                        || !TextUtils.equals(app.title, otherApp.title)
+                        || !java.util.Objects.equals(app.bitmap, otherApp.bitmap)
+                        // Includes the archived, suspended and paused states.
+                        || app.runtimeStatusFlags != otherApp.runtimeStatusFlags
+                        || app.getProgressLevel() != otherApp.getProgressLevel()) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         @Nullable
@@ -320,7 +358,11 @@ public abstract class BaseAllAppsAdapter
                 FrameLayout fl = new FrameLayout(mActivityContext.asContext());
                 ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                        AppDrawerStyle.isHorizontalList(getDrawerStyle())
+                                ? ViewGroup.LayoutParams.WRAP_CONTENT
+                                // As high as an app, for equal rows with and without folders.
+                                : mActivityContext.getDeviceProfile().getAllAppsProfile()
+                                        .getCellHeightPx());
                 fl.setLayoutParams(lp);
                 return new ViewHolder(fl);
             case VIEW_TYPE_SEARCH_SECTION_TITLE:

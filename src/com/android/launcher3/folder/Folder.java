@@ -105,6 +105,7 @@ import com.android.launcher3.logger.LauncherAtom.FromState;
 import com.android.launcher3.logger.LauncherAtom.ToState;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.StatsLogger;
+import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
@@ -486,7 +487,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (dragObject.dragSource != this) {
             return;
         }
-        if (isInAppDrawer()) close(true);
+        if (isInAppDrawer()) {
+            close(true);
+            // Only a copy goes to the home screen, so the app stays in the folder. The flag keeps
+            // the dragged view bound while the folder closes.
+            mIsDragInProgress = true;
+            mItemAddedBackToSelfViaIcon = false;
+            return;
+        }
         mIsDragInProgress = true;
         mContent.removeItem(mCurrentDragView);
         mItemsInvalidated = true;
@@ -521,6 +529,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             Log.d(TAG, "onBackKey newTitle=" + newTitle);
         }
         mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
+        // An app list folder gets the automatic name back in place of an emptied one.
+        if (mInfo instanceof DrawerFolderInfo && !TextUtils.isEmpty(mInfo.title)) {
+            newTitle = mInfo.title.toString();
+            mFolderName.setText(newTitle);
+        }
         mFolderIcon.onTitleChanged(newTitle);
 
         if (TextUtils.isEmpty(mInfo.title)) {
@@ -1249,12 +1262,20 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public void onDropCompleted(final View target, final DragObject d,
             final boolean success) {
+        if (isInAppDrawer()) {
+            // Nothing left the folder, so there is nothing to return, delete or save.
+            mDeleteFolderOnDropCompleted = false;
+            mIsDragInProgress = false;
+            mItemAddedBackToSelfViaIcon = false;
+            mCurrentDragView = null;
+            return;
+        }
         if (success) {
-            if (getItemCount() <= 1 && !isInAppDrawer()) {
+            if (getItemCount() <= 1) {
                 mDeleteFolderOnDropCompleted = true;
             }
             if (mDeleteFolderOnDropCompleted && !mItemAddedBackToSelfViaIcon
-                    && target != this && !isInAppDrawer()) {
+                    && target != this) {
                 replaceFolderWithFinalItem();
             }
         } else {
@@ -1317,6 +1338,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             if (verifier.updateRankAndPos(itemInfo, i)) {
                 items.add(itemInfo);
             }
+        }
+
+        // List folders have no rows in the home database, and no name suggestions.
+        if (isInAppDrawer()) {
+            return;
         }
 
         if (!items.isEmpty()) {

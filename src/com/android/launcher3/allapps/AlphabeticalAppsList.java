@@ -17,6 +17,7 @@ package com.android.launcher3.allapps;
 
 import static android.multiuser.Flags.enableMovingContentIntoPrivateSpace;
 
+import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_PRIVATESPACE;
 import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO;
 import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_MASK_PRIVATE_SPACE_HEADER;
@@ -38,11 +39,17 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.recyclerview.widget.DiffUtil;
 
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Flags;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
+import com.android.launcher3.allapps.folders.DrawerFolderResolver;
+import com.android.launcher3.allapps.folders.DrawerFolderStore;
+import com.android.launcher3.folder.Folder;
 import com.android.launcher3.model.data.AppInfo;
+import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.util.AppsListUtils;
@@ -120,10 +127,33 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     private Predicate<ItemInfo> mItemFilter;
     private final boolean mSortSections;
 
+    // Null if this list has no user folders.
+    @Nullable
+    private final DrawerFolderStore mFolderStore;
+    // Only the home screen list has drawer styles, so only it can be paged.
+    private final boolean mHasDrawerStyles;
+    // The open folder whose closing a rebuild waits for.
+    @Nullable
+    private Folder mAwaitedFolder;
+    private final Folder.OnFolderStateChangedListener mAwaitedFolderListener =
+            this::onAwaitedFolderStateChanged;
+
     public AlphabeticalAppsList(ActivityContext activityContext, @Nullable AllAppsStore appsStore,
             WorkProfileManager workProfileManager, PrivateProfileManager privateProfileManager) {
+        this(activityContext, appsStore, workProfileManager, privateProfileManager,
+                appsStore != null && activityContext.supportsDrawerFolders()
+                        ? DrawerFolderStore.INSTANCE.get(activityContext.asContext()) : null,
+                activityContext instanceof Launcher);
+    }
+
+    @VisibleForTesting
+    AlphabeticalAppsList(ActivityContext activityContext, @Nullable AllAppsStore appsStore,
+            WorkProfileManager workProfileManager, PrivateProfileManager privateProfileManager,
+            @Nullable DrawerFolderStore folderStore, boolean hasDrawerStyles) {
         mAllAppsStore = appsStore;
         mActivityContext = activityContext;
+        mFolderStore = folderStore;
+        mHasDrawerStyles = hasDrawerStyles;
 
         Context context = activityContext.asContext();
         mAppNameComparator = new AppInfoComparator(context);
@@ -246,6 +276,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                 mPrivateProviderManager.getAnimationRunning())) {
             return;
         }
+        if (waitForOpenFolder()) {
+            return;
+        }
         // Recategorize from the current installed set (Flowerpot refreshes intent matches).
         AppsListUtils.clearPackageInfoCache();
         // Sort the list of apps
@@ -290,6 +323,43 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         }
     }
 
+    /** An open list folder needs the icon it was opened from, so the rebuild waits for it. */
+    private boolean waitForOpenFolder() {
+        if (mAdapterItems.stream().noneMatch(
+                item -> item.viewType == BaseAllAppsAdapter.VIEW_TYPE_FOLDER)) {
+            return false;
+        }
+        // One that is closing still moves to its icon.
+        Folder folder = AbstractFloatingView.getAnyView(
+                mActivityContext, AbstractFloatingView.TYPE_FOLDER);
+        if (folder == null || folder.isClosed() || !folder.isInAppDrawer()) {
+            return false;
+        }
+        if (mAwaitedFolder != folder) {
+            if (mAwaitedFolder != null) {
+                mAwaitedFolder.removeOnFolderStateChangedListener(mAwaitedFolderListener);
+            }
+            mAwaitedFolder = folder;
+            folder.addOnFolderStateChangedListener(mAwaitedFolderListener);
+        }
+        return true;
+    }
+
+    private void onAwaitedFolderStateChanged(int state) {
+        if (state != Folder.STATE_CLOSED) {
+            return;
+        }
+        // Posted, as the folder is iterating over its listeners.
+        mActivityContext.getUiExecutor().post(() -> {
+            if (mAwaitedFolder == null) {
+                return;
+            }
+            mAwaitedFolder.removeOnFolderStateChangedListener(mAwaitedFolderListener);
+            mAwaitedFolder = null;
+            onAppsUpdated();
+        });
+    }
+
     /**
      * Updates the set of filtered apps with the current filter. At this point, we expect
      * mCachedSectionNames to have been calculated for the set of all apps in mApps.
@@ -321,13 +391,32 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                                     R.string.work_profile_edu_section), 0));
                     Log.d(TAG, "Adding FastScrollSection for work edu card.");
                 }
-                // DRAWER_LIST = true means list view, false means categorized folders
+                // DRAWER_LIST = true means list view, false means categorized folders.
+                // The paged drawer has no folders.
                 Context context = mActivityContext.asContext();
-                boolean useListViewModel = LauncherPrefs.DRAWER_LIST.get(context);
+                boolean paged = AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context));
+                boolean useListViewModel = !mActivityContext.supportsDrawerFolders()
+                        || LauncherPrefs.DRAWER_LIST.get(context)
+                        || paged;
+                List<AppInfo> apps = mApps;
+                int userFolderPosition = position;
+                if (mFolderStore != null && !(paged && mHasDrawerStyles)) {
+                    DrawerFolderResolver.Result result = mFolderStore.resolve(mApps);
+                    apps = result.getLoose();
+                    position = addUserFolders(result.getFolders(), position);
+                }
+                boolean hasUserFolders = position > userFolderPosition;
+                int firstAppSection = mFastScrollerSections.size();
                 if (useListViewModel) {
-                    position = addAppsWithSections(mApps, position);
+                    position = addAppsWithSections(apps, position);
                 } else {
-                    position = addAppsHybrid(mApps, position);
+                    position = addAppsHybrid(apps, position);
+                }
+                // The first letter jumps to the user folders, which have no entry of their own.
+                if (hasUserFolders && mFastScrollerSections.size() > firstAppSection) {
+                    mFastScrollerSections.set(firstAppSection, new FastScrollSectionInfo(
+                            mFastScrollerSections.get(firstAppSection).sectionName,
+                            userFolderPosition));
                 }
             }
             if (Flags.enablePrivateSpace()) {
@@ -516,6 +605,28 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         return position;
     }
 
+    private int addUserFolders(List<DrawerFolderResolver.Resolved> folders, int startPosition) {
+        int position = startPosition;
+        for (DrawerFolderResolver.Resolved resolved : folders) {
+            DrawerFolderInfo folderInfo =
+                    new DrawerFolderInfo(resolved.getFolder(), mFolderStore);
+            addCopies(folderInfo, resolved.getApps());
+            mAdapterItems.add(AdapterItem.asFolder(folderInfo));
+            position++;
+        }
+        return position;
+    }
+
+    /** List folders hold copies, so that folder code never changes the apps of the list. */
+    private static void addCopies(FolderInfo folderInfo, List<AppInfo> apps) {
+        for (AppInfo app : apps) {
+            AppInfo copy = new AppInfo(app);
+            copy.container = CONTAINER_ALL_APPS;
+            copy.rank = folderInfo.getContents().size();
+            folderInfo.add(copy);
+        }
+    }
+
     /**
      * Adds apps in hybrid mode: folders for categories with 2+ apps at the top,
      * individual apps below in regular list format.
@@ -537,9 +648,7 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             folderInfo.title = entry.getKey();
             folderInfo.container = ItemInfo.NO_ID; // Mark as app drawer folder
 
-            for (AppInfo app : entry.getValue()) {
-                folderInfo.add(app);
-            }
+            addCopies(folderInfo, entry.getValue());
 
             mAdapterItems.add(AdapterItem.asFolder(folderInfo));
             position++;

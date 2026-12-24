@@ -330,10 +330,10 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
 
     @Override
     public void onBackInvoked() {
-        AbstractFloatingView handleMenu =
-                getTopOpenViewWithType(mActivityContext, TYPE_OPTIONS_POPUP);
-        if (handleMenu != null) {
-            handleMenu.close(true);
+        AbstractFloatingView openView = getTopOpenViewWithType(mActivityContext,
+                TYPE_OPTIONS_POPUP | TYPE_ACTION_POPUP | TYPE_FOLDER);
+        if (openView != null) {
+            openView.onBackInvoked();
             post(this::animateSwipeToDismissProgressToStart);
         } else if (mAllAppsCallbacks.handleSearchBackInvoked()) {
             // We need to scale back taskbar all apps if we navigate back within search inside all

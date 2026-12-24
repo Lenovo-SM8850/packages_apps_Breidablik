@@ -84,6 +84,7 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
+import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.allapps.search.AllAppsSearchUiDelegate;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.config.FeatureFlags;
@@ -187,6 +188,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     @Nullable private PageIndicatorDots mOneUiPageIndicator;
     @Nullable private OneUiPagedAllAppsView mOneUiPagedView;
     private final Runnable mRefreshOneUiAppsRunnable = this::refreshOneUiApps;
+    private final Runnable mDrawerFoldersListener = this::onDrawerFoldersChanged;
     private boolean mRebindAdaptersAfterSearchAnimation;
     private int mNavBarScrimHeight = 0;
     private SearchRecyclerView mSearchRecyclerView;
@@ -259,6 +261,32 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         initContent();
 
         mSearchTransitionController = new SearchTransitionController(this);
+        if (mActivityContext.supportsDrawerFolders()) {
+            DrawerFolderStore folderStore = DrawerFolderStore.INSTANCE.get(context);
+            // The store outlives this view, unlike the apps store, so stop listening on detach.
+            ViewEx.registerLifecycleTask(this, () -> {
+                // The folders can have changed while this view was detached.
+                onDrawerFoldersChanged();
+                return folderStore.addListener(mDrawerFoldersListener);
+            });
+        }
+    }
+
+    /** Rebuilds the app lists and the paged pages, for changes the apps store does not report. */
+    private void rebuildAppLists() {
+        mAH.get(MAIN).mAppsList.onAppsUpdated();
+        mAH.get(WORK).mAppsList.onAppsUpdated();
+        refreshOneUiApps();
+    }
+
+    private void onDrawerFoldersChanged() {
+        removeCallbacks(mDrawerFoldersListener);
+        // The lists refuse to rebuild during the private space animation, so try again after it.
+        if (mPrivateProfileManager.getAnimationRunning()) {
+            postOnAnimation(mDrawerFoldersListener);
+            return;
+        }
+        rebuildAppLists();
     }
 
     /** Creates the delegate for initializing search. */
@@ -406,8 +434,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 layoutBelowSearchContainer(mHeader, false /* includeTabsMargin */);
             }
         } else if (LauncherPrefs.APP_DRAWER_SORT_MODE.getSharedPrefKey().equals(key)) {
-            mAH.get(MAIN).mAppsList.onAppsUpdated();
-            mAH.get(WORK).mAppsList.onAppsUpdated();
+            rebuildAppLists();
         }
     }
 

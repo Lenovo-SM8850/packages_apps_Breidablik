@@ -562,6 +562,11 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     /** Set to manage objects that can be cleaned up along with the context */
     WeakCleanupSet getOwnerCleanupSet();
 
+    /** Whether the app list of this context has folders, both user and category ones. */
+    default boolean supportsDrawerFolders() {
+        return false;
+    }
+
     /** Whether bubbles are enabled. */
     default boolean isBubbleBarEnabled() {
         return false;

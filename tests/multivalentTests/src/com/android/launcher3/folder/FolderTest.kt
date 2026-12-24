@@ -18,6 +18,7 @@ package com.android.launcher3.folder
 
 import android.animation.AnimatorSet
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Point
 import android.os.Process
 import android.os.UserHandle
@@ -51,6 +52,7 @@ import com.android.launcher3.folder.Folder.SCROLL_LEFT
 import com.android.launcher3.folder.Folder.SCROLL_NONE
 import com.android.launcher3.folder.Folder.STATE_ANIMATING
 import com.android.launcher3.folder.Folder.STATE_CLOSED
+import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -70,6 +72,7 @@ import org.mockito.Mockito
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
@@ -83,7 +86,13 @@ import org.mockito.kotlin.whenever
 class FolderTest {
 
     @get:Rule val app = SandboxApplication().withModelDependency()
-    @get:Rule val context = TestActivityContext(app)
+    private var modelWriterOverride: IModelWriter? = null
+
+    @get:Rule
+    val context =
+        object : TestActivityContext(app) {
+            override fun getModelWriter() = modelWriterOverride ?: super.getModelWriter()
+        }
 
     private lateinit var folder: Folder
 
@@ -991,6 +1000,30 @@ class FolderTest {
 
         assertTrue(result)
         verify(mockCustomEventsTouchHandler, times(1)).onDelegateTouchEvent(motionEvent)
+    }
+
+    @Test
+    fun `Binding a list folder does not write and leaves the shared apps unchanged`() {
+        val writer = mock<IModelWriter>()
+        modelWriterOverride = writer
+        val apps =
+            listOf("A", "B").map {
+                AppInfo(ComponentName("pkg", it), it, Process.myUserHandle(), Intent()).apply {
+                    container = LauncherSettings.Favorites.CONTAINER_ALL_APPS
+                }
+            }
+        folder.folderName = FolderNameEditText(context)
+        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
+
+        folder.bind(
+            FolderInfo().apply {
+                container = ItemInfo.NO_ID
+                apps.forEach { add(it) }
+            }
+        )
+
+        verifyNoInteractions(writer)
+        apps.forEach { assertEquals(LauncherSettings.Favorites.CONTAINER_ALL_APPS, it.container) }
     }
 
     fun createFolderInCell(folderPoint: FolderPoint, paramScreenId: Int): FolderInfo =

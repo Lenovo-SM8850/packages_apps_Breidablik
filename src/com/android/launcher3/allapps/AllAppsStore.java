@@ -30,6 +30,7 @@ import androidx.annotation.Nullable;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.dagger.ActivityContextSingleton;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.icons.FastBitmapDrawable;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.AppsListData;
@@ -222,6 +223,14 @@ public class AllAppsStore {
                 }
             }
         });
+        forEachIcon(FolderIcon.class, folderIcon -> {
+            for (ItemInfo info : folderIcon.mInfo.getContents()) {
+                if (mTempKey.updateFromItemInfo(info) && updatedDots.test(mTempKey)) {
+                    folderIcon.updateDotInfo();
+                    break;
+                }
+            }
+        });
     }
 
     /**
@@ -243,14 +252,23 @@ public class AllAppsStore {
     }
 
     private void updateAllIcons(Consumer<BubbleTextView> action) {
+        forEachIcon(BubbleTextView.class, action);
+    }
+
+    private <V extends View> void forEachIcon(Class<V> type, Consumer<V> action) {
         for (int i = mIconContainers.size() - 1; i >= 0; i--) {
             ViewGroup parent = mIconContainers.get(i);
             int childCount = parent.getChildCount();
 
             for (int j = 0; j < childCount; j++) {
                 View child = parent.getChildAt(j);
-                if (child instanceof BubbleTextView) {
-                    action.accept((BubbleTextView) child);
+                // An app list folder sits in a holder of its own.
+                if (!type.isInstance(child) && child instanceof ViewGroup holder
+                        && holder.getChildCount() == 1) {
+                    child = holder.getChildAt(0);
+                }
+                if (type.isInstance(child)) {
+                    action.accept(type.cast(child));
                 }
             }
         }

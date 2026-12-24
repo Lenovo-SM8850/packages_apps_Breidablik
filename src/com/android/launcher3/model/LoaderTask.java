@@ -61,6 +61,7 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger;
 import com.android.launcher3.dagger.ApplicationContext;
@@ -432,6 +433,9 @@ public class LoaderTask implements Runnable {
             transaction.commit();
             memoryLogger.clearLogs();
             if (mIsRestoreFromBackup) {
+                // The app list folder store moves its work apps to the new work profile when it is
+                // created with this flag set.
+                DrawerFolderStore.INSTANCE.get(mContext);
                 mPrefs.putSync(IS_FIRST_LOAD_AFTER_RESTORE.to(false));
                 if (restoreEventLogger != null) {
                     restoreEventLogger.reportLauncherRestoreResults();

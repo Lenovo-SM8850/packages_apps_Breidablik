@@ -2891,6 +2891,11 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     @Override
+    public boolean supportsDrawerFolders() {
+        return true;
+    }
+
+    @Override
     public ActivityAllAppsContainerView<Launcher> getAppsView() {
         return mAppsView;
     }
