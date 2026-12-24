@@ -1380,6 +1380,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private boolean shouldConsumeTouch(View v) {
+        if (mLauncher.isInState(EDIT_MODE)) return false;
         return !workspaceIconsCanBeDragged()
                 || (!workspaceInModalState() && !isVisible(v));
     }
@@ -1884,7 +1885,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     public int getDescendantFocusability() {
-        if (workspaceInModalState()) {
+        if (workspaceInModalState() && !mLauncher.isInState(EDIT_MODE)) {
             return ViewGroup.FOCUS_BLOCK_DESCENDANTS;
         }
         return super.getDescendantFocusability();
@@ -1896,7 +1897,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private boolean workspaceInScrollableState() {
         return mLauncher.getStateManager().getState().hasFlag(FLAG_WORKSPACE_ICONS_BEING_DRAGGED)
-                || !workspaceInModalState();
+                || mLauncher.isInState(EDIT_MODE) || !workspaceInModalState();
     }
 
     /**
@@ -4196,10 +4197,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mWorkspaceScreens.forEach(this::compactPageWhenIdle);
     }
 
+    void resumePageCompaction() {
+        if (!mPagesToCompact.isEmpty()) {
+            removeCallbacks(mCompactPagesRunnable);
+            post(mCompactPagesRunnable);
+        }
+    }
+
     private void compactPageWhenIdle(CellLayout page) {
         mPagesToCompact.add(page);
-        removeCallbacks(mCompactPagesRunnable);
-        post(mCompactPagesRunnable);
+        if (!mLauncher.getWorkspaceSelection().isActive()) resumePageCompaction();
     }
 
     private void compactPagesAfterModel() {
@@ -4219,6 +4226,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mPagesToCompact.clear();
             return;
         }
+        // Selection exit schedules one pass over all affected pages.
+        if (mLauncher.getWorkspaceSelection().isActive()) return;
         if (!isIdleForCompaction()) {
             removeCallbacks(mCompactPagesRunnable);
             postDelayed(mCompactPagesRunnable, COMPACT_RETRY_DELAY_MS);
@@ -4324,6 +4333,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (v != null) {
             mLauncher.onWorkspaceItemRemoving(v);
         }
+        detachWorkspaceItem(v);
+    }
+
+    // Moving an existing view must unregister its old drop target without a delete animation.
+    void detachWorkspaceItem(View v) {
         CellLayout parentCell = getParentCellLayoutForView(v);
         if (parentCell != null) {
             parentCell.removeView(v);
@@ -4804,6 +4818,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         if (persistChanges) {
+            mLauncher.getWorkspaceSelection().refresh();
             stripEmptyScreens();
         }
     }

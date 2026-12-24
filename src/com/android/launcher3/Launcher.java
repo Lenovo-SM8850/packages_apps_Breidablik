@@ -411,6 +411,13 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     private final LauncherPrefChangeListener mLayoutPreferenceChangedListener = key -> recreate();
 
+    private static final String SELECTED_ITEM_IDS = "launcher.selected_item_ids";
+    private final WorkspaceSelectionActions mWorkspaceSelection = new WorkspaceSelectionActions(this);
+
+    public WorkspaceSelectionActions getWorkspaceSelection() {
+        return mWorkspaceSelection;
+    }
+
     private final LauncherPrefChangeListener mFillEmptyCellsListener = key -> {
         if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(key)) {
             mWorkspace.compactAllPages();
@@ -1065,6 +1072,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onStateSetStart(LauncherState state) {
         super.onStateSetStart(state);
+        mWorkspaceSelection.onStateChanged(state == EDIT_MODE);
         addActivityFlags(ACTIVITY_STATE_TRANSITION_ACTIVE);
 
         if (state.hasFlag(FLAG_WORKSPACE_ICONS_BEING_DRAGGED)) {
@@ -1226,7 +1234,12 @@ public class Launcher extends StatefulActivity<LauncherState>
         boolean isUiModeChange = lastInstance != null
                 && ((lastInstance.config.diff(mOldConfig) & CONFIG_UI_MODE) != 0
                 || savedState.getBoolean(RUNTIME_STATE_RECREATE_TO_UPDATE_THEME));
-        if (!state.shouldDisableRestore(isUiModeChange)) {
+        if (state == EDIT_MODE) {
+            if (Utilities.isWorkspaceEditAllowed(this)) {
+                mWorkspaceSelection.restore(savedState.getIntArray(SELECTED_ITEM_IDS));
+                mStateManager.goToState(EDIT_MODE, false);
+            }
+        } else if (!state.shouldDisableRestore(isUiModeChange)) {
             mStateManager.goToState(state, false /* animated */);
         }
 
@@ -1641,6 +1654,9 @@ public class Launcher extends StatefulActivity<LauncherState>
         outState.putIntArray(RUNTIME_STATE_CURRENT_SCREEN_IDS,
                 mWorkspace.getCurrentPageScreenIds().getArray().toArray());
         outState.putInt(RUNTIME_STATE, mStateManager.getState().ordinal);
+        if (mWorkspaceSelection.isActive()) {
+            outState.putIntArray(SELECTED_ITEM_IDS, mWorkspaceSelection.getSelectedIds());
+        }
 
         // We close any open folders and shortcut containers that are not safe for rebind,
         // and we need to make sure this state is reflected.
@@ -1866,7 +1882,11 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Update the model
         getModelWriter().addItemToDatabase(folderInfo, container, screenId, cellX, cellY);
 
-        // Create the view
+        return addFolder(layout, folderInfo);
+    }
+
+    // Selection supplies a populated folder whose insert and child moves share one transaction.
+    FolderIcon addFolder(CellLayout layout, FolderInfo folderInfo) {
         FolderIcon newFolder = (FolderIcon) mItemInflater.inflateItem(folderInfo, layout);
         mWorkspace.addInScreen(newFolder, folderInfo);
         // Force measure the new folder icon
@@ -2204,6 +2224,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 view = getAppWidgetHolder().attachViewToHostAndGetAttachedView(lv);
             }
             workspace.addInScreenFromBind(view, item);
+            mWorkspaceSelection.bind(view);
             lastAddedView = view;
             if (boundAnim != null) {
                 // Animate all the applications up now
@@ -2303,6 +2324,7 @@ public class Launcher extends StatefulActivity<LauncherState>
      * Implementation of the method from LauncherModel.Callbacks.
      */
     public void finishBindingItems(IntSet pagesBoundFirst) {
+        mWorkspaceSelection.refresh();
         mWorkspace.compactAllPages();
     }
 

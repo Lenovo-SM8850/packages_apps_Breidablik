@@ -134,6 +134,11 @@ class WorkspaceSelectionManagerImpl @Inject constructor(val activityContext: Act
     }
 
     override fun updateItemSelection(view: View, itemSelectionType: ItemSelectionType) {
+        val selection = (activityContext as? Launcher)?.workspaceSelection
+        if (selection != null && selection.isActive) {
+            if (isViewSelectable(view)) selection.toggle(view)
+            return
+        }
         when (itemSelectionType) {
             ItemSelectionType.SELECT_SINGLE -> {
                 performSelection(listOf(view), SelectionAction.NEW_SELECTION)

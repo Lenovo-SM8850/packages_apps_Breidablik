@@ -86,7 +86,9 @@ open class ModelWriter(
                 val writer = ContentWriter(context)
                 item.onAddToDatabase(writer)
                 writer.put(Favorites._ID, item.id)
-                model.modelDbController.insert(writer.getValues(context))
+                check(model.modelDbController.insert(writer.getValues(context)) >= 0) {
+                    "Failed to insert item ${item.id}"
+                }
             }
             synchronized(bgDataModel) {
                 for (item in items) {

@@ -404,6 +404,9 @@
     <string name="folder_color">Folder color</string>
     <string name="folder_color_default">Default</string>
 
+    <!-- Selecting several home screen items -->
+    <string name="page_full">Not enough space on this page</string>
+
     <!-- App list search results -->
     <string name="search_section_settings">Settings</string>
 </resources>

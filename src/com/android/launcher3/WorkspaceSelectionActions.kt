@@ -1,0 +1,345 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.launcher3
+
+import android.graphics.Point
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
+import com.android.launcher3.apppairs.AppPairIcon
+import com.android.launcher3.celllayout.CellLayoutLayoutParams
+import com.android.launcher3.folder.FolderGridOrganizer
+import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.model.TransactionContext
+import com.android.launcher3.model.data.AppPairInfo
+import com.android.launcher3.model.data.CollectionInfo
+import com.android.launcher3.model.data.FolderInfo
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.util.GridOccupancy
+import com.android.launcher3.views.Snackbar
+
+/** Activity-local edit mode. Only ids, in tap order, survive a bind or rotation. */
+class WorkspaceSelectionActions(private val launcher: Launcher) {
+    private val workspace
+        get() = launcher.workspace
+
+    private val ids = linkedSetOf<Int>()
+    val selectedIds
+        get() = ids.toIntArray()
+
+    val count
+        get() = ids.size
+
+    val showMove
+        get() = !WorkspaceFreeMode.isEnabled(launcher)
+
+    val canCreateFolder
+        get() = canGroup(selectedViews().map { it.tag as ItemInfo })
+
+    // The selection bar observes these properties and calls the four actions below.
+    var onChanged: (() -> Unit)? = null
+    var isActive = false
+        private set
+
+    fun start() {
+        if (Utilities.isWorkspaceEditAllowed(launcher) && !launcher.isWorkspaceLocked) {
+            launcher.stateManager.goToState(LauncherState.EDIT_MODE)
+        }
+    }
+
+    fun close() {
+        if (isActive) launcher.stateManager.goToState(LauncherState.NORMAL)
+    }
+
+    fun restore(saved: IntArray?) {
+        saved?.forEach { ids.add(it) }
+    }
+
+    fun onStateChanged(active: Boolean) {
+        if (isActive == active) return
+        isActive = active
+        if (active) {
+            AbstractFloatingView.closeOpenViews(launcher, false, AbstractFloatingView.TYPE_SNACKBAR)
+        } else {
+            ids.clear()
+            workspace.resumePageCompaction()
+        }
+        workspace.mapOverItems { _, view ->
+            bind(view)
+            false
+        }
+        onChanged?.invoke()
+    }
+
+    private fun selectable(view: View): ItemInfo? {
+        val item = view.tag as? ItemInfo ?: return null
+        if (item.id < 0 || item.container !in containers) return null
+        return when {
+            view is BubbleTextView &&
+                item is WorkspaceItemInfo &&
+                FolderInfo.willAcceptItemType(item.itemType) -> item
+            view is FolderIcon && item is FolderInfo -> item
+            view is AppPairIcon && item is AppPairInfo -> item
+            else -> null
+        }
+    }
+
+    // Expose both states to TalkBack and suppress normal shortcut actions while selecting.
+    private class SelectionDelegate(val original: View.AccessibilityDelegate?) :
+        View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.isCheckable = true
+            info.isChecked = host.isSelected
+            info.isSelected = host.isSelected
+        }
+    }
+
+    fun bind(view: View) {
+        val previous = view.accessibilityDelegate
+        val item = if (isActive) selectable(view) else null
+        if (item != null) {
+            if (previous !is SelectionDelegate) {
+                view.accessibilityDelegate = SelectionDelegate(previous)
+            }
+            view.isSelected = item.id in ids
+        } else if (previous is SelectionDelegate) {
+            view.isSelected = false
+            view.accessibilityDelegate = previous.original
+        }
+    }
+
+    fun toggle(view: View) {
+        if (!ready() || workspace.getParentCellLayoutForView(view) == null) return
+        val item = selectable(view) ?: return
+        if (!ids.add(item.id)) ids.remove(item.id)
+        bind(view)
+        onChanged?.invoke()
+    }
+
+    fun refresh() {
+        if (!isActive) return
+        ids.removeAll { workspace.getViewByItemId(it)?.let(::selectable) == null }
+        onChanged?.invoke()
+    }
+
+    private fun ready() =
+        isActive &&
+            launcher.model.isModelLoaded() &&
+            Utilities.isWorkspaceEditAllowed(launcher) &&
+            !launcher.isWorkspaceLocked &&
+            !workspace.isPageInTransition &&
+            !launcher.dragController.isDragging &&
+            launcher.stateManager.isInStableState(LauncherState.EDIT_MODE)
+
+    private fun selectedViews(): List<View> =
+        ids.map { id ->
+            val view = workspace.getViewByItemId(id) ?: return emptyList()
+            if (selectable(view) == null) return emptyList()
+            view
+        }
+
+    fun moveHere() {
+        val loadId = launcher.model.lastLoadId
+        if (!ready() || !showMove) return
+        // Undo of an earlier removal drops every write that waits behind it.
+        launcher.undoDeleteController.commit()
+        val page = workspace.getPageAt(workspace.currentPage) as? CellLayout ?: return
+        val views = selectedViews()
+        if (views.isEmpty()) return
+        val occupied = GridOccupancy(page.countX, page.countY)
+        page.occupied.copyTo(occupied)
+        val rtl =
+            Utilities.isRtl(launcher.resources) &&
+                !page.shortcutsAndWidgets.invertLayoutHorizontally()
+        val items = views.map { it.tag as ItemInfo }
+        val onPage = views.filter { workspace.getParentCellLayoutForView(it) === page }
+        val stationary = onPage.mapTo(mutableSetOf()) { (it.tag as ItemInfo).id }
+        ids.removeAll(stationary)
+        onPage.forEach(::bind)
+        val moves = planMoves(items, occupied, page.countX, page.countY, rtl, stationary)
+        if (
+            moves.isNotEmpty() &&
+                WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS.contains(
+                    workspace.getCellLayoutId(page)
+                )
+        ) {
+            workspace.commitExtraEmptyScreens()
+        }
+        val screen = workspace.getCellLayoutId(page)
+        if (screen < 0) return
+        val moved = mutableListOf<ItemInfo>()
+        views.forEachIndexed { index, view ->
+            val item = items[index]
+            val cell = moves[item.id] ?: return@forEachIndexed
+            workspace.detachWorkspaceItem(view)
+            val pos =
+                launcher.cellPosMapper.mapPresenterToModel(
+                    cell.x,
+                    cell.y,
+                    screen,
+                    CONTAINER_DESKTOP,
+                )
+            item.container = CONTAINER_DESKTOP
+            item.screenId = pos.screenId
+            item.cellX = pos.cellX
+            item.cellY = pos.cellY
+            item.clearFreePosition()
+            ids.remove(item.id)
+            bind(view)
+            workspace.addInScreen(view, item)
+            moved.add(item)
+        }
+        if (moved.isNotEmpty()) {
+            // Coordinates are already mapped, including the second panel.
+            writeBatch(loadId) { it.moveItemsInDatabase(moved, CONTAINER_DESKTOP, screen) }
+            workspace.stripEmptyScreens()
+        }
+        if (ids.isEmpty()) {
+            close()
+        } else {
+            onChanged?.invoke()
+            Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun createFolder() {
+        val loadId = launcher.model.lastLoadId
+        if (!ready()) return
+        val views = selectedViews()
+        val items = views.map { it.tag as ItemInfo }
+        if (!canGroup(items)) return
+        // Undo of an earlier removal drops every write that waits behind it.
+        launcher.undoDeleteController.commit()
+        val first = views.first()
+        val anchor = items.first()
+        val page = workspace.getParentCellLayoutForView(first) ?: return
+        val lp = first.layoutParams as CellLayoutLayoutParams
+        val pos =
+            launcher.cellPosMapper.mapPresenterToModel(
+                lp.cellX,
+                lp.cellY,
+                workspace.getCellLayoutId(page),
+                anchor.container,
+            )
+        if (WorkspaceFreeMode.isActive(page) && !anchor.hasFreePosition()) {
+            WorkspaceFreeMode.setFromView(anchor, first)
+        }
+        val folder =
+            FolderInfo().apply {
+                id = launcher.model.modelDbController.generateNewItemId()
+                container = anchor.container
+                screenId = pos.screenId
+                cellX = pos.cellX
+                cellY = pos.cellY
+                freeX = anchor.freeX
+                freeY = anchor.freeY
+                rank = anchor.rank
+                items.forEach { add(it) }
+            }
+        views.forEach { workspace.detachWorkspaceItem(it) }
+        val grid =
+            FolderGridOrganizer.createFolderGridOrganizer(launcher.deviceProfile)
+                .setFolderInfo(folder)
+        items.forEachIndexed { index, item ->
+            item.clearFreePosition()
+            item.container = folder.id
+            item.screenId = 0
+            item.rank = index
+            val cell = grid.getPosForRank(index)
+            item.cellX = cell.x
+            item.cellY = cell.y
+        }
+        writeBatch(loadId) {
+            it.addItemToDatabase(folder)
+            it.moveItemsInDatabase(items, folder.id, 0)
+        }
+        launcher.addFolder(page, folder)
+        workspace.stripEmptyScreens()
+        close()
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun writeBatch(loadId: Int, block: (TransactionContext) -> Unit) {
+        launcher.modelWriter.scheduleTransaction(
+            { success, _ ->
+                // A loader queued before this transaction may have bound pre-write coordinates.
+                if (!success || launcher.model.lastLoadId != loadId) {
+                    launcher.model.reloadIfActive("WorkspaceSelection")
+                }
+            },
+            block,
+        )
+    }
+
+    fun remove() {
+        if (!ready()) return
+        val views = selectedViews()
+        if (views.isEmpty()) return
+        val pages = workspace.currentPageScreenIds
+        val undo = launcher.undoDeleteController
+        prepareRemoval(undo, views.map { it.tag as ItemInfo })
+        views.forEach { launcher.removeItem(it, it.tag as ItemInfo, false) }
+        workspace.stripEmptyScreens()
+        close()
+        Snackbar.show(launcher, R.string.item_removed, R.string.undo, undo::commit) {
+            launcher.setPagesToBindSynchronously(pages)
+            undo.abort()
+            launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+        }
+    }
+
+    companion object {
+        private val containers = setOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)
+
+        fun canGroup(items: List<ItemInfo>) =
+            items.size >= 2 &&
+                items.all { it is WorkspaceItemInfo && FolderInfo.willAcceptItemType(it.itemType) }
+
+        fun prepareRemoval(undo: UndoDeleteController, items: List<ItemInfo>) {
+            undo.prepareToUndoDelete()
+            undo.deleteItems(removalBatch(items), "Workspace selection")
+        }
+
+        // A folder can itself contain an app pair. Include every descendant in the same undo.
+        private fun removalBatch(items: List<ItemInfo>): List<ItemInfo> = buildList {
+            for (item in items) {
+                if (item is CollectionInfo) addAll(removalBatch(item.getContents()))
+                add(item)
+            }
+        }
+
+        /**
+         * Reserve entire spans on a copy. A skipped item keeps its original cells and selection.
+         */
+        @JvmOverloads
+        fun planMoves(
+            items: List<ItemInfo>,
+            occupied: GridOccupancy,
+            columns: Int,
+            rows: Int,
+            rtl: Boolean,
+            stationary: Set<Int> = emptySet(),
+        ): Map<Int, Point> = buildMap {
+            itemLoop@ for (item in items) {
+                if (item.id in stationary) continue
+                val last = columns - item.spanX
+                val xs = if (rtl) last downTo 0 else 0..last
+                for (y in 0..rows - item.spanY) {
+                    for (x in xs) {
+                        if (!occupied.isRegionVacant(x, y, item.spanX, item.spanY)) continue
+                        occupied.markCells(x, y, item.spanX, item.spanY, true)
+                        put(item.id, Point(x, y))
+                        continue@itemLoop
+                    }
+                }
+            }
+        }
+    }
+}

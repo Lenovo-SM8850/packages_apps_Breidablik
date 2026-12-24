@@ -17,16 +17,24 @@
 package com.android.launcher3
 
 import android.content.Context
+import android.graphics.Point
 import android.graphics.Rect
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.WorkspaceSelectionManager.ItemSelectionType
 import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.model.data.AppPairInfo
+import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.model.testing.FakeModelWriter
+import com.android.launcher3.model.testing.WriterAction
+import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.util.LauncherBindableItemsContainer
 import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator
 import com.android.launcher3.views.ActivityContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -233,5 +241,94 @@ class WorkspaceSelectionManagerImplTest {
         selectionManager.updateBoxSelection(Rect(0, 0, 150, 150))
 
         assertTrue(view1.isSelected)
+    }
+
+    @Test
+    fun moveReservesFreeCellsInRtlOrderAndLeavesOverflowAtSource() {
+        val occupied = GridOccupancy(3, 2)
+        occupied.markCells(1, 0, 1, 2, true)
+        occupied.markCells(0, 1, 1, 1, true)
+        val items =
+            (1..5).map { id ->
+                ItemInfo().apply {
+                    this.id = id
+                    screenId = 7
+                    spanX = if (id == 2) 2 else 1
+                    spanY = 1
+                }
+            }
+
+        val moves = WorkspaceSelectionActions.planMoves(items, occupied, 3, 2, true)
+
+        assertEquals(mapOf(1 to Point(2, 0), 3 to Point(0, 0), 4 to Point(2, 1)), moves)
+        assertEquals(listOf(2, 5), items.filterNot { it.id in moves }.map { it.id })
+        assertTrue(items.all { it.screenId == 7 })
+    }
+
+    @Test
+    fun moveLeavesSelectedItemOnTargetAndUsesLastCellForIncomingItem() {
+        val occupied = GridOccupancy(2, 1)
+        occupied.markCells(0, 0, 1, 1, true)
+        val local = ItemInfo().apply { id = 1 }
+        val incoming = ItemInfo().apply { id = 2 }
+        val moves =
+            WorkspaceSelectionActions.planMoves(
+                listOf(local, incoming),
+                occupied,
+                2,
+                1,
+                false,
+                setOf(local.id),
+            )
+        assertEquals(mapOf(incoming.id to Point(1, 0)), moves)
+    }
+
+    @Test
+    fun folderAcceptsAppsAndShortcutsButRejectsMixedCollections() {
+        val app = WorkspaceItemInfo()
+        val shortcut =
+            WorkspaceItemInfo().apply {
+                itemType = LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
+            }
+        assertTrue(WorkspaceSelectionActions.canGroup(listOf(app, shortcut)))
+        assertFalse(WorkspaceSelectionActions.canGroup(listOf(app)))
+        assertFalse(WorkspaceSelectionActions.canGroup(listOf(app, shortcut, FolderInfo())))
+        assertFalse(WorkspaceSelectionActions.canGroup(listOf(app, AppPairInfo())))
+    }
+
+    @Test
+    fun removalIncludesNestedPairMembersAndDockItemInOneBatch() {
+        val first = WorkspaceItemInfo().apply { id = 1 }
+        val second = WorkspaceItemInfo().apply { id = 2 }
+        val pair = AppPairInfo(listOf(first, second)).apply { id = 3 }
+        val folder =
+            FolderInfo().apply {
+                id = 4
+                add(pair)
+            }
+        val dock =
+            WorkspaceItemInfo().apply {
+                id = 5
+                container = LauncherSettings.Favorites.CONTAINER_HOTSEAT
+            }
+
+        val writer = FakeModelWriter()
+        whenever(mockActivityContext.modelWriter).thenReturn(writer)
+        var reloads = 0
+        val undo = UndoDeleteController(mockActivityContext) { reloads++ }
+
+        WorkspaceSelectionActions.prepareRemoval(undo, listOf(folder, dock))
+        assertTrue(writer.actions.isEmpty())
+        undo.abort()
+        undo.commit()
+        assertEquals(1, reloads)
+        assertTrue(writer.actions.isEmpty())
+
+        WorkspaceSelectionActions.prepareRemoval(undo, listOf(folder, dock))
+        undo.commit()
+        assertEquals(
+            listOf(first, second, pair, folder, dock).map { WriterAction.DeleteItem(it) },
+            writer.actions,
+        )
     }
 }

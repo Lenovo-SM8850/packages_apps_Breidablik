@@ -26,13 +26,7 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
     companion object {
         const val DEPTH_15_PERCENT = 0.15f
 
-        private val STATE_FLAGS =
-            (FLAG_MULTI_PAGE or
-                FLAG_WORKSPACE_INACCESSIBLE or
-                FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
-                FLAG_WORKSPACE_ICONS_CAN_BE_DRAGGED or
-                FLAG_WORKSPACE_HAS_BACKGROUNDS or
-                FLAG_WORKSPACE_ICONS_BEING_DRAGGED)
+        private val STATE_FLAGS = FLAG_MULTI_PAGE or FLAG_WORKSPACE_HAS_BACKGROUNDS
     }
 
     override fun getTransitionDuration(context: ActivityContext, isToState: Boolean) = 150
@@ -55,7 +49,7 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
         return 0.2f
     }
 
-    override fun onLeavingState(launcher: Launcher?, toState: LauncherState?) {
-        // cleanup any changes to workspace
+    override fun onBackInvoked(launcher: Launcher) {
+        launcher.workspaceSelection.close()
     }
 }

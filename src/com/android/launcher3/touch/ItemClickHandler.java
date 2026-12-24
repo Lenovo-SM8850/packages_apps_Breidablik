@@ -48,6 +48,7 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
+import com.android.launcher3.WorkspaceSelectionManager.ItemSelectionType;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
@@ -98,6 +99,11 @@ public class ItemClickHandler {
         Launcher launcher = Launcher.getLauncher(v.getContext());
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;
 
+        if (launcher.getWorkspaceSelection().isActive()) {
+            launcher.getActivityComponent().getWorkspaceSelectionManager()
+                    .updateItemSelection(v, ItemSelectionType.TOGGLE_SINGLE);
+            return;
+        }
         Trace.beginSection("ItemClickHandler#onClick");
         Object tag = v.getTag();
         if (tag instanceof WorkspaceItemInfo) {

@@ -15,11 +15,8 @@
  */
 package com.android.launcher3.dagger
 
-import com.android.launcher3.Flags
 import com.android.launcher3.WorkspaceSelectionManager
 import com.android.launcher3.WorkspaceSelectionManagerImpl
-import com.android.launcher3.WorkspaceSelectionManagerStub
-import com.android.launcher3.views.ActivityContext
 import dagger.Module
 import dagger.Provides
 
@@ -29,12 +26,6 @@ class LauncherActivityContextModule {
     @Provides
     @ActivityContextSingleton
     fun provideWorkspaceSelectionManager(
-        activityContext: ActivityContext
-    ): WorkspaceSelectionManager {
-        return if (Flags.enableWorkspaceSelection()) {
-            WorkspaceSelectionManagerImpl(activityContext)
-        } else {
-            WorkspaceSelectionManagerStub()
-        }
-    }
+        manager: WorkspaceSelectionManagerImpl
+    ): WorkspaceSelectionManager = manager
 }

@@ -15,14 +15,18 @@
  */
 package com.android.launcher3.model
 
+import android.content.ContentValues
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.Flags
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherSettings.Favorites
+import com.android.launcher3.WorkspaceSelectionActions
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.model.IModelWriter.ChangeLog
+import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.ui.LauncherUiStateNotifier
@@ -96,6 +100,68 @@ class ModelWriterTest : AbstractWorkspaceModelTest() {
 
     private fun addToModel(vararg items: ItemInfo) {
         modelWriter.scheduleTransaction { it.addItemsToDatabase(items.toList()) }
+    }
+
+    @Test
+    fun selectionMoveReloadsAfterInterveningLoad() {
+        verifySelectionReload(false)
+    }
+
+    @Test
+    fun selectionFolderReloadsAfterInterveningLoad() {
+        verifySelectionReload(true)
+    }
+
+    private fun verifySelectionReload(createFolder: Boolean) {
+        addToModel(item1, item2)
+        reset(mockNotifier)
+        val launcher = mock<Launcher>()
+        val current = spy(model)
+        doReturn(CompletableFuture.completedFuture(Unit)).whenever(current).reloadIfActive(any())
+        whenever(launcher.model).thenReturn(current)
+        whenever(launcher.modelWriter).thenReturn(modelWriter)
+        val loadId = current.lastLoadId
+        val items = listOf(item1, item2)
+        modelWriter.suspendWrites()
+        WorkspaceSelectionActions(launcher).writeBatch(loadId) { transaction ->
+            if (createFolder) {
+                val folder =
+                    FolderInfo().apply {
+                        container = Favorites.CONTAINER_DESKTOP
+                        items.forEach { add(it) }
+                    }
+                transaction.addItemToDatabase(folder)
+                items.forEach { it.container = folder.id }
+            } else {
+                items.forEach { it.screenId = 1 }
+            }
+            transaction.moveItemsInDatabase(items, item1.container, item1.screenId)
+        }
+        doReturn(loadId + 1).whenever(current).lastLoadId
+        modelWriter.resumeWrites()
+        verify(mockNotifier).notifyModelChanged(any(), any())
+        verify(current).reloadIfActive("WorkspaceSelection")
+    }
+
+    @Test
+    fun duplicateFolderIdAbortsBeforeMovingChildren() {
+        addToModel(item1, item2)
+        // Keep the conflicting row out of BgDataModel so its identity check cannot mask a
+        // failed insert that the transaction ignored.
+        val db = model.modelDbController
+        val folder = FolderInfo().apply { id = db.generateNewItemId() }
+        val row = ContentValues().apply { put(Favorites._ID, folder.id) }
+        assertThat(db.insert(row)).isEqualTo(folder.id)
+        var success: Boolean? = null
+        var reachedMove = false
+        modelWriter.scheduleTransaction({ committed, _ -> success = committed }) {
+            it.addItemToDatabase(folder)
+            reachedMove = true
+            it.moveItemsInDatabase(listOf(item2), folder.id, 0)
+        }
+        assertThat(success).isFalse()
+        assertThat(reachedMove).isFalse()
+        assertThat(bgDataModel.itemsIdMap[folder.id]).isNull()
     }
 
     @Test
