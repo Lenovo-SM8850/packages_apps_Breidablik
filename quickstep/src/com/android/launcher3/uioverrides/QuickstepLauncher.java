@@ -222,6 +222,7 @@ import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.util.AnimUtils;
 import com.android.quickstep.util.AsyncClockEventDelegate;
 import com.android.quickstep.util.LauncherUnfoldAnimationController;
+import com.android.quickstep.util.LauncherUnlockAnimator;
 import com.android.quickstep.util.QuickstepOnboardingPrefs;
 import com.android.quickstep.util.ScalingWorkspaceRevealAnim;
 import com.android.quickstep.util.SplitTask;
@@ -295,6 +296,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     // Will be updated when dragging from taskbar.
     private @Nullable volatile UnfoldTransitionProgressProvider mUnfoldTransitionProgressProvider;
     private @Nullable LauncherUnfoldAnimationController mLauncherUnfoldAnimationController;
+    private @Nullable LauncherUnlockAnimator mLauncherUnlockAnimator;
 
     private SplitSelectStateController mSplitSelectStateController;
     private SplitWithKeyboardShortcutController mSplitWithKeyboardShortcutController;
@@ -702,6 +704,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mLauncherUnfoldAnimationController.onDestroy();
         }
 
+        if (mLauncherUnlockAnimator != null) {
+            mLauncherUnlockAnimator.onDestroy();
+        }
+
         if (mSplitSelectStateController != null) {
             mSplitSelectStateController.onDestroy();
         }
@@ -843,6 +849,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                     savedInstanceState.getIBinder(PENDING_SPLIT_SELECT_INFO));
         }
         initUnfoldTransitionProgressProvider();
+        mLauncherUnlockAnimator = new LauncherUnlockAnimator(this);
         mViewCapture = ViewCaptureFactory.getInstance(this).startCapture(getWindow());
         if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
             getStateManager().addStateListener(noStatusBarStateListener);
