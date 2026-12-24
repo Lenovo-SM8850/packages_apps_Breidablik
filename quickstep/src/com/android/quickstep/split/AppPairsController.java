@@ -135,7 +135,7 @@ public class AppPairsController {
                 .anyMatch(att -> att != null && att.getItemInfo() != null
                         && ((att.getItemInfo().runtimeStatusFlags
                             & ItemInfoWithIcon.FLAG_NOT_PINNABLE) != 0));
-        if (!taskView.containsMultipleTasks()
+        if (taskView.getTaskContainers().size() != 2
                 || hasUnpinnableApp
                 || !(taskView instanceof GroupedTaskView groupedTaskView)) {
             return false;
@@ -179,6 +179,7 @@ public class AppPairsController {
      * well on trampoline apps).
      */
     public void saveAppPair(GroupedTaskView gtv) {
+        if (gtv.isMultiSplit()) return;
         InteractionJankMonitorWrapper.begin(gtv, Cuj.CUJ_LAUNCHER_SAVE_APP_PAIR);
 
         @PersistentSnapPosition int snapPosition = gtv.getSnapPosition();

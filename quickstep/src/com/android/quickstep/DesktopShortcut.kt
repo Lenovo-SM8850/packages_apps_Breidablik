@@ -52,11 +52,12 @@ private constructor(
     ) {
     init {
         mAccessibilityActionId =
-            if (taskContainer.stagePosition == STAGE_POSITION_BOTTOM_OR_RIGHT) {
-                R.id.action_desktop_bottom_right
-            } else {
-                R.id.action_desktop_top_left
-            }
+            taskContainer.multiSplitActionIds?.desktop
+                ?: if (taskContainer.stagePosition == STAGE_POSITION_BOTTOM_OR_RIGHT) {
+                    R.id.action_desktop_bottom_right
+                } else {
+                    R.id.action_desktop_top_left
+                }
     }
 
     override fun onClick(view: View) {

@@ -16,6 +16,7 @@
 package com.android.quickstep.util
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.UserHandle
 import com.android.launcher3.icons.BitmapInfo
 import com.android.launcher3.model.data.AppInfo
@@ -116,12 +117,46 @@ class SingleTask(task: Task) :
     }
 }
 
-/**
- * A [Task] container that must contain exactly two tasks and split bounds to represent an app-pair
- * in the recent tasks list.
- */
-class SplitTask(task1: Task, task2: Task, val splitBounds: SplitBounds?) :
-    GroupTask(listOf(task1, task2), task1.key.displayId, TaskViewType.GROUPED) {
+/** The first two tasks are the launch targets for the outer split branches. */
+class SplitTask
+private constructor(tasks: List<Task>, val splitBounds: SplitBounds?, val leafBounds: List<Rect>) :
+    GroupTask(tasks, tasks.first().key.displayId, TaskViewType.GROUPED) {
+    constructor(
+        task1: Task,
+        task2: Task,
+        splitBounds: SplitBounds?,
+    ) : this(listOf(task1, task2), splitBounds, emptyList())
+
+    val isMultiSplit: Boolean
+        get() = tasks.size > 2
+
+    companion object {
+        fun fromLeaves(tasks: List<Task>, split: SplitBounds?, bounds: List<Rect>): SplitTask? {
+            if (split == null || tasks.size < 3 || tasks.size != bounds.size) return null
+            val ids = tasks.map { it.key.id }
+            if (ids[0] != split.leftTopTaskId || ids[1] != split.rightBottomTaskId) return null
+            val expected = split.leftTopTaskIds + split.rightBottomTaskIds
+            if (expected.size != ids.size || expected.toSet() != ids.toSet()) return null
+            if (ids.distinct().size != ids.size) return null
+            bounds.forEachIndexed { i, rect ->
+                val branch =
+                    when (ids[i]) {
+                        in split.leftTopTaskIds -> split.leftTopBounds
+                        in split.rightBottomTaskIds -> split.rightBottomBounds
+                        else -> return null
+                    }
+                if (rect.isEmpty || !branch.contains(rect)) return null
+                if ((0 until i).any { Rect.intersects(bounds[it], rect) }) return null
+            }
+            return SplitTask(tasks.toList(), split, bounds.map { Rect(it) })
+        }
+    }
+
+    fun matchesRepresentatives(ids: IntArray): Boolean =
+        isMultiSplit &&
+            ids.size == 2 &&
+            ids.contains(tasks[0].key.id) &&
+            ids.contains(tasks[1].key.id)
 
     val topLeftTask: Task
         get() =
@@ -134,7 +169,7 @@ class SplitTask(task1: Task, task2: Task, val splitBounds: SplitBounds?) :
     val bottomRightTask: Task
         get() = if (topLeftTask == tasks[0]) tasks[1] else tasks[0]
 
-    override fun copy() = SplitTask(tasks[0], tasks[1], splitBounds)
+    override fun copy() = SplitTask(tasks, splitBounds, leafBounds.map { Rect(it) })
 
     override fun toString() =
         "type=$taskViewType topLeftTask=$topLeftTask bottomRightTask=$bottomRightTask"
@@ -142,11 +177,11 @@ class SplitTask(task1: Task, task2: Task, val splitBounds: SplitBounds?) :
     override fun equals(o: Any?): Boolean {
         if (this === o) return true
         if (o !is SplitTask) return false
-        if (splitBounds != o.splitBounds) return false
+        if (splitBounds != o.splitBounds || leafBounds != o.leafBounds) return false
         return super.equals(o)
     }
 
-    override fun hashCode() = Objects.hash(super.hashCode(), splitBounds)
+    override fun hashCode() = Objects.hash(super.hashCode(), splitBounds, leafBounds)
 
     /**
      * Converts the task to an [AppPairInfo] instance.
@@ -155,7 +190,7 @@ class SplitTask(task1: Task, task2: Task, val splitBounds: SplitBounds?) :
      */
     fun toAppPairInfo(): AppPairInfo {
         return AppPairInfo(
-            tasks.mapIndexed { index, task ->
+            tasks.take(2).mapIndexed { index, task ->
                 WorkspaceItemInfo().apply {
                     intent = task.key.baseIntent
                     user = UserHandle.of(task.key.userId)

@@ -990,7 +990,7 @@ constructor(
                 thumbnail = container.thumbnailData,
                 width = container.snapshotView.width,
                 height = container.snapshotView.height,
-                splitBounds = (this as? GroupedTaskView)?.splitBoundsConfig,
+                splitBounds = (this as? GroupedTaskView)?.thumbnailSplitBounds,
                 stagePosition = container.stagePosition,
             )
         applyThumbnailSplashAlpha()
@@ -1028,7 +1028,7 @@ constructor(
                     width,
                     height,
                     isLayoutRtl,
-                    (this as? GroupedTaskView)?.splitBoundsConfig,
+                    (this as? GroupedTaskView)?.thumbnailSplitBounds,
                     splitPosition,
                     context.resources.displayMetrics.densityDpi,
                 )
@@ -1122,6 +1122,9 @@ constructor(
                     cornerRadius = thumbnailFullscreenParams.currentCornerRadius
                     taskCornerRadius = thumbnailFullscreenParams.taskCornerRadius
                     doOnSizeChange { width, height ->
+                        if (this@TaskView is GroupedTaskView && this@TaskView.isMultiSplit) {
+                            container.onTaskViewDisplayConfigChanged()
+                        }
                         updateThumbnailValidity(container)
                         val thumbnailPosition = updateThumbnailMatrix(container, width, height)
                         container.refreshOverlay(thumbnailPosition)
@@ -1713,11 +1716,14 @@ constructor(
             },
             false,
         )
+        val multi = this is GroupedTaskView && isMultiSplit
+        val halfWidth = if (multi) viewHalfWidth * view.scaleX else viewHalfWidth
+        val halfHeight = if (multi) viewHalfHeight * view.scaleY else viewHalfHeight
         transformingTouchDelegate.setBounds(
-            (tempCenterCoordinates[0] - viewHalfWidth).toInt(),
-            (tempCenterCoordinates[1] - viewHalfHeight).toInt(),
-            (tempCenterCoordinates[0] + viewHalfWidth).toInt(),
-            (tempCenterCoordinates[1] + viewHalfHeight).toInt(),
+            (tempCenterCoordinates[0] - halfWidth).toInt(),
+            (tempCenterCoordinates[1] - halfHeight).toInt(),
+            (tempCenterCoordinates[0] + halfWidth).toInt(),
+            (tempCenterCoordinates[1] + halfHeight).toInt(),
         )
     }
 

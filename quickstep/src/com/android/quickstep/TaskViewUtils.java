@@ -37,6 +37,7 @@ import static com.android.launcher3.QuickstepTransitionManager.SPLIT_DIVIDER_ANI
 import static com.android.launcher3.QuickstepTransitionManager.SPLIT_LAUNCH_DURATION;
 import static com.android.launcher3.Utilities.getDescendantCoordRelativeToAncestor;
 import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
+import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT;
 import static com.android.quickstep.BaseContainerInterface.getTaskDimension;
 import static com.android.quickstep.util.AnimUtils.clampToDuration;
 
@@ -391,14 +392,22 @@ public final class TaskViewUtils {
             //    Mt K(0)` K(t) Mt`
             View[] thumbnails = taskView.getSnapshotViews();
 
-            // In case simulator copies and thumbnail size do no match, ensure we get the lesser.
-            // This ensures we do not create arrays with empty elements or attempt to references
-            // indexes out of array bounds.
-            final int matrixSize = Math.min(simulatorCopies.length, thumbnails.length);
+            // Every leaf follows its outer branch even when several share one leash.
+            final boolean multi = taskView instanceof GroupedTaskView grouped
+                    && grouped.isMultiSplit() && simulatorCopies.length == 2;
+            final int matrixSize = multi ? thumbnails.length
+                    : Math.min(simulatorCopies.length, thumbnails.length);
+            final RemoteTargetHandle[] branches = new RemoteTargetHandle[matrixSize];
 
             Matrix[] mt = new Matrix[matrixSize];
             Matrix[] mti = new Matrix[matrixSize];
             for (int i = 0; i < matrixSize; i++) {
+                int branch = i;
+                if (multi) {
+                    branch = taskView.getTaskContainers().get(i).getStagePosition()
+                            == STAGE_POSITION_TOP_OR_LEFT ? 0 : 1;
+                }
+                branches[i] = simulatorCopies[branch];
                 View ttv = thumbnails[i];
                 RectF localBounds = new RectF(0, 0,  ttv.getWidth(), ttv.getHeight());
                 float[] tvBoundsMapped = new float[]{0, 0,  ttv.getWidth(), ttv.getHeight()};
@@ -419,7 +428,7 @@ public final class TaskViewUtils {
                 float translationY = ttv.getTranslationY();
                 float translationX = ttv.getTranslationX();
                 float fullScreenScale =
-                        topMostSimulators[i].getTaskViewSimulator().getFullScreenScale();
+                        branches[i].getTaskViewSimulator().getFullScreenScale();
                 out.addFloat(ttv, VIEW_TRANSLATE_Y, translationY,
                         translationY / fullScreenScale, TOUCH_RESPONSE);
                 out.addFloat(ttv, VIEW_TRANSLATE_X, translationX,
@@ -429,14 +438,14 @@ public final class TaskViewUtils {
             Matrix[] k0i = new Matrix[matrixSize];
             for (int i = 0; i < matrixSize; i++) {
                 k0i[i] = new Matrix();
-                simulatorCopies[i].getTaskViewSimulator().getCurrentMatrix().invert(k0i[i]);
+                branches[i].getTaskViewSimulator().getCurrentMatrix().invert(k0i[i]);
             }
             Matrix animationMatrix = new Matrix();
             out.addOnFrameCallback(() -> {
                 for (int i = 0; i < matrixSize; i++) {
                     animationMatrix.set(mt[i]);
                     animationMatrix.postConcat(k0i[i]);
-                    animationMatrix.postConcat(simulatorCopies[i]
+                    animationMatrix.postConcat(branches[i]
                             .getTaskViewSimulator().getCurrentMatrix());
                     animationMatrix.postConcat(mti[i]);
                     thumbnails[i].setAnimationMatrix(animationMatrix);

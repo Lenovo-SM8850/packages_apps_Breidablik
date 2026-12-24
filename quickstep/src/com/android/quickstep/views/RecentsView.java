@@ -662,7 +662,9 @@ public abstract class RecentsView<
 
             // Remove the task immediately from the task list
             TaskView taskView = getTaskViewByTaskId(taskId);
-            if (taskView != null) {
+            if (taskView instanceof GroupedTaskView grouped && grouped.isMultiSplit()) {
+                refreshSplitMembers(grouped, taskId);
+            } else if (taskView != null) {
                 removeView(taskView);
             }
         }
@@ -680,6 +682,11 @@ public abstract class RecentsView<
                 return;
             }
             Log.d(TAG, "onTaskRemoved: " + taskId);
+            if (taskContainer.getTaskView() instanceof GroupedTaskView grouped
+                    && grouped.isMultiSplit()) {
+                refreshSplitMembers(grouped, taskId);
+                return;
+            }
             TaskKey taskKey = taskContainer.getTask().key;
             UI_HELPER_EXECUTOR.execute(new CancellableTask<>(
                     () -> PackageManagerWrapper.getInstance()
@@ -1622,6 +1629,10 @@ public abstract class RecentsView<
         Arrays.sort(taskIdsCopy);
 
         for (TaskView taskView : getTaskViews()) {
+            if (taskView.getGroupTask() instanceof SplitTask split
+                    && split.matchesRepresentatives(taskIds)) {
+                return taskView;
+            }
             int[] taskViewIdsCopy = taskView.getTaskIds();
             Arrays.sort(taskViewIdsCopy);
             if (Arrays.equals(taskIdsCopy, taskViewIdsCopy)) {
@@ -1629,6 +1640,12 @@ public abstract class RecentsView<
             }
         }
         return null;
+    }
+
+    private static int[] getRebindTaskIds(TaskView taskView) {
+        int[] ids = taskView.getTaskIds();
+        return taskView instanceof GroupedTaskView grouped && grouped.isMultiSplit()
+                ? Arrays.copyOf(ids, 2) : ids;
     }
 
     /** Returns false if {@code taskIds} is null or contains any invalid values, true otherwise */
@@ -1967,7 +1984,7 @@ public abstract class RecentsView<
         if (currentTaskView instanceof DesktopTaskView desktopTaskView) {
             currentTaskViewDeskId = desktopTaskView.getDeskId();
         } else if (currentTaskView != null) {
-            currentTaskIds = currentTaskView.getTaskIds();
+            currentTaskIds = getRebindTaskIds(currentTaskView);
         }
 
         TaskView ignoreResetTaskView =
@@ -1984,7 +2001,7 @@ public abstract class RecentsView<
         if (runningTaskView instanceof DesktopTaskView desktopTaskView) {
             runningTaskViewDeskId = desktopTaskView.getDeskId();
         } else if (runningTaskView != null) {
-            runningTaskIds = runningTaskView.getTaskIds();
+            runningTaskIds = getRebindTaskIds(runningTaskView);
         }
 
         // Removing views sets the currentPage to 0, so we save this and restore it after
@@ -2023,7 +2040,8 @@ public abstract class RecentsView<
         for (int i = taskGroups.size() - 1; i >= 0; i--) {
             GroupTask groupTask = taskGroups.get(i);
             boolean containsStagedTask = stagedTaskIdToBeRemoved != INVALID_TASK_ID
-                    && groupTask.containsTask(stagedTaskIdToBeRemoved);
+                    && groupTask.containsTask(stagedTaskIdToBeRemoved)
+                    && !(groupTask instanceof SplitTask split && split.isMultiSplit());
             boolean shouldSkipGroupTask = containsStagedTask && groupTask instanceof SingleTask;
 
             if ((isSplitSelectionActive() && groupTask.taskViewType == TaskViewType.DESKTOP)
@@ -3003,9 +3021,11 @@ public abstract class RecentsView<
                 // When we create a placeholder task view mSplitBoundsConfig will be null, but with
                 // the actual app running we won't need to show the thumbnail until all the tasks
                 // load later anyways
+                SplitBounds bounds = groupedTaskInfo.getTaskInfoList().size() > 2
+                        ? groupedTaskInfo.getSplitBounds() : mSplitBoundsConfig;
                 ((GroupedTaskView) taskView).bind(
                         new SplitTask(Task.from(groupedTaskInfo.getTaskInfo1()),
-                                Task.from(groupedTaskInfo.getTaskInfo2()), mSplitBoundsConfig),
+                                Task.from(groupedTaskInfo.getTaskInfo2()), bounds),
                         mOrientationState, mTaskOverlayFactory);
             } else {
                 taskView = getTaskViewFromPool(TaskViewType.SINGLE);
@@ -3712,8 +3732,29 @@ public abstract class RecentsView<
         return indexOfChild(getTaskViewFromTaskViewId(nextGridPage));
     }
 
+    private void refreshSplitMembers(GroupedTaskView grouped, int taskId) {
+        if (grouped.isRunningTask()) {
+            switchToScreenshot(() -> finishRecentsAnimation(true /* toHome */, false /* shouldPip */,
+                    () -> reloadSplitMembers(taskId)));
+        } else {
+            reloadSplitMembers(taskId);
+        }
+    }
+
+    private void reloadSplitMembers(int taskId) {
+        // Invalidate the cached group before reloading the surviving tasks.
+        mRecentsModel.isTaskRemoved(taskId, removed -> {
+            if (mHandleTaskStackChanges) reloadIfNeeded();
+        }, RecentsFilterState.getDisplayIdFilter(mContainer.getDisplayId()));
+    }
+
     @UiThread
     public void dismissTask(int taskId, boolean removeTask) {
+        if (!removeTask && getTaskViewByTaskId(taskId) instanceof GroupedTaskView grouped
+                && grouped.isMultiSplit()) {
+            refreshSplitMembers(grouped, taskId);
+            return;
+        }
         mDismissUtils.dismissTask(taskId, removeTask);
     }
 
@@ -4415,6 +4456,7 @@ public abstract class RecentsView<
             @StagePosition int stagePosition,
             StatsLogManager.EventEnum splitEvent) {
         TaskView taskView = taskContainer.getTaskView();
+        if (taskView instanceof GroupedTaskView grouped && grouped.isMultiSplit()) return;
         mSplitHiddenTaskView = taskView;
         mSplitSelectStateController.setInitialTaskSelect(null /*intent*/, stagePosition,
                 taskContainer.getItemInfo(), splitEvent, taskContainer.getTask().key.id);
@@ -4432,6 +4474,9 @@ public abstract class RecentsView<
         TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "enterSplitSelect");
         mSplitSelectSource = splitSelectSource;
         mSplitHiddenTaskView = getTaskViewByTaskId(splitSelectSource.alreadyRunningTaskId);
+        if (mSplitHiddenTaskView instanceof GroupedTaskView grouped && grouped.isMultiSplit()) {
+            mSplitHiddenTaskView = null;
+        }
         mSplitHiddenTaskViewIndex = indexOfChild(mSplitHiddenTaskView);
         mSplitSelectStateController
                 .setAnimateCurrentTaskDismissal(splitSelectSource.animateCurrentTaskDismissal
@@ -4599,6 +4644,9 @@ public abstract class RecentsView<
         }
         // Second task is selected either as an already-running Task or an Intent
         if (task != null) {
+            if (mSplitSelectStateController.isInitialTask(task.key.id)) {
+                return true;
+            }
             if (!task.isDockable) {
                 // Task does not support split screen
                 mSplitUnsupportedToast.show();

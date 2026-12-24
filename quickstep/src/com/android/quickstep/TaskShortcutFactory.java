@@ -113,7 +113,9 @@ public interface TaskShortcutFactory {
         public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
                 TaskContainer taskContainer) {
             TaskView taskView = taskContainer.getTaskView();
-            int actionId = taskContainer.getStagePosition() == STAGE_POSITION_BOTTOM_OR_RIGHT
+            TaskContainer.MultiSplitActionIds ids = taskContainer.getMultiSplitActionIds();
+            int actionId = ids != null ? ids.getAppInfo()
+                    : taskContainer.getStagePosition() == STAGE_POSITION_BOTTOM_OR_RIGHT
                     ? R.id.action_app_info_bottom_right
                     : R.id.action_app_info_top_left;
 
@@ -529,6 +531,10 @@ public interface TaskShortcutFactory {
             super(iconResId, textResId, container, taskContainer.getItemInfo(),
                     taskContainer.getTaskView());
             mTaskContainer = taskContainer;
+            TaskContainer.MultiSplitActionIds ids = taskContainer.getMultiSplitActionIds();
+            if (ids != null) {
+                mAccessibilityActionId = ids.getRemoveTask();
+            }
         }
 
         @Override

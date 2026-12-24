@@ -132,6 +132,34 @@ public class RecentTasksListTest {
     }
 
     @Test
+    public void multiSplit_keepsCloneAndFallsBackWhenLocked() throws Exception {
+        RecentTaskInfo first = createRecentTaskInfo(1);
+        RecentTaskInfo second = createRecentTaskInfo(2);
+        RecentTaskInfo clone = createRecentTaskInfo(3);
+        clone.baseIntent = new Intent(first.baseIntent);
+        clone.userId = 11;
+        first.configuration.windowConfiguration.setBounds(new Rect(0, 0, 50, 40));
+        second.configuration.windowConfiguration.setBounds(new Rect(52, 0, 100, 100));
+        clone.configuration.windowConfiguration.setBounds(new Rect(0, 42, 50, 100));
+        SplitBounds split = new SplitBounds(new Rect(0, 0, 50, 100), new Rect(52, 0, 100, 100),
+                1, 2, List.of(1, 3), List.of(2), SplitScreenConstants.SNAP_TO_2_50_50);
+        GroupedTaskInfo group = GroupedTaskInfo.forSplitTasks(List.of(first, second, clone), split);
+        when(mSystemUiProxy.getRecentTasks(anyInt(), anyInt()))
+                .thenReturn(new ArrayList<>(List.of(group)));
+
+        List<GroupTask> loaded = mRecentTasksList.loadTasksInBackground(10, 1, false);
+        assertEquals(1, loaded.size());
+        assertEquals(3, loaded.get(0).getTasks().size());
+        assertEquals(11, loaded.get(0).getTasks().get(2).key.userId);
+
+        when(mKeyguardManager.isDeviceLocked(11)).thenReturn(true);
+        loaded = mRecentTasksList.loadTasksInBackground(10, 2, true);
+        assertEquals(2, loaded.size());
+        assertTrue(loaded.get(0).containsTask(3));
+        assertEquals(2, loaded.get(1).getTasks().size());
+    }
+
+    @Test
     public void loadTasksInBackground_onlyKeys_noValidTaskDescription() throws Exception  {
         GroupedTaskInfo recentTaskInfos = GroupedTaskInfo.forSplitTasks(
                 createRecentTaskInfo(/* taskId = */ 1), createRecentTaskInfo(/* taskId = */ 2),

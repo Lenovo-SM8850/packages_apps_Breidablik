@@ -45,6 +45,10 @@ private constructor(
         taskContainer.taskView,
         abstractFloatingViewHelper,
     ) {
+    init {
+        taskContainer.multiSplitActionIds?.let { mAccessibilityActionId = it.externalDisplay }
+    }
+
     override fun onClick(view: View) {
         dismissTaskMenuView()
         val recentsView = mTarget.getOverviewPanel<RecentsView<*, *>>()

@@ -464,6 +464,11 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
                 if (mVisibleTasks == null) {
                     return new int[0];
                 }
+                // Only the two outer branches have animation targets.
+                GroupedTaskInfo base = mVisibleTasks.getBaseGroupedTask();
+                if (base.isBaseType(TYPE_SPLIT) && base.getTaskInfoList().size() > 2) {
+                    return new int[] {base.getTaskInfo1().taskId, base.getTaskInfo2().taskId};
+                }
                 List<TaskInfo> groupedTasks = mVisibleTasks.getTaskInfoList();
                 return groupedTasks.stream().mapToInt(
                         groupedTask -> groupedTask.taskId).toArray();

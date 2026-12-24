@@ -306,6 +306,46 @@ constructor(
 
             val keyOnly = loadKeysOnly && !enableShellTopTaskTracking()
 
+            val base = rawTask.baseGroupedTask
+            if (base.isBaseType(TYPE_SPLIT) && base.taskInfoList.size > 2) {
+                val infos = base.taskInfoList
+                val members = infos.map { createTask(it, keyOnly, tmpLockedUsers) }
+                val visible = members.filterNotNull()
+                if (infos.indices.any { infos[it].isVisible && members[it] != null }) {
+                    isFirstVisibleTaskFound = true
+                }
+                val locked =
+                    infos
+                        .map { it.userId }
+                        .distinct()
+                        .any {
+                            if (enableLaterIsLockedCheck())
+                                keyguardManager?.isDeviceLocked(it) == true
+                            else tmpLockedUsers[it]
+                        }
+                val group =
+                    if (locked) null
+                    else
+                        SplitTask.fromLeaves(
+                            visible,
+                            base.splitBounds,
+                            infos.map { it.configuration.windowConfiguration.bounds },
+                        )
+                if (group != null) {
+                    allTasks.add(group)
+                } else {
+                    val first = members[0]
+                    val second = members[1]
+                    if (first != null && second != null) {
+                        members.drop(2).filterNotNull().forEach { allTasks.add(SingleTask(it)) }
+                        allTasks.add(SplitTask(first, second, base.splitBounds))
+                    } else {
+                        visible.forEach { allTasks.add(SingleTask(it)) }
+                    }
+                }
+                return@forEach
+            }
+
             // [getTaskInfo1] will not be null for types below beside [TYPE_DESK]
             val taskInfo1 =
                 if (enableShellTopTaskTracking()) rawTask.baseGroupedTask.taskInfo1!!

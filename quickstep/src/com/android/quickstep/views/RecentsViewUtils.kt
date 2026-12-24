@@ -813,9 +813,24 @@ constructor(
         if (groupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_DESK)) {
             getDesktopTaskViewForDeskId(groupedTaskInfo.deskId)
         } else {
-            val runningTaskIds = groupedTaskInfo.taskInfoList.map { it.taskId }.toIntArray()
+            val base = groupedTaskInfo.baseGroupedTask
+            val infos =
+                if (base.isBaseType(GroupedTaskInfo.TYPE_SPLIT) && base.taskInfoList.size > 2)
+                    base.taskInfoList.take(2)
+                else groupedTaskInfo.taskInfoList
+            val runningTaskIds = infos.map { it.taskId }.toIntArray()
             val taskView = recentsView.getTaskViewByTaskIds(runningTaskIds)
-            if (taskView?.type == groupedTaskInfo.getTaskViewType()) taskView else null
+            if (
+                taskView is GroupedTaskView &&
+                    taskView.isMultiSplit &&
+                    base.isBaseType(GroupedTaskInfo.TYPE_SPLIT)
+            ) {
+                taskView.takeIf {
+                    base.taskInfoList.all { info ->
+                        it.getTaskContainerById(info.taskId)?.task?.key?.userId == info.userId
+                    }
+                }
+            } else if (taskView?.type == groupedTaskInfo.getTaskViewType()) taskView else null
         }
 
     private fun GroupedTaskInfo.getTaskViewType() =

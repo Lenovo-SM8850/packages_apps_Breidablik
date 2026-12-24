@@ -69,6 +69,34 @@ class GroupTaskTest {
     }
 
     @Test
+    fun splitLeavesMatchOnlyOuterRepresentativesAndCopyGeometry() {
+        val split =
+            SplitBounds(
+                Rect(0, 0, 50, 100),
+                Rect(52, 0, 100, 100),
+                1,
+                2,
+                listOf(1, 3),
+                listOf(2),
+                SplitScreenConstants.SNAP_TO_2_50_50,
+            )
+        val members = listOf(createTask(1), createTask(2), createTask(3))
+        val bounds = listOf(Rect(0, 0, 50, 40), split.rightBottomBounds, Rect(0, 42, 50, 100))
+        val group = SplitTask.fromLeaves(members, split, bounds)!!
+        assertThat(group.matchesRepresentatives(intArrayOf(2, 1))).isTrue()
+        assertThat(group.matchesRepresentatives(intArrayOf(3, 2))).isFalse()
+        assertThat(group.matchesRepresentatives(intArrayOf(1))).isFalse()
+        assertThat(group.copy()).isEqualTo(group)
+        assertThat(group.copy().leafBounds[0]).isNotSameInstanceAs(group.leafBounds[0])
+        bounds[0].bottom = 30
+        assertThat(SplitTask.fromLeaves(members, split, bounds)).isNotEqualTo(group)
+        bounds[0].bottom = 60
+        assertThat(SplitTask.fromLeaves(members, split, bounds)).isNull()
+        bounds[0].setEmpty()
+        assertThat(SplitTask.fromLeaves(members, split, bounds)).isNull()
+    }
+
+    @Test
     fun testGroupTask_equalSplitTasks_isEqual() {
         val splitBounds = SplitBounds(Rect(), Rect(), 1, 2, SplitScreenConstants.SNAP_TO_2_50_50)
         val task1 = SplitTask(createTask(1), createTask(2), splitBounds)

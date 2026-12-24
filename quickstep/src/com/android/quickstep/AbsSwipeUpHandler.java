@@ -163,6 +163,7 @@ import com.android.quickstep.util.SwipePipToHomeAnimator;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
 import com.android.quickstep.views.DesktopTaskView;
+import com.android.quickstep.views.GroupedTaskView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskContainer;
@@ -2556,7 +2557,10 @@ public abstract class AbsSwipeUpHandler<
         } else {
             // If we already have cached screenshot(s) from running tasks, skip update
             boolean shouldUpdate = false;
-            int[] runningTaskIds = mGestureState.getRunningTaskIds(mIsSwipeForSplit);
+            TaskView running = mRecentsView == null ? null : mRecentsView.getRunningTaskView();
+            int[] runningTaskIds = running instanceof GroupedTaskView grouped
+                    && grouped.isMultiSplit() ? grouped.getTaskIds()
+                    : mGestureState.getRunningTaskIds(mIsSwipeForSplit);
             for (int id : runningTaskIds) {
                 if (!mTaskSnapshotCache.containsKey(id)) {
                     shouldUpdate = true;

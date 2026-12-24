@@ -622,14 +622,16 @@ class TaskbarRecentAppsController(
                             groupTask.containsPackage(it.targetPackage, it.user.identifier)
                         }
                     is SplitTask ->
-                        shownHotseatItems.filterIsInstance<AppPairInfo>().none {
-                            val firstPackage = it.getFirstApp().targetPackage
-                            val secondPackage = it.getSecondApp().targetPackage
-                            val userId = it.user.identifier
-                            // Dedupe even if the app order is swapped.
-                            groupTask.containsPackage(firstPackage, userId) &&
-                                groupTask.containsPackage(secondPackage, userId)
-                        }
+                        if (groupTask.isMultiSplit) true
+                        else
+                            shownHotseatItems.filterIsInstance<AppPairInfo>().none {
+                                val firstPackage = it.getFirstApp().targetPackage
+                                val secondPackage = it.getSecondApp().targetPackage
+                                val userId = it.user.identifier
+                                // Dedupe even if the app order is swapped.
+                                groupTask.containsPackage(firstPackage, userId) &&
+                                    groupTask.containsPackage(secondPackage, userId)
+                            }
                     else -> true
                 }
             }

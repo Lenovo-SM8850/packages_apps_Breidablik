@@ -86,6 +86,16 @@ class TopTaskTrackerTest {
             )
     }
 
+    @Test
+    @EnableFlags(FLAG_ENABLE_SHELL_TOP_TASK_TRACKING)
+    fun multiSplit_onlyRepresentativesHaveAnimationTargets() {
+        val group =
+            GroupedTaskInfo.forSplitTasks(listOf(1, 3, 2, 4).map { createTaskInfo(it) }, null)
+        val cached = TopTaskTracker.CachedTaskInfo(group)
+        assertThat(cached.topGroupedTaskIds().toList()).containsExactly(1, 3).inOrder()
+        assertThat(cached.topGroupedTaskContainsTask(4)).isTrue()
+    }
+
     @After
     fun tearDown() {
         BubbleHelper.updateBubbleRootTaskId(INVALID_TASK_ID)

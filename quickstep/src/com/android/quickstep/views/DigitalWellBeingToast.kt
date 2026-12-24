@@ -299,6 +299,11 @@ constructor(
     }
 
     private fun setupTranslations() {
+        if ((taskView as? GroupedTaskView)?.isMultiSplit == true) {
+            translationX = 0f
+            splitOffsetTranslationY = 0f
+            return
+        }
         val (translationX, translationY) =
             taskView.pagedOrientationHandler.getDwbBannerTranslations(
                 taskView.layoutParams.width,
@@ -328,9 +333,10 @@ constructor(
     }
 
     private fun getAccessibilityActionId(): Int =
-        if (splitBounds?.rightBottomTaskId == task.key.id)
-            R.id.action_digital_wellbeing_bottom_right
-        else R.id.action_digital_wellbeing_top_left
+        taskView.getTaskContainerById(task.key.id)?.multiSplitActionIds?.digitalWellbeing
+            ?: if (splitBounds?.rightBottomTaskId == task.key.id)
+                R.id.action_digital_wellbeing_bottom_right
+            else R.id.action_digital_wellbeing_top_left
 
     fun getDWBAccessibilityAction(): AccessibilityNodeInfo.AccessibilityAction? {
         if (!hasLimit) return null

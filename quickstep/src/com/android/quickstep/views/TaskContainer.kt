@@ -23,6 +23,7 @@ import android.view.View.OnClickListener
 import androidx.core.view.isVisible
 import com.android.app.tracing.traceSection
 import com.android.launcher3.Flags.enableRefactorDigitalWellbeingToast
+import com.android.launcher3.R
 import com.android.launcher3.model.data.TaskViewItemInfo
 import com.android.launcher3.util.SplitConfigurationOptions
 import com.android.launcher3.util.TransformingTouchDelegate
@@ -71,6 +72,20 @@ class TaskContainer(
 
     val shouldShowSplashView: Boolean
         get() = taskView.shouldShowSplash()
+
+    class MultiSplitActionIds(
+        val appInfo: Int,
+        val digitalWellbeing: Int,
+        val desktop: Int,
+        val externalDisplay: Int,
+        val removeTask: Int,
+    )
+
+    val multiSplitActionIds: MultiSplitActionIds?
+        get() =
+            if (taskView is GroupedTaskView && taskView.isMultiSplit)
+                multiSplitActions.getOrNull(taskView.taskContainers.indexOf(this))
+            else null
 
     /** Builds proto for logging */
     val itemInfo: TaskViewItemInfo
@@ -132,7 +147,12 @@ class TaskContainer(
             taskContentView.setState(
                 TaskUiStateMapper.toTaskHeaderState(state, hasHeader, clickCloseListener),
                 TaskUiStateMapper.toTaskThumbnailUiState(state),
-                TaskUiStateMapper.toTaskAppTimerUiState(canShowAppTimer, stagePosition, state),
+                TaskUiStateMapper.toTaskAppTimerUiState(
+                    canShowAppTimer,
+                    stagePosition,
+                    state,
+                    multiSplitActionIds?.digitalWellbeing,
+                ),
                 state?.taskId,
             )
             thumbnailData = if (state is TaskData.Data) state.thumbnailData else null
@@ -175,11 +195,13 @@ class TaskContainer(
     }
 
     fun onTaskViewDisplayConfigChanged() {
+        val grouped = taskView as? GroupedTaskView
+        val multi = grouped?.isMultiSplit == true
         taskContentView.onTaskViewDisplayConfigChanged(
-            taskView.layoutParams.width,
-            taskView.layoutParams.height,
-            taskView is GroupedTaskView,
-            (taskView as? GroupedTaskView)?.splitBoundsConfig,
+            if (multi) taskContentView.width else taskView.layoutParams.width,
+            if (multi) taskContentView.height else taskView.layoutParams.height,
+            grouped != null && !grouped.isMultiSplit,
+            grouped?.thumbnailSplitBounds,
             taskView.pagedOrientationHandler,
             stagePosition,
         )
@@ -199,5 +221,37 @@ class TaskContainer(
 
     companion object {
         const val TAG = "TaskContainer"
+
+        private val multiSplitActions =
+            listOf(
+                MultiSplitActionIds(
+                    R.id.action_app_info_multi_0,
+                    R.id.action_digital_wellbeing_multi_0,
+                    R.id.action_desktop_multi_0,
+                    R.id.action_external_display_multi_0,
+                    R.id.action_remove_task_multi_0,
+                ),
+                MultiSplitActionIds(
+                    R.id.action_app_info_multi_1,
+                    R.id.action_digital_wellbeing_multi_1,
+                    R.id.action_desktop_multi_1,
+                    R.id.action_external_display_multi_1,
+                    R.id.action_remove_task_multi_1,
+                ),
+                MultiSplitActionIds(
+                    R.id.action_app_info_multi_2,
+                    R.id.action_digital_wellbeing_multi_2,
+                    R.id.action_desktop_multi_2,
+                    R.id.action_external_display_multi_2,
+                    R.id.action_remove_task_multi_2,
+                ),
+                MultiSplitActionIds(
+                    R.id.action_app_info_multi_3,
+                    R.id.action_digital_wellbeing_multi_3,
+                    R.id.action_desktop_multi_3,
+                    R.id.action_external_display_multi_3,
+                    R.id.action_remove_task_multi_3,
+                ),
+            )
     }
 }

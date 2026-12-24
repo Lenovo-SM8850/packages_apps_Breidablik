@@ -829,6 +829,31 @@ class SplitSelectStateControllerTest {
         tasks.add(groupTask3)
         tasks.add(groupTask2)
         tasks.add(groupTask1)
+        val newer =
+            generateSplitTask(
+                ComponentName(matchingPackage2, matchingClass2),
+                ComponentName(matchingPackage, matchingClass),
+            )
+        val extra = generateSplitTask(ComponentName("a", "b"), ComponentName("c", "d")).topLeftTask
+        val first = newer.topLeftTask.key.id
+        val second = newer.bottomRightTask.key.id
+        val split =
+            SplitBounds(
+                Rect(0, 0, 50, 100),
+                Rect(52, 0, 100, 100),
+                first,
+                second,
+                listOf(first, extra.key.id),
+                listOf(second),
+                SNAP_TO_2_50_50,
+            )
+        tasks.add(
+            SplitTask.fromLeaves(
+                newer.tasks + extra,
+                split,
+                listOf(Rect(0, 0, 50, 40), split.rightBottomBounds, Rect(0, 42, 50, 100)),
+            )!!
+        )
 
         // Assertions happen in the callback we get from what we pass into
         // #findLastActiveTasksAndRunCallback
@@ -863,6 +888,8 @@ class SplitSelectStateControllerTest {
             null /*splitEvent*/,
             10, /*alreadyRunningTask*/
         )
+        assertTrue(splitSelectStateController.isInitialTask(10))
+        assertFalse(splitSelectStateController.isInitialTask(11))
         assertTrue(splitSelectStateController.isSplitSelectActive)
     }
 

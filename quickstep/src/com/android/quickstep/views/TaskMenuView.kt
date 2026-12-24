@@ -396,8 +396,20 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         menuTranslationYAnim.interpolator = Interpolators.EMPHASIZED
         animatorBuilder.with(menuTranslationYAnim)
 
+        val translationXMargin = orientationHandler.getAppChipMenuMarginX(iconView, isLayoutRtl)
         var additionalTranslationX = 0f
         if (
+            orientationHandler.isLayoutNaturalToLauncher &&
+                (taskView as? GroupedTaskView)?.isMultiSplit == true
+        ) {
+            val layer = recentsViewContainer.dragLayer
+            val padding = resources.getDimensionPixelSize(R.dimen.task_menu_edge_padding)
+            val minLeft = (layer.insets.left + padding).toFloat()
+            val maxLeft = (layer.width - layer.insets.right - padding - width).toFloat()
+            val menuLeft = left + menuTranslationXBeforeOpen - translationXMargin
+            additionalTranslationX =
+                menuLeft - menuLeft.coerceIn(minLeft, maxLeft.coerceAtLeast(minLeft))
+        } else if (
             taskView.pagedOrientationHandler.isLayoutNaturalToLauncher &&
                 taskContainer?.stagePosition ==
                     SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT
@@ -416,7 +428,6 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
                     .toFloat()
         }
 
-        val translationXMargin = orientationHandler.getAppChipMenuMarginX(iconView, isLayoutRtl)
         val translationXAnim =
             ObjectAnimator.ofFloat(
                 this,

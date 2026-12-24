@@ -17,9 +17,13 @@ package com.android.quickstep.views
 
 import android.app.ActivityTaskManager.INVALID_TASK_ID
 import android.content.Context
+import android.graphics.Matrix
 import android.graphics.PointF
+import android.graphics.Rect
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.util.Log
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewStub
 import com.android.internal.jank.Cuj
@@ -51,9 +55,16 @@ import javax.inject.Inject
  * one TaskView, except DOUBLED!
  *
  * (Icon loading sold separately, fees may apply. Shipping & Handling for Overlays not included).
+ *
+ * For three or four tasks, the first two containers represent the outer split branches.
  */
 class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
     TaskView(context, attrs, type = TaskViewType.GROUPED) {
+
+    private val panes = mutableListOf<Rect>()
+
+    val isMultiSplit: Boolean
+        get() = panes.isNotEmpty()
 
     private val MINIMUM_RATIO_TO_SHOW_ICON = 0.25f
 
@@ -83,6 +94,10 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         val heightSize = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(widthSize, heightSize)
         val splitBoundsConfig = splitBoundsConfig ?: return
+        if (isMultiSplit) {
+            measurePanes(widthSize, heightSize)
+            return
+        }
         val inSplitSelection = getThisTaskCurrentlyInSplitSelection() != INVALID_TASK_ID
         pagedOrientationHandler.measureGroupedTaskViewThumbnailBounds(
             leftTopTaskContainer.taskContentView,
@@ -94,6 +109,102 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
             layoutDirection == LAYOUT_DIRECTION_RTL,
             inSplitSelection,
         )
+    }
+
+    override fun getThumbnailBounds(bounds: Rect, relativeToDragLayer: Boolean) {
+        if (isMultiSplit && !relativeToDragLayer) {
+            bounds.set(0, 0, measuredWidth, measuredHeight)
+        } else {
+            super.getThumbnailBounds(bounds, relativeToDragLayer)
+        }
+    }
+
+    private fun measurePanes(width: Int, height: Int) {
+        val leaves = (groupTask as SplitTask).leafBounds
+        val rotation = Matrix().apply { setRotate(pagedOrientationHandler.degreesRotated) }
+        val source = RectF()
+        leaves.forEach { source.union(RectF(it)) }
+        rotation.mapRect(source)
+        val scale =
+            Matrix().apply {
+                setRectToRect(
+                    source,
+                    RectF(0f, 0f, width.toFloat(), height.toFloat()),
+                    Matrix.ScaleToFit.FILL,
+                )
+            }
+        rotation.postConcat(scale)
+        taskContainers.forEachIndexed { index, member ->
+            val pane = panes[index]
+            RectF(leaves[index]).apply {
+                rotation.mapRect(this)
+                round(pane)
+            }
+            member.taskContentView.apply {
+                translationX = 0f
+                translationY = 0f
+                measure(
+                    MeasureSpec.makeMeasureSpec(pane.width(), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(pane.height(), MeasureSpec.EXACTLY),
+                )
+            }
+            val natural = pagedOrientationHandler.isLayoutNaturalToLauncher
+            val length = if (natural) pane.width() else pane.height()
+            member.digitalWellBeingToast?.let {
+                it.measure(
+                    MeasureSpec.makeMeasureSpec(length, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(it.layoutParams.height, MeasureSpec.EXACTLY),
+                )
+            }
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        panes.forEachIndexed { index, pane ->
+            val member = taskContainers[index]
+            member.taskContentView.layout(pane.left, pane.top, pane.right, pane.bottom)
+            placeChip(member.iconView, pane)
+            member.digitalWellBeingToast?.let {
+                val x =
+                    when (it.rotation) {
+                        90f -> pane.left + it.measuredHeight
+                        270f -> pane.right - it.measuredHeight
+                        else -> pane.left
+                    }
+                val y =
+                    when (it.rotation) {
+                        90f -> pane.top
+                        270f -> pane.bottom
+                        else -> pane.bottom - it.measuredHeight
+                    }
+                it.layout(x, y, x + it.measuredWidth, y + it.measuredHeight)
+            }
+        }
+    }
+
+    private fun placeChip(chip: IconAppChipView, pane: Rect) {
+        if (chip.status != IconAppChipView.AppChipStatus.Collapsed) return
+        chip.setSplitTranslationX(0f)
+        chip.setSplitTranslationY(0f)
+        chip.scaleX = 1f
+        chip.scaleY = 1f
+        val bounds = RectF(0f, 0f, chip.width.toFloat(), chip.height.toFloat())
+        chip.matrix.mapRect(bounds)
+        if (bounds.isEmpty) return
+        val scale = minOf(1f, pane.width() / bounds.width(), pane.height() / bounds.height())
+        chip.scaleX = scale
+        chip.scaleY = scale
+        bounds.set(0f, 0f, chip.width.toFloat(), chip.height.toFloat())
+        chip.matrix.mapRect(bounds)
+        val rtl = Utilities.isRtl(resources)
+        val angle = pagedOrientationHandler.degreesRotated
+        val end = angle == 90f || (angle == 0f && rtl)
+        val low = (angle == 90f && rtl) || (angle == 270f && !rtl)
+        val x = if (end) pane.right - bounds.width() else pane.left.toFloat()
+        val y = if (low) pane.bottom - bounds.height() else pane.top.toFloat()
+        chip.setSplitTranslationX(x - chip.left - bounds.left)
+        chip.setSplitTranslationY(y - chip.top - bounds.top)
     }
 
     override fun inflateViewStubs() {
@@ -110,6 +221,21 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     override fun onRecycle() {
         super.onRecycle()
+        if (isMultiSplit) {
+            taskContainers.forEach {
+                it.iconView.scaleX = 1f
+                it.iconView.scaleY = 1f
+                it.iconView.setSplitTranslationX(0f)
+                it.iconView.setSplitTranslationY(0f)
+            }
+            taskContainers.drop(2).forEach {
+                removeView(it.taskContentView)
+                removeView(it.iconView)
+                it.digitalWellBeingToast?.let { toast -> removeView(toast) }
+            }
+            taskContainers = taskContainers.take(2)
+            panes.clear()
+        }
         splitBoundsConfig = null
     }
 
@@ -140,12 +266,48 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
                     taskOverlayFactory,
                 ),
             )
+        if (splitTask.isMultiSplit) {
+            val inflater = LayoutInflater.from(context)
+            fun addChild(layout: Int, index: Int = -1): Int {
+                val view = inflater.inflate(layout, this, false)
+                view.id = View.generateViewId()
+                addView(view, index)
+                return view.id
+            }
+            taskContainers =
+                taskContainers +
+                    splitTask.tasks.drop(2).map { task ->
+                        val first = task.key.id in splitTask.splitBounds!!.leftTopTaskIds
+                        createTaskContainer(
+                            task,
+                            addChild(R.layout.task_content_view, 0),
+                            R.id.snapshot,
+                            addChild(R.layout.icon_app_chip_view),
+                            if (enableRefactorDigitalWellbeingToast()) View.NO_ID
+                            else addChild(R.layout.digital_wellbeing_toast),
+                            if (first) STAGE_POSITION_TOP_OR_LEFT
+                            else STAGE_POSITION_BOTTOM_OR_RIGHT,
+                            taskOverlayFactory,
+                        )
+                    }
+            repeat(taskContainers.size) { panes.add(Rect()) }
+            taskContainers.forEach { it.iconView.flexSplitAlpha = 1f }
+        }
         this.splitBoundsConfig = splitTask.splitBounds
-        taskContainers.forEach { it.digitalWellBeingToast?.splitBounds = splitBoundsConfig }
+        taskContainers.forEach { it.digitalWellBeingToast?.splitBounds = thumbnailSplitBounds }
         onBind(orientedState, taskOverlayFactory)
     }
 
+    val thumbnailSplitBounds: SplitBounds?
+        get() = if (isMultiSplit) null else splitBoundsConfig
+
     override fun setOrientationState(orientationState: RecentsOrientedState) {
+        if (isMultiSplit) {
+            taskContainers.forEach { it.iconView.maxWidth = Int.MAX_VALUE }
+            super.setOrientationState(orientationState)
+            requestLayout()
+            return
+        }
         splitBoundsConfig?.let {
             val groupedTaskViewSizes =
                 orientationState.orientationHandler.getGroupedTaskViewSizes(
@@ -238,6 +400,7 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     fun updateSplitBoundsConfig(splitBounds: SplitBounds?) {
+        if (isMultiSplit) return
         splitBoundsConfig = splitBounds
         taskContainers.forEach {
             it.digitalWellBeingToast?.splitBounds = splitBoundsConfig
@@ -322,6 +485,14 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
             }
         }
 
+        for (index in 2 until taskContainers.size) {
+            val member = taskContainers[index]
+            if (
+                member.iconView.containsPoint(lastTouchDownPosition) ||
+                    member.snapshotView.containsPoint(lastTouchDownPosition)
+            )
+                return index
+        }
         // Check which of the two apps was selected
         if (
             rightBottomTaskContainer.iconView.containsPoint(lastTouchDownPosition) ||

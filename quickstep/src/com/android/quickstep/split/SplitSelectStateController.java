@@ -460,7 +460,7 @@ public class SplitSelectStateController {
     private boolean isInstanceOfAppPair(GroupTask groupTask,
             @NonNull ResolvedTargetInfo resolvedTargetInfo1,
             @NonNull ResolvedTargetInfo resolvedTargetInfo2) {
-        if (groupTask instanceof SplitTask splitTask) {
+        if (groupTask instanceof SplitTask splitTask && !splitTask.isMultiSplit()) {
             return ((isInstanceOfComponent(splitTask.getTopLeftTask(), resolvedTargetInfo1)
                     && isInstanceOfComponent(splitTask.getBottomRightTask(), resolvedTargetInfo2))
                     ||
@@ -962,6 +962,10 @@ public class SplitSelectStateController {
 
     public int getInitialTaskId() {
         return mSplitSelectDataHolder.getInitialTaskId();
+    }
+
+    public boolean isInitialTask(int taskId) {
+        return taskId >= 0 && taskId == getInitialTaskId();
     }
 
     public int getSecondTaskId() {

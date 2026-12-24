@@ -116,6 +116,7 @@ object TaskUiStateMapper {
         canShowAppTimer: Boolean,
         stagePosition: Int,
         taskData: TaskData?,
+        multiSplitActionId: Int? = null,
     ): TaskAppTimerUiState =
         when {
             taskData !is TaskData.Data -> TaskAppTimerUiState.Uninitialized
@@ -129,11 +130,12 @@ object TaskUiStateMapper {
                     timeRemaining = taskData.remainingAppTimerDuration,
                     taskPackageName = taskData.packageName,
                     accessibilityActionId =
-                        if (stagePosition == STAGE_POSITION_BOTTOM_OR_RIGHT) {
-                            R.id.action_digital_wellbeing_bottom_right
-                        } else {
-                            R.id.action_digital_wellbeing_top_left
-                        },
+                        multiSplitActionId
+                            ?: if (stagePosition == STAGE_POSITION_BOTTOM_OR_RIGHT) {
+                                R.id.action_digital_wellbeing_bottom_right
+                            } else {
+                                R.id.action_digital_wellbeing_top_left
+                            },
                 )
         }
 
