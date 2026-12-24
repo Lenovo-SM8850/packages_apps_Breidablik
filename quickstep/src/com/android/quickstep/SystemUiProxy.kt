@@ -107,6 +107,7 @@ import com.android.wm.shell.shared.desktopmode.DesktopModeStatus
 import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource
 import com.android.wm.shell.shared.desktopmode.DesktopTaskToFrontReason
 import com.android.wm.shell.shared.split.SplitBounds
+import com.android.wm.shell.shared.split.SplitGroupLaunch
 import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition
 import com.android.wm.shell.splitscreen.ISplitScreen
 import com.android.wm.shell.splitscreen.ISplitScreenListener
@@ -785,6 +786,17 @@ constructor(
     fun moveDraggedBubbleToFullscreen(key: String, dropLocation: Point) {
         executeWithErrorLog({ "Failed to call moveDraggedBubbleToFullscreen" }) {
             bubbles?.moveDraggedBubbleToFullscreen(key, dropLocation)
+        }
+    }
+
+    fun startMultiSplitGroup(launch: SplitGroupLaunch, instanceId: InstanceId): Boolean {
+        val shell = splitScreen ?: return false
+        return try {
+            shell.startMultiSplitGroup(launch, null, instanceId)
+            true
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Failed call startMultiSplitGroup", e)
+            false
         }
     }
 

@@ -22,6 +22,7 @@ import com.android.launcher3.AutoInstallsLayout.ATTR_CONTAINER
 import com.android.launcher3.AutoInstallsLayout.ATTR_PACKAGE_NAME
 import com.android.launcher3.AutoInstallsLayout.ATTR_RANK
 import com.android.launcher3.AutoInstallsLayout.ATTR_SCREEN
+import com.android.launcher3.AutoInstallsLayout.ATTR_SHAPE
 import com.android.launcher3.AutoInstallsLayout.ATTR_SHORTCUT_ID
 import com.android.launcher3.AutoInstallsLayout.ATTR_SPAN_X
 import com.android.launcher3.AutoInstallsLayout.ATTR_SPAN_Y
@@ -41,6 +42,7 @@ import com.android.launcher3.GridSizeUtil.Companion.ROW_ATTR
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.containerToString
+import com.android.launcher3.model.data.AppPairInfo
 import java.io.IOException
 import java.io.StringWriter
 import java.io.Writer
@@ -133,9 +135,13 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
 
         fun putFolder(title: String?) = putFolder(ATTR_TITLE_TEXT, title)
 
-        open fun putAppPair(title: String) =
-            AppPairBuilder().also {
-                addItem(TAG_APP_PAIR, null, mapOf(ATTR_TITLE_TEXT to title), it.childNodes)
+        open fun putAppPair(title: String) = putAppPair(title, null)
+
+        open fun putAppPair(title: String, shape: Int?): AppPairBuilder =
+            AppPairBuilder(shape).also {
+                val attrs = mutableMapOf(ATTR_TITLE_TEXT to title)
+                if (shape != null) attrs[ATTR_SHAPE] = shape.toString()
+                addItem(TAG_APP_PAIR, null, attrs, it.childNodes)
             }
 
         protected open fun addItem(
@@ -199,8 +205,9 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
         fun build() = this@LauncherLayoutBuilder
     }
 
-    inner class AppPairBuilder : FolderBuilder() {
-        override fun putAppPair(title: String): AppPairBuilder {
+    inner class AppPairBuilder @JvmOverloads constructor(private val shape: Int? = null) :
+        FolderBuilder() {
+        override fun putAppPair(title: String, shape: Int?): AppPairBuilder {
             throw IllegalArgumentException("Can't have app pair inside an app pair")
         }
 
@@ -210,7 +217,10 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
             props: Map<String, String>,
             children: List<Node>?,
         ): LauncherLayoutBuilder {
-            if (childNodes.size == 2) {
+            if (shape != null && childNodes.size >= AppPairInfo.MAX_ITEMS) {
+                throw IllegalStateException("Too many apps in group")
+            }
+            if (shape == null && childNodes.size == 2) {
                 throw IllegalStateException("can't have more than 2 items in an app pair")
             }
             return super.addItem(tag, userType, props, children)

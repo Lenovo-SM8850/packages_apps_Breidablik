@@ -2129,7 +2129,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             return;
         }
 
-        boolean tappedAppPair = itemInfos.size() == 2;
+        boolean tappedAppPair = AppPairInfo.hasValidItemCount(itemInfos.size());
 
         if (tappedAppPair) {
             // If the icon is an app pair, the logic gets a bit complicated because we play
@@ -2204,6 +2204,13 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             return;
         }
 
+        if (itemInfos.size() > 2 && launchingIconView instanceof AppPairIcon icon) {
+            // A match for the first leaf alone must not reopen an unrelated recents card.
+            mControllers.uiController.setSkipNextRecentsAnimEnd();
+            recents.switchToScreenshot(() -> recents.finishRecentsAnimation(true, false,
+                    () -> recents.launchAppPair(icon, -1)));
+            return;
+        }
         boolean isLaunchingAppPair = itemInfos.size() == 2;
         // Convert the list of ItemInfo instances to a list of ComponentKeys
         List<ResolvedTargetInfo> resolvedTargetInfo =

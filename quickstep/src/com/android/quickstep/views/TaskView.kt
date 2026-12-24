@@ -113,6 +113,7 @@ import com.android.quickstep.views.RecentsView.UNBOUND_TASK_VIEW_ID
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
+import com.android.wm.shell.shared.split.SplitBounds
 import com.android.wm.shell.shared.split.SplitScreenConstants
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -992,6 +993,8 @@ constructor(
                 height = container.snapshotView.height,
                 splitBounds = (this as? GroupedTaskView)?.thumbnailSplitBounds,
                 stagePosition = container.stagePosition,
+                stripEdge = (this as? GroupedTaskView)?.visibleStripEdge(container)
+                    ?: SplitBounds.STRIP_NONE,
             )
         applyThumbnailSplashAlpha()
     }
@@ -1022,15 +1025,19 @@ constructor(
                         SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
                     else -> SplitScreenConstants.SPLIT_POSITION_UNDEFINED
                 }
+            val grouped = this as? GroupedTaskView
+            val edge = grouped?.visibleStripEdge(container) ?: SplitBounds.STRIP_NONE
             val thumbnailPosition =
                 viewModel.getThumbnailPosition(
                     container.thumbnailData,
                     width,
                     height,
                     isLayoutRtl,
-                    (this as? GroupedTaskView)?.thumbnailSplitBounds,
+                    if (edge == SplitBounds.STRIP_NONE) grouped?.thumbnailSplitBounds
+                    else grouped?.splitBoundsConfig,
                     splitPosition,
                     context.resources.displayMetrics.densityDpi,
+                    edge,
                 )
             container.updateThumbnailMatrix(thumbnailPosition.matrix)
             return thumbnailPosition

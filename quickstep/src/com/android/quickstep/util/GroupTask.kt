@@ -152,6 +152,27 @@ private constructor(tasks: List<Task>, val splitBounds: SplitBounds?, val leafBo
         }
     }
 
+    // The card keeps both outer representatives first. Shell launches in leaf order.
+    val leafIndices: List<Int>
+        get() {
+            if (!isMultiSplit || splitBounds == null) return tasks.indices.toList()
+            return (splitBounds.leftTopTaskIds + splitBounds.rightBottomTaskIds).map { id ->
+                tasks.indexOfFirst { it.key.id == id }
+            }
+        }
+
+    val savedShape: Int?
+        get() {
+            val split = splitBounds ?: return null
+            if (split.threeColumnGroup && tasks.size == 3) return AppPairInfo.THREE_COLUMNS
+            return when (split.leftTopTaskIds.size to split.rightBottomTaskIds.size) {
+                2 to 2 -> AppPairInfo.FOUR
+                2 to 1 -> AppPairInfo.FIRST_HALF_SPLIT
+                1 to 2 -> AppPairInfo.SECOND_HALF_SPLIT
+                else -> null
+            }
+        }
+
     fun matchesRepresentatives(ids: IntArray): Boolean =
         isMultiSplit &&
             ids.size == 2 &&
@@ -189,9 +210,13 @@ private constructor(tasks: List<Task>, val splitBounds: SplitBounds?, val leafBo
      * The result is the minimum data needed to utilize `AppPairIcon` for this task.
      */
     fun toAppPairInfo(): AppPairInfo {
+        val shape = if (isMultiSplit) savedShape else null
         return AppPairInfo(
-            tasks.take(2).mapIndexed { index, task ->
+            leafIndices.mapIndexed { position, index ->
+                val task = tasks[index]
                 WorkspaceItemInfo().apply {
+                    // The icon reads the shape from the rank, as it does for saved groups.
+                    if (shape != null) rank = (position shl 16) + shape
                     intent = task.key.baseIntent
                     user = UserHandle.of(task.key.userId)
                     title = task.title

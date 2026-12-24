@@ -42,6 +42,10 @@ import javax.inject.Inject
 class IsThumbnailValidUseCase
 @Inject
 constructor(private val rotationStateRepository: RecentsRotationStateRepository) {
+    // A strip is a crop of a larger task window, so only rotation must match.
+    fun isStripThumbnailValid(data: ThumbnailData?): Boolean =
+        data?.thumbnail != null && !isRotationDifferentFromTask(data.rotation)
+
     operator fun invoke(
         thumbnailData: ThumbnailData?,
         viewWidth: Int,

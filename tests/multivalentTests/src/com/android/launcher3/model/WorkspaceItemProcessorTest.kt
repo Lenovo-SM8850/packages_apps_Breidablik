@@ -23,6 +23,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageInstaller
 import android.content.pm.ShortcutInfo
 import android.database.MatrixCursor
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Process
 import android.os.UserHandle
@@ -62,6 +63,7 @@ import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
 import com.android.launcher3.icons.CacheableShortcutInfo
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.model.data.FolderInfo
+import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.IconRequestInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
@@ -247,6 +249,46 @@ class WorkspaceItemProcessorTest {
             homeScreenFiles = homeScreenFiles,
             automationRepo = automationRepo,
         )
+    }
+
+    @Test
+    fun appGroupLimits() {
+        for (count in 1..5) {
+            assertThat(AppPairInfo.hasValidItemCount(count)).isEqualTo(count in 2..4)
+        }
+    }
+
+    @Test
+    fun cleanupKeepsPairsAndCompleteGroups() {
+        SQLiteDatabase.create(null).use { db ->
+            db.execSQL("CREATE TABLE ${Favorites.TABLE_NAME} ($_ID INTEGER PRIMARY KEY, " +
+                "$ITEM_TYPE INTEGER, $CONTAINER INTEGER, ${Favorites.RANK} INTEGER)")
+            fun insertGroup(id: Int, count: Int, shape: Int) {
+                db.execSQL("INSERT INTO ${Favorites.TABLE_NAME} VALUES " +
+                    "($id, ${Favorites.ITEM_TYPE_APP_GROUP}, -100, 0)")
+                repeat(count) { index ->
+                    val rank = (index shl 16) + shape
+                    db.execSQL("INSERT INTO ${Favorites.TABLE_NAME} VALUES " +
+                        "(${id * 100 + index}, $ITEM_TYPE_APPLICATION, $id, $rank)")
+                }
+            }
+            insertGroup(1, 1, 0)
+            insertGroup(2, 2, 1)
+            insertGroup(3, 3, AppPairInfo.FIRST_HALF_SPLIT)
+            insertGroup(4, 4, AppPairInfo.FOUR)
+            insertGroup(5, 5, 0)
+            insertGroup(6, 2, AppPairInfo.THREE_COLUMNS)
+            insertGroup(7, 3, AppPairInfo.FOUR)
+            insertGroup(8, 3, AppPairInfo.SECOND_HALF_SPLIT)
+            insertGroup(9, 3, AppPairInfo.THREE_COLUMNS)
+            val query = "SELECT $_ID FROM ${Favorites.TABLE_NAME} WHERE " +
+                WorkspaceItemProcessor.BAD_APP_PAIR_QUERY
+            db.rawQuery(query, null).use { cursor ->
+                val deleted = mutableListOf<Int>()
+                while (cursor.moveToNext()) deleted.add(cursor.getInt(0))
+                assertThat(deleted).containsExactly(1, 5, 6, 7)
+            }
+        }
     }
 
     @Test

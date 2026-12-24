@@ -42,9 +42,27 @@ constructor(
         splitBounds: SplitBounds?,
         splitPosition: Int,
         densityDpi: Int,
+        stripEdge: Int = SplitBounds.STRIP_NONE,
     ): ThumbnailPosition {
         val thumbnail =
             thumbnailData?.thumbnail ?: return ThumbnailPosition(Matrix.IDENTITY_MATRIX, false)
+
+        if (stripEdge != SplitBounds.STRIP_NONE && splitBounds != null) {
+            // Match the uncropped axis, then align the physical window edge regardless of RTL.
+            val vertical = splitBounds.appsStackedVertically
+            val scale =
+                if (vertical) width.toFloat() / thumbnail.width
+                else height.toFloat() / thumbnail.height
+            val matrix =
+                Matrix().apply {
+                    setScale(scale, scale)
+                    if (stripEdge == SplitBounds.STRIP_END) {
+                        if (vertical) postTranslate(0f, height - thumbnail.height * scale)
+                        else postTranslate(width - thumbnail.width * scale, 0f)
+                    }
+                }
+            return ThumbnailPosition(matrix, false)
+        }
 
         val previewPositionHelper = previewPositionHelperProvider.get()
         previewPositionHelper.setSplitBounds(splitBounds, splitPosition)

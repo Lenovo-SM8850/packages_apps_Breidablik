@@ -23,6 +23,7 @@ import android.view.Display.DEFAULT_DISPLAY
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.logging.StatsLogManager
+import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ResolvedTargetInfo
 import com.android.launcher3.taskbar.TaskbarActivityContext
@@ -34,6 +35,7 @@ import com.android.quickstep.TopTaskTracker.CachedTaskInfo
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.recents.model.Task.TaskKey
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus
+import com.android.wm.shell.shared.split.SplitGroupLaunch
 import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_33_66
 import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50
 import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_66_33
@@ -128,6 +130,27 @@ class AppPairsControllerTest {
             .launchToSide(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
         whenever(mockAppPairIcon.context.resources).thenReturn(resources)
         whenever(DesktopModeStatus.canEnterDesktopMode(mockAppPairIcon.context)).thenReturn(false)
+    }
+
+    @Test
+    fun groupRanksPreserveLeafAndShape() {
+        val shapes =
+            listOf(
+                AppPairInfo.FIRST_HALF_SPLIT to SplitGroupLaunch.FIRST_HALF_SPLIT,
+                AppPairInfo.SECOND_HALF_SPLIT to SplitGroupLaunch.SECOND_HALF_SPLIT,
+                AppPairInfo.THREE_COLUMNS to SplitGroupLaunch.THREE_COLUMNS,
+                AppPairInfo.FOUR to SplitGroupLaunch.FOUR,
+            )
+        for ((saved, shell) in shapes) {
+            val count = if (saved == AppPairInfo.FOUR) 4 else 3
+            repeat(count) { index ->
+                val rank = appPairsController.encodeRank(index, saved)
+                assertEquals(index, AppPairsController.convertRankToStagePosition(rank))
+                assertEquals(saved, AppPairsController.convertRankToSnapPosition(rank))
+                assertEquals(shell, AppPairsController.convertRankToGroupShape(rank))
+            }
+        }
+        assertEquals(-1, AppPairsController.convertRankToGroupShape(left50))
     }
 
     @Test

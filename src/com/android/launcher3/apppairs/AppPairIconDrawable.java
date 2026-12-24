@@ -29,15 +29,17 @@ import androidx.annotation.NonNull;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.icons.FastBitmapDrawable;
 
+import java.util.List;
+
 /**
- * A composed Drawable consisting of the two app pair icons and the background behind them (looks
- * like two rectangles).
+ * A composed Drawable consisting of the app pair icons and the background behind them (looks like
+ * one rectangle for each app).
  */
 public class AppPairIconDrawable extends Drawable {
     private final Paint mBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final AppPairIconDrawingParams mP;
-    private final FastBitmapDrawable mIcon1;
-    private final FastBitmapDrawable mIcon2;
+    private final List<FastBitmapDrawable> mIcons;
+    private final int mGroupShape;
 
     /**
      * Null values to use with
@@ -48,16 +50,21 @@ public class AppPairIconDrawable extends Drawable {
     private static final float[] ARRAY_OF_ZEROES = new float[8];
 
     AppPairIconDrawable(
-            AppPairIconDrawingParams p, FastBitmapDrawable icon1, FastBitmapDrawable icon2) {
+            AppPairIconDrawingParams p, List<FastBitmapDrawable> icons, int groupShape) {
         mP = p;
         mBackgroundPaint.setStyle(Paint.Style.FILL);
         mBackgroundPaint.setColor(p.getBgColor());
-        mIcon1 = icon1;
-        mIcon2 = icon2;
+        mIcons = icons;
+        mGroupShape = groupShape;
     }
 
     @Override
     public void draw(@NonNull Canvas canvas) {
+        if (mIcons.size() > 2) {
+            drawGroup(canvas);
+            return;
+        }
+
         if (mP.isLeftRightSplit()) {
             drawLeftRightSplit(canvas);
         } else {
@@ -84,7 +91,7 @@ public class AppPairIconDrawable extends Drawable {
             );
         }
 
-        mIcon1.draw(canvas);
+        mIcons.get(0).draw(canvas);
         canvas.restore();
 
         // Draw second icon.
@@ -102,8 +109,33 @@ public class AppPairIconDrawable extends Drawable {
             );
         }
 
-        mIcon2.draw(canvas);
+        mIcons.get(1).draw(canvas);
         canvas.restore();
+    }
+
+    /** Draws one rectangle with an icon in its center for each of the three or four apps. */
+    private void drawGroup(Canvas canvas) {
+        List<AppPairGroupLayout.Panel> panels = AppPairGroupLayout.getPanels(
+                mIcons.size(), mGroupShape, mP.isLeftRightSplit(), mP.getIconSize(),
+                mP.getStandardIconPadding() + mP.getOuterPadding(), mP.getCenterChannelSize(),
+                mP.getBigRadius(), mP.getSmallRadius());
+        float halfIconSize = mP.getMemberIconSize() / 2f;
+        for (int i = 0; i < panels.size(); i++) {
+            AppPairGroupLayout.Panel panel = panels.get(i);
+            RectF rect = panel.getRect();
+            float iconLeft = rect.centerX() - halfIconSize;
+            float iconTop = rect.centerY() - halfIconSize;
+
+            // As for pairs, only the background grows, away from the center channel.
+            Utilities.scaleRectFAboutPivot(
+                    rect, panel.getPivotX(), panel.getPivotY(), mP.getHoverScale());
+            drawCustomRoundedRect(canvas, rect, panel.getRadii());
+
+            canvas.save();
+            canvas.translate(iconLeft, iconTop);
+            mIcons.get(i).draw(canvas);
+            canvas.restore();
+        }
     }
 
     /**

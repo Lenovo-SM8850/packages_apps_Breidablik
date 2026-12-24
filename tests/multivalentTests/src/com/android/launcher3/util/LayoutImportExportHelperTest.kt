@@ -208,6 +208,38 @@ class LayoutImportExportHelperTest {
     }
 
     @Test
+    fun importGroupWithoutShapeUsesMemberCount() {
+        for (count in 3..4) {
+            val xml =
+                groupLayout(count).build().replace(" shape=\"${AppPairInfo.THREE_COLUMNS}\"", "")
+            assertFalse(xml.contains("shape="))
+            context.setModelLayout(xml)
+            val group = workspaceItems.single() as AppPairInfo
+            val shape = if (count == 4) AppPairInfo.FOUR else AppPairInfo.SECOND_HALF_SPLIT
+            assertEquals(
+                (0 until count).map { (it shl 16) or shape },
+                group.getContents().map { it.rank },
+            )
+        }
+    }
+
+    @Test
+    fun exportAndImportThreeColumns() {
+        importVerifyExportClearReImportVerify(groupLayout(3)) {
+            (workspaceItems.singleOrNull() as? AppPairInfo)?.groupShape == AppPairInfo.THREE_COLUMNS
+        }
+    }
+
+    private fun groupLayout(count: Int): LauncherLayoutBuilder {
+        val group =
+            LauncherLayoutBuilder()
+                .atWorkspace(1, 1, 1)
+                .putAppPair("Group", AppPairInfo.THREE_COLUMNS)
+        repeat(count) { group.addApp(TEST_PACKAGE, TEST_ACTIVITY) }
+        return group.build()
+    }
+
+    @Test
     fun exportAndImportAppPairInFolder() {
         importVerifyExportClearReImportVerify(
             LauncherLayoutBuilder()

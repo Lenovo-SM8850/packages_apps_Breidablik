@@ -57,6 +57,41 @@ class GetThumbnailPositionUseCaseTest {
         )
 
     @Test
+    fun stripAlignsPhysicalWindowEdgeEvenInRtl() {
+        for (vertical in listOf(false, true)) {
+            for (end in listOf(false, true)) {
+                val split =
+                    SplitBounds(
+                        Rect(0, 0, 100, 200),
+                        if (vertical) Rect(0, 210, 100, 410) else Rect(110, 0, 210, 200),
+                        1,
+                        2,
+                        listOf(1),
+                        listOf(2),
+                        1,
+                        if (end) 1 else 2,
+                    )
+                val edge = split.getVisibleStripEdge(if (end) 1 else 2)
+                val result =
+                    systemUnderTest(
+                        THUMBNAIL_DATA,
+                        if (vertical) 50 else 10,
+                        if (vertical) 10 else 100,
+                        true,
+                        split,
+                        0,
+                        DEFAULT_DISPLAY_DENSITY,
+                        edge,
+                    )
+                val corners = floatArrayOf(0f, 0f, 100f, 200f)
+                result.matrix.mapPoints(corners)
+                assertThat(corners[0]).isEqualTo(if (end && !vertical) -40f else 0f)
+                assertThat(corners[1]).isEqualTo(if (end && vertical) -90f else 0f)
+            }
+        }
+    }
+
+    @Test
     fun nullThumbnailData_returnsIdentityMatrix() = runTest {
         val expectedResult = ThumbnailPosition(Matrix.IDENTITY_MATRIX, false)
         val result =

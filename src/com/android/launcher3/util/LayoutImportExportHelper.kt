@@ -195,7 +195,9 @@ constructor(
                 )
             ITEM_TYPE_APP_GROUP ->
                 (info as AppPairInfo).let { appPairInfo ->
-                    putAppPair(appPairInfo.title?.toString() ?: "").also { appPairBuilder ->
+                    val shape =
+                        if (appPairInfo.getAppContents().size > 2) appPairInfo.groupShape else null
+                    putAppPair(appPairInfo.title?.toString() ?: "", shape).also { appPairBuilder ->
                         appPairInfo.getContents().forEach { appPairContent ->
                             appPairBuilder.addItem(context, appPairContent)
                         }

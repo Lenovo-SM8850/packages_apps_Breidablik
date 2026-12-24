@@ -139,6 +139,7 @@ public class AutoInstallsLayout {
 
     public static final String ATTR_CONTAINER = "container";
     public static final String ATTR_RANK = "rank";
+    public static final String ATTR_SHAPE = "shape";
 
     public static final String ATTR_PACKAGE_NAME = "packageName";
     public static final String ATTR_CLASS_NAME = "className";
@@ -605,6 +606,7 @@ public class AutoInstallsLayout {
             final ContentValues myValues = new ContentValues(mValues);
             IntArray folderItems = new IntArray();
 
+            final String shape = element.get(ATTR_SHAPE);
             int rank = 0;
             for (XmlElement folderChild: element.childIterator()) {
                 mValues.clear();
@@ -621,6 +623,24 @@ public class AutoInstallsLayout {
                     }
                 } else {
                     throw new RuntimeException("Invalid folder item " + childTag);
+                }
+            }
+
+            // Use the number of successfully imported members, including for legacy layouts.
+            if (mFolderType == Favorites.ITEM_TYPE_APP_GROUP && folderItems.size() > 2
+                    && !isInvalidSize(folderItems.size())) {
+                int groupShape = AppPairInfo.SECOND_HALF_SPLIT;
+                if (folderItems.size() == 4) {
+                    groupShape = AppPairInfo.FOUR;
+                } else if (Integer.toString(AppPairInfo.FIRST_HALF_SPLIT).equals(shape)) {
+                    groupShape = AppPairInfo.FIRST_HALF_SPLIT;
+                } else if (Integer.toString(AppPairInfo.THREE_COLUMNS).equals(shape)) {
+                    groupShape = AppPairInfo.THREE_COLUMNS;
+                }
+                for (int i = 0; i < folderItems.size(); i++) {
+                    ContentValues values = new ContentValues();
+                    values.put(Favorites.RANK, (i << 16) | groupShape);
+                    mDb.update(TABLE_NAME, values, itemIdMatch(folderItems.get(i)), null);
                 }
             }
 

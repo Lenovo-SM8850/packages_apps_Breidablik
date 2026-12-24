@@ -38,6 +38,14 @@ class IsThumbnailValidUseCaseTest {
     private val systemUnderTest = IsThumbnailValidUseCase(recentsRotationStateRepository)
 
     @Test
+    fun stripRequiresSnapshotAndMatchingRotationOnly() = runTest {
+        assertThat(systemUnderTest.isStripThumbnailValid(null)).isFalse()
+        assertThat(systemUnderTest.isStripThumbnailValid(createThumbnailData())).isTrue()
+        assertThat(systemUnderTest.isStripThumbnailValid(createThumbnailData(rotation = ROTATION_90)))
+            .isFalse()
+    }
+
+    @Test
     fun withNullThumbnail_returnsInvalid() = runTest {
         val isThumbnailValid = systemUnderTest(
             thumbnailData = null,

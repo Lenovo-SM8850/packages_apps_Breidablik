@@ -35,6 +35,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+import com.android.launcher3.LauncherSettings.Favorites.RANK
 import com.android.launcher3.LauncherSettings.Favorites.TABLE_NAME
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.automation.AutomationRepository
@@ -773,6 +774,8 @@ class WorkspaceItemProcessor(
         // Remove dead items
         val itemsDeleted = c.commitDeleted()
 
+        // Drop incomplete groups before computing folder ranks and preview icons.
+        modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
         processFolderItems()
         // After all items have been processed and added to the BgDataModel, this method
         // requests high-res icons for the items that are part of an app pair.
@@ -782,8 +785,6 @@ class WorkspaceItemProcessor(
             // Remove any empty folder
             modelDbController.deleteItemsBasedOnItemIdQuery(EMPTY_FOLDER_QUERY)
         }
-        // Cleans up app pairs if they don't have the right number of member apps (2).
-        modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
 
         // Deletes any app with a container id that doesn't exist.
         modelDbController.deleteItemsBasedOnItemIdQuery(ORPHAN_APPS_QUERY)
@@ -799,7 +800,13 @@ class WorkspaceItemProcessor(
                     table.query(arrayOf(_ID), selection) { asSequence().map { getInt(0) }.toList() }
                 if (itemIds.isNotEmpty()) table.delete("$_ID IN ( ${itemIds.joinToString()} )")
                 t.commit()
-                itemIds.forEach { loadedItems.remove(it) }
+                itemIds.forEach { id ->
+                    val item = loadedItems[id]
+                    if (item is AppPairInfo) {
+                        (loadedItems[item.container] as? FolderInfo)?.getContents()?.remove(item)
+                    }
+                    loadedItems.remove(id)
+                }
             }
         } catch (ex: SQLException) {
             Log.e(TAG, ex.message, ex)
@@ -820,12 +827,16 @@ class WorkspaceItemProcessor(
             "$ITEM_TYPE = $ITEM_TYPE_FOLDER AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME)"
         private const val ORPHAN_APPS_QUERY =
             "$CONTAINER >= 0 AND $CONTAINER NOT IN (SELECT $_ID FROM $TABLE_NAME )"
-        private val BAD_APP_PAIR_QUERY =
-            if (com.android.wm.shell.Flags.enable2x1Split()) {
-                "$ITEM_TYPE = $ITEM_TYPE_APP_GROUP AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME GROUP BY $CONTAINER HAVING COUNT BETWEEN ${AppPairInfo.MIN_ITEMS} AND ${AppPairInfo.MAX_ITEMS})"
-            } else {
-                "$ITEM_TYPE = $ITEM_TYPE_APP_GROUP AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME GROUP BY $CONTAINER HAVING COUNT(*) = 2)"
-            }
+        // A deleted leaf must not turn a four-way split into a triple or a triple into a pair.
+        val BAD_APP_PAIR_QUERY =
+            "$ITEM_TYPE = $ITEM_TYPE_APP_GROUP AND $_ID NOT IN (" +
+                "SELECT $CONTAINER FROM $TABLE_NAME GROUP BY $CONTAINER " +
+                "HAVING COUNT(*) BETWEEN ${AppPairInfo.MIN_ITEMS} AND ${AppPairInfo.MAX_ITEMS} " +
+                "AND COUNT(*) >= CASE MAX($RANK & 65535) " +
+                "WHEN ${AppPairInfo.FOUR} THEN 4 " +
+                "WHEN ${AppPairInfo.FIRST_HALF_SPLIT} THEN 3 " +
+                "WHEN ${AppPairInfo.SECOND_HALF_SPLIT} THEN 3 " +
+                "WHEN ${AppPairInfo.THREE_COLUMNS} THEN 3 ELSE 2 END)"
 
         private fun logWidgetInfo(
             idp: InvariantDeviceProfile,

@@ -25,6 +25,7 @@ import com.android.launcher3.Flags
 import com.android.launcher3.Flags.enableTaskbarUiThread
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.graphics.ThemeManager.ThemeChangeListener
+import com.android.launcher3.model.HiddenApps
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.TaskItemInfo
@@ -595,7 +596,17 @@ class TaskbarRecentAppsController(
         }
         // Remove the current task.
         val allRecentTasks = allRecentTasks.subList(0, allRecentTasks.size - 1)
-        var nextShownTasks = dedupeHotseatTasks(allRecentTasks, shownHotseatItems)
+        var nextShownTasks =
+            dedupeHotseatTasks(allRecentTasks, shownHotseatItems).filterNot {
+                it is SplitTask &&
+                    it.isMultiSplit &&
+                    it.tasks.any { task ->
+                        HiddenApps.INSTANCE[context].isHidden(
+                            task.key.packageName,
+                            UserHandle.of(task.key.userId),
+                        )
+                    }
+            }
         if (nextShownTasks.size > MAX_RECENT_TASKS) {
             // Remove any tasks older than MAX_RECENT_TASKS.
             nextShownTasks =
@@ -622,16 +633,17 @@ class TaskbarRecentAppsController(
                             groupTask.containsPackage(it.targetPackage, it.user.identifier)
                         }
                     is SplitTask ->
-                        if (groupTask.isMultiSplit) true
-                        else
-                            shownHotseatItems.filterIsInstance<AppPairInfo>().none {
-                                val firstPackage = it.getFirstApp().targetPackage
-                                val secondPackage = it.getSecondApp().targetPackage
-                                val userId = it.user.identifier
-                                // Dedupe even if the app order is swapped.
-                                groupTask.containsPackage(firstPackage, userId) &&
-                                    groupTask.containsPackage(secondPackage, userId)
-                            }
+                        shownHotseatItems.filterIsInstance<AppPairInfo>().none { group ->
+                            // Compare multisets so repeated packages and work profiles stay
+                            // distinct.
+                            group
+                                .getAppContents()
+                                .groupingBy { it.targetPackage to it.user.identifier }
+                                .eachCount() ==
+                                groupTask.tasks
+                                    .groupingBy { it.key.packageName to it.key.userId }
+                                    .eachCount()
+                        }
                     else -> true
                 }
             }

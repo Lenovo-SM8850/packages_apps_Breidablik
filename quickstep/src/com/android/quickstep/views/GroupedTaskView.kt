@@ -298,6 +298,9 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         onBind(orientedState, taskOverlayFactory)
     }
 
+    fun visibleStripEdge(member: TaskContainer): Int =
+        splitBoundsConfig?.getVisibleStripEdge(member.task.key.id) ?: SplitBounds.STRIP_NONE
+
     val thumbnailSplitBounds: SplitBounds?
         get() = if (isMultiSplit) null else splitBoundsConfig
 

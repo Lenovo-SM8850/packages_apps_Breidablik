@@ -154,38 +154,33 @@ public class ItemClickHandler {
         Launcher launcher = Launcher.getLauncher(v.getContext());
         AppPairIcon icon = (AppPairIcon) v;
         AppPairInfo info = icon.getInfo();
-        boolean isApp1Launchable = info.isLaunchable(launcher).getFirst(),
-                isApp2Launchable = info.isLaunchable(launcher).getSecond();
-        if (!isApp1Launchable || !isApp2Launchable) {
+        if (canLaunchAppPair(info, launcher)) launcher.launchAppPair(icon);
+    }
+
+    /** Show the same unavailable-app feedback for workspace and taskbar launches. */
+    public static boolean canLaunchAppPair(AppPairInfo info, Context context) {
+        var launchable = info.isLaunchable(context);
+        if (!launchable.getFirst() || !launchable.getSecond()) {
             // App pair is unlaunchable due to screen size.
-            boolean isFoldable = InvariantDeviceProfile.INSTANCE.get(launcher)
+            boolean isFoldable = InvariantDeviceProfile.INSTANCE.get(context)
                     .supportedProfiles.stream().anyMatch(dp -> dp.getDeviceProperties().isTwoPanels());
-            Toast.makeText(launcher, isFoldable
+            Toast.makeText(context, isFoldable
                             ? R.string.app_pair_needs_unfold
                             : R.string.app_pair_unlaunchable_at_screen_size,
                     Toast.LENGTH_SHORT).show();
-            return;
-        } else if (info.isDisabled()) {
-            // App pair is disabled for another reason.
-            WorkspaceItemInfo app1 = info.getFirstApp();
-            WorkspaceItemInfo app2 = info.getSecondApp();
-            // Show the user why the app pair is disabled.
-            if (app1.isDisabled() && app2.isDisabled()) {
-                // Both apps are disabled, show generic "app pair is not available" toast.
-                Toast.makeText(launcher, R.string.app_pair_not_available, Toast.LENGTH_SHORT)
-                        .show();
-                return;
-            } else if ((app1.isDisabled() && handleDisabledItemClicked(app1, launcher))
-                    || (app2.isDisabled() && handleDisabledItemClicked(app2, launcher))) {
-                // Only one is disabled, and handleDisabledItemClicked() showed a specific toast
-                // explaining why, so we are done.
-                return;
-            }
+            return false;
         }
-
-        // Either the app pair is not disabled, or it is a disabled state that can be handled by
-        // framework directly (e.g. one app is paused), so go ahead and launch.
-        launcher.launchAppPair(icon);
+        WorkspaceItemInfo disabled = null;
+        for (WorkspaceItemInfo app : info.getAppContents()) {
+            if (!app.isDisabled()) continue;
+            if (disabled != null) {
+                Toast.makeText(context, R.string.app_pair_not_available, Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            disabled = app;
+        }
+        // Framework handles paused apps and quiet profiles when launched.
+        return disabled == null || !handleDisabledItemClicked(disabled, context);
     }
 
     /**

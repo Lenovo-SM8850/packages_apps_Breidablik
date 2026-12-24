@@ -28,9 +28,9 @@ import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITIO
 import static com.android.systemui.shared.recents.utilities.Utilities.isFreeformTask;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_NONE;
-import static com.android.wm.shell.shared.split.SplitScreenConstants.getIndex;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.isPersistentSnapPosition;
 
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.LauncherApps;
 import android.util.Log;
@@ -43,11 +43,13 @@ import androidx.annotation.VisibleForTesting;
 import com.android.internal.jank.Cuj;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherAppState;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.icons.IconCache;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
+import com.android.launcher3.model.HiddenApps;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.ItemInfo;
@@ -56,7 +58,7 @@ import com.android.launcher3.model.data.ResolvedTargetInfo;
 import com.android.launcher3.model.data.TaskViewItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
-import com.android.launcher3.util.ComponentKey;
+import com.android.launcher3.touch.ItemClickHandler;
 import com.android.launcher3.util.PackageManagerHelper;
 import com.android.launcher3.util.SplitConfigurationOptions.StagePosition;
 import com.android.launcher3.views.ActivityContext;
@@ -66,6 +68,7 @@ import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskUtils;
 import com.android.quickstep.TopTaskTracker;
 import com.android.quickstep.util.LogUtils;
+import com.android.quickstep.util.SplitTask;
 import com.android.quickstep.views.GroupedTaskView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskContainer;
@@ -74,8 +77,9 @@ import com.android.quickstep.window.RecentsWindowManager;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus;
-import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition;
+import com.android.wm.shell.shared.split.SplitGroupLaunch;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -124,78 +128,54 @@ public class AppPairsController {
             return false;
         }
 
-        // Disallow saving app pairs if:
-        // - app pairs feature is not enabled
-        // - the task in question is a single task
-        // - at least one app in app pair is unpinnable
-        // - the task is not a GroupedTaskView
-        // - both tasks in the GroupedTaskView are from the same app and the app does not
-        //   support multi-instance
-        boolean hasUnpinnableApp = taskView.getTaskContainers().stream()
-                .anyMatch(att -> att != null && att.getItemInfo() != null
-                        && ((att.getItemInfo().runtimeStatusFlags
-                            & ItemInfoWithIcon.FLAG_NOT_PINNABLE) != 0));
-        if (taskView.getTaskContainers().size() != 2
-                || hasUnpinnableApp
-                || !(taskView instanceof GroupedTaskView groupedTaskView)) {
+        if (!(taskView instanceof GroupedTaskView grouped)
+                || !Utilities.isWorkspaceEditAllowed(mContext.asContext())
+                || !AppPairInfo.hasValidItemCount(grouped.getTaskContainers().size())
+                || (grouped.isMultiSplit() && (!(grouped.getGroupTask() instanceof SplitTask split)
+                        || split.getSavedShape() == null))) {
             return false;
         }
 
-        ComponentKey leftTopComponentKey = TaskUtils.getLaunchComponentKeyForTask(
-                groupedTaskView.getLeftTopTaskContainer().getTask().key);
-        ComponentKey rightBottomComponentKey = TaskUtils.getLaunchComponentKeyForTask(
-                groupedTaskView.getRightBottomTaskContainer().getTask().key);
-        AppInfo leftTopAppInfo = mSplitScreenAppResolver
-                .resolveAppInfoByComponent(leftTopComponentKey);
-        AppInfo rightBottomAppInfo = mSplitScreenAppResolver
-                .resolveAppInfoByComponent(rightBottomComponentKey);
-
-        if (leftTopAppInfo == null || rightBottomAppInfo == null) {
-            // Disallow saving app pairs for apps that don't have a front-door in Launcher
-            return false;
-        }
-
-        if (PackageManagerHelper.isSameAppForMultiInstance(leftTopAppInfo, rightBottomAppInfo)) {
-            if (!leftTopAppInfo.supportsMultiInstance()
-                    || !rightBottomAppInfo.supportsMultiInstance()) {
-                return false;
+        HiddenApps hidden = HiddenApps.INSTANCE.get(mContext.asContext());
+        List<AppInfo> apps = new ArrayList<>();
+        for (TaskContainer member : grouped.getTaskContainers()) {
+            if ((member.getItemInfo().runtimeStatusFlags & ItemInfoWithIcon.FLAG_NOT_PINNABLE)
+                    != 0) return false;
+            AppInfo app = mSplitScreenAppResolver.resolveAppInfoByComponent(
+                    TaskUtils.getLaunchComponentKeyForTask(member.getTask().key));
+            if (app == null || hidden.isHidden(app.getTargetPackage(), app.user)) return false;
+            for (AppInfo previous : apps) {
+                if (PackageManagerHelper.isSameAppForMultiInstance(previous, app)
+                        && (!previous.supportsMultiInstance() || !app.supportsMultiInstance())) {
+                    return false;
+                }
             }
+            apps.add(app);
         }
         return true;
     }
 
-    /**
-     * Creates a new app pair ItemInfo and adds it to the workspace.
-     * <br>
-     * We create WorkspaceItemInfos to save onto the app pair in the following way:
-     * <br> 1. We verify that the ComponentKey from our Recents tile corresponds to a real
-     * launchable app in the app store.
-     * <br> 2. If it doesn't, we search for the underlying launchable app via package name, and use
-     * that instead.
-     * <br> 3. If that fails, we re-use the existing WorkspaceItemInfo by cloning it and replacing
-     * its intent with one from PackageManager.
-     * <br> 4. If everything fails, we just use the WorkspaceItemInfo as is, with its existing
-     * intent. This is not preferred, but will still work in most cases (notably it will not work
-     * well on trampoline apps).
-     */
+    /** Saves launchable workspace items in the split's spatial order. */
     public void saveAppPair(GroupedTaskView gtv) {
-        if (gtv.isMultiSplit()) return;
-        InteractionJankMonitorWrapper.begin(gtv, Cuj.CUJ_LAUNCHER_SAVE_APP_PAIR);
+        if (!canSaveAppPair(gtv)) return;
 
-        @PersistentSnapPosition int snapPosition = gtv.getSnapPosition();
-        if (snapPosition == SNAP_TO_NONE) {
-            // Free snap mode is enabled, just save it as 50/50 split.
-            snapPosition = SNAP_TO_2_50_50;
-        }
-        if (!isPersistentSnapPosition(snapPosition)) {
-            // If we received an illegal snap position, log an error and do not create the app pair
-            Log.wtf(TAG, "Tried to save an app pair with illegal snapPosition "
-                    + snapPosition);
-            return;
+        int snapPosition;
+        List<TaskContainer> members = gtv.getTaskContainers();
+        if (gtv.isMultiSplit()) {
+            SplitTask split = (SplitTask) gtv.getGroupTask();
+            snapPosition = split.getSavedShape();
+            members = split.getLeafIndices().stream().map(members::get).toList();
+        } else {
+            snapPosition = gtv.getSnapPosition();
+            if (snapPosition == SNAP_TO_NONE) snapPosition = SNAP_TO_2_50_50;
+            if (!isPersistentSnapPosition(snapPosition)) {
+                Log.wtf(TAG, "Tried to save an app pair with illegal snapPosition " + snapPosition);
+                return;
+            }
         }
 
         List<TaskViewItemInfo> recentsInfos =
-                gtv.getTaskContainers().stream().map(TaskContainer::getItemInfo).toList();
+                members.stream().map(TaskContainer::getItemInfo).toList();
         List<WorkspaceItemInfo> apps =
                 recentsInfos.stream().map(this::resolveAppPairWorkspaceInfo).toList();
 
@@ -214,8 +194,9 @@ public class AppPairsController {
         }
 
         for (int i = 0; i < apps.size(); i++) {
-            apps.get(i).rank = encodeRank(getIndex(i), snapPosition);
+            apps.get(i).rank = encodeRank(i, snapPosition);
         }
+        InteractionJankMonitorWrapper.begin(gtv, Cuj.CUJ_LAUNCHER_SAVE_APP_PAIR);
         AppPairInfo newAppPair = new AppPairInfo(apps);
 
         IconCache iconCache = LauncherAppState.getInstance(mContext.asContext()).getIconCache();
@@ -229,7 +210,8 @@ public class AppPairsController {
                 Launcher launcher = mSplitScreenAppResolver.getLauncher();
                 LauncherAccessibilityDelegate delegate = launcher == null
                         ? null : launcher.getAccessibilityDelegate();
-                if (delegate == null) {
+                if (delegate == null || !Utilities.isWorkspaceEditAllowed(launcher)) {
+                    InteractionJankMonitorWrapper.cancel(Cuj.CUJ_LAUNCHER_SAVE_APP_PAIR);
                     return;
                 }
                 BaseContainerInterface<?, ?> containerInterface =
@@ -265,6 +247,15 @@ public class AppPairsController {
      */
     public void launchAppPair(AppPairIcon appPairIcon, int cuj,
             @Nullable Consumer<Boolean> callback) {
+        AppPairInfo info = appPairIcon.getInfo();
+        if (info.getAppContents().size() > 2) {
+            if (!ItemClickHandler.canLaunchAppPair(info, appPairIcon.getContext())) {
+                if (callback != null) callback.accept(false);
+                return;
+            }
+            launchGroup(info, callback);
+            return;
+        }
         final WorkspaceItemInfo app1 = appPairIcon.getInfo().getFirstApp();
         final WorkspaceItemInfo app2 = appPairIcon.getInfo().getSecondApp();
         final ResolvedTargetInfo resolvedTargetInfo1 = app1.getResolvedTargetInfo();
@@ -306,6 +297,57 @@ public class AppPairsController {
                             AppPairsController.convertRankToSnapPosition(app1.rank), callback);
                 }
         );
+    }
+
+    private void launchGroup(AppPairInfo info, @Nullable Consumer<Boolean> callback) {
+        List<WorkspaceItemInfo> apps = info.getAppContents();
+        int shape = convertRankToGroupShape(apps.get(0).rank);
+        if (mContext == null || shape < 0
+                || apps.size() != (shape == SplitGroupLaunch.FOUR ? 4 : 3)) {
+            if (callback != null) callback.accept(false);
+            return;
+        }
+        mSplitSelectStateController.findLastActiveTasksAndRunCallback(
+                apps.stream().map(ItemInfo::getResolvedTargetInfo).toList(), false, tasks -> {
+                    boolean sent = tasks.length == apps.size() && mContext != null
+                            && ItemClickHandler.canLaunchAppPair(info, mContext.asContext())
+                            && startGroup(info, shape, tasks);
+                    // Shell's one-way group call has no transition completion callback.
+                    if (callback != null) callback.accept(sent);
+                });
+    }
+
+    private boolean startGroup(AppPairInfo info, int shape, Task[] tasks) {
+        var context = mContext.asContext();
+        HiddenApps hidden = HiddenApps.INSTANCE.get(context);
+        List<SplitGroupLaunch.Member> members = new ArrayList<>();
+        for (int i = 0; i < tasks.length; i++) {
+            WorkspaceItemInfo app = info.getAppContents().get(i);
+            if (app.intent == null || app.intent.getComponent() == null
+                    || hidden.isHidden(app.getTargetPackage(), app.user)) return false;
+            PendingIntent intent = PendingIntent.getActivityAsUser(context, 0, app.intent,
+                    PendingIntent.FLAG_MUTABLE, null, app.user);
+            if (intent == null) return false;
+            members.add(new SplitGroupLaunch.Member(intent, null, app.user.getIdentifier(),
+                    tasks[i] == null ? INVALID_TASK_ID : tasks[i].key.id));
+        }
+        var ids = LogUtils.getShellShareableInstanceId();
+        if (!SystemUiProxy.INSTANCE.get(context).startMultiSplitGroup(
+                new SplitGroupLaunch(shape, members), ids.first)) return false;
+        mStatsLogManager.logger().withItemInfo(info).withInstanceId(ids.second)
+                .log(LAUNCHER_APP_PAIR_LAUNCH);
+        return true;
+    }
+
+    @VisibleForTesting
+    public static int convertRankToGroupShape(int rank) {
+        return switch (convertRankToSnapPosition(rank)) {
+            case AppPairInfo.FIRST_HALF_SPLIT -> SplitGroupLaunch.FIRST_HALF_SPLIT;
+            case AppPairInfo.SECOND_HALF_SPLIT -> SplitGroupLaunch.SECOND_HALF_SPLIT;
+            case AppPairInfo.THREE_COLUMNS -> SplitGroupLaunch.THREE_COLUMNS;
+            case AppPairInfo.FOUR -> SplitGroupLaunch.FOUR;
+            default -> -1;
+        };
     }
 
     /**
@@ -353,6 +395,10 @@ public class AppPairsController {
      */
     public void handleAppPairLaunchInApp(AppPairIcon launchingIconView,
             List<? extends ItemInfo> itemInfos) {
+        if (itemInfos.size() > 2) {
+            launchAppPair(launchingIconView, CUJ_LAUNCHER_LAUNCH_APP_PAIR_FROM_TASKBAR);
+            return;
+        }
         TaskbarActivityContext context = (TaskbarActivityContext) launchingIconView.getContext();
         List<ResolvedTargetInfo> resolvedTargetInfos = itemInfos.stream()
                         .map(itemInfo -> itemInfo.getResolvedTargetInfo())

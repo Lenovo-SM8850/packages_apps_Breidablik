@@ -53,8 +53,8 @@ import kotlin.math.ceil
 
 /**
  * A [android.widget.FrameLayout] used to represent an app pair icon on the workspace. <br></br> The
- * app pair icon is two parallel background rectangles with rounded corners. Icons of the two member
- * apps are set into these rectangles.
+ * app pair icon is one background rectangle with rounded corners for each member app. Icons of the
+ * member apps are set into these rectangles.
  */
 class AppPairIcon :
     FrameLayout,
@@ -133,9 +133,7 @@ class AppPairIcon :
 
     /** Updates the accessibility title with a formatted string template. */
     fun updateAccessibilityTitle() {
-        val app1 = info.getFirstApp().title
-        val app2 = info.getSecondApp().title
-        val a11yTitle = context.getString(R.string.app_pair_name_format, app1, app2)
+        val a11yTitle = info.formatTitle(context, R.string.app_pair_name_format)
         contentDescription =
             if (info.shouldReportDisabled(context)) {
                 context.getString(R.string.disabled_app_label, a11yTitle)
@@ -324,9 +322,6 @@ class AppPairIcon :
                 icon.onFocusChangeListener = activity.focusHandler
                 icon.defaultFocusHighlightEnabled = false
             }
-
-            // Sort contents, so that left-hand app comes first
-            (appPairInfo.getAppContents() as MutableList).sortBy { it.rank }
 
             icon.tag = appPairInfo
             icon.setOnClickListener(activity.itemOnClickListener)

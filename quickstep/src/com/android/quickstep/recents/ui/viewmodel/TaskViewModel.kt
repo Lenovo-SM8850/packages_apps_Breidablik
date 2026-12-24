@@ -143,7 +143,11 @@ constructor(
         height: Int,
         splitBounds: SplitBounds?,
         stagePosition: Int,
-    ): Boolean = isThumbnailValidUseCase(thumbnail, width, height, splitBounds, stagePosition)
+        stripEdge: Int = SplitBounds.STRIP_NONE,
+    ): Boolean =
+        if (stripEdge != SplitBounds.STRIP_NONE)
+            isThumbnailValidUseCase.isStripThumbnailValid(thumbnail)
+        else isThumbnailValidUseCase(thumbnail, width, height, splitBounds, stagePosition)
 
     fun getThumbnailPosition(
         thumbnail: ThumbnailData?,
@@ -153,6 +157,7 @@ constructor(
         splitBounds: SplitBounds?,
         splitPosition: Int,
         densityDpi: Int,
+        stripEdge: Int = SplitBounds.STRIP_NONE,
     ): ThumbnailPosition =
         getThumbnailPositionUseCase(
             thumbnailData = thumbnail,
@@ -162,6 +167,7 @@ constructor(
             splitBounds,
             splitPosition,
             densityDpi,
+            stripEdge,
         )
 
     inline fun <reified T : TaskLayoutState> getTaskLayoutState(taskId: TaskId): T? {

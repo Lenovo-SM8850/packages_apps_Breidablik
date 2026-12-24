@@ -17,28 +17,35 @@
 package com.android.launcher3.model.data
 
 import android.content.Context
+import android.icu.text.ListFormatter
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.LauncherSettings.Favorites.DESKTOP_ICON_FLAG
 import com.android.launcher3.R
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.logger.LauncherAtom
+import com.android.launcher3.util.window.WindowManagerProxy.MIN_TABLET_WIDTH
 import com.android.launcher3.views.ActivityContext
-import com.android.wm.shell.Flags
 
 /** A type of app collection that launches multiple apps into split screen. */
 class AppPairInfo() : CollectionInfo() {
     companion object {
         const val MIN_ITEMS = 2
-        const val MAX_ITEMS = 3
+        const val MAX_ITEMS = 4
 
+        // Low 16 bits of a member rank. Keep these outside Shell's snap positions.
+        const val FIRST_HALF_SPLIT = 0x100
+        const val SECOND_HALF_SPLIT = 0x101
+        const val THREE_COLUMNS = 0x102
+        const val FOUR = 0x103
+
+        private const val SHAPE_MASK = 0xFFFF
+
+        @JvmStatic fun hasValidItemCount(count: Int) = count in MIN_ITEMS..MAX_ITEMS
+
+        /** A pair starts on any display, a larger group only on a large one. */
         @JvmStatic
-        fun hasValidItemCount(count: Int): Boolean {
-            if (Flags.enable2x1Split()) {
-                return count in MIN_ITEMS..MAX_ITEMS
-            }
-
-            return count == 2
-        }
+        fun fitsSmallestWidth(count: Int, smallestWidthDp: Int) =
+            count <= MIN_ITEMS || smallestWidthDp >= MIN_TABLET_WIDTH
     }
 
     private var contents = mutableListOf<WorkspaceItemInfo>()
@@ -65,6 +72,9 @@ class AppPairInfo() : CollectionInfo() {
         }
 
         contents.add(item)
+        if (contents.size > 1 && contents[contents.lastIndex - 1].rank > item.rank) {
+            contents.sortBy { it.rank }
+        }
     }
 
     /** Returns the app pair's member apps as an ArrayList of [ItemInfo]. */
@@ -79,20 +89,31 @@ class AppPairInfo() : CollectionInfo() {
     /** Returns the second app in the pair. */
     fun getSecondApp() = contents[1]
 
+    /** One of the shape constants for three or four apps, or the snap position of a pair. */
+    val groupShape: Int
+        get() = getFirstApp().rank and SHAPE_MASK
+
     /** Returns if either of the app pair members is currently disabled. */
     override fun isDisabled() = anyMatch { it.isDisabled }
 
     /** Checks if member apps are launchable at the current screen size. */
     fun isLaunchable(context: Context): Pair<Boolean, Boolean> {
+        return Pair(
+            isMemberLaunchable(context, getFirstApp()),
+            contents.drop(1).all { isMemberLaunchable(context, it) },
+        )
+    }
+
+    /** Checks if one member app is launchable at the current screen size. */
+    fun isMemberLaunchable(context: Context, app: WorkspaceItemInfo): Boolean {
+        val smallestWidthDp = context.resources.configuration.smallestScreenWidthDp
+        if (!fitsSmallestWidth(contents.size, smallestWidthDp)) return false
         val isTablet =
             (ActivityContext.lookupContext(context) as ActivityContext)
                 .getDeviceProfile()
                 .deviceProperties
                 .isLargeScreen
-        return Pair(
-            isTablet || !getFirstApp().isNonResizeable,
-            isTablet || !getSecondApp().isNonResizeable,
-        )
+        return isTablet || !app.isNonResizeable
     }
 
     /** Fetches high-res icons for member apps if needed. */
@@ -110,14 +131,25 @@ class AppPairInfo() : CollectionInfo() {
      * 2) One of the member apps can't be launched due to screen size requirements.
      */
     fun shouldReportDisabled(context: Context): Boolean {
-        return isDisabled || !isLaunchable(context).first || !isLaunchable(context).second
+        return isDisabled || isLaunchable(context).let { !it.first || !it.second }
     }
 
-    /** Generates a default title for the app pair and sets it. */
+    fun formatTitle(context: Context, pattern: Int): String {
+        val remaining =
+            if (contents.size == 2) getSecondApp().title
+            else
+                ListFormatter.getInstance(context.resources.configuration.locales[0])
+                    .format(contents.drop(1).map { it.title ?: "" })
+        return context.getString(pattern, getFirstApp().title, remaining)
+    }
+
     fun generateTitle(context: Context): CharSequence? {
-        val app1: CharSequence? = getFirstApp().title
-        val app2: CharSequence? = getSecondApp().title
-        title = context.getString(R.string.app_pair_default_title, app1, app2)
+        title =
+            contents
+                .map { it.title?.toString().orEmpty() }
+                .reduce { names, name ->
+                    context.getString(R.string.app_pair_default_title, names, name)
+                }
         return title
     }
 

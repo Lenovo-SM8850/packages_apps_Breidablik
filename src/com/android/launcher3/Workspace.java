@@ -4777,9 +4777,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 } else if (child instanceof FolderIcon folderIcon) {
                     FolderInfo folderInfo = (FolderInfo) info;
                     ItemInfo[] matches = folderInfo.getContents().stream()
-                            .filter(matcher)
+                            .filter(item -> matcher.test(item)
+                                    || (item instanceof AppPairInfo pair && pair.anyMatch(matcher)))
                             .toArray(ItemInfo[]::new);
                     if (matches.length > 0) {
+                        if (persistChanges) {
+                            for (ItemInfo match : matches) {
+                                if (match instanceof AppPairInfo pair && !matcher.test(pair)) {
+                                    mLauncher.getModelWriter()
+                                            .deleteCollectionAndContentsFromDatabase(pair);
+                                }
+                            }
+                        }
                         folderIcon.getFolder().removeFolderContent(false, matches);
                         if (folderIcon.getFolder().isOpen()) {
                             folderIcon.getFolder().close(false /* animate */);

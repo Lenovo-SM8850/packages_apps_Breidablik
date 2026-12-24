@@ -41,26 +41,26 @@ constructor(context: Context, attrs: AttributeSet? = null) :
     private val TAG = "AppPairIconGraphic"
 
     companion object {
-        /** Composes a drawable for this icon, consisting of a background and 2 app icons. */
+        /** Composes a drawable for this icon, consisting of a background and app icons. */
         @JvmStatic
         fun composeDrawable(
             appPairInfo: AppPairInfo,
             p: AppPairIconDrawingParams,
         ): AppPairIconDrawable {
             // Generate new icons, using themed flag since the icon is drawn on homescreen
-            val appIcon1 = appPairInfo.getFirstApp().newIcon(p.context, BitmapInfo.FLAG_THEMED)
-            val appIcon2 = appPairInfo.getSecondApp().newIcon(p.context, BitmapInfo.FLAG_THEMED)
-            appIcon1.setBounds(0, 0, p.memberIconSize.toInt(), p.memberIconSize.toInt())
-            appIcon2.setBounds(0, 0, p.memberIconSize.toInt(), p.memberIconSize.toInt())
-
-            // If icons are unlaunchable due to screen size, manually override disabled appearance.
-            // (otherwise, leave disabled state alone; icons will naturally inherit the app's state)
-            val (isApp1Launchable, isApp2Launchable) = appPairInfo.isLaunchable(p.context)
-            if (!isApp1Launchable) appIcon1.isDisabled = true
-            if (!isApp2Launchable) appIcon2.isDisabled = true
+            val appIcons =
+                appPairInfo.getAppContents().take(AppPairInfo.MAX_ITEMS).map { app ->
+                    app.newIcon(p.context, BitmapInfo.FLAG_THEMED).apply {
+                        setBounds(0, 0, p.memberIconSize.toInt(), p.memberIconSize.toInt())
+                        // If icons are unlaunchable due to screen size, manually override disabled
+                        // appearance. (otherwise, leave disabled state alone; icons will naturally
+                        // inherit the app's state)
+                        if (!appPairInfo.isMemberLaunchable(p.context, app)) isDisabled = true
+                    }
+                }
 
             // Create icon drawable.
-            val fullIconDrawable = AppPairIconDrawable(p, appIcon1, appIcon2)
+            val fullIconDrawable = AppPairIconDrawable(p, appIcons, appPairInfo.groupShape)
             fullIconDrawable.setBounds(0, 0, p.iconSize, p.iconSize)
 
             return fullIconDrawable
