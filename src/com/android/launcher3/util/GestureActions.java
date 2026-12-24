@@ -18,11 +18,22 @@ package com.android.launcher3.util;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.RemoteException;
+import android.os.ServiceManager;
+import android.util.Log;
 import android.view.View;
+import android.view.WindowManagerGlobal;
 
 import androidx.annotation.Nullable;
 
-import com.android.internal.util.derp.derpUtils;
+import com.android.internal.statusbar.IStatusBarService;
+import com.android.internal.util.synkaeon.Utils;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
@@ -31,6 +42,9 @@ import com.android.launcher3.LauncherState;
  * Shared home-screen gesture actions used by double-tap and swipe-down.
  */
 public final class GestureActions {
+
+    private static final String TAG = "GestureActions";
+    private static final long TORCH_STATE_TIMEOUT_MS = 500;
 
     private GestureActions() {}
 
@@ -64,28 +78,29 @@ public final class GestureActions {
         }
         switch (gestureType) {
             case 1:
-                derpUtils.switchScreenOff(context);
+                Utils.switchScreenOff(context);
                 break;
             case 2:
-                derpUtils.toggleCameraFlash();
+                toggleTorch(context);
                 break;
             case 3:
-                derpUtils.toggleVolumePanel(context);
+                showVolumePanel(context);
                 break;
             case 4:
-                derpUtils.clearAllNotifications();
+                callStatusBar(
+                        bar -> bar.onClearAllNotifications(context.getUserId()));
                 break;
             case 5:
-                derpUtils.takeScreenshot(true);
+                ApiWrapper.INSTANCE.get(context).takeScreenshot();
                 break;
             case 6:
-                derpUtils.toggleNotifications();
+                callStatusBar(IStatusBarService::togglePanel);
                 break;
             case 7:
-                derpUtils.toggleQsPanel();
+                callStatusBar(bar -> bar.expandSettingsPanel(null));
                 break;
             case 8:
-                derpUtils.showPowerMenu();
+                showPowerMenu();
                 break;
             case 9:
                 clearAllApps(launcher);
@@ -93,6 +108,96 @@ public final class GestureActions {
             default:
                 break;
         }
+    }
+
+    private interface StatusBarCall {
+        void run(IStatusBarService bar) throws RemoteException;
+    }
+
+    private static void callStatusBar(StatusBarCall call) {
+        IStatusBarService bar = IStatusBarService.Stub.asInterface(
+                ServiceManager.getService(Context.STATUS_BAR_SERVICE));
+        if (bar == null) {
+            return;
+        }
+        try {
+            call.run(bar);
+        } catch (RemoteException e) {
+            Log.e(TAG, "Status bar call failed", e);
+        }
+    }
+
+    private static void showPowerMenu() {
+        try {
+            WindowManagerGlobal.getWindowManagerService().showGlobalActions();
+        } catch (RemoteException e) {
+            Log.e(TAG, "Failed to show power menu", e);
+        }
+    }
+
+    private static void showVolumePanel(Context context) {
+        context.getSystemService(AudioManager.class)
+                .adjustVolume(AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI);
+    }
+
+    private static void toggleTorch(Context context) {
+        CameraManager manager = context.getSystemService(CameraManager.class);
+        String cameraId = findTorchCamera(manager);
+        if (cameraId == null) {
+            return;
+        }
+        Handler handler = new Handler(Looper.getMainLooper());
+        CameraManager.TorchCallback callback = new CameraManager.TorchCallback() {
+            // Events queued before unregistering still arrive.
+            private boolean mDone;
+
+            private boolean finish(String id) {
+                if (mDone || !cameraId.equals(id)) {
+                    return false;
+                }
+                mDone = true;
+                manager.unregisterTorchCallback(this);
+                return true;
+            }
+
+            @Override
+            public void onTorchModeChanged(String id, boolean enabled) {
+                if (!finish(id)) {
+                    return;
+                }
+                try {
+                    manager.setTorchMode(id, !enabled);
+                } catch (CameraAccessException | IllegalArgumentException e) {
+                    Log.e(TAG, "Failed to toggle torch", e);
+                }
+            }
+
+            @Override
+            public void onTorchModeUnavailable(String id) {
+                finish(id);
+            }
+        };
+        // The current state is reported right after registration. Give up when it is not, so that
+        // a late report does not switch the torch.
+        manager.registerTorchCallback(callback, handler);
+        handler.postDelayed(() -> callback.onTorchModeUnavailable(cameraId), TORCH_STATE_TIMEOUT_MS);
+    }
+
+    @Nullable
+    private static String findTorchCamera(CameraManager manager) {
+        try {
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics info = manager.getCameraCharacteristics(id);
+                Integer facing = info.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))
+                        && facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    return id;
+                }
+            }
+        } catch (CameraAccessException | IllegalArgumentException e) {
+            Log.e(TAG, "Failed to find torch", e);
+        }
+        return null;
     }
 
     public static boolean isSwipeDownAllowedOnSide(Context context, float x) {
