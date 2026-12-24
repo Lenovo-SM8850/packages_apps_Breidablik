@@ -18,6 +18,7 @@ package com.android.launcher3.allapps;
 import android.content.Context;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
+import android.content.pm.PackageManager;
 import android.os.Process;
 import android.os.UserHandle;
 import android.text.TextUtils;
@@ -47,6 +48,7 @@ public class AppInfoComparator implements Comparator<AppInfo> {
     private boolean mSortByInstallDate;
     private boolean mSortByUsage;
     private Map<String, Long> mUsageSnapshot = Collections.emptyMap();
+    private final Map<String, Long> mOriginalInstallTimes = new HashMap<>();
 
     public AppInfoComparator(Context context) {
         mContext = context;
@@ -85,6 +87,7 @@ public class AppInfoComparator implements Comparator<AppInfo> {
         String sortMode = LauncherPrefs.get(mContext).get(LauncherPrefs.APP_DRAWER_SORT_MODE);
         mSortByInstallDate = "install_date".equals(sortMode);
         mSortByUsage = "usage".equals(sortMode);
+        mOriginalInstallTimes.clear();
         mUsageSnapshot = mSortByUsage ? getUsageStats() : Collections.emptyMap();
     }
 
@@ -95,7 +98,7 @@ public class AppInfoComparator implements Comparator<AppInfo> {
     @Override
     public int compare(AppInfo a, AppInfo b) {
         if (mSortByInstallDate) {
-            int result = Long.compare(b.firstInstallTime, a.firstInstallTime);
+            int result = Long.compare(getInstallTime(b), getInstallTime(a));
             if (result != 0) return result;
         } else if (mSortByUsage) {
             long usageA = mUsageSnapshot.getOrDefault(a.componentName.getPackageName(), 0L);
@@ -122,6 +125,20 @@ public class AppInfoComparator implements Comparator<AppInfo> {
             Long bUserSerial = mUserManager.getSerialNumberForUser(b.user);
             return aUserSerial.compareTo(bUserSerial);
         }
+    }
+
+    /** Returns the install time to sort by, which is that of the original for a cloned app. */
+    private long getInstallTime(AppInfo info) {
+        if (!mUserManager.getUserInfo(info.user).isCloned()) {
+            return info.firstInstallTime;
+        }
+        return mOriginalInstallTimes.computeIfAbsent(info.componentName.getPackageName(), pkg -> {
+            try {
+                return mContext.getPackageManager().getPackageInfo(pkg, 0).firstInstallTime;
+            } catch (PackageManager.NameNotFoundException e) {
+                return info.firstInstallTime;
+            }
+        });
     }
 
     private String getSortingTitle(AppInfo info) {
