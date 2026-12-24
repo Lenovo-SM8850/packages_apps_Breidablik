@@ -40,11 +40,7 @@ constructor(
         needsRestart = true
     }
 
-    fun maybeRestartLauncher() {
-        if (needsRestart) {
-            Utilities.restart()
-        }
-    }
+    fun needsRestart(): Boolean = needsRestart
 
     companion object {
         private var needsRestart = false

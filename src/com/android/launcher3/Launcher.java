@@ -283,6 +283,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     static final boolean LOGD = false;
 
+    private static final long RESTART_DELAY_MS = 500;
     private static final float BOUNCE_ANIMATION_TENSION = 1.3f;
 
     /**
@@ -1132,7 +1133,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             getRotationHelper().setCurrentStateRequest(REQUEST_NONE);
 
             // Check whether launcher restart needed
-            mAppState.maybeRestartLauncher();
+            restartIfNeeded();
         }
 
         if (ALL_APPS.equals(mPrevLauncherState) && !ALL_APPS.equals(state)
@@ -1166,8 +1167,23 @@ public class Launcher extends StatefulActivity<LauncherState>
         TraceHelper.INSTANCE.beginSection(ON_RESUME_EVT);
         super.onResume();
         mLauncherUiState.setIsResumedActivity(true);
+        restartIfNeeded();
         DragView.removeAllViews(this);
         TraceHelper.INSTANCE.endSection();
+    }
+
+    /** Applies settings that need a restart, once home is in front. */
+    private void restartIfNeeded() {
+        if (!mAppState.needsRestart()) {
+            return;
+        }
+        // When recreated behind another activity, such as the settings, this one is resumed and
+        // paused again at once. The user may also leave home again right away.
+        MAIN_EXECUTOR.getHandler().postDelayed(() -> {
+            if (hasBeenResumed() && isInState(NORMAL)) {
+                System.exit(0);
+            }
+        }, RESTART_DELAY_MS);
     }
 
     @Override
