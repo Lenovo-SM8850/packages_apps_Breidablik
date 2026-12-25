@@ -29,6 +29,7 @@ import com.android.launcher3.DropTargetHandler
 import com.android.launcher3.Flags.enableHomeScreenFilesCopyPaste
 import com.android.launcher3.Flags.enableHomeScreenFilesRenaming
 import com.android.launcher3.LauncherConstants
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET
@@ -62,6 +63,7 @@ import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Dialog
 import com.android.launcher3.views.Snackbar
 import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widgetpicker.WidgetPickerConfig
 import com.android.wm.shell.shared.bubbles.logging.EntryPoint
 import javax.inject.Inject
 
@@ -151,12 +153,52 @@ object AppWidgetSystemShortcuts : PopupDataMapper {
             }
         }
 
+    private val replaceWidgetPopupData =
+        PopupData(
+            iconResId = R.drawable.ic_replace_widget,
+            labelResId = R.string.replace_widget,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+        ) { activityContext: ActivityContext, itemInfo: ItemInfo, _: View ->
+            showReplacements(activityContext, itemInfo)
+        }
+
+    /** Whether another widget can take the place of [itemInfo]. */
+    @JvmStatic
+    fun canReplace(itemInfo: ItemInfo): Boolean =
+        itemInfo is LauncherAppWidgetInfo &&
+            itemInfo.itemType == ITEM_TYPE_APPWIDGET &&
+            itemInfo.container == CONTAINER_DESKTOP &&
+            itemInfo.id != ItemInfo.NO_ID
+
+    /** Opens the list of widgets for the one that takes the place of [itemInfo]. */
+    @JvmStatic
+    fun showReplacements(activityContext: ActivityContext, itemInfo: ItemInfo) {
+        val context = activityContext.asContext()
+        if (!Utilities.isWorkspaceEditAllowed(context)) return
+        AbstractFloatingView.closeAllOpenViews(activityContext)
+        context.startActivity(
+            Intent(Intent.ACTION_PICK)
+                .setPackage(context.packageName)
+                .putExtra(
+                    WidgetPickerConfig.EXTRA_PICKER_TITLE,
+                    context.getString(R.string.replace_widget),
+                )
+                .putExtra(
+                    WidgetPickerConfig.EXTRA_PICKER_DESCRIPTION,
+                    context.getString(R.string.replace_widget_description),
+                )
+                .putExtra(WidgetPickerConfig.EXTRA_REPLACE_ITEM_ID, itemInfo.id)
+        )
+    }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
-        return if (itemInfo.itemType != ITEM_TYPE_APPWIDGET) null
-        else if (itemInfo is LauncherAppWidgetInfo && itemInfo.isReconfigurable) {
-            listOf(PopupDataSource.removePopupData, widgetSettingsPopupData)
-        } else {
-            listOf(PopupDataSource.removePopupData)
+        if (itemInfo.itemType != ITEM_TYPE_APPWIDGET) return null
+        return buildList {
+            add(PopupDataSource.removePopupData)
+            if (canReplace(itemInfo)) add(replaceWidgetPopupData)
+            if (itemInfo is LauncherAppWidgetInfo && itemInfo.isReconfigurable) {
+                add(widgetSettingsPopupData)
+            }
         }
     }
 }

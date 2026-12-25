@@ -108,6 +108,7 @@ import static com.android.launcher3.states.RotationHelper.REQUEST_NONE;
 import static com.android.launcher3.testing.shared.TestProtocol.LAUNCHER_ACTIVITY_LOST_WINDOW_FOCUS_MESSAGE;
 import static com.android.launcher3.testing.shared.TestProtocol.LAUNCHER_ACTIVITY_STOPPED_MESSAGE;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 import static com.android.launcher3.util.ItemInfoMatcher.forFolderMatch;
 import static com.android.launcher3.util.SettingsCache.TOUCHPAD_NATURAL_SCROLLING;
 
@@ -258,11 +259,13 @@ import com.android.launcher3.views.UpdateDeferrableView;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 import com.android.launcher3.widget.LauncherWidgetHolder;
+import com.android.launcher3.widget.LauncherWidgetReplaceHost;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.PendingAppWidgetHostView;
 import com.android.launcher3.widget.WidgetAddFlowHandler;
 import com.android.launcher3.widget.WidgetManagerHelper;
+import com.android.launcher3.widget.WidgetReplaceController;
 import com.android.launcher3.widget.WidgetVisibilityTracker;
 import com.android.launcher3.widget.custom.CustomWidgetManager;
 import com.android.launcher3.widget.picker.model.WidgetPickerDataProvider;
@@ -460,6 +463,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     private final WorkspaceSelectionActions mWorkspaceSelection =
             new WorkspaceSelectionActions(this);
     private final FolderAppsRestore mFolderAppsRestore = new FolderAppsRestore(this);
+    private final WidgetReplaceController mWidgetReplaceController =
+            new WidgetReplaceController(new LauncherWidgetReplaceHost(this));
+    private final RunnableList mBackHomeActions = new RunnableList();
 
     public WorkspaceSelectionActions getWorkspaceSelection() {
         return mWorkspaceSelection;
@@ -561,6 +567,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             }
         }
         restoreState(savedInstanceState);
+        // Before the model is loaded, which deletes the widget ids that nothing refers to.
+        mWidgetReplaceController.restore(savedInstanceState);
         mStateManager.reapplyState();
 
         if (savedInstanceState != null) {
@@ -732,6 +740,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     protected void onHandleConfigurationChanged() {
         Trace.beginSection("Launcher#onHandleconfigurationChanged");
         try {
+            boolean isDeleting = getUndoDeleteController().hasPending();
             if (!initDeviceProfile(mDeviceProfile.inv)) {
                 return;
             }
@@ -742,18 +751,31 @@ public class Launcher extends StatefulActivity<LauncherState>
             reapplyUi();
             mDragLayer.recreateControllers();
 
+            // Saving the state closes the message with the offer to undo a replaced widget.
+            mWidgetReplaceController.onBindingStarted();
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
             onSaveInstanceState(new Bundle());
             mFolderAppsRestore.restore(folderApps);
-            if (useModelRepositoryBinding()) {
-                modelCallbacks.rebindOnConfigChange();
+            if (isDeleting) {
+                // The model still has the deleted items until its thread has done the commit.
+                MODEL_EXECUTOR.execute(() -> MAIN_EXECUTOR.execute(() -> {
+                    if (!isDestroyed()) rebindModel();
+                }));
             } else {
-                mModel.rebindCallbacks("rebinding-due-to-config-change");
+                rebindModel();
             }
             updateDisallowBack();
         } finally {
             Trace.endSection();
+        }
+    }
+
+    private void rebindModel() {
+        if (useModelRepositoryBinding()) {
+            modelCallbacks.rebindOnConfigChange();
+        } else {
+            mModel.rebindCallbacks("rebinding-due-to-config-change");
         }
     }
 
@@ -878,6 +900,10 @@ public class Launcher extends StatefulActivity<LauncherState>
                                 this.getString(R.string.derived_app_name)),
                         Toast.LENGTH_LONG).show();
             }
+            return;
+        }
+
+        if (mWidgetReplaceController.onActivityResult(requestCode, resultCode)) {
             return;
         }
 
@@ -1054,6 +1080,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             mStateManager.goToState(NORMAL, false);
         }
         super.onStop();
+        // A deletion that waits for undo must not meet a new grid, whose rows have other ids.
+        AbstractFloatingView.closeOpenViews(this, false, AbstractFloatingView.TYPE_SNACKBAR);
+        getUndoDeleteController().commit();
         hideKeyboard();
         logStopAndResume(false /* isResume */);
         mAppWidgetHolder.setActivityStarted(false);
@@ -1071,10 +1100,36 @@ public class Launcher extends StatefulActivity<LauncherState>
         TraceHelper.INSTANCE.endSection();
     }
 
+    /**
+     * Runs {@code action} once the home screen is back. An activity that is started for a result
+     * before that is cancelled by the resume, or by the window focus where home shows behind the
+     * desktop.
+     */
+    public void runWhenBackHome(Runnable action) {
+        if (isBackHome()) {
+            action.run();
+        } else {
+            mBackHomeActions.add(action);
+        }
+    }
+
+    private boolean isBackHome() {
+        return (getActivityFlags() & ACTIVITY_STATE_DEFERRED_RESUMED) != 0
+                && (hasWindowFocus() || !shouldShowHomeBehindDesktop());
+    }
+
+    /** Posted, because pending requests are cancelled after the callbacks that call this. */
+    private void postBackHomeActions() {
+        MAIN_EXECUTOR.post(() -> {
+            if (isBackHome()) mBackHomeActions.executeAllAndClear();
+        });
+    }
+
     @Override
     @CallSuper
     protected void onDeferredResumed() {
         logStopAndResume(true /* isResume */);
+        postBackHomeActions();
 
         // Process any items that were added while Launcher was away.
         ItemInstallQueue.INSTANCE.get(this)
@@ -1109,7 +1164,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (!hasFocus) {
+        if (hasFocus) {
+            postBackHomeActions();
+        } else {
             AccessibilityManagerCompat.sendTestProtocolEventToTest(
                     this, LAUNCHER_ACTIVITY_LOST_WINDOW_FOCUS_MESSAGE);
         }
@@ -1778,6 +1835,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         if (mPendingRequestArgs != null) {
             outState.putParcelable(RUNTIME_STATE_PENDING_REQUEST_ARGS, mPendingRequestArgs);
         }
+        mWidgetReplaceController.save(outState);
         outState.putInt(RUNTIME_STATE_PENDING_REQUEST_CODE, mPendingActivityRequestCode);
 
         if (mPendingActivityResult != null) {
@@ -1803,6 +1861,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         ScreenOnTracker.INSTANCE.get(this).removeListener(mScreenOnListener);
         // The snackbars with the offers to undo are gone.
         getUndoDeleteController().commit();
+        mWidgetReplaceController.onDestroy();
         DrawerFolderStore.INSTANCE.get(this).forgetAll();
 
         mModel.removeCallbacks(modelCallbacks);
@@ -2436,7 +2495,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     /** Called when a new LauncherModel data binding is starting */
-    public void startBinding() { }
+    public void startBinding() {
+        mWidgetReplaceController.onBindingStarted();
+    }
 
     /**
      * Call back when ModelCallbacks finish binding the Launcher data.
@@ -2456,6 +2517,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mWorkspaceSelection.refresh();
         mWorkspace.compactAllPages();
         mFolderAppsRestore.onWorkspaceBound();
+        mWidgetReplaceController.onBindingFinished();
         LayoutBackupManager.backUpIfDue(this);
     }
 
@@ -2935,7 +2997,8 @@ public class Launcher extends StatefulActivity<LauncherState>
     // Getters and Setters
 
     public boolean isWorkspaceLocked() {
-        return isWorkspaceLoading() || mPendingRequestArgs != null;
+        return isWorkspaceLoading() || mPendingRequestArgs != null
+                || mWidgetReplaceController.isOpen();
     }
 
     public boolean isWorkspaceLoading() {
@@ -3070,6 +3133,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Nullable
     public LauncherWidgetHolder getAppWidgetHolder() {
         return mAppWidgetHolder;
+    }
+
+    public WidgetReplaceController getWidgetReplaceController() {
+        return mWidgetReplaceController;
     }
 
     public LauncherModel getModel() {

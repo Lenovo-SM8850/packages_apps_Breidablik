@@ -17,11 +17,13 @@ package com.android.launcher3.model.testing
 
 import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.TransactionContext
+import com.android.launcher3.model.WidgetSwap
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.ui.LauncherUiStateNotifier
 import com.android.launcher3.ui.testing.FakeLauncherUiStateNotifier
+import com.android.launcher3.widget.DesktopCells
 import com.android.launcher3.widget.LauncherWidgetHolder
 import java.util.function.Consumer
 import java.util.function.Predicate
@@ -147,6 +149,13 @@ class FakeModelWriter : IModelWriter {
         }
         val result = block(fakeTransactionContext)
         onComplete?.invoke(true, result)
+    }
+
+    override fun swapWidget(swap: WidgetSwap, onComplete: (WidgetSwap.Result) -> Unit) {
+        swap.place(swap.removed, DesktopCells(emptyList(), emptySet(), newPage = 1))
+        actions.add(WriterAction.AddItem(swap.added, swap.added.container))
+        actions.add(WriterAction.DeleteItem(swap.removed))
+        onComplete(WidgetSwap.Result.DONE)
     }
 
     override fun suspendWrites() {

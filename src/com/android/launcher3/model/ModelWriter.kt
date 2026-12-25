@@ -245,6 +245,34 @@ open class ModelWriter(
         }
     }
 
+    override fun swapWidget(swap: WidgetSwap, onComplete: (WidgetSwap.Result) -> Unit) {
+        modelExecutor.execute {
+            val result =
+                try {
+                    if (model.modelDbController.swapWidget(swap)) WidgetSwap.Result.DONE
+                    else WidgetSwap.Result.REJECTED
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to exchange widgets", e)
+                    WidgetSwap.Result.FAILED
+                }
+            if (result == WidgetSwap.Result.DONE) {
+                // A load since then has made another object for the same row.
+                val removed = listOfNotNull(bgDataModel.itemsIdMap[swap.removed.id])
+                val added = listOf(swap.added)
+                bgDataModel.removeItems(context, removed, modificationSource)
+                bgDataModel.addItems(context, added, modificationSource)
+                // One log is told in the order added, removed. The new widget needs the free cells.
+                val removal = ChangeLog()
+                removal.itemsRemoved.addAll(removed)
+                launcherStateNotifier.notifyModelChanged(removal, owner)
+                val addition = ChangeLog()
+                addition.itemsAdded.addAll(added)
+                launcherStateNotifier.notifyModelChanged(addition, owner)
+            }
+            onComplete(result)
+        }
+    }
+
     override fun suspendWrites() {
         isSuspended = true
     }

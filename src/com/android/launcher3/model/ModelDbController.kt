@@ -49,15 +49,21 @@ import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.logging.FileLog
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.preview.PreviewContext
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
+import com.android.launcher3.provider.LauncherDbUtils.itemIdMatch
 import com.android.launcher3.provider.LauncherDbUtils.tableExists
 import com.android.launcher3.provider.RestoreDbTask
+import com.android.launcher3.util.ContentWriter
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.util.SandboxContext
 import com.android.launcher3.util.WriteProtectedSQLiteTable
+import com.android.launcher3.widget.Cells
+import com.android.launcher3.widget.DesktopCells
 import com.android.launcher3.widget.LauncherWidgetHolder
 import java.io.File
 import java.nio.file.Files
@@ -77,7 +83,7 @@ import org.json.JSONObject
 @LauncherAppSingleton
 class ModelDbController
 @Inject
-internal constructor(
+constructor(
     @ApplicationContext private val context: Context,
     private val idp: InvariantDeviceProfile,
     private val prefs: LauncherPrefs,
@@ -92,6 +98,9 @@ internal constructor(
     @Volatile private var migrationSource: String? = null
 
     private val homePages = HomePages(prefs) { openStoreName }
+
+    /** Guards the widget ids of the host together with [LauncherPrefs.PENDING_WIDGET_ID]. */
+    private val pendingWidgetLock = Any()
 
     /** Whether a restore that was interrupted has been completed or taken back. */
     private var hasRecovered = false
@@ -357,7 +366,116 @@ internal constructor(
             WorkspaceFreeMode.widgetIdsInStore(context, WorkspaceFreeMode.otherDbName(openHelper.databaseName))
                 // An id that the other store holds would look unused.
                 ?: return
-        openHelper.removeGhostWidgets(openHelper.writableDatabase, extraValid)
+        synchronized(pendingWidgetLock) {
+            val pendingId = prefs.get(LauncherPrefs.PENDING_WIDGET_ID)
+            if (pendingId > 0) extraValid.add(pendingId)
+            openHelper.removeGhostWidgets(openHelper.writableDatabase, extraValid)
+        }
+    }
+
+    /** Stores the new widget id that [allocate] returns as the one that has no row. */
+    fun allocatePendingWidgetId(allocate: () -> Int): Int =
+        synchronized(pendingWidgetLock) { allocate().also { setPendingWidgetId(it) } }
+
+    fun setPendingWidgetId(id: Int) {
+        synchronized(pendingWidgetLock) {
+            if (id > 0) prefs.putSync(LauncherPrefs.PENDING_WIDGET_ID.to(id))
+            else prefs.removeSync(LauncherPrefs.PENDING_WIDGET_ID)
+        }
+    }
+
+    /**
+     * Runs [delete] for the widget [id] if neither store of the open grid has it. The id stays
+     * pending if that cannot be told, so that the next start tries again.
+     */
+    @WorkerThread
+    fun releaseWidgetId(id: Int, delete: () -> Unit) {
+        createDbIfNotExists()
+        if (isStandInStore()) return
+        val name = openHelper.databaseName
+        val other =
+            WorkspaceFreeMode.widgetIdsInStore(context, WorkspaceFreeMode.otherDbName(name))
+                ?: return
+        val selection = "$APPWIDGET_ID=$id AND $ITEM_TYPE=$ITEM_TYPE_APPWIDGET"
+        val isUsed =
+            other.contains(id) ||
+                DatabaseUtils.queryNumEntries(openHelper.readableDatabase, TABLE_NAME, selection) > 0
+        synchronized(pendingWidgetLock) {
+            if (!isUsed) delete()
+            if (prefs.get(LauncherPrefs.PENDING_WIDGET_ID) == id) setPendingWidgetId(-1)
+        }
+    }
+
+    /**
+     * Writes the new row and deletes the old one in one transaction.
+     *
+     * @return false if the store or the old row is not the expected one. Nothing is written then,
+     *   and neither if this throws.
+     */
+    @WorkerThread
+    @Throws(Exception::class)
+    fun swapWidget(swap: WidgetSwap): Boolean {
+        createDbIfNotExists()
+        if (openHelper.databaseName != swap.store) return false
+        newTransaction().use { transaction ->
+            val db = transaction.db
+            val row = widgetRow(db, swap.removed)
+            if (row == null && swap.mustExist) return false
+            swap.place(row, desktopCells(db, swap.removed.id))
+
+            val added = swap.added
+            val isIdTaken =
+                DatabaseUtils.queryNumEntries(db, TABLE_NAME, itemIdMatch(added.id)) > 0
+            if (added.id == ItemInfo.NO_ID || isIdTaken) added.id = generateNewItemId()
+            val writer = ContentWriter(context)
+            added.onAddToDatabase(writer)
+            writer.put(_ID, added.id)
+            check(openHelper.insertAndCheck(db, writer.getValues(context)) == added.id) {
+                "Failed to insert widget ${added.id}"
+            }
+            if (row != null) {
+                check(db.delete(TABLE_NAME, itemIdMatch(row.id), null) == 1) {
+                    "Failed to delete widget ${row.id}"
+                }
+            }
+            transaction.commit()
+        }
+        return true
+    }
+
+    /** The position in the row of [widget], or null if the row is gone or has another widget. */
+    private fun widgetRow(db: SQLiteDatabase, widget: LauncherAppWidgetInfo): ItemInfo? {
+        val selection =
+            "${itemIdMatch(widget.id)} AND $ITEM_TYPE=${widget.itemType}" +
+                " AND $APPWIDGET_ID=${widget.appWidgetId}" +
+                " AND $PROFILE_ID=${getSerialNumberForUser(widget.user)}" +
+                " AND $CONTAINER=$CONTAINER_DESKTOP"
+        return db.query(TABLE_NAME, null, selection, null, null, null, null).use { c ->
+            if (!c.moveToFirst()) return null
+            val values = ContentValues()
+            DatabaseUtils.cursorRowToContentValues(c, values)
+            ItemInfo().apply {
+                readFromValues(values)
+                id = widget.id
+            }
+        }
+    }
+
+    private fun desktopCells(db: SQLiteDatabase, exceptId: Int): DesktopCells {
+        val columns = arrayOf(_ID, SCREEN, CELLX, CELLY, SPANX, SPANY)
+        val items = mutableListOf<Cells>()
+        val pages = homePages.kept().toMutableSet()
+        val selection = "$CONTAINER=$CONTAINER_DESKTOP"
+        db.query(TABLE_NAME, columns, selection, null, null, null, null).use { c ->
+            while (c.moveToNext()) {
+                pages.add(c.getInt(1))
+                if (c.getInt(0) != exceptId) {
+                    items +=
+                        Cells(c.getInt(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getInt(5))
+                }
+            }
+        }
+        return DesktopCells(items, pages, maxOf(openHelper.newScreenId, homePages.lastKept() + 1))
     }
 
     /** Returns a new [SQLiteTransaction] */

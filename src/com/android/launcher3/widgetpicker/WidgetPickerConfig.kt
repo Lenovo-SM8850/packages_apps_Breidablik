@@ -39,6 +39,8 @@ import android.os.UserHandle
  * @param isDesktopFormFactor indicates the whether the picker is presented for desktop.
  * @param enableCursorDrivenWorkflows indicates whether the picker is customized for desktop cursor
  *   usage.
+ * @param replaceItemId the home screen widget that a tapped widget takes the place of, or
+ *   [NO_REPLACE_ITEM] to add it.
  */
 data class WidgetPickerConfig(
     val uiSurface: String = HOMESCREEN_WIDGETS_UI_SURFACE,
@@ -50,6 +52,7 @@ data class WidgetPickerConfig(
     val enableSwipeUpToDismiss: Boolean = false,
     val isDesktopFormFactor: Boolean = false,
     val enableCursorDrivenWorkflows: Boolean = false,
+    val replaceItemId: Int = NO_REPLACE_ITEM,
 ) {
     /**
      * Indicates if the intent request is for picking home screen widgets. If false, implies its for
@@ -57,6 +60,9 @@ data class WidgetPickerConfig(
      */
     val isForHomeScreen: Boolean
         get() = uiSurface == HOMESCREEN_WIDGETS_UI_SURFACE
+
+    val isForReplacement: Boolean
+        get() = isForHomeScreen && replaceItemId != NO_REPLACE_ITEM
 
     companion object {
         /**
@@ -67,5 +73,21 @@ data class WidgetPickerConfig(
         const val EXTRA_IS_PENDING_WIDGET_DRAG = "is_pending_widget_drag"
 
         const val HOMESCREEN_WIDGETS_UI_SURFACE = "widgets"
+
+        /**
+         * Intent extra for the string representing the title displayed within the picker header.
+         */
+        const val EXTRA_PICKER_TITLE = "picker_title"
+
+        /**
+         * Intent extra for the string representing the description displayed within the picker
+         * header.
+         */
+        const val EXTRA_PICKER_DESCRIPTION = "picker_description"
+
+        /** Intent extra for [WidgetPickerConfig.replaceItemId], ignored from other apps. */
+        const val EXTRA_REPLACE_ITEM_ID = "replace_item_id"
+
+        const val NO_REPLACE_ITEM = -1
     }
 }

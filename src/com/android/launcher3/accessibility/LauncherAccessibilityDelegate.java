@@ -40,6 +40,7 @@ import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.PendingAddItemInfo;
 import com.android.launcher3.R;
 import com.android.launcher3.ShortcutAndWidgetContainer;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.allapps.folders.DrawerFolderCopy;
 import com.android.launcher3.apppairs.AppPairIcon;
@@ -59,6 +60,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.popup.AppWidgetSystemShortcuts;
 import com.android.launcher3.popup.Popup;
 import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.popup.PopupController;
@@ -93,6 +95,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     protected static final int MOVE = R.id.action_move;
     protected static final int MOVE_TO_WORKSPACE = R.id.action_move_to_workspace;
     protected static final int RESIZE = R.id.action_resize;
+    protected static final int REPLACE_WIDGET = R.id.action_replace_widget;
     public static final int DEEP_SHORTCUTS = R.id.action_deep_shortcuts;
     public static final int CLOSE = R.id.action_close;
 
@@ -115,6 +118,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 R.string.action_move_to_workspace, KeyEvent.KEYCODE_P));
         mActions.put(RESIZE, new LauncherAction(
                 RESIZE, R.string.action_resize, KeyEvent.KEYCODE_R));
+        mActions.put(REPLACE_WIDGET, new LauncherAction(
+                REPLACE_WIDGET, R.string.replace_widget, KeyEvent.KEYCODE_W));
         mActions.put(DEEP_SHORTCUTS, new LauncherAction(DEEP_SHORTCUTS,
                 R.string.action_deep_shortcut, KeyEvent.KEYCODE_S));
         mActions.put(CLOSE, new LauncherAction(CLOSE,
@@ -155,6 +160,11 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             } else if (!getSupportedResizeActions(host, item).isEmpty()) {
                 out.add(mActions.get(RESIZE));
             }
+        }
+
+        if (AppWidgetSystemShortcuts.canReplace(item)
+                && Utilities.isWorkspaceEditAllowed(mContext)) {
+            out.add(mActions.get(REPLACE_WIDGET));
         }
 
         if (host instanceof AppWidgetResizeFrameBase) {
@@ -244,6 +254,9 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 AbstractFloatingView.closeOpenViews(mContext, /* animate= */ false,
                         AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
             });
+            return true;
+        } else if (action == REPLACE_WIDGET) {
+            AppWidgetSystemShortcuts.showReplacements(mContext, item);
             return true;
         } else if (action == DEEP_SHORTCUTS) {
             BubbleTextView btv = host instanceof BubbleTextView ? (BubbleTextView) host

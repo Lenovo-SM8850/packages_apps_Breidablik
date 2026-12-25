@@ -19,9 +19,31 @@ import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.ui.LauncherUiStateNotifier
+import com.android.launcher3.widget.DesktopCells
 import com.android.launcher3.widget.LauncherWidgetHolder
 import java.util.function.Consumer
 import java.util.function.Predicate
+
+/**
+ * Two widgets to exchange in [store]. If [mustExist] is false, [added] is also written when
+ * [removed] is gone. [place] sets the position of [added] from the row of [removed] and the other
+ * items.
+ */
+class WidgetSwap(
+    val store: String,
+    val removed: LauncherAppWidgetInfo,
+    val mustExist: Boolean,
+    val added: LauncherAppWidgetInfo,
+    val place: (row: ItemInfo?, desktop: DesktopCells) -> Unit,
+) {
+    enum class Result {
+        DONE,
+        /** The store or the widget is not the expected one. Nothing was written. */
+        REJECTED,
+        /** The transaction was rolled back. */
+        FAILED,
+    }
+}
 
 /** Interface for handling model updates. */
 interface IModelWriter {
@@ -68,6 +90,12 @@ interface IModelWriter {
         onComplete: ((success: Boolean, result: T?) -> Unit)? = null,
         block: (TransactionContext) -> T,
     )
+
+    /**
+     * Exchanges two widgets in one transaction. No widget id is deleted. This does not wait for
+     * [resumeWrites]. [onComplete] runs on the model thread.
+     */
+    fun swapWidget(swap: WidgetSwap, onComplete: (WidgetSwap.Result) -> Unit)
 
     /**
      * Suspends any new database writes.

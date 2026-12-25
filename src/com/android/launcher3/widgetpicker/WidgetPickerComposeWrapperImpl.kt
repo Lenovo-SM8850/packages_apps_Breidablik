@@ -53,6 +53,7 @@ import com.android.launcher3.widgetpicker.data.repository.WidgetsRepository
 import com.android.launcher3.widgetpicker.data.repository.WidgetsRepository.InitializationOptions
 import com.android.launcher3.widgetpicker.listeners.WidgetPickerAddItemListener
 import com.android.launcher3.widgetpicker.listeners.WidgetPickerDragItemListener
+import com.android.launcher3.widgetpicker.listeners.WidgetPickerReplaceItemListener
 import com.android.launcher3.widgetpicker.logging.LauncherWidgetPickerCuiReporter
 import com.android.launcher3.widgetpicker.shared.model.CloseBehavior
 import com.android.launcher3.widgetpicker.shared.model.HostConstraint
@@ -60,6 +61,7 @@ import com.android.launcher3.widgetpicker.shared.model.SheetStyle
 import com.android.launcher3.widgetpicker.shared.model.WidgetAppId
 import com.android.launcher3.widgetpicker.shared.model.WidgetHostInfo
 import com.android.launcher3.widgetpicker.shared.model.WidgetId
+import com.android.launcher3.widgetpicker.shared.model.WidgetInfo
 import com.android.launcher3.widgetpicker.shared.model.WidgetPreview
 import com.android.launcher3.widgetpicker.shared.model.isAppWidget
 import com.android.launcher3.widgetpicker.theme.LauncherWidgetPickerTheme
@@ -366,6 +368,7 @@ constructor(
                             widgetInteractionInfo,
                             apiWrapper,
                             pinItemRequest,
+                            widgetPickerConfig,
                         )
                     } else {
                         handleWidgetInteractionForExternalHost(widgetInteractionInfo)
@@ -381,13 +384,15 @@ constructor(
          * - WidgetPickerDragItemListener / PinItemDragListener: bootstraps the drag helper that
          *   displays the shadow and handles the drag until completion.
          * - WidgetPickerAddItemListener: once launcher is shown, triggers the flow to add the
-         *   widget to workspace. For pin flow, there is no listener and the activity handles the
+         *   widget to workspace. WidgetPickerReplaceItemListener does the same when the widget
+         *   takes the place of another one. For pin flow, there is no listener and the activity handles the
          *   add.
          */
         private fun Activity.handleWidgetInteractionForHomeScreen(
             interactionInfo: WidgetInteractionInfo,
             apiWrapper: ApiWrapper,
             pinItemRequest: PinItemRequest?,
+            widgetPickerConfig: WidgetPickerConfig,
         ) {
             val interactionListener =
                 when (interactionInfo) {
@@ -411,11 +416,20 @@ constructor(
                             )
                         }
 
-                    is WidgetInteractionInfo.WidgetAddInfo ->
-                        WidgetPickerAddItemListener(
-                            container = interactionInfo.source.toContainer(),
-                            widgetInfo = interactionInfo.widgetInfo,
-                        )
+                    is WidgetInteractionInfo.WidgetAddInfo -> {
+                        val container = interactionInfo.source.toContainer()
+                        val widgetInfo = interactionInfo.widgetInfo
+                        if (
+                            widgetPickerConfig.isForReplacement &&
+                                widgetInfo is WidgetInfo.AppWidgetInfo
+                        ) {
+                            WidgetPickerReplaceItemListener(
+                                widgetPickerConfig.replaceItemId, container, widgetInfo,
+                            )
+                        } else {
+                            WidgetPickerAddItemListener(container, widgetInfo)
+                        }
+                    }
                 }
             Launcher.ACTIVITY_TRACKER.registerCallback(
                 interactionListener,
@@ -474,7 +488,7 @@ constructor(
             if (filteredUsers.isNotEmpty()) {
                 add(HostConstraint.HostUserConstraint(filteredUsers))
             }
-            if (!isForHomeScreen) {
+            if (!isForHomeScreen || isForReplacement) {
                 add(HostConstraint.NoShortcutsConstraint)
             }
             if (categoryInclusionFilter != 0 || categoryExclusionFilter != 0) {

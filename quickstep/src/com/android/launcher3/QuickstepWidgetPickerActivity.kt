@@ -17,7 +17,9 @@ package com.android.launcher3
 
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.os.Bundle
+import android.os.Process
 import android.os.UserHandle
 import android.util.Log
 import android.view.WindowInsets
@@ -33,6 +35,10 @@ import com.android.launcher3.display.DisplayController
 import com.android.launcher3.util.WindowBlurState
 import com.android.launcher3.widgetpicker.WidgetPickerActivity
 import com.android.launcher3.widgetpicker.WidgetPickerConfig
+import com.android.launcher3.widgetpicker.WidgetPickerConfig.Companion.EXTRA_PICKER_DESCRIPTION
+import com.android.launcher3.widgetpicker.WidgetPickerConfig.Companion.EXTRA_PICKER_TITLE
+import com.android.launcher3.widgetpicker.WidgetPickerConfig.Companion.EXTRA_REPLACE_ITEM_ID
+import com.android.launcher3.widgetpicker.WidgetPickerConfig.Companion.NO_REPLACE_ITEM
 import com.android.launcher3.widgetpicker.WidgetPickerProgressHandler
 import com.android.systemui.animation.back.FlingOnBackAnimationCallback
 import java.util.regex.Pattern
@@ -143,7 +149,24 @@ open class QuickstepWidgetPickerActivity : WidgetPickerActivity(), WidgetPickerP
             isDesktopFormFactor = Utilities.shouldEnableMouseInteractionChanges(applicationContext),
             enableCursorDrivenWorkflows =
                 Utilities.shouldEnableCursorDrivenWorkflows(applicationContext),
+            replaceItemId = replaceItemId,
         )
+    }
+
+    /** Only the launcher itself can ask for a replacement. */
+    private val replaceItemId: Int
+        get() =
+            if (launchedFromUid == Process.myUid()) {
+                intent.getIntExtra(EXTRA_REPLACE_ITEM_ID, NO_REPLACE_ITEM)
+            } else {
+                NO_REPLACE_ITEM
+            }
+
+    override fun onNewIntent(newIntent: Intent) {
+        super.onNewIntent(newIntent)
+        val requested = newIntent.getIntExtra(EXTRA_REPLACE_ITEM_ID, NO_REPLACE_ITEM)
+        // The open list was for another request, which must not get the widget of this one.
+        if (requested != widgetPickerConfig.replaceItemId) finish()
     }
 
     override fun onResume() {
@@ -203,17 +226,6 @@ open class QuickstepWidgetPickerActivity : WidgetPickerActivity(), WidgetPickerP
         // Filter is ignore if it is not a negative value.
         // Example usage: WIDGET_CATEGORY_HOME_SCREEN.inv() and WIDGET_CATEGORY_NOT_KEYGUARD.inv()
         private const val EXTRA_CATEGORY_EXCLUSION_FILTER = "category_exclusion_filter"
-
-        /**
-         * Intent extra for the string representing the title displayed within the picker header.
-         */
-        private const val EXTRA_PICKER_TITLE = "picker_title"
-
-        /**
-         * Intent extra for the string representing the description displayed within the picker
-         * header.
-         */
-        private const val EXTRA_PICKER_DESCRIPTION = "picker_description"
 
         /**
          * A unique identifier of the surface hosting the widgets;
