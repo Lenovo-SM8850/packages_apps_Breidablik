@@ -312,6 +312,9 @@ interface ShapeDelegate {
             val pathProvider = { progress: Float, path: PathWrapper ->
                 path.path.set(morph.toPath(progress, path.path))
                 path.estimateBoundsFromPath()
+                // The blur behind a folder is a rounded rectangle that stays inside of the shape.
+                val startRadius = minOf(path.bounds.width(), path.bounds.height()) / 2f
+                path.cornerRadius = (1 - progress) * startRadius + progress * endRadius
             }
             return if (useFolderSpringAnimation(target)) {
                 ClipSpringAnimBuilder(target, pathProvider).toAnim(isReversed)
