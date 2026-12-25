@@ -37,9 +37,17 @@ import javax.inject.Inject
 
 /**
  * What brings back a folder that is gone. Whoever gets this ends the offer to do so, either with
- * [DrawerFolderStore.restore] or with [DrawerFolderStore.forget].
+ * [DrawerFolderStore.restore] or with [DrawerFolderStore.forget]. If a move emptied the folder,
+ * [move] takes back both sides of it.
  */
-class Removed internal constructor(val folder: DrawerFolder, val index: Int)
+class Removed
+internal constructor(val folder: DrawerFolder, val index: Int, internal val move: Move? = null) {
+    /** All folders before and after a move. */
+    internal class Move(val before: List<DrawerFolder>, val after: List<DrawerFolder>)
+}
+
+/** An app is in [target] now. [removed] is set if that emptied the folder it came from. */
+class Moved internal constructor(val target: DrawerFolder, val removed: Removed?)
 
 /** What a [DrawerFolderStore] held at one time. For use on one thread at a time. */
 class DrawerFolderSnapshot
@@ -158,9 +166,7 @@ constructor(
                 val manager = loadCategories()
                 manager.getAllPots().forEach { it.ensureLoaded() }
                 categories = manager
-                categorySource.addListener {
-                    main.execute { listeners.toList().forEach { it.run() } }
-                }
+                categorySource.addListener { main.execute { notifyListeners() } }
                 categorySource.prepare()
             }
         }
@@ -265,8 +271,8 @@ constructor(
         )
     }
 
-    private fun entry(id: String): DrawerFolder? =
-        folders.find { it.id == id } ?: DrawerFolder.unchanged(id)
+    private fun entry(id: String, list: List<DrawerFolder> = folders): DrawerFolder? =
+        list.find { it.id == id } ?: DrawerFolder.unchanged(id)
 
     private fun categoryOf(app: ComponentKey): String? =
         known[app]?.let { categorySource.sort(listOf(it)).keys.firstOrNull() }
@@ -288,7 +294,7 @@ constructor(
         val automatic =
             sorted[app]
                 ?.takeIf { categorized }
-                ?.let(::entry)
+                ?.let { entry(it) }
                 ?.takeIf { folder -> folder.excluded.none { lookup.current(it) == app } }
         return (holders + listOfNotNull(automatic)).map { it.id }.distinct().mapNotNull(::folder)
     }
@@ -330,20 +336,22 @@ constructor(
     @JvmOverloads
     fun create(app: ComponentKey, done: Consumer<Boolean>? = null): DrawerFolder? {
         if (!ready(done)) return null
-        val lookup = users()
-        val stored = lookup.app(app) ?: return reject(done)
-        val apps = listOf(stored)
-        val folder =
-            DrawerFolder(
-                UUID.randomUUID().toString(),
-                automaticName(apps),
-                false,
-                FolderInfo.COLOR_DEFAULT,
-                stored.type == UserType.WORK,
-                apps,
-            )
+        val folder = newFolder(app) ?: return reject(done)
         publish(folders + folder, done)
         return folder
+    }
+
+    private fun newFolder(app: ComponentKey): DrawerFolder? {
+        val stored = users().app(app) ?: return null
+        val apps = listOf(stored)
+        return DrawerFolder(
+            UUID.randomUUID().toString(),
+            automaticName(apps),
+            false,
+            FolderInfo.COLOR_DEFAULT,
+            stored.type == UserType.WORK,
+            apps,
+        )
     }
 
     @JvmOverloads
@@ -359,6 +367,33 @@ constructor(
     }
 
     /**
+     * Takes [app] out of the folder [from] and adds it to the folder [to], or to a new one if that
+     * is null, in one write.
+     */
+    @JvmOverloads
+    fun moveApp(
+        from: String,
+        to: String?,
+        app: ComponentKey,
+        done: Consumer<Boolean>? = null,
+    ): Moved? {
+        if (!ready(done)) return null
+        if (from == to || foldersOf(app).none { it.id == from }) return reject(done)
+        val before = folders
+        val left = edited(before, from, setOf(app), emptyList()) ?: return reject(done)
+        val target = (if (to == null) newFolder(app) else folder(to)) ?: return reject(done)
+        val after =
+            if (to == null) left.folders + target
+            else edited(left.folders, to, emptySet(), listOf(app))?.folders ?: return reject(done)
+        val removed =
+            left.removed?.let {
+                Removed(it.folder, it.index, Removed.Move(before, after.filter { it.isKept }))
+            }
+        publish(Edit(after, removed), done)
+        return Moved(target, removed)
+    }
+
+    /**
      * Takes the apps of [shown] that are not in [ticked] out of the folder and adds those of
      * [ticked]. Returns what [restore] needs if this emptied the folder.
      */
@@ -370,7 +405,21 @@ constructor(
         done: Consumer<Boolean>? = null,
     ): Removed? {
         if (!ready(done)) return null
-        val folder = entry(folderId) ?: return reject(done)
+        val edit = edited(folders, folderId, shown, ticked) ?: return reject(done)
+        publish(edit, done)
+        return edit.removed
+    }
+
+    private class Edit(val folders: List<DrawerFolder>, val removed: Removed?)
+
+    /** What [setApps] makes of [list], or null if it is not possible. */
+    private fun edited(
+        list: List<DrawerFolder>,
+        folderId: String,
+        shown: Set<ComponentKey>,
+        ticked: List<ComponentKey>,
+    ): Edit? {
+        val folder = entry(folderId, list) ?: return null
         val lookup = users()
         val selected = ticked.toSet()
         val kept =
@@ -382,16 +431,16 @@ constructor(
         val additions = selected - existing
         val added =
             additions.map {
-                val app = lookup.app(it) ?: return reject(done)
-                if ((app.type == UserType.WORK) != folder.work) return reject(done)
+                val app = lookup.app(it) ?: return null
+                if ((app.type == UserType.WORK) != folder.work) return null
                 it to app
             }
+        val index = list.indexOfFirst { it.id == folderId }
         if (folder.category == null) {
             val apps = kept + added.map { it.second }
             // An empty result has no additions, so undo only needs this folder and its position.
-            if (apps.isEmpty()) return remove(folderId, done)
-            publish(replaced(folders, folder.copy(apps = apps)), done)
-            return null
+            return if (apps.isEmpty()) Edit(list - folder, Removed(folder, index))
+            else Edit(replaced(list, folder.copy(apps = apps)), null)
         }
         val removed = shown - selected
         val excluded = folder.excluded.filterNot { lookup.current(it) in selected }.toMutableList()
@@ -399,7 +448,7 @@ constructor(
             // Without this an added app of the category would stay in the folder.
             val byHand = folder.apps.any { lookup.current(it) == key }
             if (byHand && categoryOf(key) != folder.category) continue
-            val app = lookup.app(key) ?: return reject(done)
+            val app = lookup.app(key) ?: return null
             if (app !in excluded) excluded.add(app)
         }
         // An app of the category needs no place in [DrawerFolder.apps].
@@ -412,10 +461,8 @@ constructor(
                 sorted.none { (key, id) ->
                     id == folderId && key !in removed && excluded.none { lookup.current(it) == key }
                 }
-        val index = folders.indexOfFirst { it.id == folderId }
-        val undo = if (emptied) Removed(folder, if (index < 0) folders.size else index) else null
-        publish(replaced(folders, folder.copy(apps = apps, excluded = excluded)), done)
-        return undo
+        val undo = if (emptied) Removed(folder, if (index < 0) list.size else index) else null
+        return Edit(replaced(list, folder.copy(apps = apps, excluded = excluded)), undo)
     }
 
     private fun replaced(list: List<DrawerFolder>, folder: DrawerFolder): List<DrawerFolder> =
@@ -468,8 +515,7 @@ constructor(
         val index = folders.indexOfFirst { it.id == folderId }
         if (index < 0) return reject(done)
         val removed = Removed(folders[index], index)
-        if (removed.folder.category == null) offered.add(folderId)
-        publish(folders - removed.folder, done)
+        publish(Edit(folders - removed.folder, removed), done)
         return removed
     }
 
@@ -489,6 +535,11 @@ constructor(
     fun restore(removed: Removed, done: Consumer<Boolean>? = null) {
         if (!ready(done)) return
         offered.remove(removed.folder.id)
+        if (removed.move != null && folders == removed.move.after) {
+            publish(removed.move.before, done)
+            return
+        }
+        // Other changes made since a move are kept, and the app is in both folders then.
         val automatic = removed.folder.category != null
         if (!automatic && folders.any { it.id == removed.folder.id }) {
             reject(done)
@@ -528,6 +579,11 @@ constructor(
         val relink: Boolean,
     )
 
+    private fun publish(edit: Edit, done: Consumer<Boolean>?) {
+        edit.removed?.folder?.let { if (it.category == null) offered.add(it.id) }
+        publish(edit.folders, done)
+    }
+
     private fun publish(
         changed: List<DrawerFolder>,
         done: Consumer<Boolean>?,
@@ -535,7 +591,11 @@ constructor(
     ) {
         val next = changed.filter { it.isKept }
         if (!relink && next == folders) {
-            if (done != null) pendingWrites.lastOrNull()?.callbacks?.add(done) ?: done.accept(true)
+            // Later in any case, as callers use what the edit returns.
+            if (done != null) {
+                pendingWrites.lastOrNull()?.callbacks?.add(done)
+                    ?: main.execute { done.accept(true) }
+            }
             return
         }
         val write = Write(folders, snapshot(next), listOfNotNull(done).toMutableList(), relink)

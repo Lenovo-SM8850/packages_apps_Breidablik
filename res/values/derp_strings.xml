@@ -449,6 +449,7 @@
 
     <!-- App drawer folders -->
     <string name="drawer_add_to_folder">Add to folder</string>
+    <string name="drawer_move_to_folder">Move to another folder</string>
     <string name="drawer_remove_from_folder">Remove from folder</string>
     <string name="drawer_added_to_folder">Added to %1$s</string>
     <string name="drawer_folder_removed">Folder removed</string>

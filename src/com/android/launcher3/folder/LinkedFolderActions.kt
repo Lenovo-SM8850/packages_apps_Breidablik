@@ -143,11 +143,16 @@ object LinkedFolderActions {
      * Removes the home folders of a source that lost its last app, and offers to bring back both.
      * [removed] is what the source needs for that.
      */
-    fun removeFolders(context: ActivityContext, sourceId: String, removed: Removed) {
+    fun removeFolders(
+        context: ActivityContext,
+        sourceId: String,
+        removed: Removed,
+        message: CharSequence = context.asContext().getText(R.string.drawer_folder_removed),
+    ) {
         val launcher = (context as? Launcher)?.takeUnless { it.isDestroyed }
         val icons = launcher?.let { icons(it, sourceId) }.orEmpty()
         if (launcher == null || icons.isEmpty()) {
-            DrawerFolderShortcuts.showRemoved(context, store(context), removed)
+            DrawerFolderShortcuts.showRemoved(context, store(context), removed, message)
             return
         }
         val undo = launcher.undoDeleteController
@@ -159,7 +164,7 @@ object LinkedFolderActions {
         launcher.workspace.stripEmptyScreens()
         Snackbar.show(
             launcher,
-            R.string.drawer_folder_removed,
+            message,
             R.string.undo,
             /* onDismissed= */ {
                 undo.commit(token)

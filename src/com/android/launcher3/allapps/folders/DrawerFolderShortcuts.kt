@@ -114,17 +114,22 @@ object DrawerFolderShortcuts {
     }
 
     /**
-     * Tells that a folder is gone, and offers to bring it back. Its home folders stay, and become
-     * normal ones with the end of the offer.
+     * Shows [message] for a folder that is gone, and offers to bring it back. Its home folders
+     * stay, and become normal ones with the end of the offer.
      */
-    internal fun showRemoved(context: ActivityContext, store: DrawerFolderStore, removed: Removed) {
+    internal fun showRemoved(
+        context: ActivityContext,
+        store: DrawerFolderStore,
+        removed: Removed,
+        message: CharSequence = context.asContext().getText(R.string.drawer_folder_removed),
+    ) {
         if ((context as? Activity)?.isDestroyed == true) {
             store.forget(removed)
             return
         }
         Snackbar.show(
             context,
-            context.asContext().getText(R.string.drawer_folder_removed),
+            message,
             R.string.undo,
             /* onDismissed= */ { store.forget(removed) },
             /* onActionClicked= */ {

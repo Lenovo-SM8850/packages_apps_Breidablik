@@ -152,6 +152,67 @@ class DrawerFolderStoreTest {
     }
 
     @Test
+    fun moveChangesBothFoldersInOneWrite() {
+        val store = newStore()
+        val first = checkNotNull(store.create(a))
+        store.addApp(first.id, b)
+        val second = checkNotNull(store.create(c))
+        drain()
+        fun apps(id: String) = store.folder(id)?.apps?.map { it.component }
+        val results = mutableListOf<Boolean>()
+
+        val moved = checkNotNull(store.moveApp(first.id, second.id, a) { results.add(it) })
+        assertThat(model).hasSize(1)
+        assertThat(moved.target.id).isEqualTo(second.id)
+        assertThat(moved.removed).isNull()
+        assertThat(apps(first.id)).containsExactly(b.componentName)
+        assertThat(apps(second.id)).containsExactly(c.componentName, a.componentName).inOrder()
+
+        // Neither the same folder nor one without the app.
+        assertThat(store.moveApp(first.id, first.id, b) { results.add(it) }).isNull()
+        assertThat(store.moveApp(first.id, second.id, c) { results.add(it) }).isNull()
+        assertThat(store.moveApp(first.id, "gone", b) { results.add(it) }).isNull()
+        assertThat(results).containsExactly(false, false, false)
+        assertThat(apps(first.id)).containsExactly(b.componentName)
+
+        // The target keeps an app that it has already.
+        store.addApp(first.id, a)
+        store.moveApp(first.id, second.id, a)
+        assertThat(apps(first.id)).containsExactly(b.componentName)
+        assertThat(apps(second.id)).containsExactly(c.componentName, a.componentName).inOrder()
+        drain()
+        assertThat(newStore().folders).isEqualTo(store.folders)
+    }
+
+    @Test
+    fun undoOfAMoveOfTheLastAppRestoresBothFolders() {
+        val store = newStore()
+        val first = checkNotNull(store.create(a))
+        val second = checkNotNull(store.create(b))
+        val original = store.folders
+
+        for (target in listOf(second.id, null)) {
+            val moved = checkNotNull(store.moveApp(first.id, target, a))
+            assertThat(store.folders.map { it.id })
+                .containsExactlyElementsIn(setOf(second.id, moved.target.id))
+            val removed = checkNotNull(moved.removed)
+            assertThat(store.snapshot().isGone(first.id)).isFalse()
+            store.restore(removed)
+            assertThat(store.folders).isEqualTo(original)
+        }
+
+        val moved = checkNotNull(store.moveApp(first.id, second.id, a))
+        store.setColor(second.id, 2)
+        store.restore(checkNotNull(moved.removed))
+        assertThat(store.folders.map { it.id }).containsExactly(first.id, second.id).inOrder()
+        assertThat(store.folders.first()).isEqualTo(first)
+        assertThat(store.folders.last().color).isEqualTo(2)
+        assertThat(store.folders.last().apps).hasSize(2)
+        drain()
+        assertThat(newStore().folders).isEqualTo(store.folders)
+    }
+
+    @Test
     fun noFolderIsGoneWhileTheTextIsUnreadable() {
         prefs.edit().putString(key, "{broken").commit()
         assertThat(newStore().snapshot().isGone("any")).isFalse()

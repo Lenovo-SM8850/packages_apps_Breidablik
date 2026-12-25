@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import com.android.launcher3.R
 import com.android.launcher3.allapps.AllAppsStore
 import com.android.launcher3.popup.ArrowPopup
@@ -30,14 +31,19 @@ import com.android.launcher3.util.Themes
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.BaseDragLayer
 
-/** Popup next to an app with a row for a new folder and one for each of [folders]. */
+/**
+ * Popup next to an app with a row for a new folder and one for each of [folders]. Those in
+ * [holders] are marked and cannot be chosen. [onChosen] receives null for a new folder.
+ */
 @SuppressLint("ViewConstructor")
 internal class DrawerFolderChooser(
     context: Context,
     private val originalView: View,
     private val app: ComponentKey,
-    private val store: DrawerFolderStore,
+    @StringRes private val title: Int,
     folders: List<DrawerFolder>,
+    holders: List<String> = emptyList(),
+    onChosen: (DrawerFolder?) -> Unit,
 ) : ArrowPopup<ActivityContext>(context), AllAppsStore.OnUpdateListener {
 
     private val newFolderRow: View
@@ -55,15 +61,14 @@ internal class DrawerFolderChooser(
                 R.drawable.ic_create_new_folder,
                 context.getText(R.string.create_new_folder_button_text),
             )
-        newFolderRow.setOnClickListener { addToFolder(mActivityContext, store, app, null) }
+        newFolderRow.setOnClickListener { if (isOpen) onChosen(null) }
 
-        val holders = store.foldersOf(app).map { it.id }
         for (folder in folders) {
             val row = addRow(rows, R.drawable.ic_folder, folder.displayName(context))
             if (folder.id in holders) {
                 markHolder(row)
             } else {
-                row.setOnClickListener { addToFolder(mActivityContext, store, app, folder) }
+                row.setOnClickListener { if (isOpen) onChosen(folder) }
             }
         }
 
@@ -169,7 +174,7 @@ internal class DrawerFolderChooser(
     override fun requestFocusOnOpened(): Boolean = true
 
     override fun getAccessibilityTarget(): Pair<View, String> =
-        Pair.create(this, context.getString(R.string.drawer_add_to_folder))
+        Pair.create(this, context.getString(title))
 
     override fun getAccessibilityInitialFocusView(): View = newFolderRow
 }

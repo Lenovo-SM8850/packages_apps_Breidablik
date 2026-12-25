@@ -71,6 +71,7 @@ import static com.android.launcher3.LauncherState.NO_SCALE;
 import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.Workspace.mapOverCellLayouts;
 import static com.android.launcher3.allapps.folders.AddToFolderShortcut.ADD_TO_FOLDER;
+import static com.android.launcher3.allapps.folders.MoveToFolderShortcut.MOVE_TO_FOLDER;
 import static com.android.launcher3.allapps.folders.RemoveFromFolderShortcut.REMOVE_FROM_FOLDER;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.config.FeatureFlags.FOLDABLE_SINGLE_PAGE;
@@ -3138,10 +3139,10 @@ public class Launcher extends StatefulActivity<LauncherState>
                     && (info.runtimeStatusFlags & FLAG_NOT_PINNABLE) == 0;
             if (isPinnable) {
                 return Stream.of(APP_INFO, RENAME_APP, CUSTOM_ICON, WIDGETS, INSTALL, UNINSTALL_APP,
-                        ADD_TO_HOME_SCREEN, ADD_TO_FOLDER, REMOVE_FROM_FOLDER);
+                        ADD_TO_HOME_SCREEN, ADD_TO_FOLDER, MOVE_TO_FOLDER, REMOVE_FROM_FOLDER);
             } else {
                 return Stream.of(APP_INFO, RENAME_APP, CUSTOM_ICON, WIDGETS, INSTALL, UNINSTALL_APP,
-                        ADD_TO_FOLDER, REMOVE_FROM_FOLDER);
+                        ADD_TO_FOLDER, MOVE_TO_FOLDER, REMOVE_FROM_FOLDER);
             }
         }
         return Stream.of(APP_INFO, RENAME_APP, CUSTOM_ICON, WIDGETS, INSTALL, UNINSTALL_APP);

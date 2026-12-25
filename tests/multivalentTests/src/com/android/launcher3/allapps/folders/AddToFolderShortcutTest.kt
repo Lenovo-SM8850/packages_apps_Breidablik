@@ -15,10 +15,13 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
+import com.android.launcher3.allapps.ActivityAllAppsContainerView
+import com.android.launcher3.allapps.AllAppsStore
 import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.DrawerFolderInfo
+import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.LauncherMultivalentJUnit
 import com.android.launcher3.util.TestActivityContext
@@ -34,16 +37,24 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 /** Where the folder entries of the app menu are offered, and the folders they list. */
 @RunWith(LauncherMultivalentJUnit::class)
 class AddToFolderShortcutTest {
     private var supportsFolders = true
+    private val listedApps = mock<AllAppsStore>()
+    private val listView =
+        mock<ActivityAllAppsContainerView<TestActivityContext>> {
+            on { appsStore } doReturn listedApps
+        }
 
     @get:Rule
     val context: TestActivityContext =
         object : TestActivityContext() {
             override fun supportsDrawerFolders() = supportsFolders
+
+            override fun getAppsView() = listView
         }
 
     private val appContext = ApplicationProvider.getApplicationContext<Context>()
@@ -98,6 +109,9 @@ class AddToFolderShortcutTest {
     private fun canRemove(app: AppInfo, icon: View = mock<View>()) =
         RemoveFromFolderShortcut.create(context, app, icon, store) != null
 
+    private fun canMove(app: AppInfo, icon: View) =
+        MoveToFolderShortcut.create(context, app, icon, store) != null
+
     private fun iconIn(folder: DrawerFolder): View {
         val view = mock<Folder> { on { info } doReturn DrawerFolderInfo(folder, store) }
         return mock<View> { on { parent } doReturn view }
@@ -142,6 +156,35 @@ class AddToFolderShortcutTest {
         assertThat(store.foldersOf(key(app("B"))).map { it.id })
             .containsExactly(second.id, third.id)
         assertThat(canRemove(app)).isTrue()
+    }
+
+    @Test
+    fun moveIsOfferedOnlyInTheOpenFolderOfTheApp() {
+        val app = app("A")
+        val first = checkNotNull(store.create(key(app)))
+        val second = checkNotNull(store.create(key(app("B"))))
+        assertThat(canMove(app, iconIn(first))).isTrue()
+        assertThat(canMove(app, iconIn(second))).isFalse()
+        assertThat(canMove(app, mock<View>())).isFalse()
+        val home = mock<Folder> { on { info } doReturn FolderInfo() }
+        assertThat(canMove(app, mock<View> { on { parent } doReturn home })).isFalse()
+        assertThat(canMove(app("A", itemContainer = CONTAINER_DESKTOP), iconIn(first))).isFalse()
+        launcherPrefs.putSync(APP_DRAWER_STYLE.to(AppDrawerStyle.VERTICAL_PAGED))
+        assertThat(canMove(app, iconIn(first))).isFalse()
+    }
+
+    @Test
+    fun moveListsTheOtherFolders_alsoThoseWithTheApp() {
+        val app = app("A")
+        val first = checkNotNull(store.create(key(app)))
+        val second = checkNotNull(store.create(key(app)))
+        val third = checkNotNull(store.create(key(app("B"))))
+        store.create(key(app("W", work)))
+        val list = arrayOf(app, app("B"), app("W", work))
+        doReturn(list).whenever(listedApps).apps
+        val shortcut = MoveToFolderShortcut.create(context, app, iconIn(first), store)
+        assertThat(checkNotNull(shortcut).folders().map { it.id })
+            .containsExactly(second.id, third.id)
     }
 
     @Test

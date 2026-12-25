@@ -412,6 +412,44 @@ class DrawerCategoryFolderTest {
     }
 
     @Test
+    fun moveBetweenCategoryAndUserFolders() {
+        val store = newStore()
+        val user = checkNotNull(store.create(keyOf(d)))
+        store.resolve(apps)
+
+        assertThat(checkNotNull(store.moveApp(games, user.id, keyOf(a))).removed).isNull()
+        assertThat(store.contents(games)).containsExactly(b, c)
+        assertThat(store.contents(user.id)).containsExactly(d, a).inOrder()
+
+        // Back in its category the app needs no entry.
+        val back = checkNotNull(store.moveApp(user.id, games, keyOf(a)))
+        assertThat(back.target.title).isEqualTo("en game")
+        assertThat(store.folders.map { it.id }).containsExactly(user.id)
+        assertThat(store.contents(games)).containsExactly(a, b, c)
+
+        store.moveApp(games, tools, keyOf(a))
+        assertThat(store.contents(games)).containsExactly(b, c)
+        assertThat(store.contents(tools)).containsExactly(d, a).inOrder()
+    }
+
+    @Test
+    fun moveOfTheLastAppOfACategoryFolder_isUndoneAsAWhole() {
+        val store = newStore()
+        store.resolve(apps)
+        store.removeApp(games, keyOf(a))
+        store.resolve(apps)
+        store.removeApp(games, keyOf(b))
+        store.resolve(apps)
+        val before = store.folders
+        val moved = checkNotNull(store.moveApp(games, null, keyOf(c)))
+        assertThat(store.contents(games)).isNull()
+        assertThat(store.contents(moved.target.id)).containsExactly(c)
+        store.restore(checkNotNull(moved.removed))
+        assertThat(store.folders).isEqualTo(before)
+        assertThat(store.contents(games)).containsExactly(c)
+    }
+
+    @Test
     fun removingAnAddedAppKeepsTheOtherChanges() {
         val store = newStore()
         store.resolve(apps)

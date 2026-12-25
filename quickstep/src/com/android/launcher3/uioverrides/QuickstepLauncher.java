@@ -43,6 +43,7 @@ import static com.android.launcher3.LauncherState.OVERVIEW;
 import static com.android.launcher3.LauncherState.OVERVIEW_SPLIT_SELECT;
 import static com.android.launcher3.Utilities.isRtl;
 import static com.android.launcher3.allapps.folders.AddToFolderShortcut.ADD_TO_FOLDER;
+import static com.android.launcher3.allapps.folders.MoveToFolderShortcut.MOVE_TO_FOLDER;
 import static com.android.launcher3.allapps.folders.RemoveFromFolderShortcut.REMOVE_FROM_FOLDER;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.compat.AccessibilityManagerCompat.sendCustomAccessibilityEvent;
@@ -597,7 +598,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 || container == CONTAINER_ALL_APPS_PREDICTION)) {
             shortcuts.add(ADD_TO_HOME_SCREEN);
         }
-        Collections.addAll(shortcuts, ADD_TO_FOLDER, REMOVE_FROM_FOLDER);
+        Collections.addAll(shortcuts, ADD_TO_FOLDER, MOVE_TO_FOLDER, REMOVE_FROM_FOLDER);
         shortcuts.add(DONT_SUGGEST_APP);
         shortcuts.add(PRIVATE_PROFILE_INSTALL);
         shortcuts.add(UNINSTALL_APP);
