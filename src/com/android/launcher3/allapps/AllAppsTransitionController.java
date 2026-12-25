@@ -162,6 +162,7 @@ public class AllAppsTransitionController
             mLauncher.getHotseat().setTranslationY(0);
             mLauncher.getWorkspace().getPageIndicator().setTranslationY(0);
         }
+        updateSystemUiState();
     }
 
     /**
@@ -183,17 +184,20 @@ public class AllAppsTransitionController
         float shiftRange = fromBackground ? mLauncher.getDeviceProfile().getDeviceProperties().getHeightPx() : mShiftRange;
         getAppsViewProgressTranslationY().setValue(mProgress * shiftRange);
         mLauncher.onAllAppsTransition(1 - progress);
+        updateSystemUiState();
+    }
 
-        boolean hasNavScrim = progress < NAV_BAR_COLOR_FORCE_UPDATE_THRESHOLD
+    private void updateSystemUiState() {
+        boolean hasNavScrim = mProgress < NAV_BAR_COLOR_FORCE_UPDATE_THRESHOLD
                 && mLauncher.getAppsView().getNavBarScrimHeight() > 0;
-        boolean hasStatusScrim = progress < STATUS_BAR_COLOR_FORCE_UPDATE_THRESHOLD;
-        // Portrait phones use a bottom sheet; the status bar sits over the dimmed/blurred
-        // wallpaper, not the sheet. Force light icons for that dark dim. Landscape phones and
-        // large screens are full-screen all-apps, so keep the theme-based status flag.
-        // (mShouldShowAllAppsOnSheet is gone; this matches AllAppsState sheet detection.)
-        boolean onAllAppsSheet = mLauncher.getDeviceProfile().getDeviceProperties().isPhone()
-                && !mLauncher.getDeviceProfile().getDeviceProperties().isLandscape();
-        int statusScrimFlag = onAllAppsSheet ? FLAG_DARK_STATUS : mStatusScrimFlag;
+        boolean hasStatusScrim = mProgress < STATUS_BAR_COLOR_FORCE_UPDATE_THRESHOLD;
+        // The status bar is above the sheet, over the dimmed wallpaper. Phones have no sheet in
+        // landscape, and the full screen styles never have one.
+        boolean isOverDim = hasStatusScrim
+                && (mLauncher.getDeviceProfile().getDeviceProperties().isLargeScreen()
+                || !mLauncher.getDeviceProfile().getDeviceProperties().isLandscape())
+                && !mLauncher.getAppsView().isFullscreenStyle();
+        int statusScrimFlag = isOverDim ? FLAG_DARK_STATUS : mStatusScrimFlag;
         mLauncher.getSystemUiController().updateUiState(UI_STATE_ALL_APPS,
                 (hasNavScrim ? mNavScrimFlag : 0) | (hasStatusScrim ? statusScrimFlag : 0));
     }
