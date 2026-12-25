@@ -43,6 +43,7 @@ import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
 import com.android.launcher3.data.wallpaper.service.WallpaperService
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
+import com.android.launcher3.dragndrop.DraggableView
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
@@ -349,6 +350,13 @@ open class PopupContainer<T : ActivityContext>(
             return
         }
         popupContainer.getDescendantRectRelativeToSelf(originalView, outPos)
+        if (hasLabelBesideIcon()) {
+            // The row is as wide as the list, point at its icon.
+            val (left, top) = outPos.left to outPos.top
+            (originalView as DraggableView).getWorkspaceVisualDragBounds(outPos)
+            outPos.offset(left, top)
+            return
+        }
         outPos.top += originalView.paddingTop
         outPos.left += originalView.paddingLeft
         outPos.right -= originalView.paddingRight
@@ -357,6 +365,13 @@ open class PopupContainer<T : ActivityContext>(
             outPos.top +
                 if (iconHeight != null && iconHeight > 0) iconHeight else originalView.height
     }
+
+    private fun hasLabelBesideIcon(): Boolean =
+        when (val view = originalView) {
+            is BubbleTextView -> view.isLayoutHorizontal
+            is FolderIcon -> view.folderName.isLayoutHorizontal
+            else -> false
+        }
 
     override fun getSpaceBelowTarget(): Int =
         // The label and the resize handle stay visible.
