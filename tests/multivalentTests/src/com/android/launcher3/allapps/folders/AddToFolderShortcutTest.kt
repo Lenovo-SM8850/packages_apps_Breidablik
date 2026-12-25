@@ -9,15 +9,12 @@ import android.content.Context
 import android.os.UserHandle
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
-import com.android.launcher3.LauncherPrefs
-import com.android.launcher3.LauncherPrefs.Companion.APP_DRAWER_STYLE
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.allapps.ActivityAllAppsContainerView
 import com.android.launcher3.allapps.AllAppsStore
-import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.DrawerFolderInfo
@@ -31,7 +28,6 @@ import com.google.common.truth.Truth.assertThat
 import java.util.UUID
 import java.util.concurrent.Executor
 import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,8 +54,6 @@ class AddToFolderShortcutTest {
         }
 
     private val appContext = ApplicationProvider.getApplicationContext<Context>()
-    private val launcherPrefs = LauncherPrefs.get(appContext)
-    private val oldStyle = launcherPrefs.get(APP_DRAWER_STYLE)
     private val name = UUID.randomUUID().toString()
 
     private val main = UserIconInfo(UserHandle.of(0), Profile.MAIN, 0)
@@ -78,14 +72,8 @@ class AddToFolderShortcutTest {
             Executor { it.run() },
         )
 
-    @Before
-    fun setup() {
-        launcherPrefs.putSync(APP_DRAWER_STYLE.to(AppDrawerStyle.NORMAL))
-    }
-
     @After
     fun cleanup() {
-        launcherPrefs.putSync(APP_DRAWER_STYLE.to(oldStyle))
         appContext.deleteSharedPreferences(name)
         appContext.deleteSharedPreferences("$name-device")
     }
@@ -169,8 +157,6 @@ class AddToFolderShortcutTest {
         val home = mock<Folder> { on { info } doReturn FolderInfo() }
         assertThat(canMove(app, mock<View> { on { parent } doReturn home })).isFalse()
         assertThat(canMove(app("A", itemContainer = CONTAINER_DESKTOP), iconIn(first))).isFalse()
-        launcherPrefs.putSync(APP_DRAWER_STYLE.to(AppDrawerStyle.VERTICAL_PAGED))
-        assertThat(canMove(app, iconIn(first))).isFalse()
     }
 
     @Test
@@ -200,14 +186,6 @@ class AddToFolderShortcutTest {
     fun notOfferedForPrivateApp() {
         assertThat(canAdd(app("A", privateUser))).isFalse()
         assertThat(canRemove(app("A", privateUser))).isFalse()
-    }
-
-    @Test
-    fun notOfferedInPagedStyle() {
-        store.create(key(app("A")))
-        launcherPrefs.putSync(APP_DRAWER_STYLE.to(AppDrawerStyle.VERTICAL_PAGED))
-        assertThat(canAdd(app("A"))).isFalse()
-        assertThat(canRemove(app("A"))).isFalse()
     }
 
     @Test

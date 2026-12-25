@@ -15,7 +15,6 @@ import com.android.launcher3.LauncherPrefs.Companion.DRAWER_FOLDERS
 import com.android.launcher3.LauncherPrefs.Companion.UNREADABLE_DRAWER_FOLDERS
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.R
-import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
@@ -209,10 +208,8 @@ constructor(
         return SafeCloseable { listeners.remove(listener) }
     }
 
-    /** Whether the app list makes folders for categories. The paged style has no folders. */
-    fun showsCategories(): Boolean =
-        LauncherPrefs.get(context).get(DRAWER_CATEGORY_FOLDERS) &&
-            !AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context))
+    /** Whether the app list makes folders for categories. */
+    fun showsCategories(): Boolean = LauncherPrefs.get(context).get(DRAWER_CATEGORY_FOLDERS)
 
     /** Keep renamed activity matches for subsequent edits, separately for each profile. */
     fun resolve(apps: List<AppInfo>): DrawerFolderResolver.Result {

@@ -91,7 +91,6 @@ import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.keyboard.FocusedItemDecorator;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.model.StringCache;
-import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.repository.StringCacheRepository;
 import com.android.launcher3.pm.UserCache;
@@ -315,6 +314,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                         mAllAppsStore,
                         null,
                         mPrivateProfileManager)));
+        mAH.get(MAIN).mAppsList.setOnDelayedUpdateListener(this::refreshOneUiApps);
         mAH.set(AdapterHolder.WORK, new AdapterHolder(AdapterHolder.WORK,
                 new AlphabeticalAppsList(mActivityContext, mAllAppsStore, mWorkManager, null)));
         mAH.set(SEARCH, new AdapterHolder(SEARCH,
@@ -1274,6 +1274,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             }
         }
         if (mOneUiPagedView != null) {
+            mOneUiPagedView.invalidatePages();
             refreshOneUiApps();
             applyOneUiPagePadding();
         }
@@ -1616,13 +1617,14 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             updateOneUiPageIndicatorState();
         });
         applyOneUiPagePadding();
-        mOneUiPagedView.setApps(getOneUiApps());
+        refreshOneUiApps();
         mAH.get(AdapterHolder.MAIN).mRecyclerView = mOneUiPagedView.getCurrentRecyclerView();
     }
 
     private void refreshOneUiApps() {
         if (mOneUiPagedView != null) {
-            mOneUiPagedView.setApps(getOneUiApps());
+            mOneUiPagedView.setItems(
+                    mAH.get(AdapterHolder.MAIN).mAppsList.getAdapterItems());
         }
     }
 
@@ -1630,20 +1632,6 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (mOneUiPagedView != null) {
             mOneUiPagedView.setPagePadding(mAH.get(AdapterHolder.MAIN).mPadding);
         }
-    }
-
-    /**
-     * Regular (personal + work) apps in A-Z order. Private space apps are left out: they stay
-     * reachable through search ("Private space"), which keeps the locked/unlocked flow intact.
-     */
-    private List<AppInfo> getOneUiApps() {
-        List<AppInfo> apps = new ArrayList<>();
-        for (AdapterItem item : mAH.get(AdapterHolder.MAIN).mAppsList.getAdapterItems()) {
-            if (item.viewType == BaseAllAppsAdapter.VIEW_TYPE_ICON && item.itemInfo != null) {
-                apps.add(item.itemInfo);
-            }
-        }
-        return apps;
     }
 
     private void unregisterMainIconContainers() {

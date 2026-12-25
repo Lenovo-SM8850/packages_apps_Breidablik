@@ -41,7 +41,6 @@ import androidx.recyclerview.widget.DiffUtil;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Flags;
-import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
 import com.android.launcher3.allapps.folders.DrawerFolderResolver;
@@ -128,30 +127,28 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     // Null if this list has no folders.
     @Nullable
     private final DrawerFolderStore mFolderStore;
-    // Only the home screen list has drawer styles, so only it can be paged.
-    private final boolean mHasDrawerStyles;
     // The open folder whose closing a rebuild waits for.
     @Nullable
     private Folder mAwaitedFolder;
     private final Folder.OnFolderStateChangedListener mAwaitedFolderListener =
             this::onAwaitedFolderStateChanged;
+    @Nullable
+    private Runnable mOnDelayedUpdateListener;
 
     public AlphabeticalAppsList(ActivityContext activityContext, @Nullable AllAppsStore appsStore,
             WorkProfileManager workProfileManager, PrivateProfileManager privateProfileManager) {
         this(activityContext, appsStore, workProfileManager, privateProfileManager,
                 appsStore != null && activityContext.supportsDrawerFolders()
-                        ? DrawerFolderStore.INSTANCE.get(activityContext.asContext()) : null,
-                activityContext instanceof Launcher);
+                        ? DrawerFolderStore.INSTANCE.get(activityContext.asContext()) : null);
     }
 
     @VisibleForTesting
     AlphabeticalAppsList(ActivityContext activityContext, @Nullable AllAppsStore appsStore,
             WorkProfileManager workProfileManager, PrivateProfileManager privateProfileManager,
-            @Nullable DrawerFolderStore folderStore, boolean hasDrawerStyles) {
+            @Nullable DrawerFolderStore folderStore) {
         mAllAppsStore = appsStore;
         mActivityContext = activityContext;
         mFolderStore = folderStore;
-        mHasDrawerStyles = hasDrawerStyles;
 
         Context context = activityContext.asContext();
         mAppNameComparator = new AppInfoComparator(context);
@@ -189,6 +186,11 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
      */
     public void setAdapter(BaseAllAppsAdapter adapter) {
         mAdapter = adapter;
+    }
+
+    /** Sets who to tell about an update that had to wait until an open folder was closed. */
+    public void setOnDelayedUpdateListener(@Nullable Runnable listener) {
+        mOnDelayedUpdateListener = listener;
     }
 
     /**
@@ -353,6 +355,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             mAwaitedFolder.removeOnFolderStateChangedListener(mAwaitedFolderListener);
             mAwaitedFolder = null;
             onAppsUpdated();
+            if (mOnDelayedUpdateListener != null) {
+                mOnDelayedUpdateListener.run();
+            }
         });
     }
 
@@ -387,13 +392,10 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                                     R.string.work_profile_edu_section), 0));
                     Log.d(TAG, "Adding FastScrollSection for work edu card.");
                 }
-                // The paged drawer has no folders.
-                Context context = mActivityContext.asContext();
-                boolean paged = AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context));
                 List<AppInfo> apps = mApps;
                 int userFolderPosition = position;
                 boolean hasUserFolders = false;
-                if (mFolderStore != null && !(paged && mHasDrawerStyles)) {
+                if (mFolderStore != null) {
                     DrawerFolderResolver.Result result = mFolderStore.resolve(mApps);
                     apps = result.getLoose();
                     position = addFolders(result.getFolders(), position);

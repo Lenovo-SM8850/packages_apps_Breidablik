@@ -29,6 +29,8 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.InsettableFrameLayout.LayoutParams;
 import com.android.launcher3.R;
+import com.android.launcher3.folder.Folder;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.popup.PopupDataProvider;
 import com.android.launcher3.taskbar.BaseTaskbarContext;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
@@ -41,6 +43,7 @@ import com.android.launcher3.taskbar.allapps.TaskbarAllAppsContainerView;
 import com.android.launcher3.taskbar.allapps.TaskbarSearchSessionController;
 import com.android.launcher3.taskbar.bubbles.DragToBubbleController;
 import com.android.launcher3.touch.CustomActionsListener;
+import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.util.NavigationMode;
 import com.android.launcher3.util.SplitConfigurationOptions.SplitSelectSource;
 import com.android.launcher3.util.WindowBlurState;
@@ -160,7 +163,28 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
 
     @Override
     public View.OnClickListener getItemOnClickListener() {
-        return mTaskbarContext.getItemOnClickListener();
+        View.OnClickListener listener = mTaskbarContext.getItemOnClickListener();
+        return view -> {
+            if (view instanceof FolderIcon folderIcon) {
+                openFolder(folderIcon.getFolder());
+            } else {
+                listener.onClick(view);
+            }
+        };
+    }
+
+    // In this window, whose drags and focus the taskbar does not handle.
+    private void openFolder(Folder folder) {
+        if (!folder.isClosed()) return;
+        folder.animateOpen();
+        folder.mapOverItems((info, itemView) -> {
+            itemView.setOnLongClickListener(getAllAppsItemLongClickListener());
+            itemView.setHapticFeedbackEnabled(true);
+            if (itemView instanceof CustomTouchDelegate delegate) {
+                delegate.setCustomActionsListener(getAllAppsItemCustomActionsListener());
+            }
+            return false;
+        });
     }
 
     @Override

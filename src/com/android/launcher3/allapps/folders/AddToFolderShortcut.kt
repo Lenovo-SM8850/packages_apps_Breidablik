@@ -16,7 +16,6 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
-import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.folder.LinkedFolderActions
 import com.android.launcher3.model.data.DrawerFolderInfo
@@ -254,8 +253,6 @@ private fun groupableApp(
     item.componentKey?.takeIf {
         (item.container == CONTAINER_ALL_APPS || item.container == CONTAINER_ALL_APPS_PREDICTION) &&
             context.supportsDrawerFolders() &&
-            // The paged style does not show folders.
-            !AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context.asContext())) &&
             store.canHold(item)
     }
 

@@ -354,8 +354,7 @@ public class AlphabeticalAppsListTest {
 
     @After
     public void tearDown() {
-        LauncherPrefs.get(mContext).removeSync(
-                LauncherPrefs.DRAWER_CATEGORY_FOLDERS, LauncherPrefs.APP_DRAWER_STYLE);
+        LauncherPrefs.get(mContext).removeSync(LauncherPrefs.DRAWER_CATEGORY_FOLDERS);
         mContext.deleteSharedPreferences(mFolderPrefsName);
         mContext.deleteSharedPreferences(mFolderPrefsName + "-device");
     }
@@ -366,7 +365,7 @@ public class AlphabeticalAppsListTest {
         AppInfo[] apps = createFolderApps();
 
         List<BaseAllAppsAdapter.AdapterItem> items =
-                createList(store, true, apps).getAdapterItems();
+                createList(store, apps).getAdapterItems();
 
         assertViewTypes(items, VIEW_TYPE_ICON, VIEW_TYPE_ICON, VIEW_TYPE_ICON,
                 VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
@@ -378,7 +377,7 @@ public class AlphabeticalAppsListTest {
         AppInfo[] apps = createFolderApps();
         store.create(keyOf(apps[0]));
 
-        AlphabeticalAppsList list = createList(store, true, apps);
+        AlphabeticalAppsList list = createList(store, apps);
 
         List<BaseAllAppsAdapter.AdapterItem> items = list.getAdapterItems();
         assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON, VIEW_TYPE_ICON,
@@ -401,7 +400,7 @@ public class AlphabeticalAppsListTest {
         store.addApp(id, keyOf(apps[1]));
         store.addApp(id, keyOf(apps[2]));
 
-        AlphabeticalAppsList list = createList(store, true, apps);
+        AlphabeticalAppsList list = createList(store, apps);
 
         assertViewTypes(list.getAdapterItems(), VIEW_TYPE_FOLDER);
         assertTrue(list.getFastScrollerSections().isEmpty());
@@ -413,7 +412,7 @@ public class AlphabeticalAppsListTest {
         AppInfo[] apps = createFolderApps();
 
         List<BaseAllAppsAdapter.AdapterItem> items =
-                createList(store, true, apps).getAdapterItems();
+                createList(store, apps).getAdapterItems();
 
         assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON,
                 VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
@@ -431,12 +430,12 @@ public class AlphabeticalAppsListTest {
         AppInfo[] apps = createFolderApps();
         apps = new AppInfo[]{apps[0], apps[2]};
 
-        assertViewTypes(createList(store, true, apps).getAdapterItems(),
+        assertViewTypes(createList(store, apps).getAdapterItems(),
                 VIEW_TYPE_ICON, VIEW_TYPE_ICON, VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
 
         store.create(keyOf(apps[0]));
         List<BaseAllAppsAdapter.AdapterItem> items =
-                createList(store, true, apps).getAdapterItems();
+                createList(store, apps).getAdapterItems();
         assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON,
                 VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
         assertFalse(((DrawerFolderInfo) items.get(0).folderInfo).isAutomatic());
@@ -450,7 +449,7 @@ public class AlphabeticalAppsListTest {
         store.create(keyOf(apps[0]));
 
         List<BaseAllAppsAdapter.AdapterItem> items =
-                createList(store, true, apps).getAdapterItems();
+                createList(store, apps).getAdapterItems();
 
         assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON,
                 VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
@@ -459,23 +458,6 @@ public class AlphabeticalAppsListTest {
         assertNotSame(items.get(0).folderInfo.getContents().get(0),
                 items.get(1).folderInfo.getContents().get(0));
         assertEquals(apps[2], items.get(2).itemInfo);
-    }
-
-    @Test
-    public void pagedStyle_hasNoFolders_exceptWhereStylesDoNotApply() {
-        DrawerFolderStore store = createFolderStore(true /* categories */);
-        LauncherPrefs.get(mContext).putSync(
-                LauncherPrefs.APP_DRAWER_STYLE.to(AppDrawerStyle.VERTICAL_PAGED));
-        AppInfo[] apps = createFolderApps();
-        store.create(keyOf(apps[0]));
-
-        assertViewTypes(createList(store, true, apps).getAdapterItems(),
-                VIEW_TYPE_ICON, VIEW_TYPE_ICON, VIEW_TYPE_ICON,
-                VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
-        // The taskbar list has no styles.
-        assertViewTypes(createList(store, false, apps).getAdapterItems(),
-                VIEW_TYPE_FOLDER, VIEW_TYPE_ICON, VIEW_TYPE_ICON,
-                VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
     }
 
     @Test
@@ -498,7 +480,7 @@ public class AlphabeticalAppsListTest {
         DrawerFolderStore store = createFolderStore(false /* categories */);
         AppInfo[] apps = createFolderApps();
         String id = store.create(keyOf(apps[0])).getId();
-        AlphabeticalAppsList list = createList(store, true, apps);
+        AlphabeticalAppsList list = createList(store, apps);
         BaseAllAppsAdapter.AdapterItem first = list.getAdapterItems().get(0);
 
         list.updateAdapterItems();
@@ -522,7 +504,7 @@ public class AlphabeticalAppsListTest {
     public void categoryFolderItem_isTheSameById_andComparesItsApps() {
         DrawerFolderStore store = createFolderStore(true /* categories */);
         AppInfo[] apps = createFolderApps();
-        AlphabeticalAppsList list = createList(store, true, apps);
+        AlphabeticalAppsList list = createList(store, apps);
         BaseAllAppsAdapter.AdapterItem first = list.getAdapterItems().get(0);
 
         list.updateAdapterItems();
@@ -540,7 +522,7 @@ public class AlphabeticalAppsListTest {
     public void categories_folderTakesColorAndName() {
         DrawerFolderStore store = createFolderStore(true /* categories */);
         AppInfo[] apps = createFolderApps();
-        AlphabeticalAppsList list = createList(store, true, apps);
+        AlphabeticalAppsList list = createList(store, apps);
         DrawerFolderInfo folder = (DrawerFolderInfo) list.getAdapterItems().get(0).folderInfo;
         String label = folder.title.toString();
         assertTrue(folder.isAutomatic());
@@ -558,8 +540,7 @@ public class AlphabeticalAppsListTest {
 
     private DrawerFolderStore createFolderStore(boolean categories) {
         mSupportsDrawerFolders = true;
-        LauncherPrefs.get(mContext).putSync(LauncherPrefs.DRAWER_CATEGORY_FOLDERS.to(categories),
-                LauncherPrefs.APP_DRAWER_STYLE.to(AppDrawerStyle.NORMAL));
+        LauncherPrefs.get(mContext).putSync(LauncherPrefs.DRAWER_CATEGORY_FOLDERS.to(categories));
         SharedPreferences prefs =
                 mContext.getSharedPreferences(mFolderPrefsName, Context.MODE_PRIVATE);
         SharedPreferences device = mContext.getSharedPreferences(
@@ -570,11 +551,10 @@ public class AlphabeticalAppsListTest {
         return new DrawerFolderStore(mContext, prefs, device, () -> users, false, direct, direct);
     }
 
-    private AlphabeticalAppsList createList(
-            DrawerFolderStore store, boolean hasDrawerStyles, AppInfo[] apps) {
+    private AlphabeticalAppsList createList(DrawerFolderStore store, AppInfo[] apps) {
         when(mAllAppsStore.getApps()).thenReturn(apps);
-        AlphabeticalAppsList list = new AlphabeticalAppsList(
-                mContext, mAllAppsStore, null, null, store, hasDrawerStyles);
+        AlphabeticalAppsList list =
+                new AlphabeticalAppsList(mContext, mAllAppsStore, null, null, store);
         list.setNumAppsPerRowAllApps(NUM_APP_COLS);
         list.updateItemFilter(info -> true);
         return list;

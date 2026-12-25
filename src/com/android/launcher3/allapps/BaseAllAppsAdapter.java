@@ -34,7 +34,6 @@ import android.view.View.OnClickListener;
 import android.view.View.OnFocusChangeListener;
 import android.view.View.OnLongClickListener;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
@@ -42,10 +41,8 @@ import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.BubbleTextView;
-import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
-import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
@@ -272,6 +269,7 @@ public abstract class BaseAllAppsAdapter
     protected final CustomActionsListener mIconCustomActionsListener;
     protected final boolean mOverrideTextColor;
     protected final int mTextColor;
+    private final AllAppsFolderBinder mFolderBinder;
     protected OnFocusChangeListener mIconFocusListener;
 
     public BaseAllAppsAdapter(ActivityContext activityContext, LayoutInflater inflater,
@@ -283,6 +281,8 @@ public abstract class BaseAllAppsAdapter
         mOverrideTextColor = AppDrawerStyle.overridesContentColor(activityContext.asContext());
         mTextColor = mOverrideTextColor
                 ? AppDrawerStyle.getContentColor(activityContext.asContext()) : 0;
+        mFolderBinder =
+                new AllAppsFolderBinder(activityContext, mOverrideTextColor, mTextColor);
 
         mOnIconClickListener = mActivityContext.getItemOnClickListener();
         mOnIconLongClickListener = mActivityContext.getAllAppsItemLongClickListener();
@@ -352,16 +352,12 @@ public abstract class BaseAllAppsAdapter
             case VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO:
                 return new ViewHolder(new View(mActivityContext.asContext()));
             case VIEW_TYPE_FOLDER:
-                FrameLayout fl = new FrameLayout(mActivityContext.asContext());
-                ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
+                return new ViewHolder(mFolderBinder.createCell(
                         AppDrawerStyle.isHorizontalList(getDrawerStyle())
                                 ? ViewGroup.LayoutParams.WRAP_CONTENT
                                 // As high as an app, for equal rows with and without folders.
                                 : mActivityContext.getDeviceProfile().getAllAppsProfile()
-                                        .getCellHeightPx());
-                fl.setLayoutParams(lp);
-                return new ViewHolder(fl);
+                                        .getCellHeightPx()));
             case VIEW_TYPE_SEARCH_SECTION_TITLE:
                 return new ViewHolder(mLayoutInflater.inflate(
                         R.layout.search_section_title, parent, false));
@@ -466,29 +462,11 @@ public abstract class BaseAllAppsAdapter
                 ((WorkEduCard) holder.itemView).setPosition(position);
                 break;
             case VIEW_TYPE_FOLDER:
-                FolderInfo folderInfo = mApps.getAdapterItems().get(position).folderInfo;
-                ViewGroup container = (ViewGroup) holder.itemView;
-                container.removeAllViews();
-                // Use lookupContext inline to preserve the intersection type Context & ActivityContext
-                @SuppressWarnings({"unchecked", "rawtypes"})
-                FolderIcon folderIcon = FolderIcon.inflateFolderAndIcon(
-                        AppDrawerStyle.isHorizontalList(getDrawerStyle())
-                                ? R.layout.all_apps_folder_icon_horizontal_list
-                                : R.layout.all_apps_folder_icon,
-                        ActivityContext.lookupContext(mActivityContext.asContext()),
-                        container, folderInfo);
-                if (mOverrideTextColor) {
-                    folderIcon.getFolderName().setTextColor(mTextColor);
-                }
-                if (folderInfo instanceof DrawerFolderInfo
-                        && mActivityContext instanceof Launcher) {
-                    folderIcon.setOnLongClickListener(mOnIconLongClickListener);
-                    folderIcon.setCustomActionsListener(mIconCustomActionsListener);
-                } else {
-                    // Other lists offer no menu and no dragging, by right click either.
-                    folderIcon.setCustomActionsListener(null);
-                }
-                container.addView(folderIcon);
+                mFolderBinder.bind((ViewGroup) holder.itemView,
+                        mApps.getAdapterItems().get(position).folderInfo,
+                        AppDrawerStyle.isHorizontalList(getDrawerStyle()));
+                ((ViewGroup) holder.itemView).getChildAt(0)
+                        .setOnFocusChangeListener(mIconFocusListener);
                 break;
             case VIEW_TYPE_SEARCH_SECTION_TITLE: {
                 TextView title = (TextView) holder.itemView;
