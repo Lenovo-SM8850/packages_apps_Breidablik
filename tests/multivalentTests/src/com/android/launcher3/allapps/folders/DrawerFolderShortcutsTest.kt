@@ -51,8 +51,6 @@ class DrawerFolderShortcutsTest {
         assertThat(labels(userFolder))
             .containsExactly(
                 R.string.action_add_to_workspace,
-                R.string.folder_add_apps,
-                R.string.folder_color,
                 R.string.remove_system_shortcut_label,
             )
             .inOrder()
@@ -62,11 +60,7 @@ class DrawerFolderShortcutsTest {
     fun userFolderWithLockedLayout() {
         setLocked(true)
         assertThat(labels(userFolder))
-            .containsExactly(
-                R.string.folder_add_apps,
-                R.string.folder_color,
-                R.string.remove_system_shortcut_label,
-            )
+            .containsExactly(R.string.remove_system_shortcut_label)
             .inOrder()
     }
 
@@ -74,29 +68,10 @@ class DrawerFolderShortcutsTest {
     fun categoryFolder() {
         setLocked(false)
         assertThat(labels(categoryFolder))
-            .containsExactly(
-                R.string.action_add_to_workspace,
-                R.string.folder_add_apps,
-                R.string.folder_color,
-            )
+            .containsExactly(R.string.action_add_to_workspace)
             .inOrder()
         setLocked(true)
-        assertThat(labels(categoryFolder))
-            .containsExactly(R.string.folder_add_apps, R.string.folder_color)
-            .inOrder()
-    }
-
-    @Test
-    fun categoryFolderWithItsOwnName() {
-        setLocked(true)
-        categoryFolder.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, true, null)
-        assertThat(labels(categoryFolder))
-            .containsExactly(
-                R.string.folder_add_apps,
-                R.string.folder_color,
-                R.string.drawer_folder_reset_name,
-            )
-            .inOrder()
+        assertThat(labels(categoryFolder)).isEmpty()
     }
 
     @Test
@@ -104,11 +79,7 @@ class DrawerFolderShortcutsTest {
         setLocked(false)
         for (container in intArrayOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
             assertThat(labels(homeFolder(container)))
-                .containsExactly(
-                    R.string.remove_system_shortcut_label,
-                    R.string.folder_add_apps,
-                    R.string.folder_color,
-                )
+                .containsExactly(R.string.remove_system_shortcut_label)
                 .inOrder()
         }
     }
@@ -120,17 +91,9 @@ class DrawerFolderShortcutsTest {
             for (container in intArrayOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
                 val folder = homeFolder(container)
                 folder.sourceId = DrawerFolder.automaticId("game", false)
-                val entries =
-                    listOf(
-                        R.string.remove_system_shortcut_label,
-                        R.string.folder_add_apps,
-                        R.string.folder_color,
-                    )
-                assertThat(labels(folder)).isEqualTo(entries)
-                folder.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, true, null)
-                assertThat(labels(folder)).isEqualTo(entries + R.string.drawer_folder_reset_name)
+                assertThat(labels(folder)).containsExactly(R.string.remove_system_shortcut_label)
                 folder.sourceId = UUID.randomUUID().toString()
-                assertThat(labels(folder)).isEqualTo(entries)
+                assertThat(labels(folder)).containsExactly(R.string.remove_system_shortcut_label)
             }
         }
     }

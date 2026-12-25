@@ -16,6 +16,7 @@
 
 package com.android.launcher3.popup
 
+import android.app.ActivityThread
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -41,8 +42,6 @@ import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
 import com.android.launcher3.allapps.PrivateProfileManager
 import com.android.launcher3.allapps.folders.DrawerFolderShortcuts
 import com.android.launcher3.apppairs.AppPairIcon
-import com.android.launcher3.folder.FolderAppsShortcut
-import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.homescreenfiles.HomeScreenFilesRenameDialogFactory
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
 import com.android.launcher3.homescreenfiles.homeScreenFile
@@ -90,13 +89,8 @@ object FolderSystemShortcuts : PopupDataMapper {
             itemInfo is DrawerFolderInfo -> DrawerFolderShortcuts.getPopupData(itemInfo)
             // A folder that is not placed yet has no menu.
             itemInfo is FolderInfo && itemInfo.container == ItemInfo.NO_ID -> null
-            else ->
-                listOfNotNull(
-                    PopupDataSource.removePopupData,
-                    FolderAppsShortcut.getPopupData(itemInfo),
-                    FolderColorShortcut.getPopupData(itemInfo),
-                    DrawerFolderShortcuts.getResetNameData(itemInfo),
-                )
+            !Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication()) -> null
+            else -> listOf(PopupDataSource.removePopupData)
         }
 }
 
@@ -117,7 +111,10 @@ object AppPairSystemShortcuts : PopupDataMapper {
         }
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? =
-        if (itemInfo.itemType == ITEM_TYPE_APP_GROUP) {
+        if (
+            itemInfo.itemType == ITEM_TYPE_APP_GROUP &&
+                Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())
+        ) {
             listOf(PopupDataSource.removePopupData, renamePopupData)
         } else {
             null

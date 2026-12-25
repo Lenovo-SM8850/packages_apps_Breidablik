@@ -7,6 +7,7 @@ package com.android.launcher3.popup
 
 import android.content.Intent
 import android.content.pm.LauncherApps
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,6 +131,7 @@ internal fun <T : DialogViewModel<T>> DialogScope.ResettableRenameView(
     name: MutableStateFlow<TextFieldValue>,
     maxLength: Int,
     onReset: (() -> Unit)?,
+    @StringRes resetLabel: Int = R.string.rename_app_reset,
 ) {
     Column {
         RenameDialogView(
@@ -145,7 +147,7 @@ internal fun <T : DialogViewModel<T>> DialogScope.ResettableRenameView(
                     dismiss(animate = true)
                 }
             ) {
-                Text(stringResource(R.string.rename_app_reset))
+                Text(stringResource(resetLabel))
             }
         }
     }

@@ -291,7 +291,7 @@ class FolderTest {
     fun `Should finish a folder that is already closing`() {
         val closingFolder = TestFolder(context, false)
         context.dragLayer.addView(closingFolder)
-        assertFalse(closingFolder.isOpen)
+        assertFalse(closingFolder.isOpen())
 
         val closeOpenFolderResult = folder.closeOpenFolder()
 
@@ -476,20 +476,6 @@ class FolderTest {
     }
 
     @Test
-    fun `startEditingFolderName should set hint to empty and showLabelSuggestions`() {
-        doNothing().`when`(folder).showLabelSuggestions()
-        folder.isEditingName = false
-        folder.folderName = FolderNameEditText(context)
-        folder.folderName.hint = "hello"
-
-        folder.startEditingFolderName()
-
-        verify(folder, times(1)).showLabelSuggestions()
-        assertEquals("", folder.folderName.hint)
-        assertTrue(folder.isEditingName)
-    }
-
-    @Test
     fun `Ensure we set the title and hint correctly onBackKey when we have a new title`() {
         val expectedHint = null
         val expectedTitle = "hello"
@@ -512,7 +498,7 @@ class FolderTest {
 
     @Test
     fun `Ensure we set the title and hint correctly onBackKey when we do not have a new title`() {
-        val expectedHint = context.getString(R.string.folder_hint_text)
+        val expectedHint = context.getString(R.string.unnamed_folder)
         val expectedTitle = ""
         folder.isEditingName = true
         folder.folderName = spy(FolderNameEditText(context))

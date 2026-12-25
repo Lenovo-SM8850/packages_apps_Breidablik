@@ -202,6 +202,18 @@ object LinkedFolderActions {
         context.modelWriter.updateItemInDatabase(folder)
     }
 
+    /** Gives the source the color [colorIndex]. */
+    fun setColor(context: ActivityContext, folder: FolderInfo, colorIndex: Int) {
+        val sourceId = folder.sourceId ?: return
+        val store = store(context)
+        store.setColor(sourceId, colorIndex) { success ->
+            if (!success) Log.w(TAG, "Failed to change the color of the source of a home folder")
+        }
+        // Saved here as well, because an update by the model would close the open folder.
+        val source = store.folder(sourceId) ?: return
+        folder.setColorIndex(source.color, context.modelWriter)
+    }
+
     /** Whether the source has an app now, even if the app list shows no category folders. */
     private fun hasApps(launcher: Launcher, sourceId: String): Boolean =
         store(launcher).resolveFolder(sourceId, apps(launcher))?.apps?.isNotEmpty() == true

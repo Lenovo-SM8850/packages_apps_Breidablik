@@ -33,6 +33,7 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/folder_footer_height_default"
         android:clipChildren="false"
+        android:gravity="end"
         android:orientation="horizontal"
         android:paddingLeft="@dimen/folder_footer_horiz_padding"
         android:paddingRight="@dimen/folder_footer_horiz_padding">
@@ -45,8 +46,8 @@
             android:layout_weight="1"
             android:background="@android:color/transparent"
             android:gravity="center"
-            android:hint="@string/folder_hint_text"
-            android:imeOptions="flagNoExtractUi"
+            android:hint="@string/unnamed_folder"
+            android:imeOptions="flagNoExtractUi|actionDone"
             android:importantForAutofill="no"
             android:singleLine="true"
             android:textColor="?attr/folderTextColor"
@@ -87,6 +88,18 @@
             android:foregroundGravity="center"
             android:visibility="gone"
             android:elevation="1dp"/>
+
+        <ImageButton
+            android:id="@+id/folder_menu_button"
+            android:layout_width="@dimen/folder_menu_button_size"
+            android:layout_height="@dimen/folder_menu_button_size"
+            android:layout_gravity="center_vertical"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/widget_picker_widget_options_button_description"
+            android:scaleType="center"
+            android:src="@drawable/ic_more_vert_dots"
+            android:tint="?attr/folderTextColor"
+            android:visibility="gone"/>
     </LinearLayout>
 
 </com.android.launcher3.folder.Folder>

@@ -20,7 +20,6 @@
     <string name="app_drawer_category_summary">Customize your app drawer</string>
     <string name="recents_category_title">Recents</string>
     <string name="recents_category_summary">Revamp the overview screen</string>
-    <string name="folders_category_title">Folders</string>
     <string name="dock_category_title">Dock</string>
     <string name="layout_category_title">Layout</string>
     <string name="home_content_category_title">Shown on home screen</string>
@@ -405,6 +404,10 @@
     <string name="gesture_open_search">Open app search</string>
     <string name="gesture_open_app_list">Open app list</string>
 
+    <!-- Menu of an open folder -->
+    <string name="folder_appearance">Folder appearance</string>
+    <string name="folder_settings">Folder settings</string>
+
     <!-- Folder color -->
     <string name="folder_color">Folder color</string>
     <string name="folder_color_default">Default</string>
@@ -458,7 +461,7 @@
     <string name="drawer_remove_from_folder">Remove from folder</string>
     <string name="drawer_added_to_folder">Added to %1$s</string>
     <string name="drawer_folder_removed">Folder removed</string>
-    <string name="drawer_folder_reset_name">Reset name</string>
+    <string name="rename_folder_default">Default</string>
     <string name="folder_add_apps">Add apps</string>
     <string name="folder_apps_save">Save</string>
     <string name="folder_apps_selected">{count, plural, =0{No apps selected} =1{# app selected} other{# apps selected}}</string>

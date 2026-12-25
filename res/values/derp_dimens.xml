@@ -38,6 +38,13 @@
     <dimen name="homescreen_options_popup_max_width">360dp</dimen>
     <dimen name="options_popup_card_radius">32dp</dimen>
 
+    <!-- Menu button of an open folder. At the end of the footer its icon ends at the padding. -->
+    <dimen name="folder_menu_button_size">48dp</dimen>
+    <dimen name="folder_menu_button_margin_end">-12dp</dimen>
+    <!-- Makes up for folder_arrow_margin_compensation. -->
+    <dimen name="folder_footer_arrow_gap">8dp</dimen>
+    <dimen name="folder_title_min_width_with_menu">32dp</dimen>
+
     <!-- Meminfo in overview -->
     <dimen name="meminfo_claimed_height">16dp</dimen>
 

@@ -37,6 +37,7 @@ import android.animation.AnimatorSet;
 import android.annotation.SuppressLint;
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.Rect;
@@ -45,6 +46,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Trace;
 import android.text.InputType;
+import android.text.Layout;
 import android.text.Selection;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -52,7 +54,6 @@ import android.util.Log;
 import android.util.Pair;
 import android.util.TypedValue;
 import android.view.FocusFinder;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -82,6 +83,7 @@ import com.android.launcher3.DropTarget;
 import com.android.launcher3.ExtendedEditText;
 import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefChangeListener;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.OnAlarmListener;
 import com.android.launcher3.R;
@@ -224,6 +226,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Thunk
     FolderPagedView mContent;
     private FolderNameEditText mFolderName;
+    private View mMenuButton;
     private PageIndicatorDots mPageIndicator;
     private PaginationArrow mLeftArrow;
     private PaginationArrow mRightArrow;
@@ -262,6 +265,20 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     private boolean mItemAddedBackToSelfViaIcon = false;
     private boolean mIsEditingName = false;
+
+    /** Whether the folder has a menu, which opens next to its name. */
+    private boolean mHasMenu = false;
+    @Nullable
+    private FolderPopup mPopup;
+
+    // The setting can be changed from the menu while the folder stays open. A field, as the
+    // preferences only keep a weak reference.
+    private final LauncherPrefChangeListener mPopupModeListener = key -> {
+        if (LauncherPrefs.FOLDER_POPUP.getSharedPrefKey().equals(key) && mState == STATE_OPEN) {
+            centerAboutIcon();
+            requestLayout();
+        }
+    };
 
     @ViewDebug.ExportedProperty(category = "launcher")
     private boolean mDestroyed;
@@ -330,7 +347,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     /** Background color of the closed folder, where the open animation starts. */
     int getClosedBackgroundColor() {
-        return FolderColorShortcut.getBackgroundColor(getContext(), mInfo.getColorIndex(),
+        return FolderColors.getBackgroundColor(getContext(), mInfo.getColorIndex(),
                 Themes.getAttrColor(getContext(), R.attr.folderPreviewColor));
     }
 
@@ -341,6 +358,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return ColorUtils.setAlphaComponent(color,
                 mInfo.getColorIndex() == FolderInfo.COLOR_DEFAULT
                         ? DEFAULT_BACKGROUND_ALPHA : COLORED_BACKGROUND_ALPHA);
+    }
+
+    /** Shows the color of the folder, which was changed while it is open. */
+    void onColorChanged() {
+        mBackground.setColor(getOpenBackgroundColor());
+        mFolderIcon.getFolderBackground().updateBgColor();
     }
 
     @Override
@@ -373,6 +396,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         mFolderName.forceDisableSuggestions(true);
+        mFolderName.showAsLabel();
+        mMenuButton = findViewById(R.id.folder_menu_button);
+        mMenuButton.setOnClickListener(v -> {
+            if (mState == STATE_OPEN && !mIsDragInProgress) {
+                showPopup(new FolderMenuPopup(getContext(), this));
+            }
+        });
         mKeyboardInsetAnimationCallback = new KeyboardInsetAnimationCallback(this);
         setWindowInsetsAnimationCallback(mKeyboardInsetAnimationCallback);
 
@@ -384,32 +414,91 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 v -> mContent.snapToPage(mContent.getCurrentPage() - 1));
     }
 
-    /**
-     * If indicator is visible, set margin between folder title and indicator. Also properly show
-     * arrows if pointer is enabled and indicator is visible.
-     */
+    /** Opens {@code popup}, which stays above this folder and closes with it. */
+    void showPopup(FolderPopup popup) {
+        mPopup = popup;
+        popup.show();
+    }
+
+    View getMenuButton() {
+        return mMenuButton;
+    }
+
+    /** {@link #updateFooter} places the indicator and the arrows. */
     public void onIndicatorVisibilityChanged() {
-        mLeftArrow.setVisibility(mPageIndicator.getVisibility());
-        mRightArrow.setVisibility(mPageIndicator.getVisibility());
+        requestLayout();
+    }
 
-        if (mPageIndicator.getVisibility() == View.VISIBLE) {
-            ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(
-                    getResources().getDimensionPixelSize(R.dimen.folder_footer_horiz_padding));
+    /**
+     * Shares the footer between the name, the page arrows in the center and the menu button at
+     * the end. Where space is short the arrows are left out first, then the name.
+     */
+    private void updateFooter(int width) {
+        Resources res = getResources();
+        boolean hasPages = mContent.getPageCount() > 1;
+        boolean showMenu = mHasMenu;
+        int menuMarginStart = 0;
+        int menuMarginEnd = res.getDimensionPixelSize(R.dimen.folder_menu_button_margin_end);
+        int menuWidth = showMenu || hasPages
+                ? res.getDimensionPixelSize(R.dimen.folder_menu_button_size) + menuMarginEnd : 0;
+        int minNameWidth = res.getDimensionPixelSize(showMenu
+                ? R.dimen.folder_title_min_width_with_menu : R.dimen.folder_title_min_width);
+        int nameWidth =
+                width - mFooter.getPaddingLeft() - mFooter.getPaddingRight() - menuWidth;
 
-            // If the arrows are visible, then their touch box will slightly overlap with the
-            // footer's padding by 8dp. Update it for proper alignment. PaddingEnd was always
-            // equal to paddingRight in both LTR & RTL mode, so isRtl is manually accounted for
-            int endPadding = getResources()
-                    .getDimensionPixelSize(R.dimen.folder_footer_horiz_padding_minus_arrow_overlap);
-            boolean isRtl = Utilities.isRtl(getResources());
-            mFooter.setPadding(
-                    isRtl ? endPadding : mFooter.getPaddingLeft(),
-                    mFooter.getPaddingTop(),
-                    isRtl ? mFooter.getPaddingRight() : endPadding,
-                    mFooter.getPaddingBottom()
-            );
-        } else {
-            ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(0);
+        boolean showArrows = hasPages;
+        int nameMarginStart = 0;
+        int nameMarginEnd = 0;
+        if (hasPages) {
+            mPageIndicator.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+            int dotsWidth = mPageIndicator.getMeasuredWidth();
+            int arrowsWidth = 2 * (res.getDimensionPixelSize(R.dimen.folder_arrow_touchbox_length)
+                    + 2 * res.getDimensionPixelSize(R.dimen.folder_arrow_margin_compensation));
+            // The same space on both sides keeps the pages in the center.
+            int gap = res.getDimensionPixelSize(R.dimen.folder_footer_arrow_gap);
+            int sideWidth = (width - dotsWidth) / 2 - mFooter.getPaddingEnd();
+            int sideWidthWithArrows = sideWidth - arrowsWidth / 2;
+            showArrows = sideWidthWithArrows >= gap + menuWidth
+                    && (sideWidthWithArrows >= gap + minNameWidth
+                            || sideWidth < gap + minNameWidth);
+            if (showArrows) sideWidth = sideWidthWithArrows;
+            menuMarginStart = Math.max(0, sideWidth - menuWidth);
+            nameMarginEnd = gap;
+            nameWidth = sideWidth - gap;
+        } else if (showMenu) {
+            // The same space on the other side keeps a name that fits in the center.
+            CharSequence name = isEmpty(mFolderName.getText())
+                    ? mFolderName.getHint() : mFolderName.getText();
+            int textWidth = isEmpty(name) ? 0
+                    : (int) Math.ceil(Layout.getDesiredWidth(name, mFolderName.getPaint()));
+            textWidth += mFolderName.getCompoundPaddingLeft()
+                    + mFolderName.getCompoundPaddingRight();
+            if (textWidth <= nameWidth - menuWidth) {
+                nameMarginStart = menuWidth;
+            }
+        }
+
+        setHorizontalMargins(mFolderName, nameMarginStart, nameMarginEnd);
+        setHorizontalMargins(mMenuButton, menuMarginStart, menuMarginEnd);
+        mFolderName.setVisibility(nameWidth >= minNameWidth ? VISIBLE : GONE);
+        // Without a menu its space still keeps the pages in the center.
+        mMenuButton.setVisibility(showMenu ? VISIBLE : hasPages ? INVISIBLE : GONE);
+        mPageIndicator.setVisibility(hasPages ? VISIBLE : GONE);
+        mLeftArrow.setVisibility(showArrows ? VISIBLE : GONE);
+        mRightArrow.setVisibility(showArrows ? VISIBLE : GONE);
+    }
+
+    private static void fadeIn(PaginationArrow arrow) {
+        arrow.animate().setDuration(FOLDER_NAME_ANIMATION_DURATION).alpha(arrow.isEnabled()
+                ? PaginationArrow.FULLY_OPAQUE : PaginationArrow.DISABLED_ARROW_OPACITY);
+    }
+
+    private static void setHorizontalMargins(View view, int start, int end) {
+        MarginLayoutParams lp = (MarginLayoutParams) view.getLayoutParams();
+        if (lp.getMarginStart() != start || lp.getMarginEnd() != end) {
+            lp.setMarginStart(start);
+            lp.setMarginEnd(end);
+            view.setLayoutParams(lp);
         }
     }
 
@@ -418,6 +507,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * one end or the other.
      */
     public void updateArrowAlphas() {
+        mLeftArrow.animate().cancel();
+        mRightArrow.animate().cancel();
         mLeftArrow.setEnabled(0 != mContent.getCurrentPage());
         mRightArrow.setEnabled(mContent.getPageCount() != mContent.getCurrentPage() + 1);
     }
@@ -509,12 +600,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mActivityContext.getDragController().removeDragListener(this);
     }
 
-    public void startEditingFolderName() {
-        showLabelSuggestions();
-        mFolderName.setHint("");
-        mIsEditingName = true;
-    }
-
     @Override
     public boolean onBackKey() {
         // Convert to a string here to ensure that no other state associated with the text field
@@ -523,28 +608,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (DEBUG) {
             Log.d(TAG, "onBackKey newTitle=" + newTitle);
         }
-        if (isLinked()) {
-            LinkedFolderActions.rename(mActivityContext, mInfo, newTitle);
-        } else {
-            mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
-        }
-        // An app list folder gets the automatic name back in place of an emptied one.
-        if ((isInAppDrawer() || isLinked()) && !TextUtils.isEmpty(mInfo.title)) {
-            newTitle = mInfo.title.toString();
-            mFolderName.setText(newTitle);
-        }
-        mFolderIcon.onTitleChanged(newTitle);
-
-        if (TextUtils.isEmpty(mInfo.title)) {
-            mFolderName.setHint(R.string.folder_hint_text);
-            mFolderName.setText("");
-        } else {
-            mFolderName.setHint(null);
-        }
-
-        sendCustomAccessibilityEvent(
-                this, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-                getContext().getString(R.string.folder_renamed, newTitle));
+        setTitle(newTitle);
 
         // This ensures that focus is gained every time the field is clicked, which selects all
         // the text and brings up the soft keyboard if necessary.
@@ -553,6 +617,38 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         Selection.setSelection(mFolderName.getText(), 0, 0);
         mIsEditingName = false;
         return true;
+    }
+
+    /** Whether the name belongs to a folder of the app list, which has an automatic one. */
+    boolean hasSource() {
+        return isInAppDrawer() || isLinked();
+    }
+
+    /** Names the folder. One with a source gets its automatic name in place of an empty one. */
+    void setTitle(String newTitle) {
+        if (isLinked()) {
+            LinkedFolderActions.rename(mActivityContext, mInfo, newTitle);
+        } else {
+            mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
+        }
+        // An app list folder gets the automatic name back in place of an emptied one.
+        if (hasSource() && !TextUtils.isEmpty(mInfo.title)) {
+            newTitle = mInfo.title.toString();
+        }
+        mFolderIcon.onTitleChanged(newTitle);
+
+        if (TextUtils.isEmpty(mInfo.title)) {
+            mFolderName.setHint(R.string.unnamed_folder);
+            mFolderName.setText("");
+        } else {
+            mFolderName.setHint(null);
+            mFolderName.setText(newTitle);
+        }
+
+        sendCustomAccessibilityEvent(
+                this, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                getContext().getString(R.string.folder_renamed, newTitle));
+        requestLayout();
     }
 
     public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -601,12 +697,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         requestFocus();
         super.onAttachedToWindow();
         mFolderName.addOnFocusChangeListener(this);
+        LauncherPrefs.get(getContext()).addListener(
+                mPopupModeListener, LauncherPrefs.FOLDER_POPUP);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mFolderName.removeOnFocusChangeListener(this);
+        LauncherPrefs.get(getContext()).removeListener(
+                mPopupModeListener, LauncherPrefs.FOLDER_POPUP);
     }
 
     @Override
@@ -664,7 +764,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mFolderName.setHint(null);
         } else {
             mFolderName.setText("");
-            mFolderName.setHint(R.string.folder_hint_text);
+            mFolderName.setHint(R.string.unnamed_folder);
         }
         // The source can be renamed while this folder is closed. During bind() the icon is not
         // ready, but has the name already.
@@ -810,6 +910,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mBlurBackgroundHelper.prepareToOpenFolder(this);
 
+        // Outside the launcher, as in the taskbar, the menu is there for the folder itself only.
+        mHasMenu = mLauncherDelegate.getLauncher() != null || FolderColors.canEdit(mInfo);
         mContent.bindItems(items);
         centerAboutIcon();
         mItemsInvalidated = true;
@@ -879,6 +981,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             float textWidth = mFolderName.getPaint().measureText(mFolderName.getText().toString());
             float translation = (footerWidth - textWidth) / 2;
             mFolderName.setTranslationX(mContent.mIsRtl ? -translation : translation);
+            // The name starts in the center, where the arrows and the button can be in its way.
+            mMenuButton.setAlpha(0f);
+            mLeftArrow.setAlpha(0f);
+            mRightArrow.setAlpha(0f);
             mPageIndicator.prepareEntryAnimation();
 
             // Do not update the flag if we are in drag mode. The flag will be updated, when we
@@ -893,6 +999,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                             .translationX(0)
                             .setInterpolator(AnimationUtils.loadInterpolator(
                                     getContext(), android.R.interpolator.fast_out_slow_in));
+                    mMenuButton.animate().setDuration(FOLDER_NAME_ANIMATION_DURATION).alpha(1f);
+                    fadeIn(mLeftArrow);
+                    fadeIn(mRightArrow);
                     mPageIndicator.playEntryAnimation();
 
                     if (updateAnimationFlag) {
@@ -903,6 +1012,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             });
         } else {
             mFolderName.setTranslationX(0);
+            mMenuButton.setAlpha(1f);
         }
 
         mPageIndicator.stopAllAnimations();
@@ -982,6 +1092,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     protected void handleClose(boolean animate) {
         if (!animate && mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
             mCurrentAnimator.cancel();
+        }
+
+        if (mPopup != null) {
+            mPopup.close(animate);
+            mPopup = null;
         }
 
         if (mIsEditingName) {
@@ -1473,32 +1588,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent.setFixedSize(contentWidth, contentHeight);
         mContent.measure(contentAreaWidthSpec, contentAreaHeightSpec);
 
+        updateFooter(contentWidth);
         mFooter.measure(contentAreaWidthSpec,
                 MeasureSpec.makeMeasureSpec(mFooterHeight, MeasureSpec.EXACTLY));
 
         int folderWidth = getPaddingLeft() + getPaddingRight() + contentWidth;
         int folderHeight = getFolderHeight(contentHeight);
         setMeasuredDimension(folderWidth, folderHeight);
-    }
-
-    /**
-     * If the Folder Title has less than 100dp of available width, we hide it. The reason we do this
-     * calculation in onSizeChange is because this callback is called 1x when the folder is opened.
-     * <p>
-     * The PageIndicator and the Folder Title share the same horizontal linear layout, but both
-     * are dynamically sized. Therefore, we are setting visibility of the folder title AFTER the
-     * layout is measured.
-     */
-    @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        int minTitleWidth = getResources().getDimensionPixelSize(R.dimen.folder_title_min_width);
-        if (mFolderName.getMeasuredWidth() < minTitleWidth) {
-            ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(0);
-            // The post is necessary for margins to be recalculated. RTL UI is shifted otherwise.
-            mFolderName.post(() -> mFolderName.setVisibility(View.GONE));
-            mFooter.setGravity(Gravity.END);
-        }
     }
 
     /**
@@ -1530,11 +1626,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     /**
-     * Whether a home folder with {@code itemCount} items gives way to the last one. A linked folder
-     * stays with a single app, as its source does.
+     * Whether a home folder with {@code itemCount} items gives way to the last one. A folder of the
+     * app list stays with a single app, and so does one that is linked to it.
      */
     boolean hasTooFewItems(int itemCount) {
-        return itemCount <= (isLinked() ? 0 : 1);
+        return itemCount <= (hasSource() ? 0 : 1);
     }
 
     public boolean isDestroyed() {
@@ -1554,6 +1650,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             // Hitting TAB from the folder name wraps around to the first item on the current
             // folder page, and hitting SHIFT+TAB from that item wraps back to the folder name.
             mFolderName.setNextFocusForwardId(firstChild.getId());
+            // The menu button is the last one of the folder.
+            mMenuButton.setNextFocusForwardId(firstChild.getId());
             // When clicking off the folder when editing the name, this Folder gains focus. When
             // pressing an arrow key from that state, give the focus to the first item.
             this.setNextFocusDownId(firstChild.getId());
@@ -1941,7 +2039,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             if (hasFocus) {
                 mFromLabelState = mInfo.getFromLabelState();
                 mFromTitle = mInfo.title;
-                post(this::startEditingFolderName);
             } else {
                 StatsLogger statsLogger = mStatsLogManager.logger()
                         .withItemInfo(mInfo)

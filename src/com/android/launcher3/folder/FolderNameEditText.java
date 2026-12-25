@@ -16,14 +16,20 @@
 package com.android.launcher3.folder;
 
 import android.content.Context;
+import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import android.view.inputmethod.CompletionInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.TextView;
 
 import com.android.launcher3.ExtendedEditText;
 
@@ -40,6 +46,7 @@ public class FolderNameEditText extends ExtendedEditText {
     private static final boolean DEBUG = false;
 
     private boolean mEnteredCompose = false;
+    private boolean mIsLabel = false;
 
     public FolderNameEditText(Context context) {
         super(context);
@@ -52,6 +59,45 @@ public class FolderNameEditText extends ExtendedEditText {
 
     public FolderNameEditText(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+    }
+
+    /** Makes this only a label that takes no input, focus or touch. */
+    void showAsLabel() {
+        mIsLabel = true;
+        // Text with a key listener gets no ellipsis.
+        setKeyListener(null);
+        setEllipsize(TextUtils.TruncateAt.END);
+        setCursorVisible(false);
+        // After the key listener, which changes these as well.
+        setFocusable(false);
+        setClickable(false);
+        setLongClickable(false);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        return !mIsLabel && super.onTouchEvent(event);
+    }
+
+    @Override
+    public CharSequence getAccessibilityClassName() {
+        return mIsLabel ? TextView.class.getName() : super.getAccessibilityClassName();
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (mIsLabel) {
+            info.removeAction(AccessibilityAction.ACTION_SET_TEXT);
+        }
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (mIsLabel && action == AccessibilityNodeInfo.ACTION_SET_TEXT) {
+            return false;
+        }
+        return super.performAccessibilityAction(action, arguments);
     }
 
     @Override

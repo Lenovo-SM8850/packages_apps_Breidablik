@@ -419,7 +419,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     /** Applies the color set for the folder, or the theme color if it has none. */
     void updateBgColor() {
         mBgColor = mInvalidateDelegate instanceof FolderIcon folderIcon && folderIcon.mInfo != null
-                ? FolderColorShortcut.getBackgroundColor(folderIcon.getContext(),
+                ? FolderColors.getBackgroundColor(folderIcon.getContext(),
                         folderIcon.mInfo.getColorIndex(), mThemeBgColor)
                 : mThemeBgColor;
         invalidate();

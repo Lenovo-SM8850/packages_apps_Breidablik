@@ -26,6 +26,9 @@
     <!-- String representing the fragment class for dock settings activity.-->
     <string name="dock_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsDock$DockSettingsFragment</string>
 
+    <!-- String representing the fragment class for folder settings activity.-->
+    <string name="folder_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsFolder$FolderSettingsFragment</string>
+
     <!-- String representing the fragment class for wallpaper and style settings activity.-->
     <string name="wallpaper_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsWallpaper$WallpaperSettingsFragment</string>
 
