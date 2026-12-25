@@ -1013,7 +1013,7 @@ private constructor(private var launcher: Launcher?, private val anchor: Point?)
         }
 
         /** Color of a blurred card, or of an opaque one when blur is off. */
-        private fun blurPanelColor(context: Context, isBlurEnabled: Boolean): Int {
+        fun blurPanelColor(context: Context, isBlurEnabled: Boolean): Int {
             if (!isBlurEnabled) {
                 return context.getColor(R.color.blur_shade_panel_fallback)
             }

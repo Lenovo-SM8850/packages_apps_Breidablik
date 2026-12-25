@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- An option, sized as OptionsPopupContent shows them in the home screen menu. -->
+<com.android.launcher3.shortcuts.DeepShortcutView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:launcher="http://schemas.android.com/apk/res-auto"
+    android:theme="@style/PopupItem"
+    android:layout_width="@dimen/bg_popup_item_width"
+    android:layout_height="@dimen/bg_popup_item_height"
+    android:elevation="@dimen/deep_shortcuts_elevation">
+
+    <com.android.launcher3.BubbleTextView
+        style="@style/BaseIconUnBounded"
+        android:id="@+id/bubble_text"
+        android:gravity="start|center_vertical"
+        android:textAlignment="viewStart"
+        android:paddingStart="44dp"
+        android:paddingEnd="12dp"
+        android:fontFamily="variable-label-medium"
+        android:textFontWeight="500"
+        android:textSize="12sp"
+        android:lines="1"
+        android:ellipsize="end"
+        android:textColor="@color/materialColorOnSurface"
+        launcher:iconDisplay="shortcut_popup"
+        launcher:layoutHorizontal="true"
+        android:focusable="false" />
+
+    <View
+        android:id="@+id/icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="12dp"
+        android:layout_gravity="start|center_vertical"
+        android:backgroundTint="@color/materialColorOnSurface" />
+</com.android.launcher3.shortcuts.DeepShortcutView>

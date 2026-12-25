@@ -21,6 +21,7 @@ import static com.android.launcher3.LauncherState.NORMAL;
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -46,9 +47,6 @@ import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.pageindicators.PageIndicatorDots;
-import com.android.launcher3.popup.PopupCategory;
-import com.android.launcher3.popup.PopupContainer;
-import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
 import com.android.launcher3.util.ApiWrapper;
 
@@ -59,8 +57,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-
-import kotlin.Unit;
 
 /**
  * Container for swipeable first-page status content.
@@ -244,37 +240,25 @@ public class FirstPageStatusView extends FrameLayout
         if (!bounds.contains((int) x, (int) y)) {
             return false;
         }
-        List<PopupData> options = new ArrayList<>();
+        List<OptionsPopupView.OptionItem> options = new ArrayList<>();
         if (Utilities.isWorkspaceEditAllowed(mLauncher)) {
             options.add(createRemoveOption());
         }
-        WorkspaceLongPressOptions.getAll(mLauncher).stream()
-                .filter(option -> option.getLabelResId() == R.string.settings_button_text)
-                .map(FirstPageStatusView::closeMenuOnClick)
+        WorkspaceLongPressOptions.getAllAsOptionItems(mLauncher).stream()
+                .filter(option -> option.labelRes == R.string.settings_button_text)
                 .forEach(options::add);
-        Rect target = new Rect((int) x, (int) y, (int) x, (int) y);
+        RectF target = new RectF(x, y, x, y);
         target.inset(-20, -20);
-        return PopupContainer.Companion.showForMenuItems(mLauncher, this, options, target) != null;
+        OptionsPopupView.showWithoutWallpapers(mLauncher, target, options);
+        return true;
     }
 
     /** Turns At a Glance off, as its switch in the home settings does. */
-    private static PopupData createRemoveOption() {
-        return new PopupData(R.drawable.ic_remove_no_shadow, R.string.remove_system_shortcut_label,
-                PopupCategory.SYSTEM_SHORTCUT_FIXED, LauncherEvent.IGNORE,
-                (activityContext, itemInfo, view) -> {
-            AbstractFloatingView.closeAllOpenViews(activityContext);
+    private OptionsPopupView.OptionItem createRemoveOption() {
+        return new OptionsPopupView.OptionItem(getContext(), R.string.remove_system_shortcut_label,
+                R.drawable.ic_remove_no_shadow, LauncherEvent.IGNORE, view -> {
             LauncherPrefs.get(view.getContext()).put(LauncherPrefs.SHOW_AT_A_GLANCE, false);
-            return Unit.INSTANCE;
-        });
-    }
-
-    /** The workspace options leave closing to the menu they were made for. */
-    private static PopupData closeMenuOnClick(PopupData option) {
-        return new PopupData(option.getIconResId(), option.getLabelResId(), option.getCategory(),
-                option.getEventId(), (activityContext, itemInfo, view) -> {
-            AbstractFloatingView.closeAllOpenViews(activityContext);
-            option.getPopupAction().invoke(activityContext, itemInfo, view);
-            return Unit.INSTANCE;
+            return true;
         });
     }
 

@@ -37,6 +37,8 @@ import com.android.launcher3.R
 import com.android.launcher3.dagger.ActivityContextSingleton
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.graphics.PathWrapper
+import com.android.launcher3.popup.OptionsPopupDialog
+import com.android.launcher3.popup.OptionsPopupDimens
 import com.android.launcher3.util.WindowBlurState.WINDOW_BLUR_STATE
 import com.android.launcher3.views.ActivityContext
 import javax.inject.Inject
@@ -203,6 +205,10 @@ constructor(
     }
 
     override fun applyPopupBlurBackground(view: View) {
+        applyPopupBlurBackground(view, popupBlurRadius)
+    }
+
+    private fun applyPopupBlurBackground(view: View, blurRadius: Int) {
         if (!isPopupBlurEnabled()) {
             return
         }
@@ -216,7 +222,7 @@ constructor(
         val viewRoot = activityContext.dragLayer.viewRootImpl ?: return
         val surface = surfaceDrawable.mutate()
         val blurDrawable = viewRoot.createBackgroundBlurDrawable()?.apply {
-            setBlurRadius(popupBlurRadius)
+            setBlurRadius(blurRadius)
             getPopupCornerRadii(surface, view).applyTo(this)
             setVisible(true, false)
         } ?: return
@@ -261,6 +267,13 @@ constructor(
             return fallbackColor
         }
         return getPopupBlurSurfaceColor()
+    }
+
+    override fun applyOptionsCardBackground(view: View, card: GradientDrawable) {
+        card.setColor(OptionsPopupDialog.blurPanelColor(view.context, isPopupBlurEnabled()))
+        view.background = card
+        val density = view.resources.displayMetrics.density
+        applyPopupBlurBackground(view, (OptionsPopupDimens.blurRadius.value * density).toInt())
     }
 
     private fun getPopupBlurSurfaceColor(): Int {

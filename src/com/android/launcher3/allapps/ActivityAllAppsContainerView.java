@@ -508,7 +508,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         Rect handleBounds = new Rect();
         mActivityContext.getDragLayer().getDescendantRectRelativeToSelf(
                 findViewById(R.id.bottom_sheet_handle), handleBounds);
-        OptionsPopupView.showWithoutWallpapers(mActivityContext, new RectF(handleBounds), List.of(
+        OptionsPopupView.showInAppDrawer(mActivityContext, new RectF(handleBounds), List.of(
                 new OptionsPopupView.OptionItem(getContext(), R.string.close_app_drawer,
                         R.drawable.ic_gm_close_24, IGNORE, v -> {
                             closeAppDrawer();

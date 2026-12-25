@@ -142,7 +142,13 @@ open class PopupContainer<T : ActivityContext>(
                     }
             )
         } else {
-            val popupWidth = resolveHomescreenPopupWidth(activityContext)
+            val popupWidth =
+                if (itemInfo.itemType == ITEM_TYPE_CUSTOM_VIEW) {
+                    resolveHomescreenPopupWidth(activityContext)
+                } else {
+                    // As wide as the menu of an app.
+                    resources.getDimensionPixelSize(R.dimen.bg_popup_item_width)
+                }
             systemShortcutContainer = inflateAndAdd(R.layout.system_shortcut_rows_container, this)
             systemShortcuts.forEach { systemShortcut ->
                 val view: DeepShortcutView =
@@ -169,16 +175,6 @@ open class PopupContainer<T : ActivityContext>(
             }
             show()
         }
-    }
-
-    private fun resolveHomescreenPopupWidth(activityContext: ActivityContext): Int {
-        val screenWidth = activityContext.deviceProfile.deviceProperties.widthPx
-        val maxWidth =
-            resources.getDimensionPixelSize(R.dimen.homescreen_options_popup_max_width)
-        val minWidth = resources.getDimensionPixelSize(R.dimen.bg_popup_item_width)
-        val fraction =
-            if (activityContext.deviceProfile.deviceProperties.isPhone) 0.80f else 0.50f
-        return ((screenWidth * fraction).toInt()).coerceIn(minWidth, maxWidth)
     }
 
     /**
@@ -452,6 +448,19 @@ open class PopupContainer<T : ActivityContext>(
 
     companion object {
         private const val TAG = "PopupContainer"
+
+        /** Returns the width of the home screen menus, in pixels. */
+        @JvmStatic
+        fun resolveHomescreenPopupWidth(activityContext: ActivityContext): Int {
+            val resources = activityContext.asContext().resources
+            val screenWidth = activityContext.deviceProfile.deviceProperties.widthPx
+            val maxWidth =
+                resources.getDimensionPixelSize(R.dimen.homescreen_options_popup_max_width)
+            val minWidth = resources.getDimensionPixelSize(R.dimen.bg_popup_item_width)
+            val fraction =
+                if (activityContext.deviceProfile.deviceProperties.isPhone) 0.80f else 0.50f
+            return ((screenWidth * fraction).toInt()).coerceIn(minWidth, maxWidth)
+        }
 
         /** Returns a PopupContainer which is already open or null */
         @JvmStatic

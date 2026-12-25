@@ -19,6 +19,7 @@ import android.content.Context;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.util.ArrayMap;
 import android.util.AttributeSet;
 import android.util.Log;
@@ -27,6 +28,7 @@ import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.View.OnLongClickListener;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -35,7 +37,9 @@ import com.android.launcher3.R;
 import com.android.launcher3.data.wallpaper.service.WallpaperService;
 import com.android.launcher3.logging.StatsLogManager.EventEnum;
 import com.android.launcher3.popup.ArrowPopup;
+import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.shortcuts.DeepShortcutView;
+import com.android.launcher3.util.BlurBackgroundHelper;
 
 import java.util.List;
 
@@ -50,6 +54,9 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
     private final ArrayMap<View, OptionItem> mItemMap = new ArrayMap<>();
     private RectF mTargetRect;
     private boolean mShouldAddArrow;
+    /** Whether the options are cards, as in the home screen menu. */
+    private boolean mHasCards;
+    private boolean mIsInAppDrawer;
 
     public OptionsPopupView(Context context, AttributeSet attrs) {
         this(context, attrs, 0);
@@ -120,6 +127,16 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
     }
 
     @Override
+    protected void orientAboutObject() {
+        super.orientAboutObject();
+        if (mIsInAppDrawer) {
+            // The insets are added at layout.
+            setX(mTargetRect.centerX() - getMeasuredWidth() / 2f
+                    - getPopupContainer().getInsets().left);
+        }
+    }
+
+    @Override
     public void assignMarginsAndBackgrounds(ViewGroup viewGroup) {
         assignMarginsAndBackgrounds(viewGroup, mColors[0]);
     }
@@ -133,6 +150,43 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             // These are shortcuts and not shortcut containers, but they still need bottom margin
             MarginLayoutParams mlp = (MarginLayoutParams) viewGroup.getChildAt(i).getLayoutParams();
             mlp.bottomMargin = mChildContainerMargin;
+        }
+        if (mHasCards) {
+            applyCardBackgrounds();
+        }
+    }
+
+    private void applyCardBackgrounds() {
+        BlurBackgroundHelper helper =
+                mActivityContext.getActivityComponent().getBlurBackgroundHelper();
+        float outer = getResources().getDimension(R.dimen.options_popup_card_radius);
+        float inner = getResources().getDimension(R.dimen.popup_smaller_radius);
+        int last = getChildCount() - 1;
+        for (int i = 0; i <= last; i++) {
+            float top = i == 0 ? outer : inner;
+            float bottom = i == last ? outer : inner;
+            GradientDrawable card = new GradientDrawable();
+            card.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
+            if (mIsInAppDrawer) {
+                // The translucent color of the home menu would not stand out from the drawer.
+                card.setColor(getContext().getColor(R.color.materialColorSurfaceBright));
+                getChildAt(i).setBackground(card);
+            } else {
+                helper.applyOptionsCardBackground(getChildAt(i), card);
+            }
+        }
+    }
+
+    /** Makes the options, which are as wide as those of an app, wide enough for their labels. */
+    private void widenToLabels(int maxWidth) {
+        int width = getResources().getDimensionPixelSize(R.dimen.bg_popup_item_width);
+        for (View view : mItemMap.keySet()) {
+            TextView label = ((DeepShortcutView) view).getBubbleText();
+            width = Math.max(width, (int) Math.ceil(label.getPaint().measureText(
+                    label.getText().toString())) + label.getPaddingStart() + label.getPaddingEnd());
+        }
+        for (View view : mItemMap.keySet()) {
+            view.getLayoutParams().width = Math.min(width, maxWidth);
         }
     }
 
@@ -153,11 +207,19 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
                 true /* showWallpapers */);
     }
 
-    /** Shows only {@code items}, without the recent wallpapers of the workspace menu. */
-    public static void showWithoutWallpapers(
+    /** Shows only {@code items}, as the home screen menu does without its recent wallpapers. */
+    public static <T extends Context & ActivityContext> OptionsPopupView<T> showWithoutWallpapers(
             ActivityContext activityContext, RectF targetRect, List<OptionItem> items) {
-        show(activityContext, targetRect, items, false /* shouldAddArrow */, 0 /* width */,
+        return show(activityContext, targetRect, items, false /* shouldAddArrow */,
+                PopupContainer.resolveHomescreenPopupWidth(activityContext),
                 false /* showWallpapers */);
+    }
+
+    /** Shows the options centered at a view of the app drawer. */
+    public static <T extends Context & ActivityContext> OptionsPopupView<T> showInAppDrawer(
+            ActivityContext activityContext, RectF targetRect, List<OptionItem> items) {
+        return show(activityContext, targetRect, items, false /* shouldAddArrow */, 0 /* width */,
+                false /* showWallpapers */, true /* isInAppDrawer */);
     }
 
     @Nullable
@@ -168,6 +230,19 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             boolean shouldAddArrow,
             int width,
             boolean showWallpapers) {
+        return show(activityContext, targetRect, items, shouldAddArrow, width, showWallpapers,
+                false /* isInAppDrawer */);
+    }
+
+    @Nullable
+    private static <T extends Context & ActivityContext> OptionsPopupView<T> show(
+            @Nullable ActivityContext activityContext,
+            RectF targetRect,
+            List<OptionItem> items,
+            boolean shouldAddArrow,
+            int width,
+            boolean showWallpapers,
+            boolean isInAppDrawer) {
         if (activityContext == null) {
             return null;
         }
@@ -189,9 +264,12 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
                 .inflate(layout, activityContext.getDragLayer(), false);
         popup.mTargetRect = targetRect;
         popup.setShouldAddArrow(shouldAddArrow);
+        popup.mHasCards = !showWallpapers;
+        popup.mIsInAppDrawer = isInAppDrawer;
 
         for (OptionItem item : items) {
-            var deepLayout = isEmpty ? R.layout.system_shortcut : R.layout.wallpaper_options_popup_item;
+            var deepLayout = !showWallpapers ? R.layout.options_popup_card
+                    : isEmpty ? R.layout.system_shortcut : R.layout.wallpaper_options_popup_item;
             DeepShortcutView view = popup.inflateAndAdd(deepLayout, popup);
             if (width > 0) {
                 view.getLayoutParams().width = width;
@@ -201,6 +279,9 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             view.setOnClickListener(popup);
             view.setOnLongClickListener(popup);
             popup.mItemMap.put(view, item);
+        }
+        if (isInAppDrawer) {
+            popup.widenToLabels(PopupContainer.resolveHomescreenPopupWidth(activityContext));
         }
 
         popup.show();

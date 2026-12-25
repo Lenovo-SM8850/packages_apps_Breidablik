@@ -17,7 +17,9 @@
 package com.android.launcher3.util
 
 import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
 import android.view.View
+import com.android.launcher3.R
 import com.android.launcher3.dagger.ActivityContextSingleton
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.graphics.PathWrapper
@@ -45,4 +47,10 @@ constructor() {
     open fun applyPopupBlurBackground(view: View) {}
 
     open fun getPopupBlurSurfaceColor(fallbackColor: Int) = fallbackColor
+
+    /** Makes [card] the background of [view], colored as the cards of the home screen menu. */
+    open fun applyOptionsCardBackground(view: View, card: GradientDrawable) {
+        card.setColor(view.context.getColor(R.color.blur_shade_panel_fallback))
+        view.background = card
+    }
 }

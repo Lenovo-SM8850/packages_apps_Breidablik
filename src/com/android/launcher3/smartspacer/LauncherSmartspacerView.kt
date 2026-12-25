@@ -79,7 +79,8 @@ class LauncherSmartspacerView @JvmOverloads constructor(
             ).ifEmpty {
                 listOf(createSettingsFallbackOption(context))
             } + listOfNotNull(createRemoveOption(context))
-            val popup = OptionsPopupView.show<Launcher>(launcher, RectF(pos), options, true)
+            val popup =
+                OptionsPopupView.showWithoutWallpapers<Launcher>(launcher, RectF(pos), options)
             return object : Popup {
                 override fun dismiss() {
                     popup.close(true)
