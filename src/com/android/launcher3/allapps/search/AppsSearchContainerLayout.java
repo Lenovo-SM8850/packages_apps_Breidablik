@@ -217,7 +217,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
             @Override
             public boolean onTouch(View v, MotionEvent event) {
                 if (event.getAction() == MotionEvent.ACTION_UP) {
-                    float touchX = event.getX();
+                    float touchX = getLayoutDirection() == LAYOUT_DIRECTION_RTL
+                            ? getWidth() - event.getX() : event.getX();
                     Drawable rightDrawable = getCompoundDrawablesRelative()[2];
                     Drawable leftDrawable = getCompoundDrawablesRelative()[0];
 

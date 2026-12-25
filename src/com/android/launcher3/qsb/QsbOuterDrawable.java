@@ -13,6 +13,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
@@ -58,12 +59,13 @@ public class QsbOuterDrawable extends Drawable {
 
         // Match bg_google_qsb_outer insets
         int padding = mContext.getResources().getDimensionPixelSize(R.dimen.qsb_icon_padding);
-        int rightPadding = mContext.getResources().getDimensionPixelSize(R.dimen.qsb_inner_inset_end);
+        int endPadding = mContext.getResources().getDimensionPixelSize(R.dimen.qsb_inner_inset_end);
+        boolean isRtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
 
         Rect innerBounds = new Rect(
-                bounds.left + padding,
+                bounds.left + (isRtl ? endPadding : padding),
                 bounds.top + padding,
-                bounds.right - rightPadding,
+                bounds.right - (isRtl ? padding : endPadding),
                 bounds.bottom - padding
         );
 
@@ -72,6 +74,11 @@ public class QsbOuterDrawable extends Drawable {
 
         RectF innerRect = new RectF(innerBounds);
         canvas.drawRoundRect(innerRect, radius, radius, mPaint);
+    }
+
+    @Override
+    public boolean onLayoutDirectionChanged(int layoutDirection) {
+        return true;
     }
 
     @Override
