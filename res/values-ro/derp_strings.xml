@@ -35,7 +35,6 @@
     <string name="drawer_open_keyboard_summary">Deschide tastatura ori de câte ori sertarul de aplicații devine vizibil</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Glisați pentru a accesa aplicația Google</string>
     <string name="msg_minus_one_on_left">Când glisați stânga din ecranul principal de pornire</string>
     <string name="msg_minus_one_on_right">Când glisați dreapta din ecranul principal de pornire</string>
 

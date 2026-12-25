@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Nyíljon meg a billentyűzet, amikor az alkalmazásfiók láthatóvá válik</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Google-alkalmazás csúsztatással</string>
     <string name="msg_minus_one_on_left">Amikor a fő Kezdőképernyőn balra csúsztat</string>
     <string name="msg_minus_one_on_right">Amikor a fő Kezdőképernyőn jobbra csúsztat</string>
 

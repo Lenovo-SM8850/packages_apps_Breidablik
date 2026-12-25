@@ -165,6 +165,7 @@ constructor(
         val undo = launcher.undoDeleteController
         if (!undo.isCurrent(token)) return
         launcher.setPagesToBindSynchronously(removal.request.pages)
+        launcher.homeEditController.showAfterRebind(removal.request.pages.first())
         undo.abort(token)
         launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
     }

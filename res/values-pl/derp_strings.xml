@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Otwieraj klawiaturę, gdy szuflada aplikacji staje się widoczna</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Przesuń, aby uzyskać dostęp do aplikacji Google</string>
     <string name="msg_minus_one_on_left">Kiedy przesuniesz w lewo od ekranu głównego</string>
     <string name="msg_minus_one_on_right">Kiedy przesuniesz w prawo od ekranu głównego</string>
 

@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Buka keyboard setiap kali laci aplikasi terlihat</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Geser untuk mengakses aplikasi Google</string>
     <string name="msg_minus_one_on_left">Saat Anda menggeser ke kanan dari Layar Beranda</string>
     <string name="msg_minus_one_on_right">Saat Anda menggeser ke kanan dari Layar Beranda</string>
 

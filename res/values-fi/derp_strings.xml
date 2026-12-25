@@ -32,7 +32,6 @@
     <string name="settings_edit_widgets_error">Aloitusnäytölle ei ole mahdollista lisätä widgettejä</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Pyyhkäise käyttääksesi Google-sovellusta</string>
 
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">Ehdotukset</string>

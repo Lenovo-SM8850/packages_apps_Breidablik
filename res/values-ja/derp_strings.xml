@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">ドロワーを表示する際にキーボードを表示し素早く検索します</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">スワイプしてGoogleアプリを開く</string>
     <string name="msg_minus_one_on_left">メインホーム画面から右にスワイプして表示</string>
     <string name="msg_minus_one_on_right">メインホーム画面から左にスワイプして表示</string>
 

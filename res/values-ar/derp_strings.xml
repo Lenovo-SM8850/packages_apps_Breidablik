@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">فتح لوحة المفاتيح كلما أصبح درج التطبيقات مرئيًا</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">اسحب للوصول إلى تطبيق جوجل</string>
     <string name="msg_minus_one_on_left">عند التمرير يساراً من الشاشة الرئيسية</string>
     <string name="msg_minus_one_on_right">عندما التمرير يميناً من الشاشة الرئيسية</string>
 

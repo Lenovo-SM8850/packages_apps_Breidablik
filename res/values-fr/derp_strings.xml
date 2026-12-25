@@ -35,7 +35,6 @@
     <string name="drawer_open_keyboard_summary">Ouvrir le clavier chaque fois que le tiroir d\'applications devient visible</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Glisser pour accéder à l\'application Google</string>
     <string name="msg_minus_one_on_left">Lorsque vous faites glisser vers la gauche depuis l\'écran d\'accueil principal</string>
     <string name="msg_minus_one_on_right">Lorsque vous faites glisser depuis la gauche sur l\'écran d\'accueil principal</string>
 

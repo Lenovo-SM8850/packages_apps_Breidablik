@@ -35,7 +35,6 @@
     <string name="drawer_open_keyboard_summary">Abrir el teclado cada vez que el cajón de aplicaciones se vuelva visible</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Deslizar para acceder a la aplicación de Google</string>
     <string name="msg_minus_one_on_left">Cuando deslizas a la izquierda desde la pantalla principal</string>
     <string name="msg_minus_one_on_right">Cuando deslizas a la derecha desde la pantalla de Inicio</string>
 

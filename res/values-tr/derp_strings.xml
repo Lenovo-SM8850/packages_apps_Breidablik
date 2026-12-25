@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Uygulama çekmecesi göründüğünde klavye açılsın</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Google uygulamasına erişmek için kaydırın</string>
     <string name="msg_minus_one_on_left">Ana sayfadan sola kaydırdığınızda</string>
     <string name="msg_minus_one_on_right">Ana sayfadan sağa kaydırdığınızda</string>
 

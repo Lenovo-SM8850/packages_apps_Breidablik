@@ -70,8 +70,6 @@
     <string name="drawer_open_keyboard_summary">Open keyboard whenever app drawer becomes visible</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Show Google app</string>
-    <string name="pref_show_google_now_summary" translatable="false">@string/msg_minus_one_on_left</string>
     <string name="msg_minus_one_on_left">When you swipe right from main home screen</string>
     <string name="msg_minus_one_on_right">When you swipe left from main home screen</string>
 
@@ -437,7 +435,17 @@
     <string name="home_rotation_landscape">Landscape</string>
 
     <!-- Home edit screen -->
+    <string name="page_add">Add page</string>
+    <string name="page_open">Open page %1$d</string>
+    <string name="page_set_main">Set page %1$d as main page</string>
+    <string name="page_is_main">Page %1$d is the main page</string>
+    <string name="page_main_set">Main page changed</string>
+    <string name="page_remove">Remove page %1$d</string>
+    <string name="page_remove_title">Remove page?</string>
+    <string name="page_remove_message">{count, plural, =1{# item will be removed from the home screen. Apps stay installed.} other{# items will be removed from the home screen. Apps stay installed.}}</string>
     <string name="page_removed">Page removed</string>
+    <string name="page_layout_locked">Layout is locked</string>
+    <string name="left_page_switch">Show %1$s page</string>
 
     <!-- App drawer folders -->
     <string name="drawer_add_to_folder">Add to folder</string>

@@ -360,7 +360,6 @@
     <string name="task_menu_item_unlock">Відкріпити застосунок</string>
     <string name="themed_icons_disabled_summary">Тематичні значки вимкнено в розділі \"Шпалери та стиль\"</string>
     <!-- Settings title to show Google Now at -1 screen on launcher. [CHAR LIMIT=50] -->
-    <string name="title_show_google_app">Свайпніть, щоб отримати доступ до програми Google</string>
     <!-- Trust apps -->
     <string name="video_category_label">Відео</string>
     <string-array name="welcome_message_variants">

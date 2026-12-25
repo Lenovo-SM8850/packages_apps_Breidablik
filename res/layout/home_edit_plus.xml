@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:background="@drawable/home_edit_plus_background"
+    android:drawablePadding="4dp"
+    android:drawableTint="@color/materialColorOnPrimaryContainer"
+    android:drawableTop="@drawable/home_edit_plus"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:importantForAccessibility="no"
+    android:maxLines="2"
+    android:minWidth="84dp"
+    android:paddingHorizontal="24dp"
+    android:paddingVertical="20dp"
+    android:textColor="@color/materialColorOnPrimaryContainer"
+    android:textSize="14sp" />

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/home_edit_header_size"
+    android:alpha="0"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:visibility="invisible">
+
+    <com.android.launcher3.homeedit.HomeEditButton
+        android:id="@+id/home_edit_main"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@null"
+        android:scaleType="center"
+        android:src="@drawable/home_edit_home"
+        android:tint="@color/home_edit_button_icon" />
+
+    <com.android.launcher3.homeedit.HomeEditButton
+        android:id="@+id/home_edit_remove"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="8dp"
+        android:background="@null"
+        android:scaleType="center"
+        android:src="@drawable/home_edit_delete"
+        android:tint="@color/home_edit_button_icon" />
+
+    <TextView
+        android:id="@+id/home_edit_locked"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/home_edit_note_background"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="6dp"
+        android:text="@string/page_layout_locked"
+        android:textColor="@color/materialColorOnSurface"
+        android:textSize="14sp"
+        android:visibility="gone" />
+</LinearLayout>

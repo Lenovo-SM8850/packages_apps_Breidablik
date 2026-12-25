@@ -24,7 +24,12 @@ import java.util.WeakHashMap
 import kotlin.math.abs
 
 @MainThread
-class HomeEditController(private val launcher: Launcher) {
+class HomeEditController
+@JvmOverloads
+constructor(
+    private val launcher: Launcher,
+    private val showView: (Launcher) -> View = { HomeEditView.show(it) },
+) {
     enum class Mode {
         NONE,
         PAGES,
@@ -39,6 +44,8 @@ class HomeEditController(private val launcher: Launcher) {
 
     companion object {
         private const val MAX_PAGES = 20
+        /** The time in which the small view grows back. */
+        private const val SIDE_PAGE_EXIT_MS = 250
 
         // getVisibleElements receives only LauncherUiState, including on the taskbar thread.
         private val editing =
@@ -55,6 +62,7 @@ class HomeEditController(private val launcher: Launcher) {
     private val workspace
         get() = launcher.workspace
 
+    private var view: View? = null
     var listener: Listener? = null
     var mode = Mode.NONE
         private set(value) {
@@ -70,6 +78,14 @@ class HomeEditController(private val launcher: Launcher) {
 
     val isActive
         get() = mode != Mode.NONE
+
+    /** Whether the page before the first one is shown, which the workspace can scroll to. */
+    var hasSidePage = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value && isActive && workspace.isOnSidePage) workspace.snapToPage(0)
+        }
 
     val stableMode
         get() = if (states.currentStableState == EDIT_MODE) mode else Mode.NONE
@@ -87,6 +103,7 @@ class HomeEditController(private val launcher: Launcher) {
 
     fun canLeaveByPinch() =
         isActive &&
+            !workspace.isOnSidePage &&
             states.isInStableState(EDIT_MODE) &&
             !states.isInTransition &&
             !launcher.isWorkspaceLoading &&
@@ -115,6 +132,7 @@ class HomeEditController(private val launcher: Launcher) {
         workspace.setHomeEditOverlayBlocked(true)
         workspace.pageIndicator.addOnLayoutChangeListener(dotsLayoutListener)
         mode = initialMode
+        view = showView(launcher)
     }
 
     fun startSelecting() {
@@ -140,7 +158,10 @@ class HomeEditController(private val launcher: Launcher) {
 
     fun exit(pageIndex: Int = workspace.currentPage) {
         if (!isActive) return
-        if (pageIndex in 0 until workspace.childCount) workspace.setCurrentPage(realPage(pageIndex))
+        if (workspace.isOnSidePage) workspace.snapToPage(0, SIDE_PAGE_EXIT_MS)
+        else if (pageIndex in 0 until workspace.childCount) {
+            workspace.setCurrentPage(realPage(pageIndex))
+        }
         states.goToState(NORMAL)
     }
 
@@ -174,6 +195,12 @@ class HomeEditController(private val launcher: Launcher) {
 
     private var pageBeforeBind = -1
     private var screenBeforeBind = -1
+    private var screenAfterBind = -1
+
+    /** Goes to the page of [screenId] once the home screen is bound again. */
+    fun showAfterRebind(screenId: Int) {
+        if (isActive) screenAfterBind = screenId
+    }
 
     fun beforeRebind() {
         if (!isActive || pageBeforeBind >= 0) return
@@ -187,8 +214,18 @@ class HomeEditController(private val launcher: Launcher) {
     }
 
     fun finishRebind() {
+        val restoredScreen = screenAfterBind
+        screenAfterBind = -1
         if (!isActive) return
         onPagesChanged()
+        val restored =
+            if (restoredScreen < 0) -1 else workspace.getPageIndexForScreenId(restoredScreen)
+        if (restored >= 0) {
+            restoreExtra = false
+            pageBeforeBind = -1
+            workspace.setCurrentPage(workspace.getLeftmostVisiblePageForIndex(restored))
+            return
+        }
         if (restoreExtra) {
             restoreExtra = false
             workspace.setCurrentPage((workspace.pageCount - workspace.panelCount).coerceAtLeast(0))
@@ -229,8 +266,11 @@ class HomeEditController(private val launcher: Launcher) {
         editing.remove(launcher.launcherUiState)
         pageBeforeBind = -1
         restoreExtra = false
+        hasSidePage = false
         cachedLayout = null
         mode = Mode.NONE
+        view?.let { launcher.dragLayer.removeView(it) }
+        view = null
     }
 
     private val dotsLayoutListener =

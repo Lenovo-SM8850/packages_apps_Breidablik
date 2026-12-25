@@ -35,7 +35,6 @@
     <string name="drawer_open_keyboard_summary">Open toetsenbord wanneer app drawer zichtbaar wordt</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Veeg voor toegang tot de Google app</string>
     <string name="msg_minus_one_on_left">Wanneer je naar links veegt vanuit het startscherm</string>
     <string name="msg_minus_one_on_right">Wanneer je naar rechts veegt vanuit het startscherm</string>
 

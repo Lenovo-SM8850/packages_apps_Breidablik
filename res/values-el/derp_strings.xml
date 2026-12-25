@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Άνοιγμα πληκτρολογίου κάθε φορά που το συρτάρι εφαρμογών γίνεται ορατό</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Σύρετε για πρόσβαση στην εφαρμογή Google</string>
     <string name="msg_minus_one_on_left">Όταν σύρετε προς τα αριστερά από την κύρια αρχική οθόνη</string>
     <string name="msg_minus_one_on_right">Όταν σύρετε προς τα δεξιά από την κύρια Αρχική οθόνη</string>
 

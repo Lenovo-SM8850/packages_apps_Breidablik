@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Показвай клавиатурата винаги когато списъкът с приложения е видим</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Плъзнете за достъп до Google</string>
 
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">Предложения</string>

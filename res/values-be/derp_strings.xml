@@ -32,7 +32,6 @@
     <string name="settings_edit_widgets_error">Немагчыма дадаваць віджэты на галоўны экран</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Правядзіце пальцам для доступу да праграмы Google</string>
     <string name="msg_minus_one_on_left">Пры правядзенні пальцам налева ад галоўнага галоўнага экрана</string>
     <string name="msg_minus_one_on_right">Пры правядзенні пальцам направа ад галоўнага галоўнага экрана</string>
 

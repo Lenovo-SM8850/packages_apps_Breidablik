@@ -35,7 +35,6 @@
     <string name="drawer_open_keyboard_summary">Abrir teclado assim que a gaveta de aplicações ficar visível</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Deslizar para aceder à app Google</string>
     <string name="msg_minus_one_on_left">Ao deslizar para a esquerda no ecrã principal</string>
     <string name="msg_minus_one_on_right">Ao deslizar para a direita no ecrã principal</string>
 

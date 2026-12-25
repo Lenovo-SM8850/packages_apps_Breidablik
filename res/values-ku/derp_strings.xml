@@ -25,7 +25,6 @@
     <string name="dev_options_summary">هەنێ تایبەتمەندی شاراوە کارابکە لەسەر بەرپرسیاریەتی خۆت</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Swipe ji bo gihîştina sepana Google</string>
     <string name="msg_minus_one_on_left">Gava ku hûn ji ekrana malê ya sereke rast bişopînin</string>
     <string name="msg_minus_one_on_right">Gava ku hûn ji dîmendera malê ya sereke çepê bizivirînin</string>
 

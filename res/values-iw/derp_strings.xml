@@ -32,7 +32,6 @@
     <string name="settings_edit_widgets_error">אין אפשרות להוסיף יישומונים למסך הבית</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">החלק כדי לגשת לאפליקציה גוגל</string>
     <string name="msg_minus_one_on_left">בעת החלקה שמאלה ממסך הבית</string>
     <string name="msg_minus_one_on_right">בעת החלקה ימינה ממסך הבית</string>
 

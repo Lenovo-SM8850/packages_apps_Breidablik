@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Hiện bàn phím khi màn hình ứng dụng mở ra</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Truy cập ứng dụng nguồn cấp dữ liệu</string>
     <string name="msg_minus_one_on_left">Khi vuốt trượt sang phải</string>
     <string name="msg_minus_one_on_right">Khi vuốt trượt sang trái</string>
 

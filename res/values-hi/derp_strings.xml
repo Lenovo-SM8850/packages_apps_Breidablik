@@ -32,7 +32,6 @@
     <string name="settings_edit_widgets_error">होमस्क्रीन पर विजेट्स जोड़ना संभव नहीं है</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Google ऐप एक्सेस करने के लिए स्वाइप करें</string>
 
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">सुझाव</string>

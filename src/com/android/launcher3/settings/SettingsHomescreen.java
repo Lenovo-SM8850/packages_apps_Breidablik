@@ -47,7 +47,6 @@ import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants;
  */
 public class SettingsHomescreen extends SettingsCategoryActivity {
 
-    private static final String SEARCH_PACKAGE = "com.google.android.googlequicksearchbox";
     private static final String GRID_SIZE_KEY = "pref_grid_size";
 
     @Override
@@ -100,9 +99,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             }
             if (LauncherPrefs.HOME_ROTATION.getSharedPrefKey().equals(preference.getKey())) {
                 return InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType == TYPE_TABLET;
-            }
-            if (LauncherPrefs.ENABLE_MINUS_ONE.getSharedPrefKey().equals(preference.getKey())) {
-                return DerpFestUtils.isPackageEnabled(getContext(), SEARCH_PACKAGE);
             }
             if (LauncherPrefs.SMARTSPACER_ENABLED.getSharedPrefKey().equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(),

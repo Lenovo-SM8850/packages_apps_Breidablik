@@ -36,7 +36,6 @@
     <string name="drawer_open_keyboard_summary">Otevřít klávesnici pokaždé, když je zobrazen seznam aplikací</string>
 
     <!-- Google Feed -->
-    <string name="title_show_google_app">Přejetím přejít do aplikace Google</string>
     <string name="msg_minus_one_on_left">Při gestu přejetím vlevo z\u00a0domovské obrazovky</string>
     <string name="msg_minus_one_on_right">Při gestu přejetím vpravo z\u00a0domovské obrazovky</string>
 

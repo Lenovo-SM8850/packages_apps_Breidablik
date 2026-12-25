@@ -4,6 +4,7 @@
 
 package com.android.launcher3.homeedit
 
+import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.BubbleTextView
@@ -49,7 +50,7 @@ class HomeEditControllerTest {
     private val selection = WorkspaceSelectionActions(launcher)
     private val states = mock<StateManager<LauncherState, Launcher>>()
     private val workspace = mock<Workspace<PageIndicatorDots>>()
-    private val edit = HomeEditController(launcher)
+    private val edit = HomeEditController(launcher) { mock<View>() }
 
     private var previousLock: Boolean? = null
 

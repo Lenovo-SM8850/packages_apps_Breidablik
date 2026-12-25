@@ -69,6 +69,7 @@ import android.content.ClipDescription;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.graphics.Canvas;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -155,6 +156,7 @@ import com.android.launcher3.statemanager.StateManager.StateHandler;
 import com.android.launcher3.statemanager.StateManager.StateListener;
 import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.testing.shared.ResourceUtils;
+import com.android.launcher3.touch.OverScroll;
 import com.android.launcher3.touch.WorkspaceTouchListener;
 import com.android.launcher3.util.CellAndSpan;
 import com.android.launcher3.util.GestureActions;
@@ -170,6 +172,7 @@ import com.android.launcher3.util.ObjectWrapper;
 import com.android.launcher3.util.OverlayEdgeEffect;
 import com.android.launcher3.util.RunnableList;
 import com.android.launcher3.util.Thunk;
+import com.android.launcher3.util.TranslateEdgeEffect;
 import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.util.WallpaperOffsetInterpolator;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
@@ -355,6 +358,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     // State related to Launcher Overlay
     private OverlayEdgeEffect mOverlayEdgeEffect;
     private boolean mHomeEditOverlayBlocked;
+    private final float[] mTempShift = new float[1];
+    private int mHomeEditOverScroll;
+    private boolean mIsDownOnSidePage;
+    private int mSidePageScrollOnDown;
     private long mHeldEventTime = -1;
     private boolean mLoopPages;
     private final LauncherPrefChangeListener mLoopListener =
@@ -1505,8 +1512,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     protected void updateIsBeingDraggedOnTouchDown(MotionEvent ev) {
+        mIsDownOnSidePage = isOnOrGoingToSidePage();
         super.updateIsBeingDraggedOnTouchDown(ev);
         mIsDownOverHorizontalScrollContent = false;
+        if (mIsDownOnSidePage && !isHandlingTouch()) {
+            // A scroll that is about to end was finished on the first page.
+            scrollTo(getSidePagePosition(), getScrollY());
+        }
+        mSidePageScrollOnDown = getSidePageScroll();
         if (mLauncher.getHomeEditController().isActive()) {
             cancelLoop();
             return;
@@ -1658,7 +1671,53 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (blocked == mHomeEditOverlayBlocked) return;
         mHomeEditOverlayBlocked = blocked;
         setStartEdgeEffect(blocked || mOverlayEdgeEffect == null
-                ? new EdgeEffectCompat(getContext()) : mOverlayEdgeEffect);
+                ? createEdgeEffect() : mOverlayEdgeEffect);
+        setEndEdgeEffect(createEdgeEffect());
+        setHomeEditOverScroll(0);
+    }
+
+    // The platform effect stretches this view and cuts off the pages that are drawn outside it.
+    private EdgeEffectCompat createEdgeEffect() {
+        return mHomeEditOverlayBlocked ? new TranslateEdgeEffect(getContext())
+                : new EdgeEffectCompat(getContext());
+    }
+
+    @Override
+    protected void drawEdgeEffect(Canvas canvas) {
+        if (!mHomeEditOverlayBlocked) {
+            super.drawEdgeEffect(canvas);
+            return;
+        }
+        // Drawn from the next frame on, together with the buttons around the pages.
+        float shift = getEdgeShift(mEdgeGlowLeft) - getEdgeShift(mEdgeGlowRight);
+        setHomeEditOverScroll(OverScroll.dampedScroll(shift * getWidth(), getWidth()));
+    }
+
+    private float getEdgeShift(EdgeEffectCompat effect) {
+        if (!(effect instanceof TranslateEdgeEffect translate) || effect.isFinished()) return 0;
+        effect.setSize(getHeight(), getWidth());
+        if (!translate.getTranslationShift(mTempShift)) return 0;
+        postInvalidateOnAnimation();
+        return mTempShift[0];
+    }
+
+    private void setHomeEditOverScroll(int shift) {
+        if (shift == mHomeEditOverScroll) return;
+        mHomeEditOverScroll = shift;
+        postInvalidateOnAnimation();
+    }
+
+    /** Returns how far the pages are drawn from their place, before scaling. */
+    public int getHomeEditOverScroll() {
+        return mHomeEditOverScroll;
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        int count = canvas.save();
+        canvas.translate(mHomeEditOverScroll, 0);
+        super.dispatchDraw(canvas);
+        canvas.restoreToCount(count);
     }
 
     private void setStartEdgeEffect(EdgeEffectCompat effect) {
@@ -1669,19 +1728,80 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
+    private void setEndEdgeEffect(EdgeEffectCompat effect) {
+        if (mIsRtl) {
+            mEdgeGlowLeft = effect;
+        } else {
+            mEdgeGlowRight = effect;
+        }
+    }
+
     @Override
     protected int getMinScrollLimit() {
-        return mLoop == null ? super.getMinScrollLimit() : mLoop.getMinScroll();
+        if (mLoop != null) return mLoop.getMinScroll();
+        return super.getMinScrollLimit() - (mIsRtl ? 0 : getSidePageDistance());
     }
 
     @Override
     protected int getMaxScrollLimit() {
-        return mLoop == null ? super.getMaxScrollLimit() : mLoop.getMaxScroll();
+        if (mLoop != null) return mLoop.getMaxScroll();
+        return super.getMaxScrollLimit() + (mIsRtl ? getSidePageDistance() : 0);
+    }
+
+    /** Returns how far the side page is before the first page, 0 if there is none to scroll to. */
+    private int getSidePageDistance() {
+        HomeEditController homeEdit = mLauncher.getHomeEditController();
+        return homeEdit.getHasSidePage() || (homeEdit.isActive() && getSidePageScroll() > 0)
+                ? getHomeEditPageDistance() : 0;
+    }
+
+    /** Returns how far apart the pages are in the small view, before scaling. */
+    public int getHomeEditPageDistance() {
+        int panelCount = getPanelCount();
+        return getChildCount() > panelCount
+                ? Math.abs(getScrollForPage(panelCount) - getScrollForPage(0)) : getWidth();
+    }
+
+    /** Returns how far the workspace is scrolled from the first page towards the side page. */
+    private int getSidePageScroll() {
+        return getSidePageScroll(getScrollX());
+    }
+
+    private int getSidePageScroll(int scroll) {
+        int offset = scroll - getScrollForPage(0);
+        return Math.max(0, mIsRtl ? offset : -offset);
+    }
+
+    private int getSidePagePosition() {
+        int distance = getHomeEditPageDistance();
+        return getScrollForPage(0) + (mIsRtl ? distance : -distance);
+    }
+
+    /** Whether a scroll that is still running ends on the side page, or it is shown already. */
+    private boolean isOnOrGoingToSidePage() {
+        if (!mLauncher.getHomeEditController().getHasSidePage() || !isPageScrollsInitialized()) {
+            return false;
+        }
+        int scroll = mScroller.isFinished() ? getScrollX() : mScroller.getFinalX();
+        return getSidePageScroll(scroll) > getHomeEditPageDistance() / 2;
+    }
+
+    public boolean isOnSidePage() {
+        return isPageScrollsInitialized() && getSidePageScroll() > getHomeEditPageDistance() / 2;
+    }
+
+    /** Scrolls to the page before the first one in the small view of the pages. */
+    public void snapToSidePage() {
+        if (!mLauncher.getHomeEditController().getHasSidePage() || !isPageScrollsInitialized()) {
+            return;
+        }
+        snapToPage(0, getSidePagePosition() - getScrollX(), getSnapAnimationDuration());
     }
 
     @Override
     protected boolean canSwipePastEdge(boolean forward) {
-        return mLoop != null && mLoop.allows(forward);
+        return mLoop != null ? mLoop.allows(forward)
+                : !forward && mLauncher.getHomeEditController().getHasSidePage();
     }
 
     @Override
@@ -1692,6 +1812,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     protected boolean snapToPageWithVelocity(int page, int velocity) {
+        if (mLauncher.getHomeEditController().getHasSidePage()) {
+            // The side page has no index. A touch there, or one that stopped the scroll to the
+            // first page and went on from there, starts from the first page or a later one.
+            if (page < 0 || (page == 0 && (mIsDownOnSidePage
+                    || (mCurrentPage > 0 && isDraggedToSidePage())))) {
+                snapToSidePage();
+                return true;
+            }
+            if (mIsDownOnSidePage) page = 0;
+        }
         int offset = mLoop == null ? 0 : mLoop.snapOffset(page);
         if (offset == 0) {
             return super.snapToPageWithVelocity(page, velocity);
@@ -1778,10 +1908,20 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return mOverlayEdgeEffect != null;
     }
 
+    /** Whether a release leads to the side page, by what the touch moved since it began. */
+    private boolean isDraggedToSidePage() {
+        int moved = getSidePageScroll() - mSidePageScrollOnDown;
+        float threshold = getHomeEditPageDistance() * 0.1f;
+        return mIsDownOnSidePage ? moved > -threshold : moved > threshold;
+    }
+
     @Override
     protected void snapToDestination() {
-        if (mOverlayEdgeEffect != null && !mOverlayEdgeEffect.isFinished()) {
+        if (mOverlayEdgeEffect != null && !mHomeEditOverlayBlocked
+                && !mOverlayEdgeEffect.isFinished()) {
             snapToPageImmediately(0);
+        } else if (mLauncher.getHomeEditController().getHasSidePage() && isDraggedToSidePage()) {
+            snapToSidePage();
         } else {
             if (mLoopPage != null && getDestinationPage() == indexOfChild(mLoopPage)) {
                 mLoopSnapOffset = mLoopTranslation;
@@ -1823,8 +1963,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public void showPageIndicatorAtCurrentScroll() {
         if (mPageIndicator != null) {
             int max = computeMaxScroll();
-            int scroll = mLoop == null ? getScrollX() : Utilities.boundToRange(getScrollX(), 0, max);
-            mPageIndicator.setScroll(scroll, max);
+            mPageIndicator.setScroll(Utilities.boundToRange(getScrollX(), 0, max), max);
         }
     }
 
