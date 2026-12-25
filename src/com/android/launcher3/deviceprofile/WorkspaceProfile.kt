@@ -148,6 +148,7 @@ data class WorkspaceProfile(
         deviceProperties: DeviceProperties,
         res: Resources,
         inv: InvariantDeviceProfile,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         val noInsetWorkspacePadding =
             WorkspaceProfileNonResponsiveFactory.createWorkspacePadding(
@@ -183,8 +184,8 @@ data class WorkspaceProfile(
                 cellLayoutBorderSpacePx = this.cellLayoutBorderSpacePx,
                 panelCount = this.panelCount,
                 deviceProperties = deviceProperties,
-                numColumns = inv.numColumns,
-                numRows = inv.numRows,
+                numColumns = grid.numColumns,
+                numRows = grid.numRows,
                 cellLayoutPadding = cellLayoutPaddingPx,
                 totalWorkspacePadding =
                     Point(
@@ -404,6 +405,7 @@ data class WorkspaceProfile(
             panelCount: Int,
             isItemLabelHidden: Boolean,
             metrics: DisplayMetrics,
+            grid: WorkspaceGrid,
         ): WorkspaceProfile {
 
             val cellLayoutBorderSpacePx =
@@ -413,8 +415,8 @@ data class WorkspaceProfile(
                     cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
                     panelCount = panelCount,
                     deviceProperties = deviceProperties,
-                    numColumns = inv.numColumns,
-                    numRows = inv.numRows,
+                    numColumns = grid.numColumns,
+                    numRows = grid.numRows,
                     cellLayoutPadding = Rect(0, 0, 0, 0),
                     totalWorkspacePadding = Point(0, 0),
                 )
@@ -501,7 +503,7 @@ data class WorkspaceProfile(
                     Rect(cellLayoutPadding, cellLayoutPadding, cellLayoutPadding, cellLayoutPadding),
                 )
 
-            val numColumns: Int = panelCount * inv.numColumns
+            val numColumns: Int = panelCount * grid.numColumns
 
             // TODO: this is really bad, we shouldn't be calculating this twice
             cellSize =
@@ -509,8 +511,8 @@ data class WorkspaceProfile(
                     cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
                     panelCount = panelCount,
                     deviceProperties = deviceProperties,
-                    numColumns = inv.numColumns,
-                    numRows = inv.numRows,
+                    numColumns = grid.numColumns,
+                    numRows = grid.numRows,
                     cellLayoutPadding = cellLayoutPaddingPx,
                     totalWorkspacePadding =
                         Point(
@@ -560,8 +562,8 @@ data class WorkspaceProfile(
                 cellLayoutPaddingPx = cellLayoutPaddingPx,
                 edgeMarginPx = edgeMarginPx,
                 cellLayoutHeightSpecification =
-                    ((cellHeightPx * inv.numRows) +
-                        (cellLayoutBorderSpacePx.y * (inv.numRows - 1)) +
+                    ((cellHeightPx * grid.numRows) +
+                        (cellLayoutBorderSpacePx.y * (grid.numRows - 1)) +
                         cellLayoutPaddingPx.top +
                         cellLayoutPaddingPx.bottom),
                 cellLayoutWidthSpecification =
@@ -601,6 +603,7 @@ data class WorkspaceProfile(
             isFirstPass: Boolean,
             isSeascape: Boolean,
             hotseatProfile: HotseatProfileInitialValues,
+            grid: WorkspaceGrid,
         ): WorkspaceProfile {
             // Icon scale should never exceed 1, otherwise pixellation may occur.
             val iconScale = min(1f, scale)
@@ -630,6 +633,7 @@ data class WorkspaceProfile(
                         isItemLabelHidden =
                             deviceProperties.deviceConfiguration.isWorkspaceItemsLabelHidden,
                         metrics = metrics,
+                        grid = grid,
                     )
 
                 else ->
@@ -648,6 +652,7 @@ data class WorkspaceProfile(
                         isFirstPass = isFirstPass,
                         isSeascape = isSeascape,
                         hotseatProfile = hotseatProfile,
+                        grid = grid,
                     )
             }
         }

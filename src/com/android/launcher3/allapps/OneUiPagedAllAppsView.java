@@ -424,7 +424,7 @@ public class OneUiPagedAllAppsView extends PagedView<PageIndicatorDots> {
     }
 
     private int getRowsPerPage() {
-        int rows = Math.max(1, mActivityContext.getDeviceProfile().inv.numRows);
+        int rows = Math.max(1, mActivityContext.getDeviceProfile().inv.baseNumRows);
         // Never squeeze cells below the regular all apps cell height (e.g. landscape).
         int available = getMeasuredHeight() - mPagePadding.top - mPagePadding.bottom;
         int minCell = mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx();

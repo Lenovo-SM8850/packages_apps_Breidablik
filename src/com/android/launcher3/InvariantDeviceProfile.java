@@ -66,6 +66,7 @@ import com.android.launcher3.concurrent.annotations.Ui;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppComponent;
 import com.android.launcher3.dagger.LauncherAppSingleton;
+import com.android.launcher3.deviceprofile.GridSizeRange;
 import com.android.launcher3.deviceprofile.parser.DisplayOption;
 import com.android.launcher3.deviceprofile.parser.GridOption;
 import com.android.launcher3.display.DisplayController;
@@ -156,6 +157,7 @@ public class InvariantDeviceProfile {
     public int[] numFolderRows;
     public int[] numFolderColumns;
     public float[] iconSize;
+    private boolean mHasPartnerIconSize;
     public float[] iconTextSize;
     public int iconBitmapSize;
     public int fillResIconDpi;
@@ -411,6 +413,18 @@ public class InvariantDeviceProfile {
         }
 
         initGridForDisplayOption(displayInfo, displayOption);
+        if (RestoreDbTask.isPending(mPrefs) && hasCustomGridSize) {
+            // A backup from another device may ask for more cells than this screen holds.
+            GridSizeRange range = GridSizeRange.getFitting(this);
+            int columns = Utilities.boundToRange(numColumns,
+                    range.getColumns().getFirst(), range.getColumns().getLast());
+            int rows = Utilities.boundToRange(numRows,
+                    range.getRows().getFirst(), range.getRows().getLast());
+            if (columns != numColumns || rows != numRows) {
+                mPrefs.putSync(GRID_COLUMNS.to(columns), GRID_ROWS.to(rows));
+                initGridForDisplayOption(displayInfo, displayOption);
+            }
+        }
         FileLog.d(TAG, "After initGrid:"
                 + "gridName:" + gridName
                 + ", dbFile:" + dbFile
@@ -443,6 +457,7 @@ public class InvariantDeviceProfile {
 
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         GridOption closestProfile = displayOption.grid;
+        mHasPartnerIconSize = false;
         numRows = closestProfile.numRows;
         numColumns = closestProfile.numColumns;
         numSearchContainerColumns = closestProfile.numSearchContainerColumns;
@@ -497,6 +512,11 @@ public class InvariantDeviceProfile {
         float maxIconSize = iconSize[0];
         for (int i = 1; i < iconSize.length; i++) {
             maxIconSize = Math.max(maxIconSize, iconSize[i]);
+        }
+        if (hasCustomGridSize) {
+            // Bitmaps must also be sharp on a chosen size over a grid with small icons.
+            maxIconSize = Math.max(maxIconSize,
+                    getCustomGridIconSize(INDEX_DEFAULT, deviceType != TYPE_PHONE));
         }
         iconBitmapSize = ResourceUtils.pxFromDp(maxIconSize, metrics);
 
@@ -795,16 +815,37 @@ public class InvariantDeviceProfile {
             int numColumns = p.getIntValue(RES_GRID_NUM_COLUMNS, -1);
             float iconSizePx = p.getDimenValue(RES_GRID_ICON_SIZE_DP, -1);
 
-            if (!hasCustomGridSize && numRows > 0 && numColumns > 0) {
-                this.numRows = numRows;
-                this.numColumns = numColumns;
+            if (numRows > 0 && numColumns > 0) {
+                // The overlay's counts are also the base of a chosen size.
+                baseNumRows = numRows;
+                baseNumColumns = numColumns;
+                if (!hasCustomGridSize) {
+                    this.numRows = numRows;
+                    this.numColumns = numColumns;
+                }
             }
             if (iconSizePx > 0) {
                 this.iconSize[INDEX_DEFAULT] = Utilities.dpiFromPx(iconSizePx, dm.densityDpi);
+                mHasPartnerIconSize = true;
             }
         } catch (Resources.NotFoundException ex) {
             Log.e(TAG, "Invalid Partner grid resource!", ex);
         }
+    }
+
+    /**
+     * Workspace and dock icon size in dp under a chosen grid size, before the profile fits it
+     * into a cell. Without a chosen size the profiles use {@link #iconSize}.
+     */
+    public float getCustomGridIconSize(int typeIndex, boolean isLargeScreen) {
+        // A partner overlay value wins over the grid, as without a chosen size.
+        if (mHasPartnerIconSize && typeIndex == INDEX_DEFAULT) return iconSize[typeIndex];
+        return (isLargeScreen ? 60 : 56) * mPrefs.get(ICON_SIZE) / 100f;
+    }
+
+    /** Workspace label size in sp under a chosen grid size. */
+    public float getCustomGridIconTextSize() {
+        return 12 * mPrefs.get(FONT_SIZE) / 100f;
     }
 
     private static float dist(float x0, float y0, float x1, float y1) {

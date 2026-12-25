@@ -23,8 +23,8 @@ import com.android.launcher3.taskbar.TaskbarPopupController
 class TaskbarSpecsEvaluator(
     private val taskbarActivityContext: TaskbarActivityContext,
     private val taskbarFeatureEvaluator: TaskbarFeatureEvaluator,
-    numRows: Int = taskbarActivityContext.deviceProfile.inv.numRows,
-    numColumns: Int = taskbarActivityContext.deviceProfile.inv.numColumns,
+    numRows: Int = taskbarActivityContext.deviceProfile.inv.baseNumRows,
+    numColumns: Int = taskbarActivityContext.deviceProfile.inv.baseNumColumns,
 ) {
     val taskbarIconSize: TaskbarIconSize
         get() =

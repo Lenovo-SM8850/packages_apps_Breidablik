@@ -56,6 +56,7 @@ import com.android.launcher3.deviceprofile.OverviewProfile;
 import com.android.launcher3.deviceprofile.SysuiProfile;
 import com.android.launcher3.deviceprofile.TaskbarConfiguration;
 import com.android.launcher3.deviceprofile.TaskbarProfile;
+import com.android.launcher3.deviceprofile.WorkspaceGrid;
 import com.android.launcher3.deviceprofile.WorkspaceProfile;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
@@ -106,6 +107,12 @@ public class DeviceProfile {
     private final LauncherDisplayInfo mInfo;
 
     private final boolean mIsResponsiveGrid;
+
+    private final WorkspaceGrid mGrid;
+    // App list and open folders keep the geometry of the base grid under a chosen grid size.
+    // Null without a chosen size.
+    private final DeviceProfile mBaseGridProfile;
+    private ResponsiveSpecsProvider mResponsiveWorkspaceSpecs;
 
     // Responsive grid
     private CalculatedResponsiveSpec mResponsiveWorkspaceWidthSpec;
@@ -198,6 +205,8 @@ public class DeviceProfile {
         mIsScalableGrid = false;
         mTypeIndex = 0;
         mIsResponsiveGrid = false;
+        mGrid = null;
+        mBaseGridProfile = null;
         mDropTargetProfile = new DropTargetProfile(0, 0, 0, 0, 0, 0, 0, 0, 0);
         memInfoHeight = 0;
         mViewScaleProvider = null;
@@ -212,7 +221,8 @@ public class DeviceProfile {
             DeviceProperties deviceProperties,
             @NonNull final ViewScaleProvider viewScaleProvider,
             @NonNull final Consumer<DeviceProfile> dimensionOverrideProvider,
-            DisplayOptionSpec displayOptionSpec
+            DisplayOptionSpec displayOptionSpec,
+            @Nullable WorkspaceGrid grid
     ) {
 
         this.inv = inv;
@@ -220,6 +230,13 @@ public class DeviceProfile {
         mDeviceProperties = deviceProperties;
 
         this.mDisplayOptionSpec = displayOptionSpec;
+
+        mGrid = grid != null ? grid : WorkspaceGrid.of(
+                inv, deviceProperties.getDeviceConfiguration().isExternalDisplay());
+        mBaseGridProfile = !mGrid.isCustom() ? null : new DeviceProfile(
+                inv, info, deviceProperties, viewScaleProvider, profile -> { },
+                displayOptionSpec,
+                new WorkspaceGrid(inv.baseNumColumns, inv.baseNumRows, false));
 
         // TODO(b/241386436): shouldn't change any launcher behaviour
         // Use the display option spec rather than inv, as secondary displays may not share the
@@ -282,7 +299,9 @@ public class DeviceProfile {
                                     DimensionType.HEIGHT, mDeviceProperties.getHeightPx());
 
             ResponsiveCellSpecsProvider workspaceCellSpecs = ResponsiveCellSpecsProvider.create(
-                    new ResourceHelper(context, displayOptionSpec.workspaceCellSpecsId));
+                    new ResourceHelper(context, mGrid.isCustom()
+                            ? R.xml.spec_tablet_workspace_cell_custom
+                            : displayOptionSpec.workspaceCellSpecsId));
             mResponsiveWorkspaceCellSpec = workspaceCellSpecs.getCalculatedSpec(
                     responsiveAspectRatio, mDeviceProperties.getHeightPx())
                     .scaledBy(LauncherPrefs.ICON_SIZE.get(context) / 100f,
@@ -309,7 +328,8 @@ public class DeviceProfile {
                         ),
                         /*responsiveWorkspaceCellSpec*/ mResponsiveWorkspaceCellSpec,
                         qsbHeight,
-                        /*showSearchBar*/ qsbHeight > 0
+                        /*showSearchBar*/ qsbHeight > 0,
+                        /*grid*/ mGrid
                 );
 
 
@@ -323,7 +343,7 @@ public class DeviceProfile {
             int availableResponsiveWidth =
                     mDeviceProperties.getAvailableWidthPx() - (isVerticalBarLayout()
                             ? hotseatProfileInitialValues.getBarSizePx() : 0);
-            int numWorkspaceColumns = getPanelCount() * inv.numColumns;
+            int numWorkspaceColumns = getPanelCount() * mGrid.getNumColumns();
             // don't use availableHeightPx because it subtracts getInsets().bottom
             int availableResponsiveHeight =
                     mDeviceProperties.getHeightPx()
@@ -334,12 +354,15 @@ public class DeviceProfile {
                     (float) mDeviceProperties.getWidthPx() / mDeviceProperties.getHeightPx();
 
             ResponsiveSpecsProvider workspaceSpecs = ResponsiveSpecsProvider.create(
-                    new ResourceHelper(context, displayOptionSpec.workspaceSpecsId),
+                    new ResourceHelper(context, mGrid.isCustom()
+                            ? R.xml.spec_tablet_workspace_custom
+                            : displayOptionSpec.workspaceSpecsId),
                     ResponsiveSpecType.Workspace);
+            mResponsiveWorkspaceSpecs = workspaceSpecs;
             mResponsiveWorkspaceWidthSpec = workspaceSpecs.getCalculatedSpec(responsiveAspectRatio,
                     DimensionType.WIDTH, numWorkspaceColumns, availableResponsiveWidth);
             mResponsiveWorkspaceHeightSpec = workspaceSpecs.getCalculatedSpec(responsiveAspectRatio,
-                    DimensionType.HEIGHT, inv.numRows, availableResponsiveHeight);
+                    DimensionType.HEIGHT, mGrid.getNumRows(), availableResponsiveHeight);
 
             ResponsiveSpecsProvider allAppsSpecs = ResponsiveSpecsProvider.create(
                     new ResourceHelper(context, displayOptionSpec.allAppsSpecsId),
@@ -402,10 +425,14 @@ public class DeviceProfile {
                 /*typeIndex*/ mTypeIndex,
                 /*metrics*/ mMetrics,
                 /*panelCount*/ getPanelCount(),
-                /*iconSizePx*/ max(1, pxFromDp(inv.iconSize[mTypeIndex], mMetrics)),
+                /*iconSizePx*/ max(1, pxFromDp(mGrid.isCustom()
+                        ? inv.getCustomGridIconSize(
+                                mTypeIndex, mDeviceProperties.isLargeScreen())
+                        : inv.iconSize[mTypeIndex], mMetrics)),
                 /*isFirstPass*/ true,
                 /*isSeascape*/ isSeascape(),
-                /*hotseatProfile*/ hotseatProfileInitialValues
+                /*hotseatProfile*/ hotseatProfileInitialValues,
+                /*grid*/ mGrid
         );
 
         if (mIsResponsiveGrid) {
@@ -431,7 +458,8 @@ public class DeviceProfile {
                     /*deviceProperties*/ mDeviceProperties,
                     /*context*/ context,
                     /* allAppsTopPadding */ allAppsTopPadding,
-                    /* displayOptionSpec */ displayOptionSpec
+                    /* displayOptionSpec */ displayOptionSpec,
+                    /* grid */ mGrid
             );
         }
 
@@ -448,6 +476,15 @@ public class DeviceProfile {
                     getAllAppsProfile().getCellHeightPx()
                             + Utilities.calculateTextHeight(getAllAppsProfile().getIconTextSizePx())
             );
+        }
+
+        if (mBaseGridProfile != null) {
+            mAllAppsProfile = mBaseGridProfile.mAllAppsProfile;
+            mResponsiveAllAppsWidthSpec = mBaseGridProfile.mResponsiveAllAppsWidthSpec;
+            mResponsiveAllAppsHeightSpec = mBaseGridProfile.mResponsiveAllAppsHeightSpec;
+            mResponsiveAllAppsCellSpec = mBaseGridProfile.mResponsiveAllAppsCellSpec;
+            mResponsiveFolderWidthSpec = mBaseGridProfile.mResponsiveFolderWidthSpec;
+            mResponsiveFolderHeightSpec = mBaseGridProfile.mResponsiveFolderHeightSpec;
         }
 
         mBottomSheetProfile = BottomSheetProfile.Factory.createBottomSheetProfile(
@@ -497,6 +534,50 @@ public class DeviceProfile {
         return inv.isFixedLandscape
                 || isVerticalBarLayout()
                 || (mDeviceProperties.isLargeScreen() && mDeviceProperties.isLandscape());
+    }
+
+    /**
+     * Size of one cell, per panel, if the workspace had this many columns and rows. Only
+     * meaningful on a profile that was built for a chosen grid size.
+     */
+    public Point getGridCellSize(int columns, int rows) {
+        if (mIsResponsiveGrid) {
+            float aspectRatio = mResponsiveWorkspaceWidthSpec.getAspectRatio();
+            return new Point(
+                    mResponsiveWorkspaceSpecs.getCalculatedSpec(aspectRatio, DimensionType.WIDTH,
+                            getPanelCount() * columns,
+                            mResponsiveWorkspaceWidthSpec.getAvailableSpace()).getCellSizePx(),
+                    mResponsiveWorkspaceSpecs.getCalculatedSpec(aspectRatio, DimensionType.HEIGHT,
+                            rows,
+                            mResponsiveWorkspaceHeightSpec.getAvailableSpace()).getCellSizePx());
+        }
+        // One cell of a 1x1 grid is the whole cell area of a panel.
+        Point area = WorkspaceProfile.Factory.calculateCellSize(new Point(), getPanelCount(),
+                mDeviceProperties, 1, 1, mWorkspaceProfile.getCellLayoutPaddingPx(),
+                mWorkspaceProfile.getTotalWorkspacePadding());
+        return new Point(area.x / columns, area.y / rows);
+    }
+
+    /** Icon size of a chosen grid size before it is fitted into a cell. */
+    public int getCustomGridIconSizePx() {
+        return mIsResponsiveGrid ? mResponsiveWorkspaceCellSpec.getIconSize()
+                : max(1, pxFromDp(inv.getCustomGridIconSize(
+                        mTypeIndex, mDeviceProperties.isLargeScreen()), mMetrics));
+    }
+
+    /** Label text size of a chosen grid size. */
+    public int getCustomGridLabelSizePx() {
+        return mIsResponsiveGrid ? mResponsiveWorkspaceCellSpec.getIconTextSize()
+                : Utilities.pxFromSp(inv.getCustomGridIconTextSize(), mMetrics);
+    }
+
+    /** Workspace of the base grid, for what must not follow a chosen grid size. */
+    public WorkspaceProfile getBaseGridWorkspaceProfile() {
+        return mBaseGridProfile != null ? mBaseGridProfile.mWorkspaceProfile : mWorkspaceProfile;
+    }
+
+    public DisplayMetrics getMetrics() {
+        return mMetrics;
     }
 
     public DisplayOptionSpec getDisplayOptionSpec() {
@@ -606,6 +687,16 @@ public class DeviceProfile {
     }
 
     public FolderProfile updateAvailableFolderCellDimensions(Resources res, Context context) {
+        if (mBaseGridProfile != null) {
+            // Only the folder icon follows the icon size of the chosen grid.
+            WorkspaceProfile baseWorkspaceProfile = mBaseGridProfile.mWorkspaceProfile;
+            mBaseGridProfile.mWorkspaceProfile = baseWorkspaceProfile
+                    .changeIconSize(mWorkspaceProfile.getIconSizePx());
+            FolderProfile baseFolderProfile =
+                    mBaseGridProfile.updateAvailableFolderCellDimensions(res, context);
+            mBaseGridProfile.mWorkspaceProfile = baseWorkspaceProfile;
+            return baseFolderProfile;
+        }
         FolderProfile folderProfile = updateFolderCellSize(1f, res, context);
 
         // Responsive grid doesn't need to scale the folder
@@ -1653,6 +1744,8 @@ public class DeviceProfile {
 
         private DisplayOptionSpec mDisplayOptionSpec;
 
+        private WorkspaceGrid mGrid;
+
         public Builder(
                 InvariantDeviceProfile inv, LauncherDisplayInfo info, WindowManagerProxy wmProxy) {
             mInv = inv;
@@ -1726,6 +1819,12 @@ public class DeviceProfile {
             return this;
         }
 
+        /** Calculates the profile with this grid instead of the one in use. */
+        public Builder setGrid(WorkspaceGrid grid) {
+            mGrid = grid;
+            return this;
+        }
+
         public DeviceProfile build() {
             if (mWindowBounds == null) {
                 throw new IllegalArgumentException("Window bounds not set");
@@ -1764,7 +1863,8 @@ public class DeviceProfile {
                     ),
                     mViewScaleProvider,
                     mOverrideProvider,
-                    mDisplayOptionSpec
+                    mDisplayOptionSpec,
+                    mGrid
             );
         }
 

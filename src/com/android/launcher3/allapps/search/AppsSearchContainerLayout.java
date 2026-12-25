@@ -45,6 +45,7 @@ import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.ExtendedEditText;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.R;
+import com.android.launcher3.deviceprofile.WorkspaceProfile;
 import com.android.launcher3.qsb.QsbLayout;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
@@ -153,12 +154,12 @@ public class AppsSearchContainerLayout extends ExtendedEditText
                 - widthSource.getPaddingRight();
 
         if (mAppsView != null) {
-
+            WorkspaceProfile workspaceProfile = dp.getBaseGridWorkspaceProfile();
             int cellWidth = DeviceProfile.calculateCellWidth(rowWidth,
-                    dp.getWorkspaceProfile().getCellLayoutBorderSpacePx().x,
+                    workspaceProfile.getCellLayoutBorderSpacePx().x,
                     dp.getHotseatProfile().getNumShownIcons());
             int iconVisibleSize =
-                    Math.round(ICON_VISIBLE_AREA_FACTOR * dp.getWorkspaceProfile().getIconSizePx());
+                    Math.round(ICON_VISIBLE_AREA_FACTOR * workspaceProfile.getIconSizePx());
             int iconPadding = cellWidth - iconVisibleSize;
 
             int myWidth = rowWidth - iconPadding + getPaddingLeft() + getPaddingRight();

@@ -93,6 +93,7 @@ data class HotseatProfileInitialValues(
             responsiveWorkspaceCellSpec: CalculatedCellSpec?,
             qsbHeight: Int,
             showSearchBar: Boolean,
+            grid: WorkspaceGrid,
         ): HotseatProfileInitialValues {
             return when {
                 responsiveHotseatSpec != null && responsiveWorkspaceCellSpec != null ->
@@ -120,6 +121,7 @@ data class HotseatProfileInitialValues(
                         workspacePageIndicatorHeight = workspacePageIndicatorHeight,
                         qsbHeight = qsbHeight,
                         showSearchBar = showSearchBar,
+                        grid = grid,
                     )
             }
         }
@@ -255,6 +257,7 @@ data class HotseatProfileInitialValues(
             workspacePageIndicatorHeight: Int,
             qsbHeight: Int,
             showSearchBar: Boolean,
+            grid: WorkspaceGrid,
         ): HotseatProfileInitialValues {
             // For foldable (two panel), we inline the qsb if we have the screen open and we are in
             // either Landscape or Portrait. This cal also be disabled in the device_profile.xml
@@ -362,7 +365,16 @@ data class HotseatProfileInitialValues(
                 qsbSpace = hotseatQsbSpace,
                 barSizePx =
                     calculateHotseatBarSizePx(
-                        hotseatIconSizePx = pxFromDp(inv.iconSize[typeIndex], metrics),
+                        hotseatIconSizePx =
+                            pxFromDp(
+                                if (grid.isCustom)
+                                    inv.getCustomGridIconSize(
+                                        typeIndex,
+                                        deviceProperties.isLargeScreen,
+                                    )
+                                else inv.iconSize[typeIndex],
+                                metrics,
+                            ),
                         barEdgePaddingPx = barEdgePaddingPx,
                         isVerticalBarLayout = isVerticalBarLayout,
                         barWorkspaceSpacePx = barWorkspaceSpacePx,

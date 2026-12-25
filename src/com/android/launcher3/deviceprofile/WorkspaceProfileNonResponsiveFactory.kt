@@ -33,6 +33,7 @@ import com.android.launcher3.deviceprofile.WorkspaceProfile.Factory.calculateCel
 import com.android.launcher3.deviceprofile.WorkspaceProfile.Factory.calculateHotseatBarSizePx
 import com.android.launcher3.deviceprofile.WorkspaceProfile.Factory.calculateWidgetPadding
 import com.android.launcher3.deviceprofile.WorkspaceProfile.Factory.insetPadding
+import com.android.launcher3.folder.ClippedFolderIconLayoutRule.ICON_OVERLAP_FACTOR
 import com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE
 import com.android.launcher3.testing.shared.ResourceUtils.pxFromDp
 import kotlin.math.max
@@ -54,7 +55,7 @@ import kotlin.math.roundToInt
 object WorkspaceProfileNonResponsiveFactory {
 
     private fun shouldUseDynamicPhoneWorkspaceIconSize(
-        inv: InvariantDeviceProfile,
+        grid: WorkspaceGrid,
         deviceProperties: DeviceProperties,
         isVerticalLayout: Boolean,
     ): Boolean {
@@ -63,19 +64,21 @@ object WorkspaceProfileNonResponsiveFactory {
             !deviceProperties.deviceConfiguration.isExternalDisplay &&
             !deviceProperties.isTwoPanels &&
             !isVerticalLayout &&
-            inv.numColumns == 4 &&
-            inv.numRows == 5
+            // A chosen size keeps the icon size from the settings.
+            !grid.isCustom &&
+            grid.numColumns == 4 &&
+            grid.numRows == 5
     }
 
     private fun getDynamicPhoneWorkspaceIconSizePx(
         context: Context,
         res: Resources,
-        inv: InvariantDeviceProfile,
+        grid: WorkspaceGrid,
         deviceProperties: DeviceProperties,
         cellSize: Point,
         isVerticalLayout: Boolean,
     ): Int {
-        if (!shouldUseDynamicPhoneWorkspaceIconSize(inv, deviceProperties, isVerticalLayout)) {
+        if (!shouldUseDynamicPhoneWorkspaceIconSize(grid, deviceProperties, isVerticalLayout)) {
             return 0
         }
 
@@ -180,6 +183,7 @@ object WorkspaceProfileNonResponsiveFactory {
         isScalableGrid: Boolean,
         workspaceProfile: WorkspaceProfile,
         inv: InvariantDeviceProfile,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         if (!isHidden) return workspaceProfile
         val iconHeight = getIconSizeWithOverlap(workspaceProfile.iconSizePx)
@@ -199,8 +203,8 @@ object WorkspaceProfileNonResponsiveFactory {
                 maxIconTextLineCount = 0,
                 isItemsLabelHidden = true,
                 cellLayoutHeightSpecification =
-                    (iconHeight * inv.numRows) +
-                        (workspaceProfile.cellLayoutBorderSpacePx.y * (inv.numRows - 1)) +
+                    (iconHeight * grid.numRows) +
+                        (workspaceProfile.cellLayoutBorderSpacePx.y * (grid.numRows - 1)) +
                         workspaceProfile.cellLayoutPaddingPx.top +
                         workspaceProfile.cellLayoutPaddingPx.bottom,
             )
@@ -211,6 +215,7 @@ object WorkspaceProfileNonResponsiveFactory {
         isVerticalLayout: Boolean,
         workspaceProfile: WorkspaceProfile,
         inv: InvariantDeviceProfile,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         if (!isVerticalLayout) return workspaceProfile
         val iconTextHeight =
@@ -233,8 +238,8 @@ object WorkspaceProfileNonResponsiveFactory {
             maxIconTextLineCount = 0,
             isItemsLabelHidden = true,
             cellLayoutHeightSpecification =
-                ((cellHeightPx * inv.numRows) +
-                    (workspaceProfile.cellLayoutBorderSpacePx.y * (inv.numRows - 1)) +
+                ((cellHeightPx * grid.numRows) +
+                    (workspaceProfile.cellLayoutBorderSpacePx.y * (grid.numRows - 1)) +
                     workspaceProfile.cellLayoutPaddingPx.top +
                     workspaceProfile.cellLayoutPaddingPx.bottom),
         )
@@ -256,6 +261,7 @@ object WorkspaceProfileNonResponsiveFactory {
         hotseatProfile: HotseatProfileInitialValues,
         panelCount: Int,
         scale: Float,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         val cellLayoutBorderSpacePx = Point(0, 0)
         var cellSize =
@@ -263,8 +269,8 @@ object WorkspaceProfileNonResponsiveFactory {
                 cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
                 panelCount = panelCount,
                 deviceProperties = deviceProperties,
-                numColumns = inv.numColumns,
-                numRows = inv.numRows,
+                numColumns = grid.numColumns,
+                numRows = grid.numRows,
                 cellLayoutPadding = Rect(0, 0, 0, 0),
                 totalWorkspacePadding = Point(0, 0),
             )
@@ -272,7 +278,7 @@ object WorkspaceProfileNonResponsiveFactory {
             getDynamicPhoneWorkspaceIconSizePx(
                 context = context,
                 res = res,
-                inv = inv,
+                grid = grid,
                 deviceProperties = deviceProperties,
                 cellSize = cellSize,
                 isVerticalLayout = isVerticalLayout,
@@ -340,15 +346,15 @@ object WorkspaceProfileNonResponsiveFactory {
                 Rect(cellLayoutPadding, cellLayoutPadding, cellLayoutPadding, cellLayoutPadding),
             )
 
-        val numColumns: Int = panelCount * inv.numColumns
+        val numColumns: Int = panelCount * grid.numColumns
 
         cellSize =
             calculateCellSize(
                 cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
                 panelCount = panelCount,
                 deviceProperties = deviceProperties,
-                numColumns = inv.numColumns,
-                numRows = inv.numRows,
+                numColumns = grid.numColumns,
+                numRows = grid.numRows,
                 cellLayoutPadding = cellLayoutPaddingPx,
                 totalWorkspacePadding =
                     Point(
@@ -356,6 +362,39 @@ object WorkspaceProfileNonResponsiveFactory {
                         workspacePadding.bottom + workspacePadding.top,
                     ),
             )
+        // These grids never shrink an icon by themselves, so a chosen size does it here. A
+        // smaller icon only makes the cell larger, so this repeats at most once.
+        if (grid.isCustom) {
+            val fittingIconSizePx =
+                fittingIconSize(
+                    cellSize = cellSize,
+                    iconTextSizePx = iconTextSizePx,
+                    isLabelHidden =
+                        isVerticalLayout ||
+                            deviceProperties.deviceConfiguration.isWorkspaceItemsLabelHidden,
+                    metrics = res.displayMetrics,
+                )
+            if (fittingIconSizePx < resolvedIconSizePx) {
+                return createWorkspaceProfileNonScalable(
+                    context = context,
+                    res = res,
+                    deviceProperties = deviceProperties,
+                    inv = inv,
+                    cellScaleToFit = cellScaleToFit,
+                    iconScale = iconScale,
+                    iconSizePx = fittingIconSizePx,
+                    iconTextSizePx = iconTextSizePx,
+                    isVerticalLayout = isVerticalLayout,
+                    iconDrawablePaddingOriginalPx = iconDrawablePaddingOriginalPx,
+                    isFirstPass = isFirstPass,
+                    isSeascape = isSeascape,
+                    hotseatProfile = hotseatProfile,
+                    panelCount = panelCount,
+                    scale = scale,
+                    grid = grid,
+                )
+            }
+        }
         return WorkspaceProfile(
             // Workspace icons
             iconScale = iconScale,
@@ -392,8 +431,8 @@ object WorkspaceProfileNonResponsiveFactory {
             cellLayoutPaddingPx = cellLayoutPaddingPx,
             edgeMarginPx = edgeMarginPx,
             cellLayoutHeightSpecification =
-                ((cellHeightPx * inv.numRows) +
-                    (cellLayoutBorderSpacePx.y * (inv.numRows - 1)) +
+                ((cellHeightPx * grid.numRows) +
+                    (cellLayoutBorderSpacePx.y * (grid.numRows - 1)) +
                     cellLayoutPaddingPx.top +
                     cellLayoutPaddingPx.bottom),
             cellLayoutWidthSpecification =
@@ -407,6 +446,23 @@ object WorkspaceProfileNonResponsiveFactory {
             flingToDeleteThresholdVelocity =
                 res.getDimensionPixelSize(R.dimen.drag_flingToDeleteMinVelocity),
         )
+    }
+
+    /** Largest icon that keeps the side padding and leaves room for the label. */
+    private fun fittingIconSize(
+        cellSize: Point,
+        iconTextSizePx: Int,
+        isLabelHidden: Boolean,
+        metrics: DisplayMetrics,
+    ): Int {
+        val byWidth = cellSize.x - pxFromDp(GridSizeRange.CELL_SIDE_PADDING_DP, metrics)
+        val labelHeight =
+            if (isLabelHidden) 0
+            else
+                Utilities.calculateTextHeight(iconTextSizePx.toFloat()) +
+                    pxFromDp(GridSizeRange.LABEL_PADDING_DP, metrics)
+        val byHeight = ((cellSize.y - labelHeight) / ICON_OVERLAP_FACTOR).toInt()
+        return max(1, min(byWidth, byHeight))
     }
 
     fun createWorkspaceProfileScalable(
@@ -426,6 +482,7 @@ object WorkspaceProfileNonResponsiveFactory {
         deviceProperties: DeviceProperties,
         isSeascape: Boolean,
         hotseatProfile: HotseatProfileInitialValues,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         val cellLayoutBorderSpacePx =
             Point(
@@ -449,7 +506,7 @@ object WorkspaceProfileNonResponsiveFactory {
 
         if (cellWidthPx < iconSizePx) {
             // If cellWidth no longer fit iconSize, reduce borderSpace to make cellWidth bigger.
-            val numColumns: Int = panelCount * inv.numColumns
+            val numColumns: Int = panelCount * grid.numColumns
             val numBorders = numColumns - 1
             val extraWidthRequired: Int = (iconSizePx - cellWidthPx) * numColumns
             if (cellLayoutBorderSpacePx.x * numBorders >= extraWidthRequired) {
@@ -471,16 +528,16 @@ object WorkspaceProfileNonResponsiveFactory {
         if (cellHeightPx < cellContentHeight) {
             // If cellHeight no longer fit iconSize, reduce borderSpace to make cellHeight
             // bigger.
-            val numBorders: Int = inv.numRows - 1
-            val extraHeightRequired: Int = (cellContentHeight - cellHeightPx) * inv.numRows
+            val numBorders: Int = grid.numRows - 1
+            val extraHeightRequired: Int = (cellContentHeight - cellHeightPx) * grid.numRows
             if (cellLayoutBorderSpacePx.y * numBorders >= extraHeightRequired) {
                 cellHeightPx = cellContentHeight
                 cellLayoutBorderSpacePx.y -= extraHeightRequired / numBorders
             } else {
                 // If it still doesn't fit, set borderSpace to 0 to recover space.
                 cellHeightPx =
-                    (cellHeightPx * inv.numRows + cellLayoutBorderSpacePx.y * numBorders) /
-                        inv.numRows
+                    (cellHeightPx * grid.numRows + cellLayoutBorderSpacePx.y * numBorders) /
+                        grid.numRows
                 cellLayoutBorderSpacePx.y = 0
                 // Reduce iconDrawablePaddingPx to make cellContentHeight smaller.
                 val cellContentWithoutPadding: Int = cellContentHeight - iconDrawablePaddingPx
@@ -538,14 +595,14 @@ object WorkspaceProfileNonResponsiveFactory {
                 Rect(cellLayoutPadding, cellLayoutPadding, cellLayoutPadding, cellLayoutPadding),
             )
 
-        val numColumns: Int = panelCount * inv.numColumns
+        val numColumns: Int = panelCount * grid.numColumns
         val cellSize =
             calculateCellSize(
                 cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
                 panelCount = panelCount,
                 deviceProperties = deviceProperties,
-                numColumns = inv.numColumns,
-                numRows = inv.numRows,
+                numColumns = grid.numColumns,
+                numRows = grid.numRows,
                 cellLayoutPadding = cellLayoutPaddingPx,
                 totalWorkspacePadding =
                     Point(
@@ -589,8 +646,8 @@ object WorkspaceProfileNonResponsiveFactory {
             cellLayoutPaddingPx = cellLayoutPaddingPx,
             edgeMarginPx = edgeMarginPx,
             cellLayoutHeightSpecification =
-                ((cellHeightPx * inv.numRows) +
-                    (cellLayoutBorderSpacePx.y * (inv.numRows - 1)) +
+                ((cellHeightPx * grid.numRows) +
+                    (cellLayoutBorderSpacePx.y * (grid.numRows - 1)) +
                     cellLayoutPaddingPx.top +
                     cellLayoutPaddingPx.bottom),
             cellLayoutWidthSpecification =
@@ -621,11 +678,17 @@ object WorkspaceProfileNonResponsiveFactory {
         isFirstPass: Boolean,
         isSeascape: Boolean,
         hotseatProfile: HotseatProfileInitialValues,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         // Icon scale should never exceed 1, otherwise pixellation may occur.
         val iconScale = min(1f, scale)
         val cellScaleToFit = scale
-        val iconTextSizePx = pxFromSp(inv.iconTextSize[typeIndex], metrics)
+        val iconTextSizePx =
+            pxFromSp(
+                if (grid.isCustom) inv.getCustomGridIconTextSize()
+                else inv.iconTextSize[typeIndex],
+                metrics,
+            )
 
         val cellStyle: TypedArray =
             when {
@@ -658,6 +721,7 @@ object WorkspaceProfileNonResponsiveFactory {
                         isSeascape = isSeascape,
                         hotseatProfile = hotseatProfile,
                         deviceProperties = deviceProperties,
+                        grid = grid,
                     )
                     .let {
                         hideWorkspaceItemLabels(
@@ -665,9 +729,10 @@ object WorkspaceProfileNonResponsiveFactory {
                             isScalableGrid = true,
                             it,
                             inv,
+                            grid,
                         )
                     }
-                    .let { hideWorkspaceLabelsIfNotEnoughSpace(isVerticalLayout, it, inv) }
+                    .let { hideWorkspaceLabelsIfNotEnoughSpace(isVerticalLayout, it, inv, grid) }
 
             else ->
                 createWorkspaceProfileNonScalable(
@@ -686,6 +751,7 @@ object WorkspaceProfileNonResponsiveFactory {
                         hotseatProfile = hotseatProfile,
                         panelCount = panelCount,
                         scale = scale,
+                        grid = grid,
                     )
                     .let {
                         hideWorkspaceItemLabels(
@@ -693,9 +759,10 @@ object WorkspaceProfileNonResponsiveFactory {
                             isScalableGrid = false,
                             it,
                             inv,
+                            grid,
                         )
                     }
-                    .let { hideWorkspaceLabelsIfNotEnoughSpace(isVerticalLayout, it, inv) }
+                    .let { hideWorkspaceLabelsIfNotEnoughSpace(isVerticalLayout, it, inv, grid) }
         }.let {
             it.copy(widgetPadding = calculateWidgetPadding(it.cellLayoutBorderSpacePx, metrics))
         }
@@ -716,6 +783,7 @@ object WorkspaceProfileNonResponsiveFactory {
         isFirstPass: Boolean,
         isSeascape: Boolean,
         hotseatProfile: HotseatProfileInitialValues,
+        grid: WorkspaceGrid,
     ): WorkspaceProfile {
         var workspaceProfile =
             internalCreateWorkspaceProfileNonResponsive(
@@ -733,6 +801,7 @@ object WorkspaceProfileNonResponsiveFactory {
                 isFirstPass = isFirstPass,
                 isSeascape = isSeascape,
                 hotseatProfile = hotseatProfile,
+                grid = grid,
             )
 
         // Check to see if the icons fit within the available height.
@@ -774,6 +843,7 @@ object WorkspaceProfileNonResponsiveFactory {
                     isFirstPass = isFirstPass,
                     isSeascape = isSeascape,
                     hotseatProfile = hotseatProfile,
+                    grid = grid,
                 )
             extraHeight =
                 max(0, (maxHeight - workspaceProfile.cellLayoutHeightSpecification)).toFloat()
@@ -796,6 +866,7 @@ object WorkspaceProfileNonResponsiveFactory {
             deviceProperties,
             res,
             inv,
+            grid,
         )
     }
 

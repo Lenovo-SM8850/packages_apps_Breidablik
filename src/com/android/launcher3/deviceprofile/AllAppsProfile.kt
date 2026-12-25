@@ -67,25 +67,25 @@ data class AllAppsProfile(
     companion object Factory {
 
         private fun shouldUseDynamicPhoneAllAppsIconSize(
-            inv: InvariantDeviceProfile,
+            grid: WorkspaceGrid,
             deviceProperties: DeviceProperties,
         ): Boolean {
             return deviceProperties.isPhone &&
                 !deviceProperties.isLandscape &&
                 !deviceProperties.deviceConfiguration.isExternalDisplay &&
                 !deviceProperties.isTwoPanels &&
-                inv.numColumns == 4 &&
-                inv.numRows == 5
+                grid.numColumns == 4 &&
+                grid.numRows == 5
         }
 
         private fun getDynamicPhoneAllAppsIconSizePx(
             context: Context,
             res: Resources,
-            inv: InvariantDeviceProfile,
             deviceProperties: DeviceProperties,
             allAppsColumns: Int,
+            grid: WorkspaceGrid,
         ): Int {
-            if (!shouldUseDynamicPhoneAllAppsIconSize(inv, deviceProperties)) {
+            if (!shouldUseDynamicPhoneAllAppsIconSize(grid, deviceProperties)) {
                 return 0
             }
 
@@ -259,15 +259,16 @@ data class AllAppsProfile(
             context: Context,
             allAppsTopPadding: Int,
             workspaceProfile: WorkspaceProfile,
+            grid: WorkspaceGrid,
         ): AllAppsProfile {
             val allAppsBorderSpacePx = calculateAllAppsBorderSpacePx(inv, metric, typeIndex, scale)
             val allAppsIconSizePx =
                 getDynamicPhoneAllAppsIconSizePx(
                     context = context,
                     res = res,
-                    inv = inv,
                     deviceProperties = deviceProperties,
                     allAppsColumns = inv.numAllAppsColumns,
+                    grid = grid,
                 ).takeIf { it > 0 } ?: max(1, pxFromDp(inv.allAppsIconSize[typeIndex], metric, scale))
             val allAppsIconDrawablePaddingPx =
                 res.getDimensionPixelSize(R.dimen.all_apps_icon_drawable_padding)
@@ -459,6 +460,7 @@ data class AllAppsProfile(
             context: Context,
             allAppsTopPadding: Int,
             displayOptionSpec: DisplayOptionSpec,
+            grid: WorkspaceGrid,
         ) =
             when {
                 isScalableGrid -> {
@@ -487,6 +489,7 @@ data class AllAppsProfile(
                         allAppsTopPadding = allAppsTopPadding,
                         workspaceProfile = workspaceProfile,
                         displayOptionSpec = displayOptionSpec,
+                        grid = grid,
                     )
                 }
             }

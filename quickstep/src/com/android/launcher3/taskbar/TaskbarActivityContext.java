@@ -371,8 +371,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mTaskbarSpecsEvaluator = new TaskbarSpecsEvaluator(
                 this,
                 mTaskbarFeatureEvaluator,
-                mDeviceProfile.inv.numRows,
-                mDeviceProfile.inv.numColumns);
+                mDeviceProfile.inv.baseNumRows,
+                mDeviceProfile.inv.baseNumColumns);
 
         mImeDrawsImeNavBar = getBoolByName(IME_DRAWS_IME_NAV_BAR_RES_NAME, getResources(), false)
                 && isPrimaryDisplay()
