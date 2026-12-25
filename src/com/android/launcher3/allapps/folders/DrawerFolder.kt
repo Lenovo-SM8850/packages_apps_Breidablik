@@ -110,7 +110,6 @@ object FolderJson {
                 require(tokens.nextClean() == '\u0000' && root.get("format") == 1)
                 val entries = root.getJSONArray("folders")
                 val ids = mutableSetOf<String>()
-                val seen = mutableSetOf<FolderApp>()
                 buildList<DrawerFolder> {
                         for (i in 0 until entries.length()) {
                             val entry = entries.optJSONObject(i) ?: continue
@@ -126,7 +125,7 @@ object FolderJson {
                             if (category != null && id != DrawerFolder.automaticId(category, work))
                                 continue
                             val items = entry.optJSONArray("apps") ?: continue
-                            val apps = decodeApps(items, work).filter(seen::add)
+                            val apps = decodeApps(items, work).distinct()
                             if (apps.size != items.length()) onSkipped()
                             val removed = entry.optJSONArray("excluded")
                             val excluded = removed?.let { decodeApps(it, work) }.orEmpty()

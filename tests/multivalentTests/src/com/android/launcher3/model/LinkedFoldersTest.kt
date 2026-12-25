@@ -294,6 +294,22 @@ class LinkedFoldersTest : AbstractWorkspaceModelTest() {
     }
 
     @Test
+    fun appsInOtherListFoldersStay() {
+        createFolder("auto:game", item("game.a"), item("game.b"))
+        val shared = app("game.a")
+        val added = app("tool.x")
+        apps.data.addAll(listOf(shared, app("game.b"), added))
+        update()
+
+        store.addApp("auto:game", ComponentKey(added.componentName!!, me))
+        store.create(ComponentKey(shared.componentName!!, me))
+        store.create(ComponentKey(added.componentName!!, me))
+        runTasks()
+
+        assertThat(contents()).containsExactly("game.a", "game.b", "tool.x").inOrder()
+    }
+
+    @Test
     fun nothingIsWrittenWhenEqual() {
         createFolder("auto:game", item("game.a"), item("game.b"))
         apps.data.addAll(listOf(app("game.b"), app("game.a")))

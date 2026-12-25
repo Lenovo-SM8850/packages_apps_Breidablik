@@ -17,13 +17,13 @@ import java.util.function.Consumer
 interface FolderApps {
 
     /**
-     * An app to choose. [ticked] tells whether the folder holds it, [otherFolder] names another app
-     * list folder that does. A [paused] app is never removed.
+     * An app to choose. [ticked] tells whether the folder holds it, [otherFolders] names the other
+     * app list folders that do. A [paused] app is never removed.
      */
     data class Row(
         val app: AppInfo,
         val ticked: Boolean,
-        val otherFolder: String?,
+        val otherFolders: List<String>,
         val paused: Boolean,
     )
 

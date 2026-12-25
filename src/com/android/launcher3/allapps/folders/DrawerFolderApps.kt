@@ -63,14 +63,15 @@ class DrawerFolderApps(
             if (linked) store.resolveAutomatic(folderId, all)
             else resolved.find { it.folder.id == folderId }
         val inFolder = shown?.apps?.map { it.key }.orEmpty()
-        val others =
-            resolved
-                .filter { it.folder.id != folderId }
-                .flatMap { other -> other.apps.map { it.key to other.folder.title } }
-                .toMap()
+        val others = mutableMapOf<ComponentKey, MutableList<String>>()
+        for (other in resolved) {
+            val name = other.folder.title
+            if (other.folder.id == folderId || name.isNullOrBlank()) continue
+            other.apps.forEach { others.getOrPut(it.key) { mutableListOf() }.add(name) }
+        }
         val ofKind = all.filter { userInfo(it.user).isWork == folder.work }
         return folderRows(ofKind, inFolder, order) { app, ticked ->
-            FolderApps.Row(app, ticked, others[app.key], isPaused(app, userInfo))
+            FolderApps.Row(app, ticked, others[app.key].orEmpty(), isPaused(app, userInfo))
         }
     }
 

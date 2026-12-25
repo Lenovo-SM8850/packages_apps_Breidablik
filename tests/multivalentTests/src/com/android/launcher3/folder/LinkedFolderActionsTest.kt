@@ -115,6 +115,15 @@ class LinkedFolderActionsTest {
     }
 
     @Test
+    fun drop_leavesTheOtherFoldersOfTheApp() {
+        val other = checkNotNull(store.create(mail.componentKey!!))
+        LinkedFolderActions.drop(launcher, folder, mail)
+        assertThat(store.folders.map { it.id }).containsExactly(other.id, source).inOrder()
+        assertThat(store.folders.first()).isEqualTo(other)
+        assertThat(added()).containsExactly(mail.componentName, mail.componentName)
+    }
+
+    @Test
     fun removeApp_changesTheSourceOnlyWhenTheDeletionIsWritten() {
         store.addApp(source, mail.componentKey!!)
         val item = homeItem(mail, 7, folder.id)

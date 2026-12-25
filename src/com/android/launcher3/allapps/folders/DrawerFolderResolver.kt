@@ -4,7 +4,6 @@
 
 package com.android.launcher3.allapps.folders
 
-import android.os.UserHandle
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.LabelComparator
@@ -39,7 +38,6 @@ class UserLookup(private val profiles: List<UserIconInfo>) {
 
     internal fun normalize(folders: List<DrawerFolder>, afterRestore: Boolean): List<DrawerFolder> {
         val replacement = work.singleOrNull()?.takeIf { afterRestore }
-        val seen = mutableSetOf<FolderApp>()
         fun relink(stored: FolderApp) =
             if (
                 replacement != null &&
@@ -50,13 +48,29 @@ class UserLookup(private val profiles: List<UserIconInfo>) {
             } else stored
         return folders.mapNotNull { folder ->
             // A fallback profile can stand in for several temporarily absent users.
-            val apps = folder.apps.map(::relink).filter(seen::add)
+            val apps = folder.apps.map(::relink).distinct()
             val excluded = folder.excluded.map(::relink).distinct()
             folder.copy(apps = apps, excluded = excluded).takeIf { it.isKept }
         }
     }
 }
 
+/** The apps there are now. */
+internal class InstalledApps(val all: List<AppInfo>) {
+    private val byKey =
+        all.mapNotNull { app -> app.componentName?.let { ComponentKey(it, app.user) to app } }
+            .toMap()
+    private val byPackage =
+        byKey.entries.groupBy({ it.key.componentName.packageName to it.key.user }, { it.value })
+
+    operator fun get(key: ComponentKey): AppInfo? = byKey[key]
+
+    /** The app of [key] or, if its activity was renamed, the only one of its package. */
+    fun find(key: ComponentKey): AppInfo? =
+        byKey[key] ?: byPackage[key.componentName.packageName to key.user]?.singleOrNull()
+}
+
+/** An app can be in several folders. The loose apps are those in none of the shown folders. */
 object DrawerFolderResolver {
     class Resolved(val folder: DrawerFolder, val apps: List<AppInfo>)
 
@@ -72,7 +86,7 @@ object DrawerFolderResolver {
         fun resolved() = Resolved(folder, sorted + added)
     }
 
-    /** Without [categories] there are no automatic folders, and their entries claim no app. */
+    /** Without [categories] there are no automatic folders, and their entries hold no app. */
     @JvmStatic
     fun resolve(
         folders: List<DrawerFolder>,
@@ -80,45 +94,31 @@ object DrawerFolderResolver {
         users: UserLookup,
         categories: CategorySource? = null,
     ): Result {
-        val used = if (categories == null) folders.filter { it.category == null } else folders
-        return result(used, apps, matches(used, apps, users), users, categories)
-    }
-
-    /** User folders claim their apps first, then added apps, then categories take the rest. */
-    internal fun result(
-        folders: List<DrawerFolder>,
-        apps: List<AppInfo>,
-        matches: MutableMap<FolderApp, AppInfo>,
-        users: UserLookup,
-        categories: CategorySource?,
-    ): Result {
-        val assigned = matches.values.toMutableSet()
+        val installed = InstalledApps(apps)
         val comparator = LabelComparator()
-        val resolved =
+        val own =
             folders
                 .filter { it.category == null }
-                .mapNotNull { folder ->
-                    val contents = folder.apps.mapNotNull { matches.remove(it) }
-                    if (contents.isEmpty()) null else Resolved(folder, contents)
-                }
+                .map { Resolved(it, stored(it, installed, users)) }
+                .filter { it.apps.isNotEmpty() }
                 .sortedWith { a, b ->
                     comparator.compare(a.folder.title.orEmpty(), b.folder.title.orEmpty())
                 }
-        if (categories == null) return Result(resolved, apps.filterNot { it in assigned })
-        val rest = apps.filterNot { it in assigned }
         val automatic =
-            automatic(folders, apps, rest, matches, users, categories)
-                // One app of a category alone stays loose, unless the user took the others out:
-                // they
-                // could not be put back without the folder.
-                .filter {
-                    it.added.isNotEmpty() ||
-                        it.sorted.size >= 2 ||
-                        (it.sorted.isNotEmpty() && it.folder.excluded.isNotEmpty())
-                }
-                .map { it.resolved() }
-        automatic.forEach { assigned.addAll(it.apps) }
-        return Result(resolved + automatic, apps.filterNot { it in assigned })
+            if (categories == null) emptyList()
+            else
+                automatic(folders, installed, users, categories)
+                    // One app of a category alone makes no folder, unless the user took the others
+                    // out: they could not be put back without the folder.
+                    .filter {
+                        it.added.isNotEmpty() ||
+                            it.sorted.size >= 2 ||
+                            (it.sorted.isNotEmpty() && it.folder.excluded.isNotEmpty())
+                    }
+                    .map { it.resolved() }
+        val shown = own + automatic
+        val held = shown.flatMap { it.apps }.toSet()
+        return Result(shown, apps.filterNot { it in held })
     }
 
     /**
@@ -134,10 +134,7 @@ object DrawerFolderResolver {
     ): Resolved? {
         val entry = folders.find { it.id == id } ?: DrawerFolder.unchanged(id) ?: return null
         val category = entry.category ?: return null
-        val matches = matches(folders, apps, users)
-        val assigned = matches.values.toSet()
-        val rest = apps.filterNot { it in assigned }
-        return automatic(folders, apps, rest, matches, users, categories)
+        return automatic(folders, InstalledApps(apps), users, categories)
             .find { it.folder.id == id }
             ?.resolved() ?: Resolved(titled(entry, categories.label(category)), emptyList())
     }
@@ -147,18 +144,15 @@ object DrawerFolderResolver {
 
     private fun automatic(
         folders: List<DrawerFolder>,
-        apps: List<AppInfo>,
-        rest: List<AppInfo>,
-        matches: MutableMap<FolderApp, AppInfo>,
+        installed: InstalledApps,
         users: UserLookup,
         categories: CategorySource,
     ): List<Automatic> {
         val entries = folders.filter { it.category != null }.associateBy { it.id }
-        val excluded = excluded(folders, apps, users)
         val sorted = mutableMapOf<String, List<AppInfo>>()
         val found = mutableMapOf<String, DrawerFolder>()
         // Work apps have folders of their own. Apps of other profiles have none.
-        rest
+        installed.all
             .mapNotNull { info ->
                 val key = info.componentName?.let { ComponentKey(it, info.user) }
                 key?.let(users::app)?.let { (it.type == UserType.WORK) to info }
@@ -167,81 +161,34 @@ object DrawerFolderResolver {
             .forEach { (work, kind) ->
                 categories.sort(kind).forEach { (category, members) ->
                     val id = DrawerFolder.automaticId(category, work)
-                    val entry = entries[id] ?: requireNotNull(DrawerFolder.unchanged(id))
-                    val removed = entry.excluded.mapNotNull { excluded[it] }.toSet()
-                    found[id] = entry
-                    sorted[id] =
-                        members.filterNot {
-                            ComponentKey(requireNotNull(it.componentName), it.user) in removed
-                        }
+                    found[id] = entries[id] ?: requireNotNull(DrawerFolder.unchanged(id))
+                    sorted[id] = members
                 }
             }
         return (entries + found)
             .values
             .map { entry ->
                 val label = categories.label(requireNotNull(entry.category))
-                val added = entry.apps.mapNotNull { matches.remove(it) }
-                Automatic(titled(entry, label), label, sorted[entry.id].orEmpty(), added)
+                val added = stored(entry, installed, users)
+                val removed =
+                    entry.excluded.mapNotNull { app -> users.key(app)?.let(installed::find) }
+                val left = sorted[entry.id].orEmpty() - (added + removed).toSet()
+                Automatic(titled(entry, label), label, left, added)
             }
             .sortedWith(compareBy<Automatic> { it.label }.thenBy { it.folder.work })
     }
 
-    private fun byKey(apps: List<AppInfo>): Map<ComponentKey, AppInfo> =
-        apps
-            .mapNotNull { app -> app.componentName?.let { ComponentKey(it, app.user) to app } }
-            .toMap()
-
-    private fun packages(
-        keys: Set<ComponentKey>
-    ): Map<Pair<String, UserHandle>, List<ComponentKey>> =
-        keys.groupBy { it.componentName.packageName to it.user }
-
-    /** Where the apps taken out of automatic folders are now, following renamed activities. */
-    internal fun excluded(
-        folders: List<DrawerFolder>,
-        apps: List<AppInfo>,
+    /** The apps in [DrawerFolder.apps], each once, even if several entries stand for it. */
+    private fun stored(
+        folder: DrawerFolder,
+        installed: InstalledApps,
         users: UserLookup,
-    ): Map<FolderApp, ComponentKey> {
-        val stored = folders.flatMap { it.excluded }
-        if (stored.isEmpty()) return emptyMap()
-        val byKey = byKey(apps)
-        val packages = packages(byKey.keys)
-        return stored
-            .mapNotNull { app ->
-                val key = users.key(app) ?: return@mapNotNull null
-                val now =
-                    if (key in byKey) key
-                    else {
-                        packages[app.component.packageName to key.user]?.singleOrNull() ?: key
-                    }
-                app to now
-            }
-            .toMap()
-    }
-
-    internal fun matches(
-        folders: List<DrawerFolder>,
-        apps: List<AppInfo>,
-        users: UserLookup,
-    ): MutableMap<FolderApp, AppInfo> {
-        val byKey = byKey(apps)
-        val packages = packages(byKey.keys)
-        val matches = mutableMapOf<FolderApp, AppInfo>()
-        val claimed = mutableSetOf<ComponentKey>()
-        val stored =
-            folders
-                .sortedBy { it.category != null }
-                .flatMap { it.apps }
-                .associateWith { users.key(it) }
-        // Reserve exact matches across all folders before trying renamed activities.
-        for ((app, key) in stored) {
-            if (key != null && key in byKey && claimed.add(key)) matches[app] = byKey.getValue(key)
-        }
-        for ((app, key) in stored) {
-            if (key == null || key in byKey) continue
-            val only = packages[app.component.packageName to key.user]?.singleOrNull() ?: continue
-            if (claimed.add(only)) matches[app] = byKey.getValue(only)
-        }
-        return matches
+    ): List<AppInfo> {
+        val keys = folder.apps.mapNotNull(users::key)
+        val exact = keys.mapNotNull { installed[it] }.toSet()
+        // An exact match sets the place of the app, not the old name of its activity.
+        return keys
+            .mapNotNull { key -> installed[key] ?: installed.find(key)?.takeIf { it !in exact } }
+            .distinct()
     }
 }

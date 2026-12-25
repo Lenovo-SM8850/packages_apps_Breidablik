@@ -6,6 +6,7 @@ package com.android.launcher3.folder
 
 import android.content.Context
 import android.graphics.Color
+import android.icu.text.ListFormatter
 import android.os.Bundle
 import android.os.UserHandle
 import android.text.Editable
@@ -404,7 +405,7 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
     private inner class RowHolder(view: View) : RecyclerView.ViewHolder(view) {
         private val icon: ImageView = view.requireViewById(R.id.folder_apps_row_icon)
         private val name: TextView = view.requireViewById(R.id.folder_apps_row_name)
-        private val otherFolder: TextView = view.requireViewById(R.id.folder_apps_row_folder)
+        private val otherFolders: TextView = view.requireViewById(R.id.folder_apps_row_folder)
         private val check: CheckBox = view.requireViewById(R.id.folder_apps_row_check)
 
         init {
@@ -430,14 +431,17 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         }
 
         fun bind(row: FolderApps.Row) {
-            val folder =
-                row.otherFolder
-                    ?.takeUnless { it.isBlank() }
+            val folders =
+                row.otherFolders
+                    .takeUnless { it.isEmpty() }
+                    ?.let {
+                        ListFormatter.getInstance(resources.configuration.locales[0]).format(it)
+                    }
                     ?.let { context.getString(R.string.folder_apps_in_folder, it) }
             icon.setImageDrawable(row.app.newIcon(context))
             name.text = row.app.title
-            otherFolder.text = folder
-            otherFolder.visibility = if (folder == null) GONE else VISIBLE
+            otherFolders.text = folders
+            otherFolders.visibility = if (folders == null) GONE else VISIBLE
             check.isChecked = state.isTicked(row)
             check.jumpDrawablesToCurrentState()
 
@@ -445,12 +449,12 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
             check.isEnabled = !row.paused
             val alpha = if (row.paused) DISABLED_ALPHA else 1f
             name.alpha = alpha
-            otherFolder.alpha = alpha
+            otherFolders.alpha = alpha
             // The description of an app tells work apps and clones apart.
             itemView.contentDescription =
                 listOfNotNull(
                         row.app.contentDescription?.takeUnless { it.isEmpty() } ?: row.app.title,
-                        folder,
+                        folders,
                     )
                     .joinToString(", ")
         }

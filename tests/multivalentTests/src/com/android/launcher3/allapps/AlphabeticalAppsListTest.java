@@ -426,26 +426,27 @@ public class AlphabeticalAppsListTest {
     }
 
     @Test
-    public void categories_categoryLeftWithOneApp_becomesALooseApp() {
+    public void categories_categoryWithOneApp_isALooseAppUnlessInAUserFolder() {
         DrawerFolderStore store = createFolderStore(true /* categories */);
         AppInfo[] apps = createFolderApps();
-        store.create(keyOf(apps[0]));
+        apps = new AppInfo[]{apps[0], apps[2]};
 
+        assertViewTypes(createList(store, true, apps).getAdapterItems(),
+                VIEW_TYPE_ICON, VIEW_TYPE_ICON, VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
+
+        store.create(keyOf(apps[0]));
         List<BaseAllAppsAdapter.AdapterItem> items =
                 createList(store, true, apps).getAdapterItems();
-
-        assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON, VIEW_TYPE_ICON,
+        assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON,
                 VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
         assertFalse(((DrawerFolderInfo) items.get(0).folderInfo).isAutomatic());
         assertEquals(apps[1], items.get(1).itemInfo);
     }
 
     @Test
-    public void categories_appInAUserFolder_isInNoCategoryFolder() {
+    public void categories_appInAUserFolder_isInItsCategoryFolderToo() {
         DrawerFolderStore store = createFolderStore(true /* categories */);
         AppInfo[] apps = createFolderApps();
-        apps = Stream.concat(Arrays.stream(apps),
-                Stream.of(createFolderApp("com.google.dfold.d", "D"))).toArray(AppInfo[]::new);
         store.create(keyOf(apps[0]));
 
         List<BaseAllAppsAdapter.AdapterItem> items =
@@ -454,7 +455,10 @@ public class AlphabeticalAppsListTest {
         assertViewTypes(items, VIEW_TYPE_FOLDER, VIEW_TYPE_FOLDER, VIEW_TYPE_ICON,
                 VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO);
         assertEquals(List.of("A"), folderApps(items.get(0)));
-        assertEquals(List.of("B", "D"), folderApps(items.get(1)));
+        assertEquals(List.of("A", "B"), folderApps(items.get(1)));
+        assertNotSame(items.get(0).folderInfo.getContents().get(0),
+                items.get(1).folderInfo.getContents().get(0));
+        assertEquals(apps[2], items.get(2).itemInfo);
     }
 
     @Test

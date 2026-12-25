@@ -111,23 +111,24 @@ class DrawerFolderAppsTest {
         store.folders.single { it.id == id }.apps.map { it.component.className }
 
     @Test
-    fun rows_ownKindOnly_withNameOfOtherFolder() {
+    fun rows_ownKindOnly_withNamesOfOtherFolders() {
         listOf("A", "B", "C", "D").forEach { app(it) }
         app("W", work)
         app("V", work)
         app("P", privateUser)
         val games = folder("Games", key("C"), key("A"))
-        folder("Tools", key("B"))
+        folder("Tools", key("B"), key("A"))
+        folder("More", key("B"))
         val office = folder("Office", key("W", work))
 
         val rows = appsOf(games).rows()
 
-        assertThat(rows.map { Triple(it.app.title.toString(), it.ticked, it.otherFolder) })
+        assertThat(rows.map { Triple(it.app.title.toString(), it.ticked, it.otherFolders) })
             .containsExactly(
-                Triple("C", true, null),
-                Triple("A", true, null),
-                Triple("B", false, "Tools"),
-                Triple("D", false, null),
+                Triple("C", true, emptyList<String>()),
+                Triple("A", true, listOf("Tools")),
+                Triple("B", false, listOf("More", "Tools")),
+                Triple("D", false, emptyList<String>()),
             )
             .inOrder()
         assertThat(appsOf(office).rows().map { it.app.title.toString() to it.ticked })
@@ -141,7 +142,7 @@ class DrawerFolderAppsTest {
         val id = folder("Games", key("A"), key("B"))
         val atOpen = ticked(id)
         store.addApp(id, key("C"))
-        store.removeApp(key("B"))
+        store.removeApp(id, key("B"))
         drain()
 
         val result = apply(id, atOpen, listOf(key("B"), key("D")))

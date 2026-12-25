@@ -16,7 +16,9 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDI
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.allapps.AppDrawerStyle
+import com.android.launcher3.folder.Folder
 import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.LauncherMultivalentJUnit
 import com.android.launcher3.util.TestActivityContext
@@ -30,6 +32,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 
 /** Where the folder entries of the app menu are offered, and the folders they list. */
@@ -92,8 +95,13 @@ class AddToFolderShortcutTest {
     private fun canAdd(app: AppInfo) =
         AddToFolderShortcut.create(context, app, mock<View>(), store) != null
 
-    private fun canRemove(app: AppInfo) =
-        RemoveFromFolderShortcut.create(context, app, mock<View>(), store) != null
+    private fun canRemove(app: AppInfo, icon: View = mock<View>()) =
+        RemoveFromFolderShortcut.create(context, app, icon, store) != null
+
+    private fun iconIn(folder: DrawerFolder): View {
+        val view = mock<Folder> { on { info } doReturn DrawerFolderInfo(folder, store) }
+        return mock<View> { on { parent } doReturn view }
+    }
 
     @Test
     fun offeredInAppListAndPredictedRow() {
@@ -115,6 +123,25 @@ class AddToFolderShortcutTest {
         }
         assertThat(canRemove(app("B"))).isFalse()
         assertThat(canRemove(app("A", clone))).isFalse()
+    }
+
+    @Test
+    fun removalActsOnTheOpenFolder_outsideItNeedsASingleFolder() {
+        val app = app("A")
+        val first = checkNotNull(store.create(key(app)))
+        val second = checkNotNull(store.create(key(app)))
+        val third = checkNotNull(store.create(key(app("B"))))
+        assertThat(canRemove(app)).isFalse()
+        assertThat(canRemove(app, iconIn(third))).isFalse()
+        assertThat(canRemove(app, iconIn(first))).isTrue()
+
+        store.addApp(second.id, key(app("B")))
+        val shortcut = RemoveFromFolderShortcut.create(context, app, iconIn(second), store)
+        checkNotNull(shortcut).onClick(mock<View>())
+        assertThat(store.foldersOf(key(app))).containsExactly(first)
+        assertThat(store.foldersOf(key(app("B"))).map { it.id })
+            .containsExactly(second.id, third.id)
+        assertThat(canRemove(app)).isTrue()
     }
 
     @Test

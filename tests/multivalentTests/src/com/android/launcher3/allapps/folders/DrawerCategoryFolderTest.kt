@@ -133,19 +133,44 @@ class DrawerCategoryFolderTest {
     }
 
     @Test
-    fun userFoldersClaimFirst_thenAddedApps_thenCategories() {
+    fun categoryFolderKeepsAppsThatAreInOtherFolders() {
         val store = newStore()
         store.resolve(apps)
         store.addApp(tools, keyOf(a))
         assertThat(store.contents(tools)).containsExactly(d, a).inOrder()
-        // One automatic app is left and nothing is added.
+        assertThat(store.contents(games)).containsExactly(a, b, c).inOrder()
         val user = checkNotNull(store.create(keyOf(b)))
         val result = store.resolve(apps)
-        assertThat(result.folders.map { it.folder.id }).containsExactly(user.id, tools).inOrder()
-        assertThat(result.loose).containsExactly(c)
+        assertThat(result.folders.map { it.folder.id })
+            .containsExactly(user.id, games, tools)
+            .inOrder()
+        assertThat(result.loose).isEmpty()
+        assertThat(store.contents(games)).containsExactly(a, b, c).inOrder()
         store.addApp(user.id, keyOf(a))
-        assertThat(store.folders.map { it.id }).containsExactly(user.id)
-        assertThat(store.folderOf(keyOf(a))?.id).isEqualTo(user.id)
+        assertThat(store.folders.map { it.id }).containsExactly(tools, user.id).inOrder()
+        assertThat(store.foldersOf(keyOf(a)).map { it.id }).containsExactly(tools, user.id, games)
+        assertThat(store.foldersOf(keyOf(c)).map { it.title }).containsExactly("en game")
+    }
+
+    @Test
+    fun removalChangesOnlyTheFolderMeant() {
+        val store = newStore()
+        store.resolve(apps)
+        store.addApp(tools, keyOf(a))
+        val user = checkNotNull(store.create(keyOf(a)))
+        assertThat(store.removeApp(games, keyOf(a))).isNull()
+        assertThat(store.contents(games)).containsExactly(b, c).inOrder()
+        assertThat(store.contents(tools)).containsExactly(d, a).inOrder()
+        assertThat(store.contents(user.id)).containsExactly(a)
+
+        assertThat(store.removeApp(tools, keyOf(a))).isNull()
+        // One app of the category is left in it, which makes no folder.
+        assertThat(store.contents(tools)).isNull()
+        assertThat(store.contents(user.id)).containsExactly(a)
+        assertThat(store.foldersOf(keyOf(a)).map { it.id }).containsExactly(user.id)
+
+        assertThat(store.removeApp(user.id, keyOf(a))?.folder?.id).isEqualTo(user.id)
+        assertThat(store.resolve(apps).loose).containsExactly(a, d).inOrder()
     }
 
     @Test
@@ -153,6 +178,10 @@ class DrawerCategoryFolderTest {
         val store = newStore()
         assertThat(store.contents(tools)).isNull()
         assertThat(store.resolve(apps).loose).containsExactly(d)
+        val user = checkNotNull(store.create(keyOf(d)))
+        assertThat(store.contents(tools)).isNull()
+        assertThat(store.resolve(apps).loose).isEmpty()
+        store.remove(user.id)
         store.addApp(tools, keyOf(a))
         assertThat(store.contents(tools)).containsExactly(d, a).inOrder()
     }
@@ -161,11 +190,11 @@ class DrawerCategoryFolderTest {
     fun excludedAppAddedBack_leavesNoEntry() {
         val store = newStore()
         store.resolve(apps)
-        assertThat(store.removeApp(keyOf(a))).isNull()
+        assertThat(store.removeApp(games, keyOf(a))).isNull()
         assertThat(store.folders.single().excluded.map { it.component })
             .containsExactly(a.componentName)
         assertThat(store.contents(games)).containsExactly(b, c)
-        assertThat(store.folderOf(keyOf(a))).isNull()
+        assertThat(store.foldersOf(keyOf(a))).isEmpty()
         store.addApp(games, keyOf(a))
         assertThat(store.folders).isEmpty()
         assertThat(store.contents(games)).containsExactly(a, b, c)
@@ -180,8 +209,20 @@ class DrawerCategoryFolderTest {
         assertThat(store.contents(games)).containsExactly(a, b, c, d).inOrder()
         val e = app("game.e")
         assertThat(store.contents(games, apps + e)).containsExactly(a, b, c, e, d)
-        assertThat(store.removeApp(keyOf(d))).isNull()
+        assertThat(store.removeApp(games, keyOf(d))).isNull()
         assertThat(store.folders).isEmpty()
+    }
+
+    @Test
+    fun addedAppThatJoinsTheCategory_isShownOnce_andCanBeRemoved() {
+        val store = newStore()
+        store.resolve(apps)
+        store.addApp(games, keyOf(d))
+        overrides["tool.d"] = "game"
+        assertThat(store.contents(games)).containsExactly(a, b, c, d).inOrder()
+        assertThat(store.foldersOf(keyOf(d)).map { it.id }).containsExactly(games)
+        assertThat(store.removeApp(games, keyOf(d))).isNull()
+        assertThat(store.contents(games)).containsExactly(a, b, c).inOrder()
     }
 
     @Test
@@ -229,10 +270,10 @@ class DrawerCategoryFolderTest {
         val result = store.resolve(apps)
         assertThat(result.folders).isEmpty()
         assertThat(result.loose).containsExactlyElementsIn(apps)
-        assertThat(store.folderOf(keyOf(a))).isNull()
-        assertThat(store.folderOf(keyOf(d))).isNull()
+        assertThat(store.foldersOf(keyOf(a))).isEmpty()
+        assertThat(store.foldersOf(keyOf(d))).isEmpty()
         assertThat(store.resolveAutomatic(games, apps)?.apps).containsExactly(a, b, c, d)
-        assertThat(store.resolveAutomatic(tools, apps)?.apps).isEmpty()
+        assertThat(store.resolveAutomatic(tools, apps)?.apps).containsExactly(d)
         assertThat(store.resolveAutomatic("user", apps)).isNull()
         assertThat(prefs.getString(key, null)).isEqualTo(stored)
     }
@@ -272,16 +313,26 @@ class DrawerCategoryFolderTest {
                 { true },
             )
         store.addApp(tools, keyOf(a))
+        val user = checkNotNull(store.create(keyOf(a)))
+        store.rename(user.id, "Mine", true)
         assertThat(sheet.title).isEqualTo("en game")
         val rows = sheet.rows()
-        assertThat(rows.filter { it.ticked }.map { it.app }).containsExactly(b, c).inOrder()
-        assertThat(rows.single { it.app === a }.otherFolder).isEqualTo("en tool")
+        assertThat(rows.filter { it.ticked }.map { it.app }).containsExactly(a, b, c).inOrder()
+        assertThat(rows.single { it.app === a }.otherFolders)
+            .containsExactly("Mine", "en tool")
+            .inOrder()
+        assertThat(rows.single { it.app === b }.otherFolders).isEmpty()
+        assertThat(rows.single { it.app === d }.otherFolders).containsExactly("en tool")
 
         var result: FolderApps.Result? = null
-        sheet.apply(setOf(keyOf(b), keyOf(c)), listOf(keyOf(c), keyOf(d), keyOf(a))) { result = it }
+        sheet.apply(setOf(keyOf(a), keyOf(b), keyOf(c)), listOf(keyOf(a), keyOf(c), keyOf(d))) {
+            result = it
+        }
         assertThat(checkNotNull(result)).isEqualTo(FolderApps.Result.Updated)
         assertThat(store.contents(games)).containsExactly(a, c, d).inOrder()
-        val entry = store.folders.single()
+        assertThat(store.contents(tools)).containsExactly(d, a).inOrder()
+        assertThat(store.contents(user.id)).containsExactly(a)
+        val entry = store.folders.single { it.id == games }
         assertThat(entry.apps.map { it.component }).containsExactly(d.componentName)
         assertThat(entry.excluded.map { it.component }).containsExactly(b.componentName)
 
@@ -359,11 +410,11 @@ class DrawerCategoryFolderTest {
     fun removingAnAddedAppKeepsTheOtherChanges() {
         val store = newStore()
         store.resolve(apps)
-        assertThat(store.removeApp(keyOf(a))).isNull()
+        assertThat(store.removeApp(games, keyOf(a))).isNull()
         store.resolve(apps)
         store.addApp(games, keyOf(d))
         store.resolve(apps)
-        assertThat(store.removeApp(keyOf(d))).isNull()
+        assertThat(store.removeApp(games, keyOf(d))).isNull()
         assertThat(store.folders.single().apps).isEmpty()
     }
 }

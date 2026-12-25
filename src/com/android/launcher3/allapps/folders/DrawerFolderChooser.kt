@@ -57,11 +57,11 @@ internal class DrawerFolderChooser(
             )
         newFolderRow.setOnClickListener { addToFolder(mActivityContext, store, app, null) }
 
-        val currentId = store.folderOf(app)?.id
+        val holders = store.foldersOf(app).map { it.id }
         for (folder in folders) {
             val row = addRow(rows, R.drawable.ic_folder, folder.displayName(context))
-            if (folder.id == currentId) {
-                markCurrent(row)
+            if (folder.id in holders) {
+                markHolder(row)
             } else {
                 row.setOnClickListener { addToFolder(mActivityContext, store, app, folder) }
             }
@@ -94,7 +94,7 @@ internal class DrawerFolderChooser(
             bubbleText.text = label
         }
 
-    private fun markCurrent(row: DeepShortcutView) {
+    private fun markHolder(row: DeepShortcutView) {
         val size = resources.getDimensionPixelSize(R.dimen.system_shortcut_icon_size)
         val margin = resources.getDimensionPixelSize(R.dimen.popup_padding_end)
         val check =

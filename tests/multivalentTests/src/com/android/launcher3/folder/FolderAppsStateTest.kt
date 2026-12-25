@@ -31,7 +31,7 @@ class FolderAppsStateTest {
                 title = label
             },
             ticked,
-            null,
+            emptyList(),
             paused,
         )
 

@@ -8,6 +8,7 @@ import android.content.Context
 import android.util.Log
 import android.view.View
 import androidx.annotation.VisibleForTesting
+import androidx.core.view.ancestors
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.AbstractFloatingView.TYPE_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
@@ -15,6 +16,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDI
 import com.android.launcher3.R
 import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.folder.Folder
+import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.SystemShortcut
 import com.android.launcher3.popup.SystemShortcut.Factory
@@ -24,7 +26,7 @@ import com.android.launcher3.views.Snackbar
 
 private const val TAG = "AddToFolderShortcut"
 
-/** Puts an app of the app list into a folder, or moves it to another one. */
+/** Puts an app of the app list into a folder. */
 class AddToFolderShortcut
 private constructor(
     target: ActivityContext,
@@ -78,12 +80,13 @@ private constructor(
     }
 }
 
-/** Takes an app out of its folder. */
+/** Takes an app out of one folder. */
 class RemoveFromFolderShortcut
 private constructor(
     target: ActivityContext,
     itemInfo: ItemInfo,
     originalView: View,
+    private val folderId: String,
     private val app: ComponentKey,
     private val store: DrawerFolderStore,
 ) :
@@ -101,7 +104,7 @@ private constructor(
             var removed: Removed? = null
             // The folder is only returned if this was its last app.
             removed =
-                store.removeApp(app) { success ->
+                store.removeApp(folderId, app) { success ->
                     if (success) {
                         removed?.let { DrawerFolderShortcuts.showRemoved(mTarget, store, it) }
                     } else {
@@ -129,10 +132,21 @@ private constructor(
             itemInfo: ItemInfo,
             originalView: View,
             store: DrawerFolderStore,
-        ): RemoveFromFolderShortcut? =
-            groupableApp(context, itemInfo, store)
-                ?.takeIf { store.folderOf(it) != null }
-                ?.let { RemoveFromFolderShortcut(context, itemInfo, originalView, it, store) }
+        ): RemoveFromFolderShortcut? {
+            val app = groupableApp(context, itemInfo, store) ?: return null
+            val folders = store.foldersOf(app)
+            val open =
+                originalView.ancestors.firstNotNullOfOrNull {
+                    (it as? Folder)?.info as? DrawerFolderInfo
+                }
+            // Outside of a folder nothing tells which one of several is meant.
+            val folder =
+                if (open == null) folders.singleOrNull()
+                else folders.find { it.id == open.folderId }
+            return folder?.let {
+                RemoveFromFolderShortcut(context, itemInfo, originalView, it.id, app, store)
+            }
+        }
     }
 }
 
@@ -153,7 +167,7 @@ private fun groupableApp(
 internal fun DrawerFolder.displayName(context: Context): String =
     title.takeUnless { it.isNullOrBlank() } ?: context.getString(R.string.unnamed_folder)
 
-/** Moves [app] to [folder], or to a new folder if that is null, and tells its name. */
+/** Adds [app] to [folder], or to a new folder if that is null, and tells its name. */
 internal fun addToFolder(
     context: ActivityContext,
     store: DrawerFolderStore,

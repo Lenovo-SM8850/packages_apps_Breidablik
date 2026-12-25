@@ -34,7 +34,7 @@ class DrawerFolderResolverTest {
         FolderApp(ComponentName("pkg", name), serial, type)
 
     @Test
-    fun mainSerialChanged_preservesOrderAndFirstOwner() {
+    fun mainSerialChanged_preservesOrderInEveryFolder() {
         val a = app("A")
         val b = app("B")
         val c = app("C")
@@ -48,22 +48,38 @@ class DrawerFolderResolverTest {
             )
         val result = DrawerFolderResolver.resolve(folders, listOf(e, a, b, d, c), users)
         assertThat(result.folders.map { it.folder.id }).containsExactly("A", "Z").inOrder()
-        assertThat(result.folders.first().apps).containsExactly(c)
+        assertThat(result.folders.first().apps).containsExactly(a, c).inOrder()
         assertThat(result.folders.last().apps).containsExactly(b, a).inOrder()
         assertThat(result.loose).containsExactly(e, d).inOrder()
     }
 
     @Test
-    fun renamedActivity_requiresSingleCandidateAndYieldsToExactMatch() {
+    fun renamedActivity_requiresSingleCandidate_andResolvesInEveryFolder() {
         val a = app("A")
         val b = app("B")
         val old = folder("Old", stored("Gone"), stored("Gone2"))
         val exact = folder("Exact", stored("A"))
-        fun resolve(vararg folders: DrawerFolder) =
-            DrawerFolderResolver.resolve(folders.toList(), listOf(a), users).folders.single()
-        assertThat(resolve(old).apps).containsExactly(a)
-        assertThat(resolve(old, exact).folder).isEqualTo(exact)
+        val both = folder("Both", stored("Gone"), stored("A"))
+        val result = DrawerFolderResolver.resolve(listOf(old, exact, both), listOf(a), users)
+        assertThat(result.folders.map { it.folder }).containsExactly(both, exact, old).inOrder()
+        result.folders.forEach { assertThat(it.apps).containsExactly(a) }
+        assertThat(result.loose).isEmpty()
         assertThat(DrawerFolderResolver.resolve(listOf(old), listOf(a, b), users).folders).isEmpty()
+    }
+
+    @Test
+    fun renamedActivity_keepsThePlaceOfTheExactMatch() {
+        val a = app("A")
+        val other = app("Other").apply { componentName = ComponentName("other", "Other") }
+        val mixed =
+            folder(
+                "Mixed",
+                stored("Gone"),
+                FolderApp(ComponentName("other", "Other"), 1, UserType.MAIN),
+                stored("A"),
+            )
+        val result = DrawerFolderResolver.resolve(listOf(mixed), listOf(a, other), users)
+        assertThat(result.folders.single().apps).containsExactly(other, a).inOrder()
     }
 
     @Test
@@ -72,14 +88,16 @@ class DrawerFolderResolverTest {
         val b = app("B", work)
         val folders =
             listOf(
-                folder("Clone", stored("A", UserType.CLONE)),
+                // The only clone stands in for the absent one, but is one app.
+                folder("Clone", stored("A", UserType.CLONE), stored("A", UserType.CLONE, 21)),
                 folder("Work", stored("B", UserType.WORK)),
             )
         val result = DrawerFolderResolver.resolve(folders, listOf(a, b), users)
         assertThat(result.folders.single().apps).containsExactly(a)
         assertThat(result.loose).containsExactly(b)
         val two = UserLookup(listOf(clone, UserIconInfo(UserHandle.of(12), Profile.CLONED, 23)))
-        assertThat(DrawerFolderResolver.resolve(folders, listOf(a), two).folders).isEmpty()
+        val absent = folder("Absent", stored("A", UserType.CLONE))
+        assertThat(DrawerFolderResolver.resolve(listOf(absent), listOf(a), two).folders).isEmpty()
         assertThat(two.key(stored("A", UserType.CLONE, 21))?.user).isEqualTo(clone.user)
         assertThat(users.key(stored("B", UserType.WORK, 22))?.user).isEqualTo(work.user)
     }

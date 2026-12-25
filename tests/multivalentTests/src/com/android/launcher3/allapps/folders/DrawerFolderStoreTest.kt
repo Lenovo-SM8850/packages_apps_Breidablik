@@ -66,19 +66,21 @@ class DrawerFolderStoreTest {
     }
 
     @Test
-    fun roundTrip_movesAndKeepsUnseenApps_noWriteForNoChange() {
+    fun roundTrip_keepsUnseenAppsAndOtherFolders_noWriteForNoChange() {
         val store = newStore()
         val results = mutableListOf<Boolean>()
         val first = checkNotNull(store.create(a) { results.add(it) })
         val second = checkNotNull(store.create(b) { results.add(it) })
         store.addApp(first.id, c)
         store.setApps(first.id, setOf(a), listOf(b))
-        assertThat(store.folders.map { it.id }).doesNotContain(second.id)
-        assertThat(store.folders.single().apps.map { it.component })
+        assertThat(store.folders.map { it.id }).containsExactly(first.id, second.id).inOrder()
+        assertThat(store.folders.last()).isEqualTo(second)
+        assertThat(store.folders.first().apps.map { it.component })
             .containsExactly(c.componentName, b.componentName)
             .inOrder()
         assertThat(store.setApps(first.id, setOf(b), emptyList())).isNull()
-        assertThat(store.folderOf(c)?.id).isEqualTo(first.id)
+        assertThat(store.foldersOf(b)).containsExactly(second)
+        assertThat(store.foldersOf(c).map { it.id }).containsExactly(first.id)
         store.rename(first.id, "Custom", true)
         store.setColor(first.id, 2)
         model.removeFirst().run()
@@ -95,7 +97,7 @@ class DrawerFolderStoreTest {
     }
 
     @Test
-    fun undoRestoresPositionAndSkipsMovedApps() {
+    fun undoRestoresPositionAndAllApps() {
         val store = newStore()
         val first = checkNotNull(store.create(a))
         store.addApp(first.id, b)
@@ -106,11 +108,35 @@ class DrawerFolderStoreTest {
         val removed = checkNotNull(store.setApps(first.id, setOf(a, b), emptyList()))
         store.addApp(second.id, a)
         store.restore(removed)
-        assertThat(store.folders.first().apps.single().component).isEqualTo(b.componentName)
-        assertThat(store.folderOf(a)?.id).isEqualTo(second.id)
-        assertThat(store.removeApp(b)?.folder?.id).isEqualTo(first.id)
+        assertThat(store.folders.first()).isEqualTo(original.first())
+        assertThat(store.foldersOf(a).map { it.id }).containsExactly(first.id, second.id)
+        assertThat(store.removeApp(first.id, a)).isNull()
+        assertThat(store.removeApp(first.id, b)?.folder?.id).isEqualTo(first.id)
+        assertThat(store.folders.single().apps.map { it.component })
+            .containsExactly(c.componentName, a.componentName)
+            .inOrder()
         drain()
         assertThat(newStore().folders).isEqualTo(store.folders)
+    }
+
+    @Test
+    fun appInTwoFolders_isReadBack_andRemovedFromTheOneMeant() {
+        val store = newStore()
+        val first = checkNotNull(store.create(a))
+        val second = checkNotNull(store.create(a))
+        store.addApp(first.id, a)
+        assertThat(store.folders).containsExactly(first, second).inOrder()
+        drain()
+        assertThat(newStore().folders).isEqualTo(store.folders)
+        drain()
+        assertThat(device.contains(LauncherPrefs.UNREADABLE_DRAWER_FOLDERS.sharedPrefKey)).isFalse()
+
+        assertThat(store.removeApp(second.id, a)?.folder).isEqualTo(second)
+        assertThat(store.folders).containsExactly(first)
+        var result: Boolean? = null
+        assertThat(store.removeApp(first.id, b) { result = it }).isNull()
+        assertThat(result).isFalse()
+        assertThat(store.folders).containsExactly(first)
     }
 
     @Test
@@ -139,10 +165,31 @@ class DrawerFolderStoreTest {
                 user = b.user
             }
         store.resolve(listOf(renamed))
-        assertThat(store.folderOf(b)).isEqualTo(folder)
-        assertThat(store.removeApp(b)?.folder).isEqualTo(folder)
+        assertThat(store.foldersOf(b)).containsExactly(folder)
+        assertThat(store.removeApp(folder.id, b)?.folder).isEqualTo(folder)
         drain()
         assertThat(newStore().folders).isEmpty()
+    }
+
+    @Test
+    fun renamedActivityIsOneAppInEveryFolder() {
+        val store = newStore()
+        val first = checkNotNull(store.create(a))
+        val second = checkNotNull(store.create(b))
+        store.addApp(second.id, a)
+        val renamed =
+            AppInfo().apply {
+                componentName = b.componentName
+                user = b.user
+            }
+        val result = store.resolve(listOf(renamed))
+        assertThat(result.folders.map { it.folder.id }).containsExactly(first.id, second.id)
+        result.folders.forEach { assertThat(it.apps).containsExactly(renamed) }
+        assertThat(store.foldersOf(b).map { it.id }).containsExactly(first.id, second.id)
+
+        // The old name would bring the app back.
+        assertThat(store.removeApp(second.id, b)?.folder?.id).isEqualTo(second.id)
+        assertThat(store.folders).containsExactly(first)
     }
 
     @Test
@@ -177,8 +224,10 @@ class DrawerFolderStoreTest {
         profiles = profiles - other
         val restored = newStore(true)
         drain()
-        assertThat(restored.folders.map { it.id }).containsExactly("a", "known").inOrder()
-        assertThat(restored.folders.first().apps.single().serial).isEqualTo(10L)
+        assertThat(restored.folders.map { it.id }).containsExactly("a", "b", "known").inOrder()
+        assertThat(restored.folders.map { it.apps.single().serial })
+            .containsExactly(10L, 10L, 11L)
+            .inOrder()
         profiles = profiles - work + other
         assertThat(newStore().folders).isEqualTo(restored.folders)
     }

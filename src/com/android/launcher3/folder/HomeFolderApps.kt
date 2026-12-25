@@ -68,7 +68,7 @@ class HomeFolderApps(private val folderId: Int, private val home: Home) : Folder
         val apps =
             home.apps.filter { !home.userInfo(it.user).isPrivate && (it.key in held || canPin(it)) }
         return folderRows(apps, inFolder, home.order) { app, ticked ->
-            FolderApps.Row(app, ticked, null, isPaused(app, home::userInfo))
+            FolderApps.Row(app, ticked, emptyList(), isPaused(app, home::userInfo))
         }
     }
 
