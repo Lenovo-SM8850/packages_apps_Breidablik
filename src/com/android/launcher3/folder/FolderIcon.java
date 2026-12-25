@@ -278,10 +278,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
             lp.topMargin = 0;
             mFolderName.setGravity(Gravity.CENTER_HORIZONTAL);
-            mFolderName.setEllipsize(TextUtils.TruncateAt.END);
             mFolderName.setPadding(0, 0, 0, 0);
         } else {
-            mFolderName.setEllipsize(null);
             DeviceProfile grid = mActivity.getDeviceProfile();
             boolean isAllAppsFolder = mInfo.container == ItemInfo.NO_ID;
             lp.height = isAllAppsFolder
