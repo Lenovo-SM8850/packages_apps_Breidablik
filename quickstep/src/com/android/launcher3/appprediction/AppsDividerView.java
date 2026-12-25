@@ -35,6 +35,7 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.allapps.AppDrawerStyle;
 import com.android.launcher3.allapps.FloatingHeaderRow;
 import com.android.launcher3.allapps.FloatingHeaderView;
 import com.android.launcher3.util.Themes;
@@ -86,7 +87,9 @@ public class AppsDividerView extends View implements FloatingHeaderRow {
         };
 
         mStrokeColor = Themes.getAttrColor(context, R.attr.bottomSheetDragHandleColor);
-        mAllAppsLabelTextColor = context.getColor(R.color.materialColorOnSurface);
+        mAllAppsLabelTextColor = AppDrawerStyle.overridesContentColor(context)
+                ? AppDrawerStyle.getContentColor(context)
+                : context.getColor(R.color.materialColorOnSurface);
 
         mAccessibilityManager = AccessibilityManager.getInstance(context);
         setShowAllAppsLabel(!ALL_APPS_VISITED_COUNT.hasReachedMax(context));

@@ -91,7 +91,7 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
                     LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();
                 }
             }
-            if (LauncherPrefs.ALL_APPS_DARK_TEXT.getSharedPrefKey().equals(key)
+            if (LauncherPrefs.ALL_APPS_LABEL_COLOR.getSharedPrefKey().equals(key)
                     || LauncherPrefs.APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
                     || LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.getSharedPrefKey().equals(key)
                     || LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT.getSharedPrefKey().equals(key)

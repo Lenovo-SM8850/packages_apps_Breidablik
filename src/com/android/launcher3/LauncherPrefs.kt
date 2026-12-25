@@ -346,7 +346,15 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField
         val HOTSEAT_COUNT =
             backedUpItem(DeviceGridState.KEY_HOTSEAT_COUNT, -1, EncryptionType.ENCRYPTED)
-        @JvmField val ALL_APPS_DARK_TEXT = backedUpItem("pref_all_apps_dark_text", false)
+        /** Values of the settings for the color of icons and labels. */
+        const val CONTENT_COLOR_AUTO = "auto"
+        const val CONTENT_COLOR_DARK = "dark"
+        const val CONTENT_COLOR_LIGHT = "light"
+        @JvmField
+        val STATUS_BAR_ICON_COLOR =
+            backedUpItem("pref_status_bar_icon_color", CONTENT_COLOR_AUTO)
+        @JvmField
+        val ALL_APPS_LABEL_COLOR = backedUpItem("pref_all_apps_label_color", CONTENT_COLOR_AUTO)
         @JvmField val APP_DRAWER_SORT_MODE = backedUpItem("pref_app_drawer_sorting_mode", "alphabetical")
         @JvmField val APP_DRAWER_STYLE = backedUpItem("pref_app_drawer_style", "normal")
         @JvmField val DRAWER_FOLDERS = backedUpItem("pref_drawer_folders", "")

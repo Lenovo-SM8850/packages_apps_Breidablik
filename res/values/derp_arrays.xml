@@ -74,6 +74,19 @@
         <item>vertical</item>
     </string-array>
 
+    <!-- Color of status bar icons and app labels -->
+    <string-array name="content_color_entries">
+        <item>@string/content_color_auto</item>
+        <item>@string/content_color_dark</item>
+        <item>@string/content_color_light</item>
+    </string-array>
+
+    <string-array name="content_color_values" translatable="false">
+        <item>auto</item>
+        <item>dark</item>
+        <item>light</item>
+    </string-array>
+
     <!-- Home screen rotation -->
     <string-array name="home_rotation_entries">
         <item>@string/home_rotation_system</item>

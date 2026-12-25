@@ -206,7 +206,7 @@
     <string name="drawer_search_summary">Search bar on top of the app drawer</string>
 
     <!-- Dark app drawer text -->
-    <string name="all_apps_dark_text_title">Dark app labels</string>
+    <string name="all_apps_label_color_title">App labels</string>
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">App drawer style</string>
@@ -238,8 +238,10 @@
     <string name="single_page_center_summary">Center wallpaper if only using a single page</string>
 
     <!-- Dark Status Bar -->
-    <string name="perf_dark_status_bar_title">Dark status bar icons</string>
-    <string name="perf_dark_status_bar_summary">For light wallpapers</string>
+    <string name="status_bar_icon_color_title">Status bar icons</string>
+    <string name="content_color_auto">Automatic</string>
+    <string name="content_color_dark">Dark</string>
+    <string name="content_color_light">Light</string>
 
     <!-- Scroll Vibration -->
     <string name="pref_scroll_vibration_title">Scroll vibration</string>

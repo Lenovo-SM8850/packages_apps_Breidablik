@@ -24,6 +24,7 @@
 
     <!-- Dark app drawer text -->
     <color name="all_apps_label_color_dark_forced">#FF212121</color>
+    <color name="all_apps_label_color_light_forced">#FFFFFFFF</color>
 
     <!-- Light mark on a darkened wallpaper in both themes. -->
     <color name="settings_header_mark">#FFFFFFFF</color>

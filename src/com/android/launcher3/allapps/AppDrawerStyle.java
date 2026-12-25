@@ -124,14 +124,18 @@ public final class AppDrawerStyle {
      * otherwise.
      */
     public static boolean overridesContentColor(Context context) {
-        return LauncherPrefs.ALL_APPS_DARK_TEXT.get(context) || isCustomColorEnabled(context);
+        return !LauncherPrefs.CONTENT_COLOR_AUTO.equals(
+                LauncherPrefs.ALL_APPS_LABEL_COLOR.get(context)) || isCustomColorEnabled(context);
     }
 
     /** Legible label color when {@link #overridesContentColor} is true. */
     @ColorInt
     public static int getContentColor(Context context) {
-        if (LauncherPrefs.ALL_APPS_DARK_TEXT.get(context)) {
-            return context.getColor(R.color.all_apps_label_color_dark_forced);
+        switch (LauncherPrefs.ALL_APPS_LABEL_COLOR.get(context)) {
+            case LauncherPrefs.CONTENT_COLOR_DARK:
+                return context.getColor(R.color.all_apps_label_color_dark_forced);
+            case LauncherPrefs.CONTENT_COLOR_LIGHT:
+                return context.getColor(R.color.all_apps_label_color_light_forced);
         }
         if (!isCustomColorEnabled(context)) {
             return 0;
