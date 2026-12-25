@@ -98,6 +98,8 @@ constructor(
 
     /** Shows or hides everything that belongs to the small view along with the pages. */
     fun animateControls(setter: PropertySetter, show: Boolean) {
+        controlsShown = show
+        showSideMarker()
         val target = if (show) 1f else 0f
         val leave = clampToProgress(LINEAR, 0f, 0.3f)
         setter.setFloat(
@@ -119,8 +121,14 @@ constructor(
         set(value) {
             if (field == value) return
             field = value
+            showSideMarker()
             if (!value && isActive && workspace.isOnSidePage) workspace.snapToPage(0)
         }
+
+    private var controlsShown = false
+
+    private fun showSideMarker() =
+        workspace.pageIndicator.setSideMarkerVisible(controlsShown && hasSidePage)
 
     val stableMode
         get() = if (states.currentStableState == EDIT_MODE) mode else Mode.NONE

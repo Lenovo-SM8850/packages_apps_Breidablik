@@ -498,11 +498,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         super.initParentViews(parent);
         if (mPageIndicator instanceof PageIndicatorDotsWithArrows) {
             ((PageIndicatorDotsWithArrows) mPageIndicator).setOnNextArrowClickedListener(v ->
-                    snapToPage(getCurrentPage() + 1)
+                    snapToPage(getIndicatorPage() < 0 ? 0 : getCurrentPage() + 1)
             );
-            ((PageIndicatorDotsWithArrows) mPageIndicator).setOnPrevArrowClickedListener(v ->
-                    snapToPage(getCurrentPage() - 1)
-            );
+            ((PageIndicatorDotsWithArrows) mPageIndicator).setOnPrevArrowClickedListener(v -> {
+                if (getCurrentPage() == 0 && mLauncher.getHomeEditController().getHasSidePage()) {
+                    snapToSidePage();
+                } else {
+                    snapToPage(getCurrentPage() - 1);
+                }
+            });
         }
     }
 
@@ -1867,6 +1871,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     protected int getIndicatorPage() {
+        if (isOnOrGoingToSidePage()) return -1;
         return mLoopSnapOffset == 0 ? super.getIndicatorPage() : mCurrentPage;
     }
 
@@ -1990,7 +1995,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public void showPageIndicatorAtCurrentScroll() {
         if (mPageIndicator != null) {
             int max = computeMaxScroll();
-            mPageIndicator.setScroll(Utilities.boundToRange(getScrollX(), 0, max), max);
+            int sidePageScroll = isPageScrollsInitialized() ? getSidePageScroll() : 0;
+            mPageIndicator.setScroll(Utilities.boundToRange(getScrollX(), 0, max), max,
+                    sidePageScroll == 0 ? 0 : Math.min(1,
+                            (float) sidePageScroll / getHomeEditPageDistance()));
         }
     }
 

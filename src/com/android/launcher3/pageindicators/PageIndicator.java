@@ -27,6 +27,22 @@ public interface PageIndicator {
     void setMarkersCount(int numMarkers);
 
     /**
+     * Like {@link #setScroll(int, int)}, while the page before the first one is shown by
+     * {@code sidePageProgress}, from 0 to 1.
+     */
+    default void setScroll(int currentScroll, int totalScroll, float sidePageProgress) {
+        setScroll(currentScroll, totalScroll);
+    }
+
+    /**
+     * Shows or hides a marker of its own shape for a page before the first one. While it is shown,
+     * -1 is the index of that page in {@link #setActiveMarker(int)}.
+     */
+    default void setSideMarkerVisible(boolean visible) {
+        // No-op by default
+    }
+
+    /**
      * Sets a flag indicating whether to pause scroll.
      * <p>Should be set to {@code true} while the screen is binding or new data is being applied,
      * and to {@code false} once done. This prevents animation conflicts due to scrolling during

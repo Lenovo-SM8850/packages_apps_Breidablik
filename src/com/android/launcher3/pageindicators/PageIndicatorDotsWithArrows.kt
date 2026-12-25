@@ -38,6 +38,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private var pageIndicatorContentContainer: LinearLayout
     private var markersCount: Int = 0
     private var activePage: Int = 0
+    private var hasSideMarker = false
 
     init {
         LayoutInflater.from(context).inflate(R.layout.page_indicator_dots_with_arrows, this, true)
@@ -49,6 +50,16 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     override fun setScroll(currentScroll: Int, totalScroll: Int) =
         pageIndicator.setScroll(currentScroll, totalScroll)
+
+    override fun setScroll(currentScroll: Int, totalScroll: Int, sidePageProgress: Float) =
+        pageIndicator.setScroll(currentScroll, totalScroll, sidePageProgress)
+
+    override fun setSideMarkerVisible(visible: Boolean) {
+        pageIndicator.setSideMarkerVisible(visible)
+        hasSideMarker = visible
+        updateArrowVisibility()
+        updateBackgroundVisibility()
+    }
 
     override fun setActiveMarker(activePage: Int) {
         pageIndicator.setActiveMarker(activePage)
@@ -63,14 +74,19 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         updateBackgroundVisibility()
     }
 
+    private fun hasSeveralPages() = markersCount > 1 || hasSideMarker
+
     private fun updateArrowVisibility() {
-        // if the markersCount is only 1 or less there is no reason to show the arrows
-        setArrowsVisible(markersCount > 1 && Utilities.shouldEnableMouseInteractionChanges(context))
+        // if there is only one page there is no reason to show the arrows
+        setArrowsVisible(
+            hasSeveralPages() && Utilities.shouldEnableMouseInteractionChanges(context)
+        )
 
         // This logic handles when the counter is on the corners when can't scroll anymore
         if (Utilities.shouldEnableMouseInteractionChanges(context)) {
             leftArrow.setAlpha(
-                if (0 == activePage) PaginationArrow.DISABLED_ARROW_OPACITY
+                if (activePage <= (if (hasSideMarker) -1 else 0))
+                    PaginationArrow.DISABLED_ARROW_OPACITY
                 else PaginationArrow.FULLY_OPAQUE
             )
             rightArrow.setAlpha(
@@ -92,7 +108,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private fun updateBackgroundVisibility() {
         pageIndicatorContentContainer.background.alpha =
-            if (markersCount > 1 && Utilities.shouldEnableMouseInteractionChanges(context)) 255
+            if (hasSeveralPages() && Utilities.shouldEnableMouseInteractionChanges(context)) 255
             else 0
     }
 

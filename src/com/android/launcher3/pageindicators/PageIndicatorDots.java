@@ -48,6 +48,7 @@ import androidx.annotation.VisibleForTesting;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.util.Themes;
 
 /**
@@ -72,6 +73,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     private static final int PAGE_INDICATOR_ALPHA = 255;
     private static final int DOT_ALPHA = 128;
     private static final float DOT_ALPHA_FRACTION = 0.5f;
+    private static final float SIDE_MARKER_CORNER_FRACTION = 0.3f;
     private static final int VISIBLE_ALPHA = 255;
     private static final int INVISIBLE_ALPHA = 0;
     private Paint mPaginationPaint;
@@ -117,6 +119,12 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     private final float mGapWidth;
     private final float mCircleGap;
     private final boolean mIsRtl;
+
+    // The side marker is the marker at index 0 as long as it is drawn, and the pages follow it.
+    private boolean mHasSideMarker;
+    private boolean mIsSideMarkerVisible;
+    private float mSideMarkerProgress;
+    private @Nullable ValueAnimator mSideMarkerAnimator;
 
     private int mNumPages;
     private int mActivePage;
@@ -171,7 +179,14 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
     @Override
     public void setScroll(int currentScroll, int totalScroll) {
-        if (currentScroll == 0 && totalScroll == 0) {
+        setScroll(currentScroll, totalScroll, 0);
+    }
+
+    @Override
+    public void setScroll(int currentScroll, int totalScroll, float sidePageProgress) {
+        int firstPage = getFirstPageMarker();
+        int pageCount = mNumPages - firstPage;
+        if (currentScroll == 0 && totalScroll == 0 && (!mHasSideMarker || pageCount > 1)) {
             CURRENT_POSITION.set(this, (float) mActivePage);
             return;
         }
@@ -195,8 +210,11 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
         mTotalScroll = totalScroll;
 
-        float scrollPerPage = (float) totalScroll / (mNumPages - 1);
-        float position = currentScroll / scrollPerPage;
+        float position = firstPage - firstPage * sidePageProgress;
+        if (pageCount > 1) {
+            float scrollPerPage = (float) totalScroll / (pageCount - 1);
+            position += currentScroll / scrollPerPage;
+        }
 
         if (mIsMoveAnimationQueued) {
             mCurrentPosition = position;
@@ -374,9 +392,10 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     public void setActiveMarker(int activePage) {
         // In unfolded foldables, every page has two CellLayouts, so we need to halve the active
         // page for it to be accurate.
-        if (mIsTwoPanels && !FOLDABLE_SINGLE_PAGE.get()) {
+        if (mIsTwoPanels && !FOLDABLE_SINGLE_PAGE.get() && activePage > 0) {
             activePage = activePage / 2;
         }
+        activePage = Math.max(0, activePage + getFirstPageMarker());
 
         if (mActivePage != activePage) {
             mLastPosition = mActivePage;
@@ -395,7 +414,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
     @Override
     public void setMarkersCount(int numMarkers) {
-        mNumPages = numMarkers;
+        mNumPages = numMarkers + getFirstPageMarker();
 
         // If the last page gets removed we want to go to the previous page.
         if (mNumPages > 0 && mNumPages == mActivePage) {
@@ -404,6 +423,55 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
         }
 
         requestLayout();
+    }
+
+    private int getFirstPageMarker() {
+        return mHasSideMarker ? 1 : 0;
+    }
+
+    @Override
+    public void setSideMarkerVisible(boolean visible) {
+        if (visible == mIsSideMarkerVisible) {
+            return;
+        }
+        mIsSideMarkerVisible = visible;
+        if (mSideMarkerAnimator != null) {
+            mSideMarkerAnimator.cancel();
+        }
+        if (visible && !mHasSideMarker) {
+            mHasSideMarker = true;
+            shiftMarkers(1);
+        }
+        ValueAnimator animator = ValueAnimator.ofFloat(mSideMarkerProgress, visible ? 1 : 0);
+        animator.setDuration(ANIMATION_DURATION);
+        animator.addUpdateListener(a -> {
+            mSideMarkerProgress = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        animator.addListener(AnimatorListeners.forSuccessCallback(() -> {
+            mSideMarkerAnimator = null;
+            if (!mIsSideMarkerVisible) {
+                mHasSideMarker = false;
+                shiftMarkers(-1);
+            }
+        }));
+        mSideMarkerAnimator = animator;
+        animator.start();
+    }
+
+    private void shiftMarkers(int count) {
+        if (mAnimator != null) {
+            mAnimator.cancel();
+            mAnimator = null;
+            mCurrentPosition = mFinalPosition;
+        }
+        mNumPages += count;
+        mActivePage = Math.max(0, mActivePage + count);
+        mLastPosition = Math.max(0, mLastPosition + count);
+        mFinalPosition = Math.max(0, mFinalPosition + count);
+        mCurrentPosition = Math.max(0, mCurrentPosition + count);
+        requestLayout();
+        invalidate();
     }
 
     @Override
@@ -437,13 +505,14 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
             return;
         }
 
-        if (mShouldAutoHide && mTotalScroll == 0) {
+        if (mShouldAutoHide && mTotalScroll == 0 && !mHasSideMarker) {
             mPaginationPaint.setAlpha(INVISIBLE_ALPHA);
             return;
         }
 
         float circleGap = mCircleGap;
-        float x = ((float) getWidth() / 2) - (mCircleGap * ((float) mNumPages - 1) / 2);
+        float gapCount = mNumPages - 1 - (mHasSideMarker ? 1 - mSideMarkerProgress : 0);
+        float x = ((float) getWidth() / 2) - (mCircleGap * gapCount / 2);
         float y = getHeight() / 2;
 
         // Save the current alpha value, so we can reset to it again after drawing the dots
@@ -515,19 +584,21 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
             // 1.3 => 000000 0000001111 11000000
             // 1.6 => 000000 00000011 1111000000
             // 2.0 => 000000 000000 111111000000
+            int sideMarker = !mHasSideMarker ? -1 : mIsRtl ? mNumPages - 1 : 0;
             for (int i = 0; i < mNumPages; i++) {
+                float size = i == sideMarker ? mSideMarkerProgress : 1;
                 // Adjust alpha and width based on the progress of the animation. Smaller dots
                 // will also be more transparent, and larger dots more opaque.
                 mPaginationPaint.setAlpha(i == lastPosition ? alpha - alphaAdjustment
                         : i == finalPosition ? nonActiveAlpha + alphaAdjustment
                                 : nonActiveAlpha);
-                sTempRect.right = sTempRect.left + diameter + (diameter
+                sTempRect.right = sTempRect.left + size * (diameter + (diameter
                         * (i == lastPosition ? 1 - progress
-                        : i == finalPosition ? progress : 0));
+                        : i == finalPosition ? progress : 0)));
 
                 // Save x position before adjusting right edge for bounce animation. This keeps
                 // the dots in the same centered locations, avoiding an accordion appearance.
-                x = sTempRect.right + mGapWidth;
+                x = sTempRect.right + mGapWidth * size;
 
                 if (bounceAdjustment > 0) {
                     // While the animation is shifting the active pagination dots size from
@@ -561,7 +632,14 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
                         invalidateOutline();
                     }
                 }
-                canvas.drawRoundRect(sTempRect, mDotRadius, mDotRadius, mPaginationPaint);
+                if (i == sideMarker) {
+                    float radius = mDotRadius * size;
+                    float corner = radius * SIDE_MARKER_CORNER_FRACTION;
+                    canvas.drawRoundRect(sTempRect.left, y - radius, sTempRect.right, y + radius,
+                            corner, corner, mPaginationPaint);
+                } else {
+                    canvas.drawRoundRect(sTempRect, mDotRadius, mDotRadius, mPaginationPaint);
+                }
 
                 sTempRect.left = x;
             }

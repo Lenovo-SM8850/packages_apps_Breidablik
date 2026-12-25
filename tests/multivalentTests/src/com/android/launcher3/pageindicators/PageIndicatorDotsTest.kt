@@ -17,6 +17,7 @@
 package com.android.launcher3.pageindicators
 
 import android.platform.uiautomatorhelpers.DeviceHelpers
+import androidx.test.annotation.UiThreadTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -59,5 +60,34 @@ class PageIndicatorDotsTest {
         assertThat(pageIndicatorDots.activePage).isEqualTo(1)
         assertThat(pageIndicatorDots.currentPosition)
             .isEqualTo(pageIndicatorDots.activePage.toFloat())
+    }
+
+    @Test
+    @UiThreadTest
+    fun `side marker comes before the pages`() {
+        pageIndicatorDots.setMarkersCount(3)
+        pageIndicatorDots.setActiveMarker(1)
+
+        pageIndicatorDots.setSideMarkerVisible(true)
+
+        assertThat(pageIndicatorDots.numPages).isEqualTo(4)
+        assertThat(pageIndicatorDots.activePage).isEqualTo(2)
+
+        pageIndicatorDots.setActiveMarker(-1)
+        assertThat(pageIndicatorDots.activePage).isEqualTo(0)
+
+        pageIndicatorDots.setMarkersCount(2)
+        assertThat(pageIndicatorDots.numPages).isEqualTo(3)
+    }
+
+    @Test
+    @UiThreadTest
+    fun `scroll to side page moves from the first page even if it is the only one`() {
+        pageIndicatorDots.setMarkersCount(1)
+        pageIndicatorDots.setSideMarkerVisible(true)
+
+        pageIndicatorDots.setScroll(0, 0, 0.25f)
+
+        assertThat(pageIndicatorDots.currentPosition).isEqualTo(0.75f)
     }
 }
