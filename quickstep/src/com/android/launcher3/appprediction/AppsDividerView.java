@@ -196,7 +196,9 @@ public class AppsDividerView extends View implements FloatingHeaderRow {
     protected void onDraw(Canvas canvas) {
         if (mDividerType == DividerType.LINE) {
             int l = (getWidth() - mDividerSize[0]) / 2;
-            int t = getHeight() - (getPaddingBottom() / 2);
+            // The app rows above have empty space below their labels, so the line starts at the
+            // top to leave the same space on both sides.
+            int t = getHeight() - getPaddingBottom();
             int radius = mDividerSize[1];
             canvas.drawRoundRect(l, t, l + mDividerSize[0], t + mDividerSize[1], radius, radius,
                     mPaint);
