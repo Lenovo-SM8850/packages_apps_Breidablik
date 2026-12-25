@@ -163,6 +163,7 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.popup.OptionsPopupDialog;
+import com.android.launcher3.popup.DisableAppShortcut;
 import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.proxy.ProxyActivityStarter;
@@ -602,6 +603,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         shortcuts.add(DONT_SUGGEST_APP);
         shortcuts.add(PRIVATE_PROFILE_INSTALL);
         shortcuts.add(UNINSTALL_APP);
+        shortcuts.add((SystemShortcut.Factory<QuickstepLauncher>) DisableAppShortcut::create);
         if (mBubbleFeatureConfig.areAppBubblesSupported()) {
             shortcuts.add(BUBBLE_SHORTCUT);
         }
