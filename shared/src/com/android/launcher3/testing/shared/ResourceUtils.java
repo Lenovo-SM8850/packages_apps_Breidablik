@@ -20,6 +20,9 @@ import android.content.res.Resources;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class ResourceUtils {
     private static final float EPSILON = 0.0001f;
     public static final int DEFAULT_NAVBAR_VALUE = 48;
@@ -38,13 +41,22 @@ public class ResourceUtils {
 
     public static final String NAV_BAR_INTERACTION_MODE_RES_NAME = "config_navBarInteractionMode";
 
+    /** IDs of platform resources by type and name, which stay the same in a process. */
+    private static final Map<String, Integer> sPlatformIds = new ConcurrentHashMap<>();
+
+    private static int getPlatformId(String resName, String type, Resources res) {
+        // Looking up a name is slow, and window insets need several of them on each change.
+        return sPlatformIds.computeIfAbsent(type + "/" + resName,
+                key -> res.getIdentifier(resName, type, "android"));
+    }
+
     public static int getNavbarSize(String resName, Resources res) {
         return getDimenByName(resName, res, DEFAULT_NAVBAR_VALUE);
     }
 
     public static int getDimenByName(String resName, Resources res, int defaultValue) {
         final int frameSize;
-        final int frameSizeResID = res.getIdentifier(resName, "dimen", "android");
+        final int frameSizeResID = getPlatformId(resName, "dimen", res);
         if (frameSizeResID != 0) {
             frameSize = res.getDimensionPixelSize(frameSizeResID);
         } else {
@@ -55,7 +67,7 @@ public class ResourceUtils {
 
     public static boolean getBoolByName(String resName, Resources res, boolean defaultValue) {
         final boolean val;
-        final int resId = res.getIdentifier(resName, "bool", "android");
+        final int resId = getPlatformId(resName, "bool", res);
         if (resId != 0) {
             val = res.getBoolean(resId);
         } else {
@@ -65,7 +77,7 @@ public class ResourceUtils {
     }
 
     public static int getIntegerByName(String resName, Resources res, int defaultValue) {
-        int resId = res.getIdentifier(resName, "integer", "android");
+        int resId = getPlatformId(resName, "integer", res);
         return resId != 0 ? res.getInteger(resId) : defaultValue;
     }
 
