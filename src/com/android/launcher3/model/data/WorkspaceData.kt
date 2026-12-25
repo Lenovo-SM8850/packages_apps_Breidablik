@@ -23,6 +23,7 @@ import androidx.core.util.valueIterator
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.Utilities.firstPagePinnedItemEnabled
 import com.android.launcher3.Workspace
+import com.android.launcher3.model.HomePages
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.util.IntSet
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,13 +36,14 @@ import java.util.stream.StreamSupport
  */
 sealed class WorkspaceData : Iterable<ItemInfo> {
 
-    /** Creates an array of valid workspace screens based on current items in the model. */
+    /** Creates an array of valid workspace screens: those with items and the kept ones. */
     fun collectWorkspaceScreens(context: Context): IntArray {
         val screenSet = IntSet()
         forEach { if (it.container == CONTAINER_DESKTOP) screenSet.add(it.screenId) }
         if (firstPagePinnedItemEnabled(context) || screenSet.isEmpty) {
             screenSet.add(Workspace.FIRST_SCREEN_ID)
         }
+        screenSet.addAll(HomePages(context).kept())
         return screenSet.array
     }
 

@@ -25,6 +25,7 @@ import android.util.SparseArray
 import androidx.annotation.AnyThread
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.Flags
+import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
@@ -253,6 +254,10 @@ constructor(
     @Synchronized
     fun updateShortcutPinnedState(context: Context, user: UserHandle) {
         if (!BuildConfig.WIDGETS_ENABLED) {
+            return
+        }
+        // Unpinning would delete shortcuts that only the published store still has.
+        if (LauncherAppState.getInstance(context).model.modelDbController.isStandInStore()) {
             return
         }
         val userCache = UserCache.INSTANCE[context]

@@ -36,8 +36,16 @@ object GridFit {
         }
     }
 
-    /** Returns only the rows that need updating. */
-    fun place(items: List<Item>, grid: Grid, freeLayout: Boolean): List<Item> {
+    /**
+     * Returns only the rows that need updating. New pages come after [lastKeptId], the last page
+     * that stays when empty.
+     */
+    fun place(
+        items: List<Item>,
+        grid: Grid,
+        freeLayout: Boolean,
+        lastKeptId: Int = -1,
+    ): List<Item> {
         val pages = TreeMap<Int, GridOccupancy>()
         val changes = mutableListOf<Item>()
         val pending = mutableListOf<Item>()
@@ -96,7 +104,7 @@ object GridFit {
                     best
                 }
                     ?: run {
-                        val page = Math.addExact(pages.lastKey(), 1)
+                        val page = Math.addExact(maxOf(pages.lastKey(), lastKeptId), 1)
                         pages[page] = GridOccupancy(grid.columns, grid.rows)
                         item.copy(page = page, x = 0, y = 0)
                     }
@@ -116,8 +124,8 @@ object GridFit {
         applyFit(db, Grid(columns, rows, pinnedFirstRow), freeLayout, false)
     }
 
-    fun fitIfNeeded(db: SQLiteDatabase, grid: Grid, freeLayout: Boolean) {
-        applyFit(db, grid, freeLayout, true)
+    fun fitIfNeeded(db: SQLiteDatabase, grid: Grid, freeLayout: Boolean, lastKeptId: Int = -1) {
+        applyFit(db, grid, freeLayout, true, lastKeptId)
     }
 
     private fun applyFit(
@@ -125,12 +133,13 @@ object GridFit {
         grid: Grid,
         freeLayout: Boolean,
         onlyOutside: Boolean,
+        lastKeptId: Int = -1,
     ) {
         if (db.inTransaction()) {
-            fitInTransaction(db, grid, freeLayout, onlyOutside)
+            fitInTransaction(db, grid, freeLayout, onlyOutside, lastKeptId)
         } else {
             SQLiteTransaction(db).use {
-                fitInTransaction(db, grid, freeLayout, onlyOutside)
+                fitInTransaction(db, grid, freeLayout, onlyOutside, lastKeptId)
                 it.commit()
             }
         }
@@ -141,6 +150,7 @@ object GridFit {
         grid: Grid,
         freeLayout: Boolean,
         onlyOutside: Boolean,
+        lastKeptId: Int = -1,
         onUpdate: (Int, ContentValues) -> Unit = { _, _ -> },
     ) {
         val desktop = "$CONTAINER = $CONTAINER_DESKTOP"
@@ -169,7 +179,7 @@ object GridFit {
                 }
             }
         if (onlyOutside && items.all { it.fits(grid, freeLayout) }) return
-        for (item in place(items, grid, freeLayout)) {
+        for (item in place(items, grid, freeLayout, lastKeptId)) {
             val values =
                 ContentValues().apply {
                     put(SCREEN, item.page)

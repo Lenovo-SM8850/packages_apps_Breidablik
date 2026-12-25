@@ -287,6 +287,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         const val HOME_ROTATION_PORTRAIT = "portrait"
         const val HOME_ROTATION_LANDSCAPE = "landscape"
         @JvmField val HOME_ROTATION = backedUpItem("pref_home_rotation", HOME_ROTATION_SYSTEM)
+        @JvmField val HOME_PAGES = backedUpItem("pref_home_pages", "")
         @JvmField val ENABLE_MINUS_ONE = backedUpItem("pref_enable_minus_one", true)
         @JvmField val ALLOW_WALLPAPER_ZOOMING = backedUpItem("pref_allow_wallpaper_zooming", true)
         @JvmField val AUTO_HIDE_DOTS = backedUpItem("pref_auto_hide_dots", true)

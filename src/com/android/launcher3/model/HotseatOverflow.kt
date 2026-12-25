@@ -24,6 +24,7 @@ object HotseatOverflow {
         rows: Int,
         pinned: Boolean,
         freeLayout: Boolean,
+        lastKeptId: Int = -1,
     ) {
         SQLiteTransaction(db).use { transaction ->
             val occupied = BooleanArray(count)
@@ -62,7 +63,7 @@ object HotseatOverflow {
                 } else {
                     val page =
                         pages.entries.firstOrNull { it.value.findVacantCell(cell, 1, 1) }?.key
-                            ?: (pages.lastKey() + 1).also {
+                            ?: (maxOf(pages.lastKey(), lastKeptId) + 1).also {
                                 pages[it] = GridOccupancy(columns, rows)
                                 cell.fill(0)
                             }

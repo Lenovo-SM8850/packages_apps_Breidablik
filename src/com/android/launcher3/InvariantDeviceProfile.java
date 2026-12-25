@@ -458,27 +458,24 @@ public class InvariantDeviceProfile {
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         GridOption closestProfile = displayOption.grid;
         mHasPartnerIconSize = false;
-        numRows = closestProfile.numRows;
-        numColumns = closestProfile.numColumns;
-        numSearchContainerColumns = closestProfile.numSearchContainerColumns;
-        dbFile = closestProfile.dbFile;
         gridType = closestProfile.gridType;
         defaultLayoutId = closestProfile.defaultLayoutId;
-        baseNumColumns = numColumns;
-        baseNumRows = numRows;
+        baseNumColumns = closestProfile.numColumns;
+        baseNumRows = closestProfile.numRows;
         int columns = mPrefs.get(GRID_COLUMNS);
         int rows = mPrefs.get(GRID_ROWS);
         hasCustomGridSize = !closestProfile.isFixedLandscape
                 && displayInfo.getDeviceType() != TYPE_DESKTOP
                 && columns >= 2 && columns <= 10 && rows >= 2 && rows <= 10
                 && (columns != baseNumColumns || rows != baseNumRows);
-        if (hasCustomGridSize) {
-            numColumns = columns;
-            numRows = rows;
-            dbFile = LauncherFiles.getGridDbFile(columns, rows);
-            numSearchContainerColumns = numSearchContainerColumns == baseNumColumns
-                    ? columns : Math.min(numSearchContainerColumns, columns);
-        }
+        // Set once each: the model thread compares them with the grid that it is loading.
+        numColumns = hasCustomGridSize ? columns : baseNumColumns;
+        numRows = hasCustomGridSize ? rows : baseNumRows;
+        dbFile = hasCustomGridSize
+                ? LauncherFiles.getGridDbFile(columns, rows) : closestProfile.dbFile;
+        int searchColumns = closestProfile.numSearchContainerColumns;
+        numSearchContainerColumns = !hasCustomGridSize ? searchColumns
+                : searchColumns == baseNumColumns ? columns : Math.min(searchColumns, columns);
 
         numFolderRows = closestProfile.numFolderRows;
         numFolderColumns = closestProfile.numFolderColumns;

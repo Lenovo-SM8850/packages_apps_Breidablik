@@ -11,6 +11,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import android.content.res.XmlResourceParser;
 import android.database.Cursor;
@@ -23,7 +24,9 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.pm.UserCache;
+import com.android.launcher3.provider.RestoreDbTask;
 import com.android.launcher3.util.SandboxApplication;
 
 import org.junit.After;
@@ -163,6 +166,7 @@ public class GridStoreMigrationTest {
             helper.getWritableDatabase().execSQL("CREATE TRIGGER corrupt AFTER UPDATE OF cellX "
                     + "ON favorites BEGIN UPDATE favorites SET title='wrong' WHERE _id=11; END");
         }
+        when(idp.setGridSize(5, 8)).thenReturn(true);
         assertThrows(CancellationException.class, () -> migrate(7, 6, true));
         assertEquals(SOURCE, controller.getDatabaseName());
         assertEquals(SOURCE, new DeviceGridState(prefs).getDbFile());
@@ -211,34 +215,405 @@ public class GridStoreMigrationTest {
     }
 
     @Test
-    public void mismatchedSourceMetadataLeavesTargetAlone() {
-        seed(SOURCE, "grid");
+    public void goGridWithOverriddenDimensionsMigratesToCustom() throws Exception {
+        String go = LauncherFiles.LAUNCHER_DB;
+        seed(go, "grid");
         seed(TARGET, "old");
-        prefs.putSync(LauncherPrefs.WORKSPACE_SIZE.to("4,4"));
-        assertThrows(CancellationException.class, () -> migrate(7, 6, true));
-        verify(TARGET, "old");
-        verify(SOURCE, "grid");
+        prefs.putSync(LauncherPrefs.DB_FILE.to(go), LauncherPrefs.WORKSPACE_SIZE.to("4,4"));
+        migrate(7, 6, true);
+        assertEquals(TARGET, controller.getDatabaseName());
+        verify(TARGET, "grid");
+        verify(go, "grid");
     }
 
     @Test
-    public void missingSourceLeavesTargetAlone() {
+    public void missingSourceLeavesTargetAloneAndNextLoadOpensOriginalGrid() throws Exception {
         seed(TARGET, "old");
+        when(idp.setGridSize(5, 8)).thenReturn(true);
         assertThrows(CancellationException.class, () -> migrate(7, 6, true));
         verify(TARGET, "old");
         assertEquals(SOURCE, new DeviceGridState(prefs).getDbFile());
+
+        // Simulate the profile rollback scheduled by the cancelled migration.
+        migrate(5, 8, false);
+        assertEquals(SOURCE, controller.getDatabaseName());
+        assertTrue(prefs.getBackedUpPrefs().getBoolean("EMPTY_DATABASE_CREATED@" + SOURCE, false));
+        verify(TARGET, "old");
     }
 
     @Test
-    public void emptySecondSourceLeavesBothTargetsAlone() {
+    public void emptySecondSourceReplacesStaleFreeRows() throws Exception {
         seed(SOURCE, "grid");
         try (DatabaseHelper helper = new DatabaseHelper(context, freeDbName(SOURCE), () -> {})) {
             helper.getWritableDatabase();
         }
         seed(TARGET, "old");
         seed(freeDbName(TARGET), "old free");
-        assertThrows(CancellationException.class, () -> migrate(7, 6, true));
+        migrate(7, 6, true);
+        verify(TARGET, "grid");
+        try (DatabaseHelper helper = new DatabaseHelper(context, freeDbName(TARGET), () -> {})) {
+            assertEquals(0, android.database.DatabaseUtils.queryNumEntries(
+                    helper.getReadableDatabase(), "favorites"));
+        }
+    }
+
+    @Test
+    public void freeOnlySourceSeedsBothListedStores() throws Exception {
+        seed(freeDbName(SOURCE), "free");
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true));
+        assertEquals(freeDbName(SOURCE), controller.getDatabaseName());
+        migrate(6, 8, false);
+        verify(getGridDbFile(6, 8), "free");
+        verify(freeDbName(getGridDbFile(6, 8)), "free");
+        verify(freeDbName(SOURCE), "free");
+    }
+
+    @Test
+    public void listedToListedCopiesBothWithoutLegacyMigration() throws Exception {
+        seed(SOURCE, "grid");
+        seed(freeDbName(SOURCE), "free");
+        migrate(6, 8, false);
+        verify(getGridDbFile(6, 8), "grid");
+        verify(freeDbName(getGridDbFile(6, 8)), "free");
+    }
+
+    @Test
+    public void compatibleOverrideKeepsRows() throws Exception {
+        seed(SOURCE, "grid");
+        prefs.putSync(LauncherPrefs.WORKSPACE_SIZE.to("4,4"));
+        idp.numColumns = 4;
+        idp.numRows = 4;
+        idp.dbFile = SOURCE;
+        controller.attemptMigrateDb(null, delegate, new GridFit.Grid(4, 4, false));
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void emptyGridIsNotRepopulated() throws Exception {
+        try (DatabaseHelper helper = new DatabaseHelper(context, SOURCE, () -> {})) {
+            helper.getWritableDatabase();
+        }
+        seed(TARGET, "old");
+        migrate(7, 6, true);
+        assertFalse(controller.loadDefaultFavoritesIfNecessary());
+        assertEquals(0, android.database.DatabaseUtils.queryNumEntries(
+                controller.getDb(), "favorites"));
+    }
+
+    @Test
+    public void olderSourceWithFewerColumnsAndOlderTarget() throws Exception {
+        try (SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(
+                context.getDatabasePath(SOURCE), null)) {
+            db.execSQL("CREATE TABLE favorites "
+                    + "(_id INTEGER PRIMARY KEY, title TEXT, container INTEGER)");
+            db.execSQL("INSERT INTO favorites VALUES (15, 'kept', 11)");
+            db.setVersion(DatabaseHelper.SCHEMA_VERSION - 1);
+        }
+        seed(TARGET, "old");
+        try (DatabaseHelper helper = new DatabaseHelper(context, TARGET, () -> {})) {
+            helper.getWritableDatabase().setVersion(DatabaseHelper.SCHEMA_VERSION - 1);
+        }
+        migrate(7, 6, true);
+        try (Cursor c = controller.getDb().rawQuery(
+                "SELECT title FROM favorites WHERE _id=15", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("kept", c.getString(0));
+        }
+    }
+
+    @Test
+    public void newerActiveStoreUsesNormalDowngrade() throws Exception {
+        seed(SOURCE, "grid");
+        try (DatabaseHelper helper = new DatabaseHelper(context, SOURCE, () -> {})) {
+            helper.getWritableDatabase().setVersion(DatabaseHelper.SCHEMA_VERSION + 1);
+        }
+        assertEquals(SOURCE, controller.getDatabaseName());
+        assertEquals(DatabaseHelper.SCHEMA_VERSION, controller.getDb().getVersion());
+        migrate(5, 8, false);
+    }
+
+    @Test
+    public void newerSourceIsUntouchedAndDestinationGetsDefaults() throws Exception {
+        seed(SOURCE, "grid");
+        try (DatabaseHelper helper = new DatabaseHelper(context, SOURCE, () -> {})) {
+            helper.getWritableDatabase().setVersion(DatabaseHelper.SCHEMA_VERSION + 1);
+        }
+        migrate(7, 6, true);
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertEquals(TARGET, new DeviceGridState(prefs).getDbFile());
+        assertTrue(needsDefaults(TARGET));
+        try (SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(
+                context.getDatabasePath(SOURCE), null)) {
+            assertEquals(DatabaseHelper.SCHEMA_VERSION + 1, db.getVersion());
+        }
+        migrate(5, 8, false);
+        assertEquals(SOURCE, controller.getDatabaseName());
+        assertTrue(context.getDatabasePath(SOURCE + ".kept").exists());
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(SOURCE + ".kept").getPath(), null,
+                SQLiteDatabase.OPEN_READONLY);
+                Cursor c = db.rawQuery("SELECT title FROM favorites WHERE _id=11", null)) {
+            assertEquals(DatabaseHelper.SCHEMA_VERSION + 1, db.getVersion());
+            assertTrue(c.moveToFirst());
+            assertEquals("grid", c.getString(0));
+        }
+    }
+
+    @Test
+    public void unreadableSourceIsNotRepairedOrReplaced() throws Exception {
+        seed(SOURCE, "grid");
+        try (DatabaseHelper helper = new DatabaseHelper(context, SOURCE, () -> {})) {
+            helper.getWritableDatabase().execSQL("ALTER TABLE favorites RENAME TO saved");
+        }
+        when(idp.setGridSize(5, 8)).thenReturn(true);
+        migrate(7, 6, true);
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertEquals(TARGET, new DeviceGridState(prefs).getDbFile());
+        assertTrue(needsDefaults(TARGET));
+        try (SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(
+                context.getDatabasePath(SOURCE), null);
+                Cursor c = db.rawQuery("SELECT title FROM saved WHERE _id=11", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("grid", c.getString(0));
+        }
+    }
+
+    private void failCopyInFixedLandscape() throws Exception {
+        seed(SOURCE, "grid");
+        seed(TARGET, "old");
+        prefs.getBackedUpPrefs().edit().putString("custom_grid_db", SOURCE).commit();
+        idp.isFixedLandscape = true;
+        try (DatabaseHelper helper = new DatabaseHelper(context, TARGET, () -> {})) {
+            helper.getWritableDatabase().execSQL("CREATE TRIGGER reject_copy BEFORE INSERT "
+                    + "ON favorites BEGIN SELECT RAISE(ABORT, 'reject'); END");
+        }
+        migrate(7, 6, false);
+        assertEquals(TARGET, controller.getOpenStoreName());
+        assertEquals(SOURCE, new DeviceGridState(prefs).getDbFile());
+        assertEquals("5,8", prefs.get(LauncherPrefs.WORKSPACE_SIZE));
+        assertEquals(SOURCE, prefs.getBackedUpPrefs().getString("custom_grid_db", null));
         verify(TARGET, "old");
-        verify(freeDbName(TARGET), "old free");
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void fixedLandscapeCopyFailureRetriesOnNextLoad() throws Exception {
+        failCopyInFixedLandscape();
+        controller.getDb().execSQL("DROP TRIGGER reject_copy");
+        migrate(7, 6, false);
+        assertEquals(TARGET, new DeviceGridState(prefs).getDbFile());
+        verify(TARGET, "grid");
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void unpublishedGridSwitchesItsOwnLayoutAndReturnsToOriginalWidgets() throws Exception {
+        failCopyInFixedLandscape();
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true));
+        controller.switchActiveStore();
+        assertEquals(freeDbName(TARGET), controller.getDatabaseName());
+        controller.clearFreeStore();
+        assertEquals(freeDbName(TARGET), controller.getOpenStoreName());
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(false));
+        controller.switchActiveStore();
+        assertEquals(TARGET, controller.getDatabaseName());
+        migrate(5, 8, false);
+        assertEquals(SOURCE, controller.getDatabaseName());
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void unpublishedGridSkipsGhostCleanup() throws Exception {
+        failCopyInFixedLandscape();
+        // Any cleanup query against this session would fail.
+        controller.getDb().execSQL("ALTER TABLE favorites RENAME TO saved");
+        controller.removeGhostWidgets();
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void corruptTargetSiblingIsMovedAside() throws Exception {
+        seed(SOURCE, "grid");
+        seed(freeDbName(SOURCE), "free");
+        String sibling = freeDbName(TARGET);
+        seed(sibling, "old");
+        try (DatabaseHelper helper = new DatabaseHelper(context, sibling, () -> {})) {
+            helper.getWritableDatabase().execSQL("ALTER TABLE favorites RENAME TO saved");
+        }
+        migrate(7, 6, true);
+        verify(TARGET, "grid");
+        verify(sibling, "free");
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(sibling + ".kept").getPath(), null,
+                SQLiteDatabase.OPEN_READONLY);
+                Cursor c = db.rawQuery("SELECT title FROM saved WHERE _id=11", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("old", c.getString(0));
+        }
+    }
+
+    @Test
+    public void newerSameGridRestoreUsesHelperDowngrade() throws Exception {
+        seed(SOURCE, "grid");
+        seed(TARGET, "old");
+        try (DatabaseHelper helper = new DatabaseHelper(context, SOURCE, () -> {})) {
+            helper.getWritableDatabase().setVersion(DatabaseHelper.SCHEMA_VERSION + 1);
+        }
+        RestoreDbTask.setPending(context);
+        migrate(5, 8, false);
+        assertFalse(RestoreDbTask.isPending(context));
+        assertFalse(context.getDatabasePath(TARGET).exists());
+        assertEquals(DatabaseHelper.SCHEMA_VERSION, controller.getDb().getVersion());
+    }
+
+    @Test
+    public void customGridReturnsToGoDefault() throws Exception {
+        seed(SOURCE, "grid");
+        migrate(7, 6, true);
+        idp.dbFile = LauncherFiles.LAUNCHER_DB;
+        idp.numColumns = 4;
+        idp.numRows = 4;
+        idp.hasCustomGridSize = false;
+        controller.attemptMigrateDb(null, delegate, new GridFit.Grid(4, 4, false));
+        assertEquals(LauncherFiles.LAUNCHER_DB, new DeviceGridState(prefs).getDbFile());
+        verify(LauncherFiles.LAUNCHER_DB, "grid");
+    }
+
+    private void migrateWithBadSibling(boolean free, boolean restore) throws Exception {
+        String sibling = free ? SOURCE : freeDbName(SOURCE);
+        seed(free ? freeDbName(SOURCE) : SOURCE, "active");
+        seed(sibling, "inactive");
+        try (DatabaseHelper helper = new DatabaseHelper(context, sibling, () -> {})) {
+            helper.getWritableDatabase().execSQL("ALTER TABLE favorites RENAME TO saved");
+        }
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(free));
+        if (restore) RestoreDbTask.setPending(context);
+        migrate(7, 6, true);
+        assertFalse(RestoreDbTask.isPending(context));
+        verify(TARGET, "active");
+        verify(freeDbName(TARGET), "active");
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(sibling).getPath(), null, SQLiteDatabase.OPEN_READONLY);
+                Cursor c = db.rawQuery("SELECT title FROM saved WHERE _id=11", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("inactive", c.getString(0));
+        }
+    }
+
+    @Test
+    public void badFreeSiblingUsesActiveGrid() throws Exception {
+        migrateWithBadSibling(false, false);
+    }
+
+    @Test
+    public void badGridSiblingUsesActiveFreeStore() throws Exception {
+        migrateWithBadSibling(true, false);
+    }
+
+    @Test
+    public void restoreWithBadGridSiblingUsesActiveFreeStore() throws Exception {
+        migrateWithBadSibling(true, true);
+    }
+
+    @Test
+    public void newerTargetIsRecreatedFromSource() throws Exception {
+        seed(SOURCE, "grid");
+        seed(TARGET, "old");
+        try (DatabaseHelper helper = new DatabaseHelper(context, TARGET, () -> {})) {
+            helper.getWritableDatabase().setVersion(DatabaseHelper.SCHEMA_VERSION + 1);
+        }
+        migrate(7, 6, true);
+        verify(SOURCE, "grid");
+        verify(TARGET, "grid");
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertTrue(context.getDatabasePath(TARGET + ".kept").exists());
+    }
+
+    private boolean needsDefaults(String name) {
+        return prefs.getBackedUpPrefs().getBoolean("EMPTY_DATABASE_CREATED@" + name, false);
+    }
+
+    @Test
+    public void flaggedEmptyGridCarriesDefaultsAcrossMigration() throws Exception {
+        assertEquals(SOURCE, controller.getDatabaseName());
+        assertTrue(needsDefaults(SOURCE));
+        migrate(7, 6, true);
+        assertTrue(needsDefaults(TARGET));
+    }
+
+    @Test
+    public void firstFreeCopyNeedsDefaults() throws Exception {
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true));
+        assertEquals(freeDbName(SOURCE), controller.getDatabaseName());
+        assertTrue(needsDefaults(freeDbName(SOURCE)));
+    }
+
+    @Test
+    public void emptyFileNameReplacesPreviouslyOpenedHelper() throws Exception {
+        seed(SOURCE, "grid");
+        assertEquals(SOURCE, controller.getDatabaseName());
+        prefs.putSync(LauncherPrefs.DB_FILE.to(""));
+        migrate(7, 6, true);
+        assertEquals(TARGET, controller.getDatabaseName());
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void emptyFileNameWithPendingRestoreOpensDestination() throws Exception {
+        prefs.putSync(LauncherPrefs.DB_FILE.to(""));
+        RestoreDbTask.setPending(context);
+        migrate(7, 6, true);
+        assertFalse(RestoreDbTask.isPending(context));
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertTrue(needsDefaults(TARGET));
+    }
+
+    @Test
+    public void missingRestoreSourceUsesClampedDestination() throws Exception {
+        prefs.putSync(LauncherPrefs.DB_FILE.to(getGridDbFile(10, 10)),
+                LauncherPrefs.WORKSPACE_SIZE.to("10,10"));
+        RestoreDbTask.setPending(context);
+        when(idp.setGridSize(10, 10)).thenReturn(true);
+        migrate(7, 6, true);
+        assertFalse(RestoreDbTask.isPending(context));
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertTrue(needsDefaults(TARGET));
+    }
+
+    @Test
+    public void fixedLandscapeIgnoresRollbackAndKeepsExistingDestination() throws Exception {
+        idp.isFixedLandscape = true;
+        when(idp.setGridSize(5, 8)).thenReturn(true);
+        seed(TARGET, "old");
+        migrate(7, 6, false);
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertFalse(needsDefaults(TARGET));
+        verify(TARGET, "old");
+    }
+
+    @Test
+    public void failedRollbackCommitStillOpensDestination() throws Exception {
+        when(idp.setGridSize(5, 8)).thenReturn(false);
+        migrate(7, 6, true);
+        assertEquals(TARGET, controller.getDatabaseName());
+        assertTrue(needsDefaults(TARGET));
+    }
+
+    @Test
+    public void xmlPreviewWithNullDestinationOpensDatabase() throws Exception {
+        prefs.putSync(LauncherPrefs.DB_FILE.to(""));
+        idp.dbFile = null;
+        idp.numColumns = 5;
+        idp.numRows = 8;
+        controller.attemptMigrateDb(null, delegate, new GridFit.Grid(5, 8, false));
+        assertTrue(controller.getDb().isOpen());
+    }
+
+    @Test
+    public void restoreSchedulesFolderRelinkIndependently() {
+        RestoreDbTask.setPending(context);
+        prefs.putSync(LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE.to(false));
+        assertTrue(prefs.get(DrawerFolderStore.RELINK_PENDING));
     }
 
     @Test

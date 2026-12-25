@@ -218,6 +218,26 @@ class WorkspaceItemSpaceFinderTest : AbstractWorkspaceModelTest() {
     }
 
     @Test
+    fun keptEmptyPage_isUsedBeforeANewOne() {
+        setupWorkspacesWithSpaces(screen0 = listOf(Rect(2, 0, 5, 2)), screen1 = fullScreenSpaces)
+        HomePages(mTargetContext).keep(IntSet.wrap(3))
+
+        val spaceFound = findSpace(2, 3)
+
+        assertThat(spaceFound).isEqualTo(WorkspaceItemCoordinates(3, 0, 0))
+    }
+
+    @Test
+    fun newPage_isAfterKeptPages() {
+        setupWorkspacesWithSpaces(screen0 = listOf(Rect(2, 0, 5, 2)), screen1 = fullScreenSpaces)
+        HomePages(mTargetContext).keep(IntSet.wrap(4))
+
+        val spaceFound = findSpace(2, 3, excludedScreens = IntSet.wrap(FIRST_SCREEN_ID, 4))
+
+        assertThat(spaceFound.screenId).isEqualTo(5)
+    }
+
+    @Test
     fun testFindSpaceStartingFromWhenCoordsAreOutOfBounds() {
         // Case: Starting from cellX is above bounds.
         testFindSpaceStartingFrom(

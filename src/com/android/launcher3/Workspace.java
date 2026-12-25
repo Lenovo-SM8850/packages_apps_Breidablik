@@ -135,6 +135,7 @@ import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
+import com.android.launcher3.model.HomePages;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
@@ -992,7 +993,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         // FIRST_SCREEN_ID can never be removed.
         return screenId > FIRST_SCREEN_ID
                 && screen.getShortcutsAndWidgets().getChildCount() == 0
-                && !screen.isDropPending();
+                && !screen.isDropPending()
+                && !new HomePages(getContext()).kept().contains(screenId);
     }
 
     /**
@@ -1156,10 +1158,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         int newScreenId = LauncherAppState.getInstance(getContext())
                 .getModel().getModelDbController().getNewScreenId();
-        // Launcher database isn't aware of empty pages that are already bound, so we need to
-        // skip those IDs manually.
-        while (mWorkspaceScreens.containsKey(newScreenId)) {
-            newScreenId++;
+        // Launcher database isn't aware of empty pages that are already bound. The new page
+        // has to be after them, or it moves in front of a kept one at the next bind.
+        if (!mWorkspaceScreens.isEmpty()) {
+            newScreenId = Math.max(newScreenId,
+                    mWorkspaceScreens.keyAt(mWorkspaceScreens.size() - 1) + 1);
         }
 
         mWorkspaceScreens.put(newScreenId, cl);

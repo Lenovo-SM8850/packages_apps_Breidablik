@@ -119,6 +119,14 @@ public class WorkspaceItemSpaceFinder {
             }
         }
 
+        // Kept pages are there without items too.
+        HomePages homePages = new HomePages(mContext);
+        for (int keptId : homePages.kept()) {
+            if (screenItems.get(keptId) == null) {
+                screenItems.put(keptId, new ArrayList<>());
+            }
+        }
+
         // Find appropriate space for the item.
         int screenId = -1;
         int[] cellXY = new int[2];
@@ -157,7 +165,8 @@ public class WorkspaceItemSpaceFinder {
 
         if (!found) {
             // Still no position found. Add a new screen to the end.
-            screenId = mModel.getModelDbController().getNewScreenId();
+            screenId = Math.max(mModel.getModelDbController().getNewScreenId(),
+                    homePages.lastKept() + 1);
 
             // If we still can't find an empty space, then God help us all!!!
             if (!findNextAvailableIconSpaceInScreen(

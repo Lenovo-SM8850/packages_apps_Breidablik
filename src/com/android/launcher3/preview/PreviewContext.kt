@@ -140,14 +140,21 @@ constructor(
     }
 
     private fun isPreviewDatabase(name: String) =
-        mHasOwnLayout || WorkspaceFreeMode.baseDbName(name) in LauncherFiles.GRID_DB_FILES
+        mHasOwnLayout ||
+            // A copy is written next to its store first.
+            WorkspaceFreeMode.baseDbName(name.removeSuffix(WorkspaceFreeMode.PART_SUFFIX)) in
+                LauncherFiles.GRID_DB_FILES
 
     @Synchronized
     override fun getDatabasePath(name: String): File {
         if (!isPreviewDatabase(name)) return super.getDatabasePath(name)
         mDbDir.mkdirs()
         val copy = File(mDbDir, name)
-        if (!mHasOwnLayout && mCopiedStores.add(name)) {
+        if (
+            !mHasOwnLayout &&
+                !name.endsWith(WorkspaceFreeMode.PART_SUFFIX) &&
+                mCopiedStores.add(name)
+        ) {
             copyStore(super.getDatabasePath(name), copy)
         }
         return copy

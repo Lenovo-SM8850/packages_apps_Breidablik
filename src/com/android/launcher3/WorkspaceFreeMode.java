@@ -57,6 +57,8 @@ public final class WorkspaceFreeMode {
     public static final float DEFAULT_ICON_ROTATION = 0f;
     public static final float MIN_ICON_SCALE = 0.5f;
     public static final float MAX_ICON_SCALE = 3f;
+    /** The end of the name of a store that is still being copied. */
+    public static final String PART_SUFFIX = ".part";
     private static final int NORM = 10000;
     /** Center-to-center distance as a fraction of the icon's visual size. */
     private static final float FOLDER_OVERLAP = 0.2f;
@@ -657,8 +659,19 @@ public final class WorkspaceFreeMode {
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new IllegalStateException("Cannot create databases dir for " + destName);
         }
-        String path = dest.getAbsolutePath().replace("'", "''");
-        sourceDb.execSQL("VACUUM INTO '" + path + "'");
+        // A process that dies while copying must not leave a part of the store under its name.
+        String partName = destName + PART_SUFFIX;
+        context.deleteDatabase(partName);
+        File part = context.getDatabasePath(partName);
+        String path = part.getAbsolutePath().replace("'", "''");
+        try {
+            sourceDb.execSQL("VACUUM INTO '" + path + "'");
+            if (!part.renameTo(dest)) {
+                throw new IllegalStateException("Cannot rename the copy of " + destName);
+            }
+        } finally {
+            context.deleteDatabase(partName);
+        }
         FileLog.d(TAG, "Copied launcher store to " + destName);
     }
 

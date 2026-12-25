@@ -66,6 +66,7 @@ constructor(
         target: DatabaseHelper,
         source: SQLiteDatabase,
         modelDelegate: ModelDelegate,
+        lastKeptId: Int = -1,
     ) {
 
         if (!GridSizeMigrationDBController.needsToMigrate(srcDeviceState, destDeviceState)) {
@@ -136,7 +137,7 @@ constructor(
                     idsInUse,
                 )
                 // Migrate workspace.
-                migrateWorkspace(srcReader, destReader, target, targetSize, idsInUse)
+                migrateWorkspace(srcReader, destReader, target, targetSize, idsInUse, lastKeptId)
 
                 dropTable(t.db, TMP_TABLE)
                 t.commit()
@@ -274,6 +275,7 @@ constructor(
         helper: DatabaseHelper,
         targetSize: Point,
         idsInUse: MutableList<Int>,
+        lastKeptId: Int = -1,
     ) {
         val srcWorkspaceItems = srcReader.loadAllWorkspaceEntries()
 
@@ -318,6 +320,7 @@ constructor(
             srcReader,
             destReader,
             idsInUse,
+            lastKeptId,
         )
     }
 
@@ -330,6 +333,7 @@ constructor(
         srcReader: DbReader,
         destReader: DbReader,
         idsInUse: MutableList<Int>,
+        lastKeptId: Int,
     ) {
         if (workspaceToBeAdded.isEmpty()) {
             return
@@ -376,7 +380,7 @@ constructor(
 
         // In case the new grid is smaller, there might be some leftover items that don't fit on
         // any of the screens, in this case we add them to new screens until all of them are placed.
-        var screenId = destReader.mLastScreenId + 1
+        var screenId = maxOf(destReader.mLastScreenId, lastKeptId) + 1
         while (itemsToPlace.mRemainingItemsToPlace.isNotEmpty()) {
             itemsToPlace =
                 solveGridPlacement(
