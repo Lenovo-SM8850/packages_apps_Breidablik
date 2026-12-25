@@ -14,6 +14,10 @@ com.twitter.android
 :android.intent.action.DIAL
 :android.intent.action.CALL_BUTTON
 :android.intent.action.CALL
+# Words in the package name
+~browser
+~mail
+~messenger
 # COMMUNICATION
 com.link.messages.sms
 call.free.international.phone.call

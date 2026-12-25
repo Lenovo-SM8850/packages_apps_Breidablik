@@ -2,6 +2,9 @@
 # format: flowerpot-1 (azalea)
 # specs: https://del.dog/flowerpot
 $1
+# STATIC TEMPLATE
+# Words in the package name
+~fitness
 # HEALTH_AND_FITNESS
 io.yuka.android
 com.daily.fitness.workout

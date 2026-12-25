@@ -46,6 +46,9 @@ object LineParser {
                 Rules.CodeRule(ruleName, args.toTypedArray())
             }
 
+            // Word in the package name, in lower case
+            '~' -> Rules.Word(line.rest)
+
             // Package
             else -> if (!line[0].isLetter()) {
                 throw FlowerpotFormatException(

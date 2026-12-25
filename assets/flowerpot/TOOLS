@@ -13,6 +13,9 @@ $1
 :android.intent.action.QUICK_CLOCK
 :android.intent.action.TRANSLATE
 :android.intent.action.DEFINE
+# Words in the package name
+~file
+~files
 # TOOLS
 com.sec.android.app.popupcalculator
 com.google.android.inputmethod.latin

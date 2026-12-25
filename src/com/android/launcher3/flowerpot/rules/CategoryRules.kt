@@ -7,15 +7,18 @@ package com.android.launcher3.flowerpot.rules
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import com.android.launcher3.flowerpot.Flowerpot
+import java.util.Locale
 
 /**
  * Decides on the one category of an app from the rules of all pots. An exact package rule comes
- * before what the app declares, and that before the intents it handles. Of several pots at the same
- * level the first one in [ORDER] wins.
+ * before what the app declares, that before the intents it handles, and those before the words in
+ * its package name. Of several pots at the same level the first one in [ORDER] wins, but words
+ * decide only if they all are of one pot.
  */
 class CategoryRules(pots: Collection<Flowerpot>) {
     private val packages = mutableMapOf<String, String>()
     private val code = mutableListOf<Pair<CodeRules, String>>()
+    private val words = mutableMapOf<String, MutableSet<String>>()
 
     /** The intents to find apps with and their categories, the one that wins first. */
     val intents: List<Pair<Intent, String>>
@@ -31,6 +34,7 @@ class CategoryRules(pots: Collection<Flowerpot>) {
                     is Rules.IntentAction -> found.add(Intent(rule.action) to pot.name)
                     is Rules.IntentCategory ->
                         found.add(Intent(Intent.ACTION_MAIN).addCategory(rule.category) to pot.name)
+                    is Rules.Word -> words.getOrPut(rule.word) { mutableSetOf() }.add(pot.name)
                     is Rules.None,
                     is Rules.Version -> {}
                 }
@@ -54,8 +58,24 @@ class CategoryRules(pots: Collection<Flowerpot>) {
         packages[packageName]
             ?: info?.let { code.firstOrNull { (rule, _) -> rule.matches(it) }?.second }
             ?: intentCategory
+            ?: categoryByWords(packageName)
+
+    /**
+     * Only whole words count, as in `org.example.MusicPlayer` or `org.example.music_player`. The
+     * first two segments name the vendor, whose other apps can be anything, so they count only in a
+     * name that has no more.
+     */
+    private fun categoryByWords(packageName: String): String? {
+        val segments = packageName.split('.')
+        val own = if (segments.size > 2) segments.drop(2) else segments
+        return own.flatMap { it.split(WORD_BREAK) }
+            .flatMapTo(mutableSetOf()) { words[it.lowercase(Locale.ROOT)].orEmpty() }
+            .singleOrNull()
+    }
 
     companion object {
+        private val WORD_BREAK = Regex("[_-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
         /**
          * All pots, the most specific first: a game is more than entertainment, and a shop more
          * than lifestyle. A pot that is not listed comes last.

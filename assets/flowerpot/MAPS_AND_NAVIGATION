@@ -3,6 +3,9 @@
 $1
 # STATIC TEMPLATE
 &category|maps
+# Words in the package name
+~maps
+~navi
 # MAPS_AND_NAVIGATION
 com.waze
 ir.balad

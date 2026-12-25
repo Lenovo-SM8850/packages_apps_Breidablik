@@ -3,6 +3,8 @@
 $1
 # STATIC TEMPLATE
 &category|video
+# Words in the package name
+~video
 # VIDEO_PLAYERS
 com.rocks.music.videoplayer
 video.downloader.videodownloader

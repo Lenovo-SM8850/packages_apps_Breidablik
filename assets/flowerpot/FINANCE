@@ -1,6 +1,11 @@
 # format: flowerpot-1 (azalea)
 # specs: https://del.dog/flowerpot
 $1
+# STATIC TEMPLATE
+# Words in the package name
+~bank
+~banking
+~wallet
 # FINANCE
 com.latuabancaperandroid
 de.ingdiba.bankingapp

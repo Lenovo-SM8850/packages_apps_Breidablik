@@ -5,6 +5,9 @@ $1
 # STATIC TEMPLATE
 &category|image
 ;android.intent.category.APP_GALLERY
+# Words in the package name
+~camera
+~gallery
 # PHOTOGRAPHY
 com.motorola.camera
 com.oneplus.gallery

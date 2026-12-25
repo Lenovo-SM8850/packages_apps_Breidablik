@@ -61,6 +61,36 @@ class CategoryRulesTest {
     }
 
     @Test
+    fun wordsAreTheWeakestRule() {
+        val rules = CategoryRules(listOf(pot("NEWS", "&category|news"), pot("MUSIC", "~music")))
+        val news = info(ApplicationInfo.CATEGORY_NEWS)
+        assertThat(rules.categoryOf("org.example.music")).isEqualTo("MUSIC")
+        assertThat(rules.categoryOf("org.example.music", news)).isEqualTo("NEWS")
+        assertThat(rules.categoryOf("org.example.music", info(-1), "TOOLS")).isEqualTo("TOOLS")
+    }
+
+    @Test
+    fun shippedRules_words() {
+        fun word(name: String) = shipped.categoryOf("org.example.$name")
+        assertThat(word("bank")).isEqualTo("FINANCE")
+        assertThat(word("mobile.MyBankApp")).isEqualTo("FINANCE")
+        assertThat(word("my_bank")).isEqualTo("FINANCE")
+        assertThat(word("my-bank")).isEqualTo("FINANCE")
+        assertThat(word("XYZBank")).isEqualTo("FINANCE")
+        assertThat(word("BANK")).isEqualTo("FINANCE")
+        assertThat(word("bankrupt")).isNull()
+        assertThat(word("databank")).isNull()
+        assertThat(word("photoshop")).isNull()
+        // Two words of one category, and words of different ones.
+        assertThat(word("music.radio")).isEqualTo("MUSIC")
+        assertThat(word("music.news")).isNull()
+        assertThat(word("file.browser")).isNull()
+        // The part of the vendor counts only if there is no other.
+        assertThat(shipped.categoryOf("ru.mail.something")).isNull()
+        assertThat(shipped.categoryOf("org.weather")).isEqualTo("WEATHER")
+    }
+
+    @Test
     fun intentsAreInTheOrderOfPots() {
         val rules =
             CategoryRules(listOf(pot("TOOLS", ":action.A"), pot("COMMUNICATION", ";category.B")))

@@ -5,6 +5,9 @@ $1
 # STATIC TEMPLATE
 &category|audio
 ;android.intent.category.APP_MUSIC
+# Words in the package name
+~music
+~radio
 # MUSIC_AND_AUDIO
 com.google.android.apps.youtube.music
 com.sec.android.app.music

@@ -40,6 +40,9 @@ sealed class Rules {
         override fun hashCode(): Int = 31 * rule.hashCode() + args.contentHashCode()
     }
 
+    /** A word that the name of a package has, see [CategoryRules]. */
+    data class Word(val word: String) : Rules()
+
     companion object {
         val NONE = None
     }
