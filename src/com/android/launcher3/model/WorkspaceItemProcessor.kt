@@ -25,6 +25,8 @@ import android.content.pm.PackageInstaller
 import android.content.pm.ShortcutInfo
 import android.database.SQLException
 import android.net.Uri
+import android.os.Process
+import android.os.UserManager
 import android.text.TextUtils
 import android.util.Log
 import android.util.LongSparseArray
@@ -112,6 +114,16 @@ class WorkspaceItemProcessor(
 
     private val hiddenApps = HiddenApps.INSTANCE[context]
 
+    // Asks the system, as the cached state also misses profiles that are just not accessible.
+    private val profileSerials: Set<Long>? by lazy {
+        val userManager = context.getSystemService(UserManager::class.java)
+        userManager
+            ?.userProfiles
+            ?.map { userManager.getSerialNumberForUser(it) }
+            ?.toSet()
+            ?.takeIf { userManager.getSerialNumberForUser(Process.myUserHandle()) in it }
+    }
+
     /**
      * This is the entry point for processing 1 workspace item. This method is like the midfielder
      * that delegates the actual processing to either processAppShortcut, processFolder, or
@@ -122,6 +134,11 @@ class WorkspaceItemProcessor(
      */
     fun processItem() {
         try {
+            if (profileSerials?.contains(c.serialNumber) == false) {
+                // The cursor would hand it to the current user.
+                c.markDeleted("User of item id=${c.id} was removed", RestoreError.PROFILE_DELETED)
+                return
+            }
             when (c.itemType) {
                 Favorites.ITEM_TYPE_APPLICATION,
                 Favorites.ITEM_TYPE_DEEP_SHORTCUT -> processAppOrDeepShortcut()
