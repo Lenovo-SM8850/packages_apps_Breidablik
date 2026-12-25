@@ -187,6 +187,9 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
                             category.removePreference(innerPref);
                         }
                     }
+                    if (category.getPreferenceCount() == 0) {
+                        screen.removePreference(category);
+                    }
                     continue;
                 }
                 if (!initPreference(preference)) {

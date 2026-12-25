@@ -19,28 +19,28 @@
     xmlns:launcher="http://schemas.android.com/apk/res-auto"
     xmlns:settings="http://schemas.android.com/apk/res-auto">
 
-    <ListPreference
-        android:key="pref_app_drawer_style"
-        android:title="@string/drawer_style_title"
-        android:summary="%s"
-        android:entries="@array/app_drawer_style_entries"
-        android:entryValues="@array/app_drawer_style_values"
-        android:defaultValue="normal"
-        android:persistent="true"
-        launcher:iconSpaceReserved="false" />
-
-    <ListPreference
-        android:key="pref_app_drawer_sorting_mode"
-        android:title="@string/app_drawer_sort_mode_title"
-        android:summary="%s"
-        android:entries="@array/app_drawer_sort_mode_entries"
-        android:entryValues="@array/app_drawer_sort_mode_values"
-        android:defaultValue="alphabetical"
-        android:persistent="true"
-        launcher:iconSpaceReserved="false" />
-
     <PreferenceCategory
-        android:title="@string/drawer_list_title">
+        android:title="@string/layout_category_title">
+
+        <ListPreference
+            android:key="pref_app_drawer_style"
+            android:title="@string/drawer_style_title"
+            android:summary="%s"
+            android:entries="@array/app_drawer_style_entries"
+            android:entryValues="@array/app_drawer_style_values"
+            android:defaultValue="normal"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:key="pref_app_drawer_sorting_mode"
+            android:title="@string/app_drawer_sort_mode_title"
+            android:summary="%s"
+            android:entries="@array/app_drawer_sort_mode_entries"
+            android:entryValues="@array/app_drawer_sort_mode_values"
+            android:defaultValue="alphabetical"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
 
         <com.android.launcher3.settings.CaddyCardSelectorPreference
             android:key="pref_drawer_list"
@@ -49,10 +49,21 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
+        <Preference
+            android:key="pref_hidden_apps"
+            android:title="@string/hidden_apps_title"
+            android:persistent="false"
+            launcher:iconSpaceReserved="false">
+            <intent
+                android:action="android.intent.action.MAIN"
+                android:targetPackage="com.crdroid.sandbox"
+                android:targetClass="com.crdroid.sandbox.MainActivity" />
+        </Preference>
+
     </PreferenceCategory>
 
     <PreferenceCategory
-        android:title="@string/search_bar_category_title">
+        android:title="@string/search_category_title">
 
         <SwitchPreferenceCompat
             android:key="pref_drawer_search"
@@ -73,7 +84,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory
-        android:title="@string/general_category_title">
+        android:title="@string/appearance_category_title">
 
         <SwitchPreferenceCompat
             android:key="pref_enable_two_line_toggle"
@@ -94,7 +105,6 @@
         <SwitchPreferenceCompat
             android:key="pref_all_apps_dark_text"
             android:title="@string/all_apps_dark_text_title"
-            android:summary="@string/all_apps_dark_text_summary"
             android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
@@ -112,7 +122,6 @@
         <SwitchPreferenceCompat
             android:key="pref_app_drawer_custom_color_enabled"
             android:title="@string/pref_app_drawer_custom_color_title"
-            android:summary="@string/pref_app_drawer_custom_color_summary"
             android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />

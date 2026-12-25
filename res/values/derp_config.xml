@@ -26,8 +26,11 @@
     <!-- String representing the fragment class for icons settings activity.-->
     <string name="icons_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsIcons$IconsSettingsFragment</string>
 
-    <!-- String representing the fragment class for misc settings activity.-->
-    <string name="misc_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsMisc$MiscSettingsFragment</string>
+    <!-- String representing the fragment class for dock settings activity.-->
+    <string name="dock_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsDock$DockSettingsFragment</string>
+
+    <!-- String representing the fragment class for wallpaper and effects settings activity.-->
+    <string name="wallpaper_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsWallpaper$WallpaperSettingsFragment</string>
 
     <!-- String representing the fragment class for recents view settings activity.-->
     <string name="recents_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsRecents$RecentsSettingsFragment</string>

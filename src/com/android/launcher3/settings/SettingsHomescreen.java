@@ -16,12 +16,16 @@
 
 package com.android.launcher3.settings;
 
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY;
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET;
+import static com.android.launcher3.settings.SettingsActivity.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 
 import androidx.preference.Preference;
 import androidx.preference.TwoStatePreference;
@@ -32,6 +36,8 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.WorkspaceFreeMode;
 import com.android.launcher3.derpfest.DerpFestUtils;
+import com.android.launcher3.display.DisplayController;
+import com.android.launcher3.display.LauncherDisplayInfo;
 
 /**
  * Settings activity for home screen preferences.
@@ -55,10 +61,25 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
 
         @Override
         protected boolean initPreference(Preference preference) {
-            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(preference.getKey())) {
-                preference.setSummaryProvider(pref -> Integer.toString(
-                        InvariantDeviceProfile.INSTANCE.get(pref.getContext()).numShownHotseatIcons));
-                return true;
+            if (FIXED_LANDSCAPE_MODE.equals(preference.getKey())) {
+                LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
+                if ((InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType
+                                == TYPE_MULTI_DISPLAY)
+                        || (InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType
+                                == TYPE_TABLET)) {
+                    return false;
+                }
+                preference.setOnPreferenceChangeListener(
+                        (pref, newValue) -> {
+                            getActivity().setRequestedOrientation(
+                                    (boolean) newValue
+                                            ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                            : ActivityInfo.SCREEN_ORIENTATION_USER
+                            );
+                            return true;
+                        }
+                );
+                return !info.isLargeScreen(info.realBounds);
             }
             if (LauncherPrefs.ENABLE_MINUS_ONE.getSharedPrefKey().equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(), SEARCH_PACKAGE);
@@ -160,14 +181,7 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(key)) {
-                InvariantDeviceProfile.INSTANCE.get(getContext()).onHotseatIconsChanged();
-                return;
-            }
-            if (LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.SHOW_STATUS_BAR.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.SHORT_PARALLAX.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.SINGLE_PAGE_CENTER.getSharedPrefKey().equals(key)
+            if (LauncherPrefs.SHOW_STATUS_BAR.getSharedPrefKey().equals(key)
                     || LauncherPrefs.AUTO_HIDE_DOTS.getSharedPrefKey().equals(key)
                     || LauncherPrefs.LOOP_PAGES.getSharedPrefKey().equals(key)) {
                 LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();

@@ -207,10 +207,18 @@
             android:exported="true"
             android:autoRemoveFromRecents="true" />
 
-        <!-- Misc settings -->
+        <!-- Dock -->
         <activity
-            android:name="com.android.launcher3.settings.SettingsMisc"
-            android:label="@string/misc_category_title"
+            android:name="com.android.launcher3.settings.SettingsDock"
+            android:label="@string/dock_category_title"
+            android:theme="@style/HomeSettings.Theme"
+            android:exported="true"
+            android:autoRemoveFromRecents="true" />
+
+        <!-- Wallpaper and effects -->
+        <activity
+            android:name="com.android.launcher3.settings.SettingsWallpaper"
+            android:label="@string/wallpaper_effects_category_title"
             android:theme="@style/HomeSettings.Theme"
             android:exported="true"
             android:autoRemoveFromRecents="true" />

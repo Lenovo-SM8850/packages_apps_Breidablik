@@ -20,12 +20,19 @@
     <string name="app_drawer_category_summary">Customize your app drawer</string>
     <string name="recents_category_title">Recents</string>
     <string name="recents_category_summary">Revamp the overview screen</string>
-    <string name="misc_category_title">Miscellaneous</string>
-    <string name="misc_category_summary">Other options</string>
-    <string name="general_category_title">General</string>
-    <string name="interface_category_title">Interface</string>
+    <string name="folders_category_title">Folders</string>
+    <string name="wallpaper_effects_category_title">Wallpaper and effects</string>
+    <string name="dock_category_title">Dock</string>
+    <string name="layout_category_title">Layout</string>
+    <string name="home_content_category_title">Shown on home screen</string>
+    <string name="status_bar_category_title">Status bar</string>
     <string name="search_bar_category_title">Search bar</string>
+    <string name="search_category_title">Search</string>
+    <string name="appearance_category_title">Appearance</string>
+    <string name="wallpaper_category_title">Wallpaper</string>
+    <string name="effects_category_title">Effects</string>
     <string name="actions_category_title">Quick actions</string>
+    <string name="recents_feedback_category_title">Feedback and gestures</string>
 
     <!-- Developer options -->
     <string name="dev_options_title">Developer options</string>
@@ -33,8 +40,8 @@
 
     <!-- Edit workspace -->
     <string name="settings_lock_layout_title">Lock layout</string>
-    <string name="settings_lock_layout_summary_on">Icons and widgets can\'t be added, removed and moved on the homescreen</string>
-    <string name="settings_lock_layout_summary_off">Icons and widgets can be added, removed and moved on the homescreen</string>
+    <string name="settings_lock_layout_summary_on">Icons and widgets can\'t be added, removed and moved on the home screen</string>
+    <string name="settings_lock_layout_summary_off">Icons and widgets can be added, removed and moved on the home screen</string>
     <string name="settings_edit_widgets_error">It\'s not possible to add widgets to the home screen</string>
 
     <!-- Free layout -->
@@ -71,7 +78,6 @@
 
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">Suggestions</string>
-    <string name="suggestion_pref_screen_desc">For All Apps &amp; Home screen suggestions</string>
 
     <!-- Hotseat QSB -->
     <string name="label_search">Search</string>
@@ -89,19 +95,17 @@
     <string name="pref_show_at_a_glance_title">Show At a Glance</string>
     <string name="pref_show_at_a_glance_summary">Show the status widget at the top of the first home screen</string>
     <string name="pref_show_search_bar_title">Show search bar</string>
-    <string name="pref_show_search_bar_summary">Show the Google search bar in the hotseat</string>
+    <string name="pref_show_search_bar_summary">Show the Google search bar in the dock</string>
     <string name="dock_ai_music_search_title">Music search</string>
     <string name="dock_ai_music_search_summary">Start music search on pressing AI mode button</string>
     <string name="qsb_outer_opacity_title">Search bar outer opacity</string>
-    <string name="qsb_outer_opacity_summary">Adjust the opacity of the search bar outer shape</string>
 
-    <!-- Hotseat Background -->
-    <string name="hotseat_bg_title">Hotseat background</string>
-    <string name="hotseat_bg_summary">Add translucent background to the app dock</string>
+    <!-- Dock background -->
+    <string name="hotseat_bg_title">Dock background</string>
+    <string name="hotseat_bg_summary">Show a translucent background behind the dock</string>
 
     <!-- Wallpaper scrolling -->
     <string name="allow_wallpaper_scrolling">Wallpaper scrolling</string>
-    <string name="allow_wallpaper_scrolling_summary">Wallpaper scrolling effect for multiple screens</string>
 
     <!-- Wallpaper carousel -->
     <string name="wallpaper_carousel_lockscreen_title">Apply to lock screen</string>
@@ -113,7 +117,6 @@
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Show status bar</string>
-    <string name="show_statusbar_summary">Show status bar on Home screen</string>
 
     <!-- Top shadow -->
     <string name="show_top_shadow_title">Show top shadow</string>
@@ -143,21 +146,18 @@
     <string name="recents_app_killed" formatted="false">%s closed</string>
     <!-- Gestures -->
     <string name="gestures_category_title">Gestures</string>
+    <string name="gesture_action_title">Action</string>
     <string name="pref_homescreen_dt_gestures_title">Double tap</string>
-    <string name="pref_homescreen_dt_gestures_summary">Select the action of the double tap gesture on the home screen</string>
     <string name="pref_homescreen_swipe_down_gestures_title">Swipe down</string>
-    <string name="pref_homescreen_swipe_down_gestures_summary">Configure swipe down gesture on home screen</string>
-    <string name="pref_haptics_on_dt_gestures_title">Haptics on double tap gestures</string>
-    <string name="pref_haptics_on_dt_gestures_summary">Whether to perform haptics when doing any double tap gesture or not</string>
-    <string name="pref_haptics_on_swipe_down_gestures_title">Haptics on swipe down gestures</string>
-    <string name="pref_haptics_on_swipe_down_gestures_summary">Whether to perform haptics when doing any swipe down gesture or not</string>
+    <string name="pref_haptics_on_dt_gestures_title">Haptic feedback</string>
+    <string name="pref_haptics_on_swipe_down_gestures_title">Haptic feedback</string>
     <string name="pref_swipe_down_side_title">Swipe down side</string>
-    <string name="pref_swipe_down_side_summary">Choose which side(s) of the screen respond to swipe down gestures</string>
     <string name="pref_swipe_down_side_both">Both sides</string>
     <string name="pref_swipe_down_side_left">Left side only</string>
     <string name="pref_swipe_down_side_right">Right side only</string>
     <string name="pref_swipe_down_side_disabled">Disabled</string>
     <string name="pref_homescreen_gestures_none">None</string>
+    <string name="pref_homescreen_gestures_default">Default</string>
     <string name="pref_homescreen_gestures_sleep">Screen off</string>
     <string name="pref_homescreen_gestures_torch">Flashlight</string>
     <string name="pref_homescreen_gestures_volume_panel">Volume panel</string>
@@ -169,8 +169,6 @@
     <string name="pref_homescreen_gestures_clear_all_apps">Clear all apps</string>
     <string name="recents_shake_clear_all_title" product="default">Shake device to clear all tasks</string>
     <string name="recents_shake_clear_all_title" product="tablet">Shake tablet to clear all tasks</string>
-    <string name="recents_shake_clear_all_summary" product="default">Clear all recent tasks when you shake the phone</string>
-    <string name="recents_shake_clear_all_summary" product="tablet">Clear all recent tasks when you shake the tablet</string>
     <string name="restarting_launcher_changes">Restarting launcher to apply changes…</string>
 
     <!-- Recents layout -->
@@ -205,7 +203,6 @@
 
     <!-- Dark app drawer text -->
     <string name="all_apps_dark_text_title">Dark app labels</string>
-    <string name="all_apps_dark_text_summary">Always use dark text for app labels in the app drawer</string>
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">App drawer style</string>
@@ -222,7 +219,6 @@
 
     <!-- App drawer background color -->
     <string name="pref_app_drawer_custom_color_title">Custom background color</string>
-    <string name="pref_app_drawer_custom_color_summary">Use a custom color for the app drawer background</string>
     <string name="pref_app_drawer_custom_color_light_title">Light theme color</string>
     <string name="pref_app_drawer_custom_color_dark_title">Dark theme color</string>
 
@@ -233,11 +229,11 @@
     <string name="single_page_center_summary">Center wallpaper if only using a single page</string>
 
     <!-- Dark Status Bar -->
-    <string name="perf_dark_status_bar_title">Dark status bar</string>
-    <string name="perf_dark_status_bar_summary">Use dark status bar on Home screen</string>
+    <string name="perf_dark_status_bar_title">Dark status bar icons</string>
+    <string name="perf_dark_status_bar_summary">For light wallpapers</string>
 
     <!-- Scroll Vibration -->
-    <string name="pref_scroll_vibration_title">Scroll Vibration</string>
+    <string name="pref_scroll_vibration_title">Scroll vibration</string>
     <string name="pref_scroll_vibration_summary">Haptic feedback while scrolling through recent apps, if supported</string>
 
     <!-- A widget category label for grouping widgets related to battery. [CHAR_LIMIT=30] -->
@@ -351,14 +347,12 @@
     <string name="category_weather">Weather</string>
 
     <!-- Drawer list preference -->
-    <string name="drawer_list_title">Layout</string>
     <string name="drawer_list_summary">Choose between default list view or categorized folders (Caddy)</string>
     <string name="feed_default">Default</string>
     <string name="caddy_beta">Caddy (Beta)</string>
 
     <!-- Auto-hide page indicator dots -->
     <string name="auto_hide_dots">Auto-hide page indicator</string>
-    <string name="auto_hide_dots_summary">Hide the page indicator dots automatically</string>
 
     <!-- Rename app shortcut -->
     <string name="rename_app_label">Rename</string>
@@ -372,7 +366,6 @@
 
     <!-- Hidden apps -->
     <string name="hidden_apps_title">Hidden apps</string>
-    <string name="hidden_apps_summary">Hide or lock apps in Sandbox</string>
 
     <!-- App pinning -->
     <string name="task_menu_item_unlock">Unpin app</string>

@@ -26,6 +26,7 @@ import android.provider.SearchIndexablesProvider
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
 import com.android.launcher3.R
+import com.android.launcher3.settings.SettingsHomescreen
 import com.android.launcher3.util.XmlElement.Companion.getRootElement
 
 @TargetApi(Build.VERSION_CODES.O)
@@ -36,11 +37,6 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
     override fun queryXmlResources(strings: Array<String>?): Cursor {
         val cursor = MatrixCursor(SearchIndexablesContract.INDEXABLES_XML_RES_COLUMNS)
         val context = context ?: return cursor
-        val settingsActivity =
-            context.packageManager.resolveActivity(
-                Intent(Intent.ACTION_APPLICATION_PREFERENCES).setPackage(context.packageName),
-                0,
-            )
         cursor.newRow().apply {
             add(
                 SearchIndexablesContract.XmlResource.COLUMN_XML_RESID,
@@ -56,7 +52,7 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
             )
             add(
                 SearchIndexablesContract.XmlResource.COLUMN_INTENT_TARGET_CLASS,
-                settingsActivity!!.activityInfo!!.name,
+                SettingsHomescreen::class.java.name,
             )
         }
 

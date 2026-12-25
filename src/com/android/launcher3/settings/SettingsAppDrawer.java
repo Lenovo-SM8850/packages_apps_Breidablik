@@ -23,6 +23,7 @@ import androidx.preference.Preference;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.derpfest.DerpFestUtils;
 import com.android.launcher3.graphics.ThemeManager;
 
 /**
@@ -38,6 +39,9 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
     public static class AppDrawerSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
 
+        private static final String KEY_HIDDEN_APPS = "pref_hidden_apps";
+        private static final String SANDBOX_PACKAGE = "com.crdroid.sandbox";
+
         private Preference mThemeAllAppsIconsPref;
 
         @Override
@@ -50,6 +54,9 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
             if (LauncherPrefs.ALLAPPS_THEMED_ICONS.getSharedPrefKey().equals(preference.getKey())) {
                 mThemeAllAppsIconsPref = preference;
                 updateThemeAllAppsIconsPref();
+            }
+            if (KEY_HIDDEN_APPS.equals(preference.getKey())) {
+                return DerpFestUtils.isPackageEnabled(getContext(), SANDBOX_PACKAGE);
             }
             return super.initPreference(preference);
         }

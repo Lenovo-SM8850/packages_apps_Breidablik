@@ -48,6 +48,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.R;
+import com.android.launcher3.derpfest.DerpFestUtils;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
 
@@ -157,6 +158,10 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
      */
     public static class LauncherSettingsFragment extends PreferenceFragmentCompat {
 
+        private static final String RESOURCE_PACKAGE = "com.android.launcher3";
+        private static final String KEY_SUGGESTIONS = "pref_suggestions";
+        private static final String SUGGESTIONS_PACKAGE = "com.google.android.as";
+
         private @Nullable SafeCloseable mSettingCacheSafeCloseable;
 
         protected boolean mDeveloperOptionsEnabled = false;
@@ -198,6 +203,7 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
             getPreferenceManager().setSharedPreferencesName(LauncherFiles.SHARED_PREFERENCES_KEY);
             setPreferencesFromResource(R.xml.launcher_preferences, rootKey);
             setIntentPackages(getPreferenceScreen());
+            showIfPackageEnabled(KEY_SUGGESTIONS, SUGGESTIONS_PACKAGE);
 
             if (getActivity() != null) {
                 getActivity().setTitle(getString(R.string.settings_button_text));
@@ -208,9 +214,18 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
         private void setIntentPackages(PreferenceScreen screen) {
             for (int i = 0; i < screen.getPreferenceCount(); i++) {
                 Intent intent = screen.getPreference(i).getIntent();
-                if (intent != null && intent.getComponent() != null) {
+                if (intent != null && intent.getComponent() != null
+                        && RESOURCE_PACKAGE.equals(intent.getComponent().getPackageName())) {
                     intent.setClassName(requireContext(), intent.getComponent().getClassName());
                 }
+            }
+        }
+
+        private void showIfPackageEnabled(String key, String packageName) {
+            Preference preference = findPreference(key);
+            if (preference != null) {
+                preference.setVisible(
+                        DerpFestUtils.isPackageEnabled(requireContext(), packageName));
             }
         }
 

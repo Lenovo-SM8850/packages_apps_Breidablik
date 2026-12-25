@@ -20,7 +20,7 @@
     xmlns:settings="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory
-        android:title="@string/general_category_title">
+        android:title="@string/layout_category_title">
 
         <ListPreference
             android:key="pref_recents_style"
@@ -53,21 +53,14 @@
             launcher:iconSpaceReserved="false" />
 
         <SwitchPreferenceCompat
-            android:key="pref_scroll_vibration"
-            android:title="@string/pref_scroll_vibration_title"
-            android:summary="@string/pref_scroll_vibration_summary"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-        <SwitchPreferenceCompat
             android:key="pref_recents_meminfo"
             android:title="@string/recents_meminfo_title"
             android:summary="@string/recents_meminfo_summary"
             android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
-   </PreferenceCategory>
+
+    </PreferenceCategory>
 
     <PreferenceCategory
         android:title="@string/actions_category_title">
@@ -119,6 +112,27 @@
             android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/recents_feedback_category_title">
+
+        <SwitchPreferenceCompat
+            android:key="pref_scroll_vibration"
+            android:title="@string/pref_scroll_vibration_title"
+            android:summary="@string/pref_scroll_vibration_summary"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_shake_clear_all"
+            android:title="@string/recents_shake_clear_all_title"
+            android:defaultValue="false"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
     </PreferenceCategory>
 
 </androidx.preference.PreferenceScreen>

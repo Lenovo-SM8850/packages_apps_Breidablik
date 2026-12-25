@@ -19,12 +19,12 @@
     xmlns:launcher="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory
-        android:title="@string/home_category_title">
+        android:title="@string/pref_homescreen_dt_gestures_title">
 
         <ListPreference
             android:key="pref_homescreen_dt_gestures"
-            android:title="@string/pref_homescreen_dt_gestures_title"
-            android:summary="@string/pref_homescreen_dt_gestures_summary"
+            android:title="@string/gesture_action_title"
+            android:dialogTitle="@string/pref_homescreen_dt_gestures_title"
             android:entries="@array/pref_homescreen_gestures_names"
             android:entryValues="@array/pref_homescreen_gestures_values"
             android:defaultValue="1"
@@ -34,17 +34,30 @@
         <SwitchPreferenceCompat
             android:key="pref_haptics_on_dt_gestures"
             android:title="@string/pref_haptics_on_dt_gestures_title"
-            android:summary="@string/pref_haptics_on_dt_gestures_summary"
             android:defaultValue="true"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/pref_homescreen_swipe_down_gestures_title">
+
         <ListPreference
             android:key="pref_homescreen_swipe_down_gestures"
-            android:title="@string/pref_homescreen_swipe_down_gestures_title"
-            android:summary="@string/pref_homescreen_swipe_down_gestures_summary"
-            android:entries="@array/pref_homescreen_gestures_names"
+            android:title="@string/gesture_action_title"
+            android:dialogTitle="@string/pref_homescreen_swipe_down_gestures_title"
+            android:entries="@array/pref_homescreen_swipe_down_gestures_names"
             android:entryValues="@array/pref_homescreen_gestures_values"
+            android:defaultValue="0"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:key="pref_swipe_down_side"
+            android:title="@string/pref_swipe_down_side_title"
+            android:entries="@array/pref_swipe_down_side_names"
+            android:entryValues="@array/pref_swipe_down_side_values"
             android:defaultValue="0"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
@@ -52,31 +65,7 @@
         <SwitchPreferenceCompat
             android:key="pref_haptics_on_swipe_down_gestures"
             android:title="@string/pref_haptics_on_swipe_down_gestures_title"
-            android:summary="@string/pref_haptics_on_swipe_down_gestures_summary"
             android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-        <ListPreference
-            android:key="pref_swipe_down_side"
-            android:title="@string/pref_swipe_down_side_title"
-            android:summary="@string/pref_swipe_down_side_summary"
-            android:entries="@array/pref_swipe_down_side_names"
-            android:entryValues="@array/pref_swipe_down_side_values"
-            android:defaultValue="0"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        android:title="@string/recents_category_title">
-
-        <SwitchPreferenceCompat
-            android:key="pref_recents_shake_clear_all"
-            android:title="@string/recents_shake_clear_all_title"
-            android:summary="@string/recents_shake_clear_all_summary"
-            android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
