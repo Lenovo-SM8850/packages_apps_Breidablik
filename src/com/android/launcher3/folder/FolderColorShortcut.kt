@@ -24,6 +24,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.ArrowPopup
@@ -66,10 +67,12 @@ object FolderColorShortcut {
     /** Returns the popup entry, or null when the color of [itemInfo] cannot be changed. */
     fun getPopupData(itemInfo: ItemInfo): PopupData? =
         popupData.takeIf {
-            itemInfo is FolderInfo &&
-                (itemInfo.container == CONTAINER_DESKTOP ||
-                    itemInfo.container == CONTAINER_HOTSEAT) &&
-                Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())
+            // A folder of the app list is no part of the home layout, so the lock leaves it.
+            itemInfo is DrawerFolderInfo ||
+                (itemInfo is FolderInfo &&
+                    (itemInfo.container == CONTAINER_DESKTOP ||
+                        itemInfo.container == CONTAINER_HOTSEAT) &&
+                    Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication()))
         }
 
     /**
@@ -173,8 +176,12 @@ private class FolderColorPopup(
     }
 
     private fun onColorSelected(colorIndex: Int) {
-        // The layout may have been locked or reloaded while the popup was open.
-        if (Utilities.isWorkspaceEditAllowed(context) && folderIcon.isAttachedToWindow) {
+        // The layout may have been locked or reloaded while the popup was open. A list folder
+        // is no part of the layout, and its store refuses a folder that is gone.
+        if (
+            folderInfo is DrawerFolderInfo ||
+                (Utilities.isWorkspaceEditAllowed(context) && folderIcon.isAttachedToWindow)
+        ) {
             folderInfo.setColorIndex(colorIndex, mActivityContext.modelWriter)
             folderIcon.folderBackground.updateBgColor()
         }

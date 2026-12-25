@@ -38,6 +38,7 @@ import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.icons.cache.CacheLookupFlag
 import com.android.launcher3.icons.cache.CachedObjectCachingLogic.loadFullResIcon
 import com.android.launcher3.icons.pack.IconPackDrawable
+import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.pm.UserCache
@@ -116,6 +117,8 @@ constructor(
                 }
             }
         } else if (info.itemType == Favorites.ITEM_TYPE_FOLDER) {
+            // No folder view to look up by id: the caller keeps the picture of its view.
+            if (info is DrawerFolderInfo) return null
             val icon =
                 FolderAdaptiveIcon.createFolderAdaptiveIcon(activity, info.id, Point(width, height))
                     ?: return null

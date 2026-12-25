@@ -22,6 +22,8 @@ import android.view.View
 import com.android.launcher3.AppWidgetResizeFrame
 import com.android.launcher3.dragndrop.LauncherDragController
 import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.model.data.CollectionInfo
+import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
@@ -35,10 +37,13 @@ class PopupControllerForExtraHomeScreenItems<T>(
     private val popupDataRepository: PopupDataRepository,
     private val dragController: LauncherDragController,
 ) : PopupController<T> where T : Context, T : ActivityContext {
-    override fun show(view: View): Popup {
+    override fun show(view: View): Popup? {
         val container: PopupContainer<T>
         val activityContext: T = ActivityContext.lookupContext(view.context) as T
         val itemInfo = view.tag as ItemInfo
+        val popupData = popupDataRepository.getAllSupportedPopupActions(itemInfo)
+        // A folder or an app pair without entries gets no menu, not even an empty one.
+        if (popupData == null && itemInfo is CollectionInfo) return null
         try {
             Trace.beginSection("showPopupMenu")
             container =
@@ -48,9 +53,8 @@ class PopupControllerForExtraHomeScreenItems<T>(
                     itemInfo = itemInfo,
                 )
             dragController.addDragListener(container)
-            popupDataRepository.getAllSupportedPopupActions(itemInfo)?.let {
-                container.showForSystemShortcuts(it, activityContext, view)
-            }
+            popupData?.let { container.showForSystemShortcuts(it, activityContext, view) }
+            if (itemInfo is DrawerFolderInfo) closeOnDetach(container, view)
             showResizeFrameIfNeeded(activityContext, itemInfo, view)
         } finally {
             logEvent(activityContext.statsLogManager, itemInfo.itemType, PopupEvent.OPEN)
@@ -59,11 +63,30 @@ class PopupControllerForExtraHomeScreenItems<T>(
         return container
     }
 
+    /** The app list replaces the icon of a folder that is gone or changed. */
+    private fun closeOnDetach(popup: PopupContainer<T>, view: View) {
+        val listener =
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    // Posted, because the list may be in its layout pass.
+                    popup.post { if (popup.isOpen) popup.close(true) }
+                }
+            }
+        view.addOnAttachStateChangeListener(listener)
+        // The icon outlives the popup.
+        popup.addOnCloseCallback { view.removeOnAttachStateChangeListener(listener) }
+    }
+
     private fun showResizeFrameIfNeeded(
         activityContext: ActivityContext,
         itemInfo: ItemInfo,
         view: View,
     ) {
+        // A list folder is on no cell layout; asking for one would give a home page.
+        if (itemInfo is DrawerFolderInfo) return
         val cellLayout = activityContext.getCellLayout(itemInfo.container, itemInfo.screenId)
         val resizeStrategy = DefaultPopupResizeStrategy()
         if (resizeStrategy.shouldShowResizeFrame(itemInfo, view, cellLayout)) {

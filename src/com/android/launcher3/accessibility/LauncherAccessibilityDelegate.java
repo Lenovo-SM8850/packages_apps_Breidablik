@@ -39,6 +39,7 @@ import com.android.launcher3.PendingAddItemInfo;
 import com.android.launcher3.R;
 import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.Workspace;
+import com.android.launcher3.allapps.folders.DrawerFolderCopy;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.dragndrop.DragOptions;
@@ -457,6 +458,15 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                             LauncherSettings.Favorites.CONTAINER_DESKTOP,
                             screenId, coordinates[0], coordinates[1]);
                     bindItem(info, accessibility, wrappedDropCallback);
+                }
+                case DrawerFolderCopy.HomeFolder folder -> {
+                    DrawerFolderCopy.place(mContext, folder,
+                            LauncherSettings.Favorites.CONTAINER_DESKTOP,
+                            screenId, coordinates[0], coordinates[1]);
+                    // Bound after the write, so that a failed one never shows.
+                    DrawerFolderCopy.save(mContext, folder,
+                            () -> bindItem(folder, accessibility, wrappedDropCallback),
+                            wrappedDropCallback);
                 }
                 case CollectionInfo ci -> {
                     mContext.getModelWriter().addItemToDatabase(ci,

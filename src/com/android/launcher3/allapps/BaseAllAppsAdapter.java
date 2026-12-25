@@ -42,6 +42,7 @@ import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.BubbleTextView;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.folder.FolderIcon;
@@ -482,6 +483,14 @@ public abstract class BaseAllAppsAdapter
                         container, folderInfo);
                 if (mOverrideTextColor) {
                     folderIcon.getFolderName().setTextColor(mTextColor);
+                }
+                if (folderInfo instanceof DrawerFolderInfo
+                        && mActivityContext instanceof Launcher) {
+                    folderIcon.setOnLongClickListener(mOnIconLongClickListener);
+                    folderIcon.setCustomActionsListener(mIconCustomActionsListener);
+                } else {
+                    // Category folders have no menu and no dragging, by right click either.
+                    folderIcon.setCustomActionsListener(null);
                 }
                 container.addView(folderIcon);
                 break;

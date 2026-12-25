@@ -39,6 +39,7 @@ import com.android.launcher3.SecondaryDropTarget
 import com.android.launcher3.Utilities
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
 import com.android.launcher3.allapps.PrivateProfileManager
+import com.android.launcher3.allapps.folders.DrawerFolderShortcuts
 import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.homescreenfiles.HomeScreenFilesRenameDialogFactory
@@ -46,6 +47,8 @@ import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
 import com.android.launcher3.homescreenfiles.homeScreenFile
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.data.AppPairInfo
+import com.android.launcher3.model.data.DrawerFolderInfo
+import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
@@ -81,12 +84,17 @@ object PopupDataSource {
 object FolderSystemShortcuts : PopupDataMapper {
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? =
-        if (itemInfo.itemType == ITEM_TYPE_FOLDER)
-            listOfNotNull(
-                PopupDataSource.removePopupData,
-                FolderColorShortcut.getPopupData(itemInfo),
-            )
-        else null
+        when {
+            itemInfo.itemType != ITEM_TYPE_FOLDER -> null
+            itemInfo is DrawerFolderInfo -> DrawerFolderShortcuts.getPopupData(itemInfo)
+            // The other folders of the app list, the category folders, have no menu.
+            itemInfo is FolderInfo && itemInfo.container == ItemInfo.NO_ID -> null
+            else ->
+                listOfNotNull(
+                    PopupDataSource.removePopupData,
+                    FolderColorShortcut.getPopupData(itemInfo),
+                )
+        }
 }
 
 object AppPairSystemShortcuts : PopupDataMapper {

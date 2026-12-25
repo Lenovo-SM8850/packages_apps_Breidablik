@@ -433,4 +433,7 @@
     <string name="home_rotation_system">Follow system settings</string>
     <string name="home_rotation_portrait">Portrait</string>
     <string name="home_rotation_landscape">Landscape</string>
+
+    <!-- App drawer folders -->
+    <string name="drawer_folder_removed">Folder removed</string>
 </resources>

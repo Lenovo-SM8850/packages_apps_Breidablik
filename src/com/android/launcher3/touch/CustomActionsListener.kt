@@ -22,6 +22,8 @@ import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.Launcher
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
+import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_LAUNCH
@@ -66,6 +68,9 @@ private val View.logicalTarget: View
 
 private val View.asBubbleTextView: BubbleTextView?
     get() = this as? BubbleTextView ?: (this as? BubbleTextHolder)?.bubbleText
+
+private val View.isListFolderIcon: Boolean
+    get() = this is FolderIcon && tag is DrawerFolderInfo
 
 internal val ItemInfoWithIcon.isNotPinnable: Boolean
     get() = (runtimeStatusFlags and ItemInfoWithIcon.FLAG_NOT_PINNABLE) != 0
@@ -170,7 +175,12 @@ object WorkspaceItemCustomActionsListener : BaseItemCustomActionsListener() {
 /** Implementation of [BaseItemCustomActionsListener] for AllApps items. */
 object AllAppsItemCustomActionsListener : BaseItemCustomActionsListener() {
     override fun onOpenPopupMenu(target: View, btv: BubbleTextView?) {
-        if (btv == null) return
+        if (btv == null) {
+            if (target.isListFolderIcon) {
+                Launcher.getLauncher(target.context).popupControllerForHomeScreenItems.show(target)
+            }
+            return
+        }
 
         // Allow the view to handle its own popup menu if it has a custom implementation.
         if (btv.showPopup() != null) return
@@ -179,29 +189,29 @@ object AllAppsItemCustomActionsListener : BaseItemCustomActionsListener() {
     }
 
     override fun onStartDrag(target: View, btv: BubbleTextView?) {
-        if (btv == null) return
+        val view = btv ?: target.takeIf { it.isListFolderIcon } ?: return
 
-        val info = btv.tag as? ItemInfoWithIcon
+        val info = view.tag as? ItemInfoWithIcon
         if (info?.isNotPinnable == true) return
 
-        val launcher = Launcher.getLauncher(btv.context)
+        val launcher = Launcher.getLauncher(view.context)
         if (!ItemLongClickListener.canStartAllAppsItemDrag(launcher)) return
 
         val dragController: DragController = launcher.dragController
         dragController.addDragSessionListener(
             object : DragController.DragSessionListener {
                 override fun onDragSessionStart(dragObject: DragObject, options: DragOptions) {
-                    btv.visibility = View.INVISIBLE
+                    view.visibility = View.INVISIBLE
                 }
 
                 override fun onDragSessionEnd() {
-                    btv.visibility = View.VISIBLE
+                    view.visibility = View.VISIBLE
                     dragController.removeDragSessionListener(this)
                 }
             }
         )
 
         val dragOptions = DragOptions().apply { isMouseDrag = true }
-        launcher.workspace.beginDragShared(btv, launcher.appsView, dragOptions)
+        launcher.workspace.beginDragShared(view, launcher.appsView, dragOptions)
     }
 }

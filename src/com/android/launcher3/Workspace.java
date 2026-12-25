@@ -100,6 +100,7 @@ import androidx.core.view.ViewCompat;
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
 import com.android.launcher3.accessibility.WorkspaceAccessibilityHelper;
+import com.android.launcher3.allapps.folders.DrawerFolderCopy;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.automation.AutomationRepository;
@@ -135,6 +136,7 @@ import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.model.data.AppPairInfo;
+import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
@@ -2201,7 +2203,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     dragOptions.preDragEndScale = (float) mAllAppsIconSize / btv.getIconSize();
                 }
             } else if (((child instanceof Poppable
-                            && (Flags.homeScreenEditImprovements() || isDesktopFolderIcon(child)))
+                            && (Flags.homeScreenEditImprovements() || isDesktopFolderIcon(child)
+                                    || isListFolderIcon(child)))
                     || HomeScreenFilesUtilsKt.isFileSystemItem(item))
                     && !dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag) {
                 Popup popup = mLauncher.getPopupControllerForHomeScreenItems()
@@ -3241,6 +3244,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 && folderIcon.mInfo.container == CONTAINER_DESKTOP;
     }
 
+    /** Whether the view is a user folder of the app list. */
+    private static boolean isListFolderIcon(View view) {
+        return view instanceof FolderIcon folderIcon
+                && folderIcon.mInfo instanceof DrawerFolderInfo;
+    }
+
     public void onDragOver(DragObject d) {
         handleLauncherStateForDrag(d);
 
@@ -3716,6 +3725,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ? CONTAINER_HOTSEAT
                 : CONTAINER_DESKTOP;
 
+        if (d.dragInfo instanceof DrawerFolderInfo listFolder) {
+            // The list folder stays in the app list. Only a copy may reach the model.
+            ItemInfo copy = DrawerFolderCopy.toHomeItem(
+                    mLauncher, listFolder, mLauncher.getDeviceProfile());
+            if (copy == null) {
+                d.cancelled = true;
+                d.deferDragViewCleanupPostAnimation = false;
+                mLauncher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
+                return;
+            }
+            // Read by the inflation of a folder.
+            copy.container = container;
+            d.dragInfo = copy;
+        }
+
         Optional<SystemDragItemInfo.UriListPayload> systemDragUriListPayload = Optional.empty();
 
         if (d.dragInfo instanceof PendingAddShortcutInfo) {
@@ -3906,8 +3930,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             // Add the item to DB before adding to screen ensures that the container and other
             // values of the info is properly updated.
-            mLauncher.getModelWriter().addOrMoveItemInDatabase(info, container, screenId,
-                    mTargetCell[0], mTargetCell[1]);
+            if (info instanceof DrawerFolderCopy.HomeFolder copy) {
+                // Written below, together with its contents.
+                DrawerFolderCopy.place(mLauncher, copy, container, screenId,
+                        mTargetCell[0], mTargetCell[1]);
+            } else {
+                mLauncher.getModelWriter().addOrMoveItemInDatabase(info, container,
+                        screenId, mTargetCell[0], mTargetCell[1]);
+            }
 
             addInScreen(view, container, screenId, mTargetCell[0], mTargetCell[1],
                     info.spanX, info.spanY);
@@ -3921,9 +3951,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         mDragViewVisualCenter[0], mDragViewVisualCenter[1],
                         info.spanX, info.spanY, view);
                 cellLayout.getShortcutsAndWidgets().measureChild(view);
-                mLauncher.getModelWriter().updateItemInDatabase(info);
+                if (!(info instanceof DrawerFolderCopy.HomeFolder)) {
+                    mLauncher.getModelWriter().updateItemInDatabase(info);
+                }
             } else {
                 cellLayout.getShortcutsAndWidgets().measureChild(view);
+            }
+            if (info instanceof DrawerFolderCopy.HomeFolder copy) {
+                DrawerFolderCopy.save(mLauncher, copy, null, null);
             }
 
             if (d.dragView != null) {
