@@ -4,7 +4,6 @@
 $1
 # STATIC TEMPLATE
 # Some social apps which weren't scraped
-com.twitter.android
 # Intents
 :android.intent.action.ANSWER
 ;android.intent.category.APP_MESSAGING
@@ -375,7 +374,6 @@ com.jaumo.lesbian
 com.skout.android
 com.taggedapp
 com.imvu.mobilecordova
-com.grindrapp.android
 com.hoogo.hoogo
 com.p1.mobile.putong
 de.startupfreunde.bibflirt
@@ -384,7 +382,6 @@ com.live.videochat.india
 com.badoo.mobile.premium
 com.bloomyapp
 com.chatous.chatous
-com.badoo.mobile
 rutt.turih
 com.adopteunmec.androidfr
 com.mobilearts.instareport
@@ -604,3 +601,17 @@ com.lofter.android
 net.vtime.cardboard
 com.glympse.android.glympse
 com.drive2
+ch.protonmail.android
+com.UCMobile.intl
+com.android.chrome
+com.fsck.k9
+com.google.android.apps.messaging
+com.google.android.dialer
+com.naver.whale
+com.nhn.android.mail
+com.tencent.mobileqq
+com.vivaldi.browser
+net.daum.android.mail
+net.thunderbird.android
+com.mi.globalbrowser
+org.fossify.messages

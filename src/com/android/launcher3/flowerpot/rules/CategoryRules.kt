@@ -97,6 +97,7 @@ class CategoryRules(pots: Collection<Flowerpot>) {
                 "SHOPPING",
                 "FINANCE",
                 "MAPS_AND_NAVIGATION",
+                "TRAVEL_AND_LOCAL",
                 "MUSIC",
                 "VIDEO",
                 "PHOTOGRAPHY",

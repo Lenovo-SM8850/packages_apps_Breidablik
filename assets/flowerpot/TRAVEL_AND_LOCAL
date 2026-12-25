@@ -1,0 +1,32 @@
+# format: flowerpot-1 (azalea)
+$1
+# Words in the package name
+~travel
+~airlines
+~hotels
+# TRAVEL_AND_LOCAL
+com.Qunar
+com.aa.android
+com.agoda.mobile.consumer
+com.airbnb.android
+com.booking
+com.delta.mobile.android
+com.expedia.bookings
+com.flightaware.android.liveFlightTracker
+com.flightradar24free
+com.hilton.android.hhonors
+com.hopper.mountainview.play
+com.kayak.android
+com.klook
+com.korail.talk
+com.koreanair.passenger
+com.marriott.mrt
+com.ryanair.cheapflights
+com.southwestairlines.mobile
+com.ssm.asiana
+com.tripadvisor.tripadvisor
+com.united.mobile.android
+ctrip.android.view
+ctrip.english
+kr.goodchoice.abouthere
+net.skyscanner.android.main
