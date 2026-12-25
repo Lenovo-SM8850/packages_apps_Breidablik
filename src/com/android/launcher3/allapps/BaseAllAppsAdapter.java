@@ -196,13 +196,9 @@ public abstract class BaseAllAppsAdapter
                 if (folderInfo == null || other.folderInfo == null) {
                     return folderInfo == other.folderInfo;
                 }
-                if (folderInfo instanceof DrawerFolderInfo folder) {
-                    return other.folderInfo instanceof DrawerFolderInfo otherFolder
-                            && folder.getFolderId().equals(otherFolder.getFolderId());
-                }
-                // Category folders are told apart by their name.
-                return !(other.folderInfo instanceof DrawerFolderInfo)
-                        && java.util.Objects.equals(folderInfo.title, other.folderInfo.title);
+                return folderInfo instanceof DrawerFolderInfo folder
+                        && other.folderInfo instanceof DrawerFolderInfo otherFolder
+                        && folder.getFolderId().equals(otherFolder.getFolderId());
             }
             if (viewType == VIEW_TYPE_SEARCH_SECTION_TITLE) {
                 return titleRes == other.titleRes;
@@ -489,7 +485,7 @@ public abstract class BaseAllAppsAdapter
                     folderIcon.setOnLongClickListener(mOnIconLongClickListener);
                     folderIcon.setCustomActionsListener(mIconCustomActionsListener);
                 } else {
-                    // Category folders have no menu and no dragging, by right click either.
+                    // Other lists offer no menu and no dragging, by right click either.
                     folderIcon.setCustomActionsListener(null);
                 }
                 container.addView(folderIcon);

@@ -9,10 +9,14 @@ import com.android.launcher3.allapps.folders.DrawerFolderStore
 import com.android.launcher3.model.IModelWriter
 
 /**
- * A user folder of the app list. It has no rows in the home database: edits go to [store], and the
- * model writer of the caller is never used.
+ * A user or automatic folder of the app list. It has no rows in the home database: edits go to
+ * [store], and the model writer of the caller is never used.
  */
 class DrawerFolderInfo(val folderId: String, private val store: DrawerFolderStore) : FolderInfo() {
+
+    /** Whether the folder was made for a category. */
+    val isAutomatic: Boolean
+        get() = DrawerFolder.isAutomaticId(folderId)
 
     constructor(folder: DrawerFolder, store: DrawerFolderStore) : this(folder.id, store) {
         // A null title would count as unlabeled, and the folder icon names those itself.
@@ -31,12 +35,10 @@ class DrawerFolderInfo(val folderId: String, private val store: DrawerFolderStor
             hasOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME),
         )
         // The store replaces an emptied name with the automatic one.
-        store.folders
-            .find { it.id == folderId }
-            ?.let {
-                this.title = it.title.orEmpty()
-                super.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, it.manualTitle, null)
-            }
+        store.folder(folderId)?.let {
+            this.title = it.title.orEmpty()
+            super.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, it.manualTitle, null)
+        }
     }
 
     override fun setColorIndex(colorIndex: Int, writer: IModelWriter?) {

@@ -24,8 +24,8 @@ import java.io.InputStream
 import java.util.Locale
 
 /**
- * A ruleset for an app category. Ported from Lawnchair; drives the app-drawer "Caddy" mode's
- * auto-categorization. Rule files ship as APK assets under `assets/flowerpot/<CODENAME>`.
+ * A ruleset for an app category. Ported from Lawnchair; drives the category folders of the app
+ * list. Rule files ship as APK assets under `assets/flowerpot/<CODENAME>`.
  */
 class Flowerpot(
     private val context: Context,
@@ -33,14 +33,18 @@ class Flowerpot(
     private val loader: Flowerpot.() -> Unit,
 ) {
 
-    val displayName: String by lazy {
-        val id = context.resources.getIdentifier(
+    private val labelId by lazy {
+        context.resources.getIdentifier(
             "category_${name.lowercase(Locale.ROOT)}",
             "string",
             context.packageName,
         )
-        if (id != 0) context.getString(id) else beautifyName(name)
     }
+
+    /** The name in the current language, which can change while the process lives. */
+    val displayName: String
+        get() = if (labelId != 0) context.getString(labelId) else beautifyName(name)
+
     private var loaded = false
     val rules: MutableSet<Rules> = mutableSetOf()
     val size get() = rules.size
@@ -124,6 +128,10 @@ class Flowerpot(
         }
 
         fun getAllPots() = pots.values
+
+        /** The language independent name of the category shown as [displayName]. */
+        fun nameOf(displayName: String): String? =
+            pots.values.firstOrNull { it.displayName == displayName }?.name
 
         /** The first category whose rules take [packageName], as [categorizeApps] would. */
         fun categoryOf(packageName: String): String? =

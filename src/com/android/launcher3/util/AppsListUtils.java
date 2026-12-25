@@ -31,8 +31,7 @@ public class AppsListUtils {
 
     /**
      * Categorizes apps using Lawnchair's Flowerpot rules (Play-store category lists plus
-     * intent/code rules). Use {@link #categorizeAppsHybrid} for the drawer layout that creates
-     * folders only for categories with multiple apps.
+     * intent/code rules).
      */
     public static Map<String, List<AppInfo>> categorizeApps(
             Context context, List<AppInfo> appList) {
@@ -86,58 +85,6 @@ public class AppsListUtils {
             categorized.put(othersLabel, otherApps);
         }
         return categorized;
-    }
-
-    /**
-     * Result of hybrid categorization that separates apps into folders and individual apps.
-     */
-    public static class HybridCategorizationResult {
-        /** Categories with 2+ apps that should become folders */
-        public final Map<String, List<AppInfo>> folders;
-
-        /** Individual apps (from categories with 1 app or uncategorized) */
-        public final List<AppInfo> individualApps;
-
-        public HybridCategorizationResult(Map<String, List<AppInfo>> folders,
-                List<AppInfo> individualApps) {
-            this.folders = folders;
-            this.individualApps = individualApps;
-        }
-    }
-
-    /**
-     * Categorizes apps into folders (for categories with 2+ apps) and individual apps.
-     * Categories with multiple apps become folders at the top, while single apps and
-     * uncategorized apps are listed individually below.
-     */
-    public static HybridCategorizationResult categorizeAppsHybrid(
-            Context context, List<AppInfo> appList) {
-        Map<String, List<AppInfo>> folderMap = new TreeMap<>();
-        List<AppInfo> individualApps = new ArrayList<>();
-
-        if (appList == null || appList.isEmpty()) {
-            return new HybridCategorizationResult(folderMap, individualApps);
-        }
-
-        Map<String, List<AppInfo>> categorized =
-                categorizeAppsWithSystemAndGoogle(context, appList);
-        String othersLabel = context.getString(R.string.others_category_label);
-
-        for (Map.Entry<String, List<AppInfo>> entry : categorized.entrySet()) {
-            List<AppInfo> apps = entry.getValue();
-            String categoryName = entry.getKey();
-
-            // Never fold leftovers into an "Others" folder.
-            if (othersLabel.equals(categoryName)) {
-                individualApps.addAll(apps);
-            } else if (apps.size() > 1) {
-                folderMap.put(categoryName, apps);
-            } else if (apps.size() == 1) {
-                individualApps.add(apps.get(0));
-            }
-        }
-
-        return new HybridCategorizationResult(folderMap, individualApps);
     }
 
     private static boolean isSystemApp(Context context, AppInfo app) {

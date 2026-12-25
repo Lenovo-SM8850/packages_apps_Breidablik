@@ -24,7 +24,7 @@ import com.android.launcher3.views.Snackbar
 
 private const val TAG = "AddToFolderShortcut"
 
-/** Puts an app of the app list into a user folder, or moves it to another one. */
+/** Puts an app of the app list into a folder, or moves it to another one. */
 class AddToFolderShortcut
 private constructor(
     target: ActivityContext,
@@ -78,7 +78,7 @@ private constructor(
     }
 }
 
-/** Takes an app out of its user folder. */
+/** Takes an app out of its folder. */
 class RemoveFromFolderShortcut
 private constructor(
     target: ActivityContext,
@@ -136,7 +136,7 @@ private constructor(
     }
 }
 
-/** The key of [item] if it is an app of an app list that shows user folders, or null. */
+/** The key of [item] if it is an app of an app list that shows folders, or null. */
 private fun groupableApp(
     context: ActivityContext,
     item: ItemInfo,
@@ -145,7 +145,7 @@ private fun groupableApp(
     item.componentKey?.takeIf {
         (item.container == CONTAINER_ALL_APPS || item.container == CONTAINER_ALL_APPS_PREDICTION) &&
             context.supportsDrawerFolders() &&
-            // The paged style does not show user folders.
+            // The paged style does not show folders.
             !AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context.asContext())) &&
             store.canHold(item)
     }

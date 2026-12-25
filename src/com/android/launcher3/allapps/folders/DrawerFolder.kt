@@ -18,6 +18,10 @@ enum class UserType {
 
 data class FolderApp(val component: ComponentName, val serial: Long, val type: UserType)
 
+/**
+ * A user folder, or what the user changed about the automatic folder of [category]. The latter
+ * holds the apps added by hand in [apps] and has no [title] unless the user typed one.
+ */
 data class DrawerFolder(
     val id: String,
     val title: String?,
@@ -25,32 +29,73 @@ data class DrawerFolder(
     val color: Int,
     val work: Boolean,
     val apps: List<FolderApp>,
-)
+    val category: String? = null,
+    val excluded: List<FolderApp> = emptyList(),
+) {
+    /** Whether something would be lost without this entry. */
+    internal val isKept: Boolean
+        get() =
+            apps.isNotEmpty() ||
+                category != null &&
+                    (manualTitle || color != FolderInfo.COLOR_DEFAULT || excluded.isNotEmpty())
 
-internal object FolderJson {
+    companion object {
+        private const val AUTOMATIC_PREFIX = "auto:"
+        private const val WORK_SUFFIX = ":work"
+
+        fun automaticId(category: String, work: Boolean): String =
+            AUTOMATIC_PREFIX + category + if (work) WORK_SUFFIX else ""
+
+        fun isAutomaticId(id: String): Boolean = id.startsWith(AUTOMATIC_PREFIX)
+
+        /** The automatic folder of [id] without any change, or null if [id] is not one. */
+        fun unchanged(id: String): DrawerFolder? {
+            if (!isAutomaticId(id)) return null
+            val category = id.removePrefix(AUTOMATIC_PREFIX).removeSuffix(WORK_SUFFIX)
+            if (category.isEmpty()) return null
+            return DrawerFolder(
+                id,
+                null,
+                false,
+                FolderInfo.COLOR_DEFAULT,
+                id.endsWith(WORK_SUFFIX),
+                emptyList(),
+                category,
+            )
+        }
+    }
+}
+
+object FolderJson {
     fun encode(folders: List<DrawerFolder>): String {
         val entries = JSONArray()
         for (folder in folders) {
-            val apps = JSONArray()
-            for (app in folder.apps) {
-                apps.put(
-                    JSONObject()
-                        .put("c", app.component.flattenToString())
-                        .put("u", app.serial)
-                        .put("t", app.type.name.lowercase())
-                )
-            }
-            entries.put(
+            val entry =
                 JSONObject()
                     .put("id", folder.id)
                     .put("title", folder.title ?: JSONObject.NULL)
                     .put("manual", folder.manualTitle)
                     .put("color", folder.color)
                     .put("work", folder.work)
-                    .put("apps", apps)
-            )
+                    .put("apps", encodeApps(folder.apps))
+            folder.category?.let { entry.put("category", it) }
+            if (folder.excluded.isNotEmpty()) entry.put("excluded", encodeApps(folder.excluded))
+            entries.put(entry)
         }
         return JSONObject().put("format", 1).put("folders", entries).toString()
+    }
+
+    private fun encodeApps(apps: List<FolderApp>): JSONArray {
+        val items = JSONArray()
+        for (app in apps) {
+            items.put(
+                JSONObject()
+                    .put("c", app.component.flattenToString())
+                    .put("u", app.serial)
+                    .put("t", app.type.name.lowercase())
+            )
+        }
+        return items
     }
 
     fun decode(text: String, onSkipped: () -> Unit): List<DrawerFolder>? {
@@ -73,41 +118,47 @@ internal object FolderJson {
                                 (entry.opt("color") as? Int)?.takeIf {
                                     it in 0 until FolderInfo.COLOR_COUNT
                                 } ?: FolderInfo.COLOR_DEFAULT
+                            val category = entry.opt("category") as? String
+                            if (category != null && id != DrawerFolder.automaticId(category, work))
+                                continue
                             val items = entry.optJSONArray("apps") ?: continue
-                            val apps =
-                                (0 until items.length()).mapNotNull { index ->
-                                    val item = items.optJSONObject(index) ?: return@mapNotNull null
-                                    val component =
-                                        ComponentName.unflattenFromString(item.optString("c"))
-                                            ?: return@mapNotNull null
-                                    val serial =
-                                        item.opt("u")?.toString()?.toLongOrNull()
-                                            ?: return@mapNotNull null
-                                    val type =
-                                        UserType.values().find {
-                                            it.name.equals(item.optString("t"), true)
-                                        } ?: return@mapNotNull null
-                                    if (serial < 0 || work != (type == UserType.WORK))
-                                        return@mapNotNull null
-                                    FolderApp(component, serial, type).takeIf(seen::add)
-                                }
+                            val apps = decodeApps(items, work).filter(seen::add)
                             if (apps.size != items.length()) onSkipped()
-                            if (apps.isEmpty()) continue
-                            ids.add(id)
-                            add(
+                            val removed = entry.optJSONArray("excluded")
+                            val excluded = removed?.let { decodeApps(it, work) }.orEmpty()
+                            if (removed != null && excluded.size != removed.length()) onSkipped()
+                            val title = entry.opt("title") as? String
+                            val folder =
                                 DrawerFolder(
                                     id,
-                                    entry.opt("title") as? String,
+                                    title.takeIf { category == null || manual },
                                     manual,
                                     color,
                                     work,
                                     apps,
+                                    category,
+                                    excluded,
                                 )
-                            )
+                            if (!folder.isKept) continue
+                            ids.add(id)
+                            add(folder)
                         }
                     }
                     .also { if (it.size != entries.length()) onSkipped() }
             }
             .getOrNull()
     }
+
+    private fun decodeApps(items: JSONArray, work: Boolean): List<FolderApp> =
+        (0 until items.length()).mapNotNull { index ->
+            val item = items.optJSONObject(index) ?: return@mapNotNull null
+            val component =
+                ComponentName.unflattenFromString(item.optString("c")) ?: return@mapNotNull null
+            val serial = item.opt("u")?.toString()?.toLongOrNull() ?: return@mapNotNull null
+            val type =
+                UserType.values().find { it.name.equals(item.optString("t"), true) }
+                    ?: return@mapNotNull null
+            if (serial < 0 || work != (type == UserType.WORK)) return@mapNotNull null
+            FolderApp(component, serial, type)
+        }
 }

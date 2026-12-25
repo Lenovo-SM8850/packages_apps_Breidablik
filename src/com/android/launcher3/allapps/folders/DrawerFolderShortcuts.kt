@@ -14,13 +14,14 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.folder.FolderAppsShortcut
 import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.model.data.DrawerFolderInfo
+import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.PopupCategory
 import com.android.launcher3.popup.PopupData
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Snackbar
 
-/** The entries of the menu of a user folder of the app list. */
+/** The entries of the menu of a folder of the app list. */
 object DrawerFolderShortcuts {
 
     private const val TAG = "DrawerFolderShortcuts"
@@ -48,6 +49,24 @@ object DrawerFolderShortcuts {
             }
         }
 
+    private val resetName =
+        PopupData(
+            iconResId = R.drawable.ic_home_screen_files_context_menu_rename,
+            labelResId = R.string.drawer_folder_reset_name,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+        ) { activityContext: ActivityContext, itemInfo: ItemInfo, _: View ->
+            if (itemInfo is DrawerFolderInfo) {
+                AbstractFloatingView.closeAllOpenViews(activityContext)
+                DrawerFolderStore.INSTANCE.get(activityContext.asContext()).rename(
+                    itemInfo.folderId,
+                    null,
+                    false,
+                ) { success ->
+                    if (!success) Log.w(TAG, "Failed to reset the name of a folder")
+                }
+            }
+        }
+
     fun getPopupData(info: DrawerFolderInfo): List<PopupData> =
         listOfNotNull(
             // The only entry that edits the home layout, and so the only one the lock hides.
@@ -56,7 +75,11 @@ object DrawerFolderShortcuts {
             },
             FolderAppsShortcut.getPopupData(info),
             FolderColorShortcut.getPopupData(info),
-            remove,
+            resetName.takeIf {
+                info.isAutomatic && info.hasOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME)
+            },
+            // An automatic folder would come back.
+            remove.takeUnless { info.isAutomatic },
         )
 
     private fun removeFolder(launcher: Launcher, info: DrawerFolderInfo) {

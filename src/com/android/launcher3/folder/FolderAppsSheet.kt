@@ -199,12 +199,13 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         save.isEnabled = state.hasChanges(rows)
     }
 
+    /** Stored apps without a row keep a user folder, but do not show an automatic one. */
     private fun storedApps(): Int =
         if (state.kind == FolderAppsState.Kind.HOME) 0
         else
             DrawerFolderStore.INSTANCE.get(mActivityContext)
                 .folders
-                .find { it.id == state.folderId }
+                .find { it.id == state.folderId && it.category == null }
                 ?.apps
                 ?.size ?: 0
 

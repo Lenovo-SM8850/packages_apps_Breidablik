@@ -298,7 +298,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val DOCK_AI_MUSIC_SEARCH = backedUpItem("pref_dock_ai_music_search", false)
         @JvmField val QSB_OUTER_OPACITY = backedUpItem("pref_qsb_outer_opacity", 70)
         @JvmField val DRAWER_SEARCH = backedUpItem("pref_drawer_search", true)
-        @JvmField val DRAWER_LIST = backedUpItem("pref_drawer_list", true)
         @JvmField val FONT_SIZE = backedUpItem("pref_custom_font_size", 100)
         @JvmField val ICON_SIZE = backedUpItem("pref_custom_icon_size", 100)
         @JvmField val RECENTS_CHIPS = backedUpItem("pref_recents_chips", true)
@@ -351,6 +350,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val APP_DRAWER_SORT_MODE = backedUpItem("pref_app_drawer_sorting_mode", "alphabetical")
         @JvmField val APP_DRAWER_STYLE = backedUpItem("pref_app_drawer_style", "normal")
         @JvmField val DRAWER_FOLDERS = backedUpItem("pref_drawer_folders", "")
+        @JvmField
+        val DRAWER_CATEGORY_FOLDERS = backedUpItem("pref_drawer_category_folders", false)
         @JvmField
         val UNREADABLE_DRAWER_FOLDERS =
             nonRestorableItem("pref_unreadable_drawer_folders", "")

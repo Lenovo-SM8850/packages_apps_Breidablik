@@ -17,7 +17,7 @@ package com.android.launcher3.flowerpot.rules
 
 /**
  * A single parsed line of a Flowerpot rule file. Ported from Lawnchair's Flowerpot engine, which
- * powers the app-drawer "Caddy" auto-categorization.
+ * powers the category folders of the app list.
  */
 sealed class Rules {
     object None : Rules()

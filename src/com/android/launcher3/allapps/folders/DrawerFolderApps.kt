@@ -41,7 +41,8 @@ class DrawerFolderApps(
         { Utilities.isWorkspaceEditAllowed(launcher) },
     )
 
-    private fun folder() = store.folders.find { it.id == folderId }
+    private fun folder() =
+        store.folder(folderId)?.takeIf { it.category == null || store.showsCategories() }
 
     override val title: CharSequence?
         get() = folder()?.title

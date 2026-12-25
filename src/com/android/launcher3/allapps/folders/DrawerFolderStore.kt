@@ -9,10 +9,12 @@ import android.content.SharedPreferences
 import androidx.annotation.MainThread
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefs.Companion.DRAWER_CATEGORY_FOLDERS
 import com.android.launcher3.LauncherPrefs.Companion.DRAWER_FOLDERS
 import com.android.launcher3.LauncherPrefs.Companion.UNREADABLE_DRAWER_FOLDERS
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.R
+import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
@@ -47,8 +49,10 @@ constructor(
     private val main: Executor,
     loadCategories: (() -> Flowerpot.Manager)? = null,
     afterRestore: Boolean = false,
+    private val categorySource: CategorySource = DrawerCategories(context),
 ) {
     @VisibleForTesting
+    @JvmOverloads
     constructor(
         context: Context,
         prefs: SharedPreferences,
@@ -57,7 +61,17 @@ constructor(
         afterRestore: Boolean,
         model: Executor,
         main: Executor,
-    ) : this(context, { prefs }, { device }, users, model, main, afterRestore = afterRestore)
+        categorySource: CategorySource = DrawerCategories(context),
+    ) : this(
+        context,
+        { prefs },
+        { device },
+        users,
+        model,
+        main,
+        afterRestore = afterRestore,
+        categorySource = categorySource,
+    )
 
     @Inject
     @Suppress("DEPRECATION")
@@ -80,6 +94,9 @@ constructor(
 
     private val listeners = mutableSetOf<Runnable>()
     private val visible = mutableMapOf<FolderApp, ComponentKey>()
+    // The apps of the last resolve, and of those the ones an automatic folder took by category.
+    private val known = mutableMapOf<ComponentKey, AppInfo>()
+    private val sorted = mutableMapOf<ComponentKey, String>()
     private val key = DRAWER_FOLDERS.sharedPrefKey
     private var loadedText: String? = null
     private var unreadable = false
@@ -112,7 +129,11 @@ constructor(
         val raw = prefs.getString(key, "").orEmpty()
         val relink = afterRestore || device.getBoolean(RELINK_PENDING.sharedPrefKey, false)
         if (prefs === loadedStorage && raw == loadedText && !relink) return !unreadable
-        if (prefs !== loadedStorage) visible.clear()
+        if (prefs !== loadedStorage) {
+            visible.clear()
+            known.clear()
+            sorted.clear()
+        }
         loadedStorage = prefs
         loadedText = raw
         partial = false
@@ -138,17 +159,62 @@ constructor(
         return SafeCloseable { listeners.remove(listener) }
     }
 
+    /** Whether the app list makes folders for categories. The paged style has no folders. */
+    fun showsCategories(): Boolean =
+        LauncherPrefs.get(context).get(DRAWER_CATEGORY_FOLDERS) &&
+            !AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context))
+
     /** Keep renamed activity matches for subsequent edits, separately for each profile. */
     fun resolve(apps: List<AppInfo>): DrawerFolderResolver.Result {
         val lookup = users()
         val profiles = apps.map { it.user }.toSet()
         visible.entries.removeAll { it.value.user in profiles }
-        val matches = DrawerFolderResolver.matches(folders, apps, lookup)
+        known.keys.removeAll { it.user in profiles }
+        sorted.keys.removeAll { it.user in profiles }
+        apps.forEach { info ->
+            info.componentName?.let { known[ComponentKey(it, info.user)] = info }
+        }
+        val categories = categorySource.takeIf { showsCategories() }
+        val used = if (categories == null) folders.filter { it.category == null } else folders
+        val matches = DrawerFolderResolver.matches(used, apps, lookup)
         matches.forEach { (app, info) ->
             visible[app] = ComponentKey(requireNotNull(info.targetComponent), info.user)
         }
-        return DrawerFolderResolver.result(folders, apps, matches)
+        DrawerFolderResolver.excluded(used, apps, lookup).forEach { (app, key) ->
+            visible.putIfAbsent(app, key)
+        }
+        val result = DrawerFolderResolver.result(used, apps, matches, lookup, categories)
+        for (resolved in result.folders) {
+            if (resolved.folder.category == null) continue
+            val added = resolved.folder.apps.mapNotNull { lookup.current(it) }.toSet()
+            resolved.apps.forEach { info ->
+                val key = ComponentKey(requireNotNull(info.componentName), info.user)
+                if (key !in added) sorted[key] = resolved.folder.id
+            }
+        }
+        return result
     }
+
+    /** The folder of [id] with its current name. An automatic folder needs no entry for this. */
+    fun folder(id: String): DrawerFolder? {
+        val folder = entry(id) ?: return null
+        val category = folder.category ?: return folder
+        return if (folder.manualTitle) folder
+        else folder.copy(title = categorySource.label(category))
+    }
+
+    /**
+     * The automatic folder of [id] made from [apps], even if the app list shows no category
+     * folders. Its apps are all it has now, which can be one or none.
+     */
+    fun resolveAutomatic(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
+        DrawerFolderResolver.resolveAutomatic(id, folders, apps, users(), categorySource)
+
+    private fun entry(id: String): DrawerFolder? =
+        folders.find { it.id == id } ?: DrawerFolder.unchanged(id)
+
+    private fun categoryOf(app: ComponentKey): String? =
+        known[app]?.let { categorySource.sort(listOf(it)).keys.firstOrNull() }
 
     private fun UserLookup.current(app: FolderApp): ComponentKey? {
         val exact = this.key(app) ?: return null
@@ -157,7 +223,16 @@ constructor(
 
     fun folderOf(app: ComponentKey): DrawerFolder? {
         val lookup = users()
-        return folders.find { folder -> folder.apps.any { lookup.current(it) == app } }
+        val categorized = showsCategories()
+        val holder =
+            folders.find { folder ->
+                (categorized || folder.category == null) &&
+                    folder.apps.any { lookup.current(it) == app }
+            }
+        if (holder != null) return if (holder.category == null) holder else folder(holder.id)
+        if (!categorized) return null
+        val automatic = sorted[app]?.let(::folder) ?: return null
+        return automatic.takeIf { it.excluded.none { removed -> lookup.current(removed) == app } }
     }
 
     fun canHold(app: ItemInfo): Boolean {
@@ -217,9 +292,13 @@ constructor(
     private fun without(keys: Set<ComponentKey>, lookup: UserLookup): List<DrawerFolder> =
         folders.mapNotNull { folder ->
             val kept = folder.apps.filterNot { lookup.current(it) in keys }
-            if (kept.isEmpty()) null else folder.copy(apps = kept)
+            folder.copy(apps = kept).takeIf { it.isKept }
         }
 
+    /**
+     * Takes the apps of [shown] that are not in [ticked] out of the folder and adds those of
+     * [ticked]. Returns what [restore] needs if this emptied the folder.
+     */
     @JvmOverloads
     fun setApps(
         folderId: String,
@@ -228,7 +307,7 @@ constructor(
         done: Consumer<Boolean>? = null,
     ): Removed? {
         if (!ready(done)) return null
-        val folder = folders.find { it.id == folderId } ?: return reject(done)
+        val folder = entry(folderId) ?: return reject(done)
         val lookup = users()
         val selected = ticked.toSet()
         val kept =
@@ -238,27 +317,60 @@ constructor(
             }
         val existing = kept.mapNotNull { lookup.current(it) }.toSet()
         val additions = selected - existing
-        val apps =
-            kept +
-                additions.map {
-                    val app = lookup.app(it) ?: return reject(done)
-                    if ((app.type == UserType.WORK) != folder.work) return reject(done)
-                    app
-                }
-        // An empty result has no additions, so undo only needs this folder and its position.
-        if (apps.isEmpty()) return remove(folderId, done)
-        val next =
-            without(additions, lookup).map {
-                if (it.id == folderId) folder.copy(apps = apps) else it
+        val added =
+            additions.map {
+                val app = lookup.app(it) ?: return reject(done)
+                if ((app.type == UserType.WORK) != folder.work) return reject(done)
+                it to app
             }
-        publish(next, done)
-        return null
+        if (folder.category == null) {
+            val apps = kept + added.map { it.second }
+            // An empty result has no additions, so undo only needs this folder and its position.
+            if (apps.isEmpty()) return remove(folderId, done)
+            publish(replaced(without(additions, lookup), folder.copy(apps = apps)), done)
+            return null
+        }
+        val removed = shown - selected
+        val excluded = folder.excluded.filterNot { lookup.current(it) in selected }.toMutableList()
+        for (key in removed) {
+            // Without this an added app of the category would stay in the folder.
+            val byHand = folder.apps.any { lookup.current(it) == key }
+            if (byHand && categoryOf(key) != folder.category) continue
+            val app = lookup.app(key) ?: return reject(done)
+            if (app !in excluded) excluded.add(app)
+        }
+        // An app of the category needs no place in [DrawerFolder.apps].
+        val apps = kept + added.filter { categoryOf(it.first) != folder.category }.map { it.second }
+        val emptied =
+            removed.isNotEmpty() &&
+                additions.isEmpty() &&
+                // Added apps that are not installed now do not show the folder.
+                apps.none { lookup.current(it) in known } &&
+                sorted.none { (key, id) ->
+                    id == folderId && key !in removed && excluded.none { lookup.current(it) == key }
+                }
+        val index = folders.indexOfFirst { it.id == folderId }
+        val undo = if (emptied) Removed(folder, if (index < 0) folders.size else index) else null
+        val changed = folder.copy(apps = apps, excluded = excluded)
+        publish(replaced(without(additions, lookup), changed), done)
+        return undo
     }
+
+    private fun replaced(list: List<DrawerFolder>, folder: DrawerFolder): List<DrawerFolder> =
+        if (list.any { it.id == folder.id }) list.map { if (it.id == folder.id) folder else it }
+        else list + folder
 
     @JvmOverloads
     fun rename(folderId: String, title: String?, manual: Boolean, done: Consumer<Boolean>? = null) {
         update(folderId, done) { folder ->
-            if (title.isNullOrBlank()) {
+            if (folder.category != null) {
+                // Without a name of its own the folder follows the name of its category.
+                val typed =
+                    manual &&
+                        !title.isNullOrBlank() &&
+                        title.trim() != categorySource.label(folder.category)
+                folder.copy(title = title.takeIf { typed }, manualTitle = typed)
+            } else if (title.isNullOrBlank()) {
                 folder.copy(
                     title = automaticName(folder.apps.filter { it in visible }),
                     manualTitle = false,
@@ -282,12 +394,12 @@ constructor(
         change: (DrawerFolder) -> DrawerFolder,
     ) {
         if (!ready(done)) return
-        val folder = folders.find { it.id == id }
+        val folder = entry(id)
         if (folder == null) {
             reject(done)
             return
         }
-        publish(folders.map { if (it.id == id) change(it) else it }, done)
+        publish(replaced(folders, change(folder)), done)
     }
 
     @JvmOverloads
@@ -304,14 +416,17 @@ constructor(
     fun restore(removed: Removed, done: Consumer<Boolean>? = null) {
         if (!ready(done)) return
         val lookup = users()
-        val occupied = folders.flatMap { it.apps }.toSet()
+        val automatic = removed.folder.category != null
+        // The entry of an emptied automatic folder can still be there, and is replaced.
+        val others = folders.filterNot { automatic && it.id == removed.folder.id }
+        val occupied = others.flatMap { it.apps }.toSet()
         val keys = occupied.mapNotNull { lookup.current(it) }.toSet()
         val apps = removed.folder.apps.filterNot { it in occupied || lookup.current(it) in keys }
-        if (apps.isEmpty() || folders.any { it.id == removed.folder.id }) {
+        if (!automatic && (apps.isEmpty() || folders.any { it.id == removed.folder.id })) {
             reject(done)
             return
         }
-        val next = folders.toMutableList()
+        val next = others.toMutableList()
         next.add(removed.index.coerceAtMost(next.size), removed.folder.copy(apps = apps))
         publish(next, done)
     }
@@ -329,7 +444,12 @@ constructor(
 
     private fun snapshot(list: List<DrawerFolder>): List<DrawerFolder> =
         Collections.unmodifiableList(
-            list.map { it.copy(apps = Collections.unmodifiableList(it.apps)) }
+            list.map {
+                it.copy(
+                    apps = Collections.unmodifiableList(it.apps),
+                    excluded = Collections.unmodifiableList(it.excluded),
+                )
+            }
         )
 
     private class Write(
@@ -340,10 +460,11 @@ constructor(
     )
 
     private fun publish(
-        next: List<DrawerFolder>,
+        changed: List<DrawerFolder>,
         done: Consumer<Boolean>?,
         relink: Boolean = false,
     ) {
+        val next = changed.filter { it.isKept }
         if (!relink && next == folders) {
             if (done != null) pendingWrites.lastOrNull()?.callbacks?.add(done) ?: done.accept(true)
             return

@@ -29,7 +29,8 @@ class DrawerFolderShortcutsTest {
     private val wasLocked = prefs.get(WORKSPACE_LOCK)
 
     private val userFolder = DrawerFolderInfo("id", mock<DrawerFolderStore>())
-    private val categoryFolder = FolderInfo()
+    private val categoryFolder =
+        DrawerFolderInfo(DrawerFolder.automaticId("game", false), mock<DrawerFolderStore>())
 
     @After
     fun cleanup() {
@@ -71,9 +72,30 @@ class DrawerFolderShortcutsTest {
     @Test
     fun categoryFolder() {
         setLocked(false)
-        assertThat(labels(categoryFolder)).isNull()
+        assertThat(labels(categoryFolder))
+            .containsExactly(
+                R.string.action_add_to_workspace,
+                R.string.folder_add_apps,
+                R.string.folder_color,
+            )
+            .inOrder()
         setLocked(true)
-        assertThat(labels(categoryFolder)).isNull()
+        assertThat(labels(categoryFolder))
+            .containsExactly(R.string.folder_add_apps, R.string.folder_color)
+            .inOrder()
+    }
+
+    @Test
+    fun categoryFolderWithItsOwnName() {
+        setLocked(true)
+        categoryFolder.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, true, null)
+        assertThat(labels(categoryFolder))
+            .containsExactly(
+                R.string.folder_add_apps,
+                R.string.folder_color,
+                R.string.drawer_folder_reset_name,
+            )
+            .inOrder()
     }
 
     @Test

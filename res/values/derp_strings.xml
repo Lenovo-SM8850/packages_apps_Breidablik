@@ -356,10 +356,9 @@
     <string name="category_video">Video</string>
     <string name="category_weather">Weather</string>
 
-    <!-- Drawer list preference -->
-    <string name="drawer_list_summary">Choose between default list view or categorized folders (Caddy)</string>
-    <string name="feed_default">Default</string>
-    <string name="caddy_beta">Caddy (Beta)</string>
+    <!-- App list category folders preference -->
+    <string name="drawer_category_folders_title">Automatic category folders</string>
+    <string name="drawer_category_folders_summary">Group apps by category in the app list</string>
 
     <!-- Auto-hide page indicator dots -->
     <string name="auto_hide_dots">Auto-hide page indicator</string>
@@ -459,6 +458,7 @@
     <string name="drawer_remove_from_folder">Remove from folder</string>
     <string name="drawer_added_to_folder">Added to %1$s</string>
     <string name="drawer_folder_removed">Folder removed</string>
+    <string name="drawer_folder_reset_name">Reset name</string>
     <string name="folder_add_apps">Add apps</string>
     <string name="folder_apps_save">Save</string>
     <string name="folder_apps_selected">{count, plural, =0{No apps selected} =1{# app selected} other{# apps selected}}</string>

@@ -88,7 +88,7 @@ object FolderSystemShortcuts : PopupDataMapper {
         when {
             itemInfo.itemType != ITEM_TYPE_FOLDER -> null
             itemInfo is DrawerFolderInfo -> DrawerFolderShortcuts.getPopupData(itemInfo)
-            // The other folders of the app list, the category folders, have no menu.
+            // A folder that is not placed yet has no menu.
             itemInfo is FolderInfo && itemInfo.container == ItemInfo.NO_ID -> null
             else ->
                 listOfNotNull(

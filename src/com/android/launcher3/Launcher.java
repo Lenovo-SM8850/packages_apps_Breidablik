@@ -430,7 +430,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             LauncherPrefs.APP_DRAWER_STYLE,
             LauncherPrefs.AUTO_HIDE_DOTS,
             LauncherPrefs.BLUR_DEPTH,
-            LauncherPrefs.DRAWER_LIST,
+            LauncherPrefs.DRAWER_CATEGORY_FOLDERS,
             LauncherPrefs.RECENTS_MEMINFO,
             LauncherPrefs.RECENTS_OPACITY,
             LauncherPrefs.SHOW_STATUS_BAR

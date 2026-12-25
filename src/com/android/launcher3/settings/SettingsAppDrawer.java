@@ -23,6 +23,7 @@ import androidx.preference.Preference;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.allapps.AppDrawerStyle;
 import com.android.launcher3.derpfest.DerpFestUtils;
 import com.android.launcher3.graphics.ThemeManager;
 
@@ -43,6 +44,7 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
         private static final String SANDBOX_PACKAGE = "com.crdroid.sandbox";
 
         private Preference mThemeAllAppsIconsPref;
+        private Preference mCategoryFoldersPref;
 
         @Override
         protected int getPreferencesXmlResId() {
@@ -54,6 +56,11 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
             if (LauncherPrefs.ALLAPPS_THEMED_ICONS.getSharedPrefKey().equals(preference.getKey())) {
                 mThemeAllAppsIconsPref = preference;
                 updateThemeAllAppsIconsPref();
+            }
+            if (LauncherPrefs.DRAWER_CATEGORY_FOLDERS.getSharedPrefKey()
+                    .equals(preference.getKey())) {
+                mCategoryFoldersPref = preference;
+                updateCategoryFoldersPref();
             }
             if (KEY_HIDDEN_APPS.equals(preference.getKey())) {
                 return DerpFestUtils.isPackageEnabled(getContext(), SANDBOX_PACKAGE);
@@ -98,14 +105,24 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
                     || LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_DARK.getSharedPrefKey().equals(key)) {
                 LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();
             }
-            if (LauncherPrefs.DRAWER_LIST.getSharedPrefKey().equals(key)) {
+            if (LauncherPrefs.APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
+                    && mCategoryFoldersPref != null) {
+                updateCategoryFoldersPref();
+            }
+            if (LauncherPrefs.DRAWER_CATEGORY_FOLDERS.getSharedPrefKey().equals(key)) {
                 try {
                     LauncherAppState appState = LauncherAppState.getInstance(getContext());
-                    appState.getModel().rebindCallbacks("drawer-list-changed");
+                    appState.getModel().rebindCallbacks("drawer-category-folders-changed");
                 } catch (Exception e) {
                     LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();
                 }
             }
+        }
+
+        /** The paged style has no folders. */
+        private void updateCategoryFoldersPref() {
+            mCategoryFoldersPref.setEnabled(
+                    !AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(getContext())));
         }
 
         private void updateThemeAllAppsIconsPref() {

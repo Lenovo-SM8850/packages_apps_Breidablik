@@ -105,7 +105,6 @@ import com.android.launcher3.logger.LauncherAtom.FromState;
 import com.android.launcher3.logger.LauncherAtom.ToState;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.StatsLogger;
-import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
@@ -530,7 +529,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
         mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
         // An app list folder gets the automatic name back in place of an emptied one.
-        if (mInfo instanceof DrawerFolderInfo && !TextUtils.isEmpty(mInfo.title)) {
+        if (isInAppDrawer() && !TextUtils.isEmpty(mInfo.title)) {
             newTitle = mInfo.title.toString();
             mFolderName.setText(newTitle);
         }

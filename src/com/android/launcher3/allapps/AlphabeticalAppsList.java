@@ -42,7 +42,6 @@ import androidx.recyclerview.widget.DiffUtil;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
-import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
 import com.android.launcher3.allapps.folders.DrawerFolderResolver;
@@ -127,7 +126,7 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     private Predicate<ItemInfo> mItemFilter;
     private final boolean mSortSections;
 
-    // Null if this list has no user folders.
+    // Null if this list has no folders.
     @Nullable
     private final DrawerFolderStore mFolderStore;
     // Only the home screen list has drawer styles, so only it can be paged.
@@ -391,27 +390,21 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                                     R.string.work_profile_edu_section), 0));
                     Log.d(TAG, "Adding FastScrollSection for work edu card.");
                 }
-                // DRAWER_LIST = true means list view, false means categorized folders.
                 // The paged drawer has no folders.
                 Context context = mActivityContext.asContext();
                 boolean paged = AppDrawerStyle.isVerticalPaged(AppDrawerStyle.get(context));
-                boolean useListViewModel = !mActivityContext.supportsDrawerFolders()
-                        || LauncherPrefs.DRAWER_LIST.get(context)
-                        || paged;
                 List<AppInfo> apps = mApps;
                 int userFolderPosition = position;
+                boolean hasUserFolders = false;
                 if (mFolderStore != null && !(paged && mHasDrawerStyles)) {
                     DrawerFolderResolver.Result result = mFolderStore.resolve(mApps);
                     apps = result.getLoose();
-                    position = addUserFolders(result.getFolders(), position);
+                    position = addFolders(result.getFolders(), position);
+                    hasUserFolders = result.getFolders().stream()
+                            .anyMatch(folder -> folder.getFolder().getCategory() == null);
                 }
-                boolean hasUserFolders = position > userFolderPosition;
                 int firstAppSection = mFastScrollerSections.size();
-                if (useListViewModel) {
-                    position = addAppsWithSections(apps, position);
-                } else {
-                    position = addAppsHybrid(apps, position);
-                }
+                position = addAppsWithSections(apps, position);
                 // The first letter jumps to the user folders, which have no entry of their own.
                 if (hasUserFolders && mFastScrollerSections.size() > firstAppSection) {
                     mFastScrollerSections.set(firstAppSection, new FastScrollSectionInfo(
@@ -605,7 +598,7 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         return position;
     }
 
-    private int addUserFolders(List<DrawerFolderResolver.Resolved> folders, int startPosition) {
+    private int addFolders(List<DrawerFolderResolver.Resolved> folders, int startPosition) {
         int position = startPosition;
         for (DrawerFolderResolver.Resolved resolved : folders) {
             DrawerFolderInfo folderInfo =
@@ -625,41 +618,6 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             copy.rank = folderInfo.getContents().size();
             folderInfo.add(copy);
         }
-    }
-
-    /**
-     * Adds apps in hybrid mode: folders for categories with 2+ apps at the top,
-     * individual apps below in regular list format.
-     */
-    protected int addAppsHybrid(List<AppInfo> appList, int startPosition) {
-        if (appList == null || appList.isEmpty()) {
-            return startPosition;
-        }
-
-        Context context = mActivityContext.asContext();
-        AppsListUtils.HybridCategorizationResult result =
-                AppsListUtils.categorizeAppsHybrid(context, appList);
-
-        int position = startPosition;
-
-        // Add folders for categories with 2+ apps at the top
-        for (Map.Entry<String, List<AppInfo>> entry : result.folders.entrySet()) {
-            FolderInfo folderInfo = new FolderInfo();
-            folderInfo.title = entry.getKey();
-            folderInfo.container = ItemInfo.NO_ID; // Mark as app drawer folder
-
-            addCopies(folderInfo, entry.getValue());
-
-            mAdapterItems.add(AdapterItem.asFolder(folderInfo));
-            position++;
-        }
-
-        // Add individual apps below in regular list format
-        if (!result.individualApps.isEmpty()) {
-            position = addAppsWithSections(result.individualApps, position);
-        }
-
-        return position;
     }
 
     private boolean isPrivateSpaceApp(AppInfo appInfo) {
