@@ -312,7 +312,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     }
 
     /** Returns the ids of the workspaces to bind. */
-    private fun getPagesToBindSynchronously(orderedScreenIds: IntArray): IntSet {
+    @VisibleForTesting
+    fun getPagesToBindSynchronously(orderedScreenIds: IntArray): IntSet {
         // If workspace binding is still in progress, getCurrentPageScreenIds won't be
         // accurate, and we should use mSynchronouslyBoundPages that's set during initial binding.
         val visibleIds =
@@ -324,6 +325,13 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         // Launcher IntArray has the same name as Kotlin IntArray
         val result = IntSet()
         if (visibleIds.isEmpty) {
+            val main = launcher.homePageActions.mainScreenId()
+            if (main < 0 || !orderedScreenIds.contains(main)) return result
+            result.add(main)
+            // bindAddScreens supplies the other half even when it has no rows.
+            if (launcher.deviceProfile.deviceProperties.isTwoPanels) {
+                result.add(launcher.workspace.getScreenPair(main))
+            }
             return result
         }
         val actualIds = orderedScreenIds.clone()

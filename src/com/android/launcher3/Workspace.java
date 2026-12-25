@@ -221,8 +221,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private static final int ADJACENT_SCREEN_DROP_DURATION = 300;
 
-    public static final int DEFAULT_PAGE = 0;
-
     private final int mAllAppsIconSize;
 
     private LayoutTransition mLayoutTransition;
@@ -725,7 +723,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * Initializes various states for this workspace.
      */
     protected void initWorkspace() {
-        mCurrentPage = DEFAULT_PAGE;
+        mCurrentPage = 0;
         setClipToPadding(false);
 
         setupLayoutTransition();
@@ -1164,7 +1162,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             newScreenId = Math.max(newScreenId,
                     mWorkspaceScreens.keyAt(mWorkspaceScreens.size() - 1) + 1);
         }
+        // Nor does it know that a main page which is gone now would give its mark to the new one.
+        newScreenId = Math.max(newScreenId, new HomePages(getContext()).main() + 1);
 
+        // A merged page uses the even id and reserves the next id for its right half.
+        if (getCellPosMapper() instanceof CellPosMapper.TwoPanelCellPosMapper) {
+            newScreenId += newScreenId % 2;
+        }
         mWorkspaceScreens.put(newScreenId, cl);
         mScreenOrder.add(newScreenId);
 
@@ -4956,11 +4960,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return mOverlayShown;
     }
 
-    /**
-     * Calls {@link #snapToPage(int)} on the {@link #DEFAULT_PAGE}, then requests focus on it.
-     */
+    public int getDefaultPage() {
+        return mLauncher.getHomePageActions().mainPageIndex();
+    }
+
+    /** Moves to the default page and requests focus on it. */
     public void moveToDefaultScreen() {
-        int page = DEFAULT_PAGE;
+        int page = getDefaultPage();
         if (workspaceInModalState()) {
             cancelLoop();
         } else if (mLoopPage != null || hasPendingWrap()) {

@@ -181,6 +181,105 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
     }
 
     @Test
+    fun mainFollowsItsIdAndSurvivesAMissingPage() {
+        doReturn(8).whenever(workspace).getScreenIdForPageIndex(2)
+        doReturn(2).whenever(workspace).getPageIndexForScreenId(8)
+        actions.setMain(2)
+        assertThat(homePages.main()).isEqualTo(8)
+        assertThat(actions.mainPageIndex()).isEqualTo(2)
+
+        doReturn(-1).whenever(workspace).getPageIndexForScreenId(8)
+        assertThat(actions.mainPageIndex()).isEqualTo(0)
+        assertThat(homePages.main()).isEqualTo(8)
+        actions.setMain(3)
+        assertThat(homePages.main()).isEqualTo(8)
+        actions.setMain(0)
+        assertThat(homePages.main()).isEqualTo(-1)
+    }
+
+    @Test
+    fun mainAndAddedPageOnlyChangeTheOpenStore() {
+        val other =
+            HomePages(LauncherPrefs.get(mTargetContext)) {
+                WorkspaceFreeMode.otherDbName(model.modelDbController.openStoreName)
+            }
+        other.setMain(9)
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        doReturn(IntSet.wrap(8)).whenever(workspace).commitExtraEmptyScreens()
+        doReturn(3).whenever(workspace).getPageIndexForScreenId(8)
+        actions.setMain(2)
+        actions.add()
+
+        assertThat(actions.mainPageIndex()).isEqualTo(2)
+        assertThat(homePages.kept()).isEqualTo(IntSet.wrap(8))
+        assertThat(other.main()).isEqualTo(9)
+        assertThat(other.kept().isEmpty).isTrue()
+    }
+
+    @Test
+    fun mainUsesLeftPanelOfPair() {
+        doReturn(2).whenever(workspace).panelCount
+        doReturn(6).whenever(workspace).getScreenIdForPageIndex(2)
+        doReturn(7).whenever(workspace).getScreenIdForPageIndex(3)
+        doReturn(3).whenever(workspace).getPageIndexForScreenId(7)
+        homePages.setMain(7)
+        assertThat(actions.mainPageIndex()).isEqualTo(2)
+        actions.setMain(3)
+        assertThat(homePages.main()).isEqualTo(6)
+        actions.setMain(1)
+        assertThat(homePages.main()).isEqualTo(-1)
+    }
+
+    @Test
+    fun addKeepsBothPanelsAndSnapsToTheNewPage() {
+        doReturn(2).whenever(workspace).panelCount
+        doReturn(40).whenever(workspace).pageCount
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        doReturn(IntSet.wrap(50, 51)).whenever(workspace).commitExtraEmptyScreens()
+        doReturn(38).whenever(workspace).getPageIndexForScreenId(50)
+
+        actions.add()
+
+        assertThat(homePages.kept()).isEqualTo(IntSet.wrap(50, 51))
+        verify(workspace).addExtraEmptyScreens()
+        verify(workspace).snapToPage(38)
+    }
+
+    @Test
+    fun addRequiresAnExtraPageAndFewerThanTwentyRealPages() {
+        actions.add()
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        doReturn(21).whenever(workspace).pageCount
+        actions.add()
+        verify(workspace, never()).commitExtraEmptyScreens()
+    }
+
+    @Test
+    fun addWaitsForLoadingPageMotionAndDragToFinish() {
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        doReturn(true).whenever(launcher).isWorkspaceLocked
+        actions.add()
+        doReturn(false).whenever(launcher).isWorkspaceLocked
+        doReturn(true).whenever(workspace).isPageInTransition
+        actions.add()
+        doReturn(false).whenever(workspace).isPageInTransition
+        val dragController = launcher.dragController
+        doReturn(true).whenever(dragController).isDragging
+        actions.add()
+        verify(workspace, never()).commitExtraEmptyScreens()
+    }
+
+    @Test
+    fun emptyCommitDoesNotAddOrMove() {
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        doReturn(IntSet()).whenever(workspace).commitExtraEmptyScreens()
+        actions.add()
+        assertThat(homePages.kept().isEmpty).isTrue()
+        verify(workspace, never()).addExtraEmptyScreens()
+        verify(workspace, never()).snapToPage(any())
+    }
+
+    @Test
     fun firstPageAndExtraPageAreNotRemoved() {
         show(0)
         show(Workspace.EXTRA_EMPTY_SCREEN_ID)
@@ -199,6 +298,11 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
         LauncherPrefs.get(mTargetContext).putSync(LauncherPrefs.WORKSPACE_LOCK.to(true))
 
         assertThat(actions.canEdit()).isFalse()
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        actions.add()
+        actions.setMain(1)
+        assertThat(homePages.main()).isEqualTo(-1)
+        verify(workspace, never()).commitExtraEmptyScreens()
         assertNotRemoved(1)
         LauncherPrefs.get(mTargetContext).putSync(LauncherPrefs.WORKSPACE_LOCK.to(false))
     }
@@ -293,6 +397,7 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
 
         undone.single().run()
 
+        assertThat(actions.mainPageIndex()).isEqualTo(1)
         assertThat(reloads).isEqualTo(1)
         assertPageStored()
         assertThat(rows()).containsExactly(item.id)

@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.View
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherSettings.Favorites
+import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper
 import com.android.launcher3.homescreenfiles.isFileSystemItem
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.HomePages
@@ -48,6 +49,42 @@ constructor(
             launcher.model.isModelLoaded() &&
             !workspace.isPageInTransition &&
             !launcher.dragController.isDragging
+
+    private fun openPages() = homePages(launcher.model.modelDbController.openStoreName)
+
+    internal fun mainScreenId(): Int = openPages().main()
+
+    fun mainPageIndex(): Int {
+        val main = mainScreenId()
+        if (main < 0) return 0
+        val id = if (launcher.cellPosMapper is TwoPanelCellPosMapper) main - main % 2 else main
+        val index = workspace.getPageIndexForScreenId(id)
+        return if (index < 0) 0 else workspace.getLeftmostVisiblePageForIndex(index)
+    }
+
+    fun setMain(pageIndex: Int) {
+        if (!canEdit() || pageIndex !in 0 until workspace.pageCount) return
+        val left = workspace.getLeftmostVisiblePageForIndex(pageIndex)
+        val id = workspace.getScreenIdForPageIndex(left)
+        if (id >= 0) openPages().setMain(if (left == 0) -1 else id)
+    }
+
+    fun add() {
+        if (!canEdit() || !workspace.hasExtraEmptyScreens()) return
+        val pageCount = workspace.pageCount / workspace.panelCount - 1
+        if (pageCount >= MAX_PAGES) return
+
+        val pages = openPages()
+        val ids = workspace.commitExtraEmptyScreens()
+        if (ids.isEmpty) return
+        pages.keep(storedScreens(ids))
+        workspace.addExtraEmptyScreens()
+        // The new pages have no scroll position before the next layout.
+        workspace.runOnPageScrollsInitialized {
+            val index = workspace.getPageIndexForScreenId(ids.first())
+            if (index >= 0) workspace.snapToPage(index)
+        }
+    }
 
     /** The number of items on the page, or on both pages in two panels. */
     fun itemCount(pageIndex: Int): Int = viewsOn(pagesAt(pageIndex)).size
@@ -262,6 +299,7 @@ constructor(
     )
 
     private companion object {
+        const val MAX_PAGES = 20
         const val TAG = "HomePageActions"
     }
 }
