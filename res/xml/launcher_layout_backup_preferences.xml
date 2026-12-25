@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<androidx.preference.PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference
+        android:key="layout_backup_create"
+        android:title="@string/layout_backup_create"
+        android:persistent="false" />
+
+    <Preference
+        android:key="layout_backup_import"
+        android:title="@string/layout_backup_import"
+        android:persistent="false" />
+
+    <ListPreference
+        android:key="pref_auto_layout_backup"
+        android:title="@string/layout_backup_auto_title"
+        android:entries="@array/auto_layout_backup_names"
+        android:entryValues="@array/auto_layout_backup_values"
+        android:defaultValue="off"
+        android:persistent="true"
+        app:useSimpleSummaryProvider="true" />
+
+</androidx.preference.PreferenceScreen>

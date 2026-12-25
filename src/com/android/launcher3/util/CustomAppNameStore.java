@@ -16,7 +16,7 @@ import com.android.launcher3.model.data.ItemInfo;
 /** Persists user-defined app display names for launcher items. */
 public final class CustomAppNameStore {
 
-    private static final String CUSTOM_NAMES_PREFS = "custom_app_names";
+    public static final String CUSTOM_NAMES_PREFS = "custom_app_names";
 
     private CustomAppNameStore() { }
 

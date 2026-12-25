@@ -200,6 +200,7 @@ import com.android.launcher3.logging.StartupLatencyLogger;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.IModelWriter;
 import com.android.launcher3.model.ItemInstallQueue;
+import com.android.launcher3.model.LayoutBackupManager;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.model.data.CollectionInfo;
 import com.android.launcher3.model.data.FolderInfo;
@@ -1059,6 +1060,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         FloatingIconView.resetIconLoadResult();
         AccessibilityManagerCompat.sendTestProtocolEventToTest(
                 this, LAUNCHER_ACTIVITY_STOPPED_MESSAGE);
+        LayoutBackupManager.backUpIfDue(this);
     }
 
     @Override
@@ -2454,6 +2456,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mWorkspaceSelection.refresh();
         mWorkspace.compactAllPages();
         mFolderAppsRestore.onWorkspaceBound();
+        LayoutBackupManager.backUpIfDue(this);
     }
 
     private boolean canAnimatePageChange() {

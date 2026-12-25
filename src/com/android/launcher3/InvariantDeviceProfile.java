@@ -74,6 +74,7 @@ import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.DeviceGridState;
+import com.android.launcher3.model.LayoutBackupManager;
 import com.android.launcher3.provider.RestoreDbTask;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.DaggerSingletonObject;
@@ -315,6 +316,8 @@ public class InvariantDeviceProfile {
         }
 
         LauncherPrefChangeListener prefListener = key -> {
+            // The process ends after a restore, and must not change the restored grid before.
+            if (LayoutBackupManager.isRestoring()) return;
             if (FIXED_LANDSCAPE_MODE.getSharedPrefKey().equals(key)
                     && isFixedLandscape != prefs.get(FIXED_LANDSCAPE_MODE)) {
                 Trace.beginSection("InvariantDeviceProfile#setFixedLandscape");

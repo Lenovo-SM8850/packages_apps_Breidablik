@@ -208,6 +208,14 @@
             android:exported="true"
             android:autoRemoveFromRecents="true" />
 
+        <!-- Layout backups, only opened from the home screen settings -->
+        <activity
+            android:name="com.android.launcher3.settings.SettingsLayoutBackup"
+            android:label="@string/layout_backup_title"
+            android:theme="@style/HomeSettings.Theme"
+            android:exported="false"
+            android:autoRemoveFromRecents="true" />
+
         <!-- Folders, only opened from the menu of a folder -->
         <activity
             android:name="com.android.launcher3.settings.SettingsFolder"

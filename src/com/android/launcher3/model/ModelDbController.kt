@@ -17,6 +17,7 @@ package com.android.launcher3.model
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.SharedPreferences
 import android.database.Cursor
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
@@ -49,6 +50,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.logging.FileLog
 import com.android.launcher3.pm.UserCache
+import com.android.launcher3.preview.PreviewContext
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.LauncherDbUtils.tableExists
 import com.android.launcher3.provider.RestoreDbTask
@@ -57,10 +59,16 @@ import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.util.SandboxContext
 import com.android.launcher3.util.WriteProtectedSQLiteTable
 import com.android.launcher3.widget.LauncherWidgetHolder
+import java.io.File
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
 import javax.inject.Provider
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * Utility class which maintains an instance of Launcher database and provides utility methods
@@ -85,6 +93,9 @@ internal constructor(
 
     private val homePages = HomePages(prefs) { openStoreName }
 
+    /** Whether a restore that was interrupted has been completed or taken back. */
+    private var hasRecovered = false
+
     /**
      * The store that really is open. The preferences can already name another one. Unlike
      * [databaseName] this does not wait for a running migration.
@@ -104,6 +115,7 @@ internal constructor(
     @Synchronized
     private fun createDbIfNotExists() {
         if (!::openHelper.isInitialized) {
+            recoverRestore()
             if (!RestoreDbTask.isPending(prefs)) {
                 openHelper = openActiveStoreLocked()
                 return
@@ -364,6 +376,7 @@ internal constructor(
         grid: GridFit.Grid =
             GridFit.Grid(idp.numColumns, idp.numRows, firstPagePinnedItemEnabled(context)),
     ) {
+        recoverRestore()
         val src = DeviceGridState(prefs)
         val dest = DeviceGridState(idp)
         if (dest.dbFile == null) {
@@ -466,16 +479,192 @@ internal constructor(
             false
         }
 
-    private fun preserveUnreadableTarget(name: String) {
+    private fun preserveUnreadableTarget(name: String, originalName: String = name) {
         if (!context.getDatabasePath(name).exists() || canSnapshot(name)) return
-        val suffixes = listOf("", "-wal", "-shm", "-journal")
-        var kept = "$name.kept"
+        val suffixes = STORE_SUFFIXES
+        var kept = "$originalName.kept"
         while (suffixes.any { context.getDatabasePath(kept + it).exists() }) kept += ".kept"
         for (suffix in suffixes) {
             val file = context.getDatabasePath(name + suffix)
             if (file.exists()) {
                 Files.move(file.toPath(), context.getDatabasePath(kept + suffix).toPath())
             }
+        }
+    }
+
+    /** Copies the store [name] to [target], from the open one if it is that. */
+    @Synchronized
+    @WorkerThread
+    @Throws(Exception::class)
+    fun exportStore(name: String, target: File) {
+        createDbIfNotExists()
+        val copy = "$name.copy"
+        context.deleteDatabase(copy)
+        try {
+            if (openHelper.databaseName == name) {
+                WorkspaceFreeMode.copyStore(context, openHelper.writableDatabase, copy)
+            } else {
+                readSource(name) { WorkspaceFreeMode.copyStore(context, it, copy) }
+            }
+            Files.move(
+                context.getDatabasePath(copy).toPath(), target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } finally {
+            context.deleteDatabase(copy)
+        }
+    }
+
+    /** The replacement had begun, so this process must end. See [replaceStores]. */
+    class RestoreInterrupted(cause: Exception) : Exception(cause)
+
+    /**
+     * Puts [files], by store name, in the place of both stores of [gridDb], together with the
+     * preferences of [edit] and with [appData]. The process must end afterwards.
+     *
+     * The commit of the preferences decides: if the process dies before it, the next start puts the
+     * old stores back, and otherwise it completes the rest. Any exception other than
+     * [RestoreInterrupted] means that nothing was changed.
+     */
+    @Synchronized
+    @WorkerThread
+    @Throws(Exception::class)
+    fun replaceStores(
+        gridDb: String,
+        files: Map<String, File>,
+        appData: JSONObject,
+        edit: SharedPreferences.Editor.() -> Unit,
+    ) {
+        createDbIfNotExists()
+        val names = listOf(gridDb, WorkspaceFreeMode.freeDbName(gridDb))
+        check(!isStandInStore() && files.isNotEmpty() && names.containsAll(files.keys))
+        val marker = restoreMarker()
+        check(!marker.exists()) { "The last restore was not completed" }
+        val old = JSONObject()
+        val saved = JSONObject()
+            .put(KEY_TOKEN, UUID.randomUUID().toString())
+            .put(KEY_OLD, old)
+            .put(KEY_APP_DATA, appData)
+        try {
+            for (name in names) {
+                deleteStore(name + BEFORE_RESTORE)
+                deleteStore(name + RESTORED_STORE)
+            }
+            for ((name, file) in files) {
+                val target = context.getDatabasePath(name + RESTORED_STORE)
+                Files.move(file.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                LayoutBackupFile.sync(target)
+            }
+            // It opens again by itself if this fails.
+            openHelper.close()
+            for (name in names) {
+                val present =
+                    STORE_SUFFIXES.filter { context.getDatabasePath(name + it).exists() }
+                old.put(name, JSONArray(present))
+            }
+            marker.parentFile?.mkdirs()
+            LayoutBackupFile.save(marker) { it.write(saved.toString().toByteArray()) }
+        } catch (e: Exception) {
+            marker.delete()
+            names.forEach { deleteStore(it + RESTORED_STORE) }
+            throw e
+        }
+        try {
+            for (name in names) {
+                for (suffix in STORE_SUFFIXES) {
+                    val file = context.getDatabasePath(name + suffix)
+                    if (file.exists()) {
+                        LayoutBackupFile.move(
+                            file, context.getDatabasePath(name + BEFORE_RESTORE + suffix),
+                        )
+                    }
+                }
+                if (name in files) {
+                    LayoutBackupFile.move(
+                        context.getDatabasePath(name + RESTORED_STORE),
+                        context.getDatabasePath(name),
+                    )
+                }
+            }
+            syncStores(gridDb)
+            val editor = prefs.backedUpPrefs.edit()
+            editor.edit()
+            // Defaults would replace the restored rows.
+            names.forEach { editor.remove(getEmptyDbCreatedKey(it).sharedPrefKey) }
+            editor.putString(RESTORE_TOKEN, saved.getString(KEY_TOKEN))
+            check(editor.commit()) { "Failed to store the restored preferences" }
+        } catch (e: Exception) {
+            // Not taken back here: a failed commit is in memory, and a later one can still write
+            // it. Only the next process knows what is on the disk.
+            throw RestoreInterrupted(e)
+        }
+        completeRestore(saved)
+    }
+
+    private fun restoreMarker(): File =
+        File(File(context.filesDir, LayoutBackupManager.DIRECTORY), "restore.json")
+
+    private fun syncStores(name: String) =
+        LayoutBackupFile.sync(checkNotNull(context.getDatabasePath(name).parentFile))
+
+    private fun deleteStore(name: String) {
+        SQLiteDatabase.deleteDatabase(context.getDatabasePath(name))
+    }
+
+    /** Ends a restore that was interrupted, before anything opens a store. */
+    private fun recoverRestore() {
+        // A preview shares the files of the launcher but has stores and preferences of its own.
+        if (hasRecovered || context is PreviewContext) return
+        // The marker and the preferences cannot be read before.
+        if (!LayoutBackupManager.isUnlocked(context)) return
+        val marker = restoreMarker()
+        if (marker.exists()) {
+            try {
+                val saved = JSONObject(marker.readText())
+                val token = prefs.backedUpPrefs.getString(RESTORE_TOKEN, null)
+                if (token == saved.getString(KEY_TOKEN)) completeRestore(saved)
+                else takeBackRestore(saved)
+            } catch (e: JSONException) {
+                // It is only ever written as a whole, so the storage itself was damaged.
+                FileLog.e(TAG, "Unreadable restore marker", e)
+                LayoutBackupFile.move(marker, File(marker.path + ".kept"))
+            }
+        }
+        hasRecovered = true
+    }
+
+    private fun takeBackRestore(saved: JSONObject) {
+        FileLog.e(TAG, "Taking back an interrupted restore")
+        val old = saved.getJSONObject(KEY_OLD)
+        val names = old.keys().asSequence().toList()
+        for (name in names) {
+            val present = old.getJSONArray(name).let { list ->
+                (0 until list.length()).map { list.getString(it) }
+            }
+            for (suffix in STORE_SUFFIXES) {
+                val file = context.getDatabasePath(name + suffix)
+                val before = context.getDatabasePath(name + BEFORE_RESTORE + suffix)
+                // An old file without a copy was not moved yet, or is back already.
+                if (before.exists()) LayoutBackupFile.move(before, file)
+                else if (suffix !in present) file.delete()
+            }
+            deleteStore(name + RESTORED_STORE)
+        }
+        syncStores(names.first())
+        restoreMarker().delete()
+    }
+
+    /** The marker stays if this fails, so that the next start tries again. */
+    private fun completeRestore(saved: JSONObject) {
+        try {
+            LayoutBackupManager.applyAppData(context, prefs, saved.getJSONObject(KEY_APP_DATA))
+            for (name in saved.getJSONObject(KEY_OLD).keys()) {
+                preserveUnreadableTarget(name + BEFORE_RESTORE, name)
+                deleteStore(name + BEFORE_RESTORE)
+            }
+            restoreMarker().delete()
+        } catch (e: Exception) {
+            FileLog.e(TAG, "Failed to complete the restore", e)
         }
     }
 
@@ -839,9 +1028,18 @@ internal constructor(
 
     companion object {
         private const val TAG = "ModelDbController"
-        private const val CUSTOM_GRID_DB = "custom_grid_db"
+        internal const val CUSTOM_GRID_DB = "custom_grid_db"
+        /** Which restore the preferences are from. */
+        internal const val RESTORE_TOKEN = "layout_restore_token"
 
-        private const val EMPTY_DATABASE_CREATED = "EMPTY_DATABASE_CREATED"
+        private val STORE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
+        private const val BEFORE_RESTORE = ".before"
+        private const val RESTORED_STORE = ".restored"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_OLD = "old"
+        private const val KEY_APP_DATA = "appData"
+
+        internal const val EMPTY_DATABASE_CREATED = "EMPTY_DATABASE_CREATED"
         const val EXTRA_DB_NAME: String = "db_name"
 
         fun getLayoutUri(authority: String?, ctx: Context): Uri {

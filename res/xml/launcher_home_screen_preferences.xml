@@ -89,6 +89,11 @@
             android:summary="@string/workspace_free_mode_clear_description"
             android:persistent="false" />
 
+        <Preference
+            android:key="layout_backup"
+            android:title="@string/layout_backup_title"
+            android:persistent="false" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

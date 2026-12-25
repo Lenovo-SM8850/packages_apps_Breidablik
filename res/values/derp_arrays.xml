@@ -156,6 +156,19 @@
         <item>7</item>
         <item>8</item>
     </string-array>
+
+    <!-- Automatic layout backup -->
+    <string-array name="auto_layout_backup_names">
+        <item>@string/layout_backup_auto_off</item>
+        <item>@string/layout_backup_auto_daily</item>
+        <item>@string/layout_backup_auto_weekly</item>
+    </string-array>
+
+    <string-array name="auto_layout_backup_values" translatable="false">
+        <item>off</item>
+        <item>daily</item>
+        <item>weekly</item>
+    </string-array>
     <string-array name="recents_styles_large_entries">
         <item>@string/recents_layout_grid</item>
         <item>@string/recents_layout_small_grid</item>

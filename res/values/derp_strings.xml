@@ -409,6 +409,47 @@
     <string name="hotseat_icons_title">Dock icons</string>
     <string name="hotseat_icons_default">Same as grid</string>
 
+    <!-- Home screen layout backup -->
+    <string name="layout_backup_title">Back up and restore</string>
+    <string name="layout_backup_create">Back up now</string>
+    <string name="layout_backup_name_hint">Name</string>
+    <string name="layout_backup_import">Import from file</string>
+    <string name="layout_backup_export">Export to file</string>
+    <string name="layout_backup_restore">Restore</string>
+    <string name="layout_backup_delete">Delete</string>
+    <string name="layout_backup_empty">No backups yet</string>
+    <string name="layout_backup_auto_title">Automatic backup</string>
+    <string name="layout_backup_auto_off">Off</string>
+    <string name="layout_backup_auto_daily">Daily</string>
+    <string name="layout_backup_auto_weekly">Weekly</string>
+    <!-- Name of a backup made automatically -->
+    <string name="layout_backup_auto_name">Automatic backup</string>
+    <!-- Name of the backup made right before a restore -->
+    <string name="layout_backup_safety_name">Before restore</string>
+    <string name="layout_backup_restore_message">Your home screen and launcher settings will be replaced. A copy is saved first.</string>
+    <string name="layout_backup_grid_message">The grid will change to <xliff:g id="grid" example="5x5">%1$s</xliff:g>.</string>
+    <plurals name="layout_backup_widgets_message">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> widget needs to be set up again.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> widgets need to be set up again.</item>
+    </plurals>
+    <!-- Items of a work or clone profile that this device does not have -->
+    <plurals name="layout_backup_left_out_message">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> item of a profile that is not on this device is left out.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> items of a profile that is not on this device are left out.</item>
+    </plurals>
+    <string name="layout_backup_error_damaged">This file is damaged or is not a backup</string>
+    <string name="layout_backup_error_newer">This backup was made by a newer version</string>
+    <string name="layout_backup_error_grid">This device does not support the grid in this backup</string>
+    <string name="layout_backup_error_failed">Something went wrong. Try again.</string>
+    <string name="layout_backup_error_too_many">You can keep up to <xliff:g id="count" example="20">%1$d</xliff:g> backups. Delete one first.</string>
+    <!-- Heading of the list of backups -->
+    <string name="layout_backup_list_title">Saved backups</string>
+    <string name="layout_backup_delete_title">Delete this backup?</string>
+    <string name="layout_backup_exported">Backup exported</string>
+    <string name="layout_backup_exported_without_hidden">Backup exported without hidden apps</string>
+    <!-- Time and grid size of a backup -->
+    <string name="layout_backup_details" translatable="false">%1$s\n%2$s</string>
+
     <!-- Home screen gesture actions -->
     <string name="gesture_open_search">Open app search</string>
     <string name="gesture_open_app_list">Open app list</string>
