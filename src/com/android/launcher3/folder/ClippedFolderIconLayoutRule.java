@@ -138,7 +138,10 @@ public class ClippedFolderIconLayoutRule {
     }
 
     private void getPosition(int index, int curNumItems, float[] result) {
-        // The case of two items is homomorphic to the case of one.
+        if (curNumItems <= 1 && index == 0) {
+            result[0] = result[1] = (mAvailableSpace - mIconSize * scaleForItem(1, 0)) / 2;
+            return;
+        }
         curNumItems = Math.max(curNumItems, 2);
 
         // We model the preview as a circle of items starting in the appropriate piece of the
