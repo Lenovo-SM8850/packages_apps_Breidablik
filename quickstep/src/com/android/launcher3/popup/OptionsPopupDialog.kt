@@ -151,9 +151,38 @@ private constructor(
     private fun show(): Boolean {
         val launcher = launcher ?: return false
         if (options.isEmpty()) return false
+        if (options.none { it.labelResId == R.string.styles_wallpaper_button_text }) {
+            show(launcher, emptyList())
+            return true
+        }
+        val state = launcher.stateManager.state
+        // Reading the database and the pictures would hold up what the launcher animates.
+        UI_HELPER_EXECUTOR.execute {
+            val wallpapers = loadCarousel(launcher)
+            MAIN_EXECUTOR.execute {
+                val canShow =
+                    !launcher.isDestroyed &&
+                        launcher.hasWindowFocus() &&
+                        launcher.isInState(state) &&
+                        AbstractFloatingView.getOpenView<AbstractFloatingView>(
+                            launcher,
+                            TYPE_OPTIONS_POPUP,
+                        ) == null
+                if (canShow) {
+                    try {
+                        show(launcher, wallpapers)
+                    } catch (e: RuntimeException) {
+                        Log.e(TAG, "Unable to show the options popup", e)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    private fun show(launcher: Launcher, wallpapers: List<CarouselWallpaper>) {
         val wallpaperItem = options.find { it.labelResId == R.string.styles_wallpaper_button_text }
         val otherItems = options.filter { it !== wallpaperItem }
-        val wallpapers = if (wallpaperItem != null) loadCarousel(launcher) else emptyList()
         selectedWallpaperId.value = wallpapers.firstOrNull()?.id
         val configuration = launcher.resources.configuration
         val menuWidth = (homescreenPopupWidthPx(launcher) / launcher.resources.displayMetrics.density).dp
@@ -240,7 +269,6 @@ private constructor(
         dialog.show()
         application.registerActivityLifecycleCallbacks(this)
         attachToLauncher(launcher)
-        return true
     }
 
     /** Closes the menu along with the launcher's floating views. */
@@ -994,7 +1022,7 @@ private constructor(
          * Shows [options] at ([x], [y]) in the drag layer, or in the middle of the screen when they
          * are negative. The recent wallpapers come with the "Wallpaper & style" option.
          *
-         * @return whether the menu is shown.
+         * @return whether the menu is shown, for recent wallpapers as soon as they are loaded.
          */
         @JvmStatic
         fun show(launcher: Launcher, x: Float, y: Float, options: List<PopupData>): Boolean {
