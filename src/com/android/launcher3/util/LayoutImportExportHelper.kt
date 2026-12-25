@@ -41,6 +41,7 @@ import com.android.launcher3.concurrent.annotations.Ui
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.logging.FileLog
 import com.android.launcher3.model.BgDataModel.ModificationSource
+import com.android.launcher3.model.HomeIconSpan
 import com.android.launcher3.model.ModelWriterFactory
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.FolderInfo
@@ -170,12 +171,15 @@ constructor(
                 UserType.CLONED -> AutoInstallsLayout.USER_TYPE_CLONED
                 else -> null
             }
+        val iconSpan = if (HomeIconSpan.isLarge(info)) info.spanX else 1
         when (info.itemType) {
             ITEM_TYPE_APPLICATION ->
-                info.targetComponent?.let { c -> putApp(c.packageName, c.className, userType) }
+                info.targetComponent?.let { c ->
+                    putApp(c.packageName, c.className, userType, iconSpan)
+                }
             ITEM_TYPE_DEEP_SHORTCUT ->
                 ShortcutKey.fromItemInfo(info).let { key ->
-                    putShortcut(key.packageName, key.id, userType)
+                    putShortcut(key.packageName, key.id, userType, iconSpan)
                 }
             ITEM_TYPE_FOLDER ->
                 (info as FolderInfo).let { folderInfo ->

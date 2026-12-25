@@ -478,6 +478,14 @@ constructor(
 
         val countX = workspaceGrid?.columns ?: idp.numColumns
         val countY = workspaceGrid?.rows ?: idp.numRows
+        val isIcon = HomeIconSpan.supports(item)
+        if (isIcon && (item.spanX != 1 || item.spanY != 1)) {
+            val columns = if (isFreeLayout()) 1 else countX - item.cellX
+            HomeIconSpan.setSpan(
+                item,
+                HomeIconSpan.largest(item.spanX, item.spanY, columns, countY - item.cellY),
+            )
+        }
         if (
             item.container == CONTAINER_DESKTOP && item.cellX < 0 ||
                 item.cellY < 0 ||
@@ -511,6 +519,15 @@ constructor(
             return true
         }
 
+        // An icon is not lost for its size.
+        while (
+            isIcon &&
+                item.spanX > 1 &&
+                !occupancy.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY)
+        ) {
+            HomeIconSpan.setSpan(item, item.spanX - 1)
+        }
+
         // Check if any workspace icons overlap with each other
         if (occupancy.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY)) {
             occupancy.markCells(item, true)
@@ -524,12 +541,12 @@ constructor(
         }
     }
 
-    private fun allowOverlappingItems(item: ItemInfo): Boolean {
-        if (item.hasFreePosition() || WorkspaceFreeMode.isEnabled(context)) {
-            return true
-        }
-        return WorkspaceFreeMode.isFreeDb(model.modelDbController.databaseName)
-    }
+    private fun allowOverlappingItems(item: ItemInfo): Boolean =
+        item.hasFreePosition() || isFreeLayout()
+
+    private fun isFreeLayout(): Boolean =
+        WorkspaceFreeMode.isEnabled(context) ||
+            WorkspaceFreeMode.isFreeDb(model.modelDbController.databaseName)
 
     @AssistedFactory
     interface LoaderCursorFactory {

@@ -511,7 +511,7 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
         mIsAboveIcon = (maxHeightPx == 0 ? y
                 : (mTempRect.top - maxHeightPx)) > dragLayer.getTop() + insets.top;
         if (!mIsAboveIcon) {
-            y = mTempRect.top + iconHeight + extraVerticalSpace;
+            y = mTempRect.top + iconHeight + extraVerticalSpace + getSpaceBelowTarget();
             height -= extraVerticalSpace;
         }
 
@@ -685,6 +685,11 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
             }
         });
         mOpenCloseAnimator.start();
+    }
+
+    /** Space to keep free under the target when the popup opens below it. */
+    protected int getSpaceBelowTarget() {
+        return 0;
     }
 
     public int getExtraVerticalOffset() {

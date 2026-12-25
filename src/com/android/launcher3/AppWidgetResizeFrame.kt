@@ -53,6 +53,7 @@ import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.keyboard.ViewGroupFocusHelper
 import com.android.launcher3.logging.InstanceIdSequence
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.model.HomeIconSpan
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
@@ -106,6 +107,10 @@ private interface ResizeTarget {
     val maxSpanX: Int
     val maxSpanY: Int
     val visualScale: Float
+
+    /** Resized with one handle in the corner instead of one on each side. */
+    val hasCornerHandle: Boolean
+        get() = false
 
     val canResizeFromLeft: Boolean
         get() = true
@@ -207,6 +212,7 @@ private class FolderResizeTarget(
     override val maxSpanX: Int = supportedSizes.maxOfOrNull { it.x } ?: 1
     override val maxSpanY: Int = supportedSizes.maxOfOrNull { it.y } ?: 1
     override val visualScale: Float = 1f
+    override val hasCornerHandle: Boolean = true
     override val canResizeFromLeft: Boolean = false
     override val canResizeFromTop: Boolean = false
 
@@ -263,6 +269,45 @@ private class FolderResizeTarget(
         context.getString(R.string.folder_resized, spanX, spanY)
 }
 
+/** An app icon, which keeps its proportions. */
+private class IconResizeTarget(val icon: BubbleTextView, private val workspace: Workspace<*>) :
+    ResizeTarget {
+    /** Each size is placed from here, so that growing and shrinking again ends at the start. */
+    private val origin =
+        (icon.layoutParams as CellLayoutLayoutParams).let {
+            CellAndSpan(it.cellX, it.cellY, it.cellHSpan, it.cellVSpan)
+        }
+    private val others = workspace.getParentCellLayoutForView(icon)?.getItemCells(icon)
+    private val sizesWithoutRoom = mutableSetOf<Int>()
+
+    val size: Int
+        get() = (icon.layoutParams as CellLayoutLayoutParams).cellHSpan
+
+    override val view: View = icon
+    override val itemInfo: ItemInfo = icon.tag as ItemInfo
+    override val minSpanX: Int = 1
+    override val minSpanY: Int = 1
+    override val maxSpanX: Int = HomeIconSpan.MAX
+    override val maxSpanY: Int = HomeIconSpan.MAX
+    override val visualScale: Float = 1f
+    override val hasCornerHandle: Boolean = true
+
+    override fun canResizeTo(cellX: Int, cellY: Int, spanX: Int, spanY: Int): Boolean = false
+
+    override fun onResizeApplied(spanX: Int, spanY: Int, committed: Boolean) {}
+
+    fun resizeTo(size: Int): Boolean {
+        // Asked for every move of the finger, while the answer stays the same.
+        if (size in sizesWithoutRoom) return false
+        return workspace.resizeHomeIcon(icon, size, origin, others).also {
+            if (!it) sizesWithoutRoom += size
+        }
+    }
+
+    override fun getResizeAnnouncement(context: Context, spanX: Int, spanY: Int): CharSequence =
+        context.getString(R.string.icon_resized, spanX, spanY)
+}
+
 /**
  * A floating frame with resize handles (dots) shown around resizable workspace items
  * after long-pressing.
@@ -299,6 +344,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private val folderResizeHandleTouchRadius: Float
     private val folderResizeHandlePath = Path()
     private val folderResizeHandleLength: Float
+    private val iconResizeOutlineRadius: Float
+    private val iconResizeOutlineMargin: Int
+    private var iconSizeAtTouchDown = 1
     private val folderBgTemp = Rect()
     private val folderPointMatrix = Matrix()
     private val folderInverseMatrix = Matrix()
@@ -342,12 +390,17 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private var runningVInc = 0
     private var deltaX = 0
     private var deltaY = 0
+    // The way of the finger, also past the smallest frame that can be shown.
+    private var iconDeltaX = 0
+    private var iconDeltaY = 0
     private var deltaXAddOn = 0
     private var deltaYAddOn = 0
 
     private var topTouchRegionAdjustment = 0
     private var bottomTouchRegionAdjustment = 0
 
+    /** Whether the finger went down on this frame, and not beside it to close it. */
+    private var isDraggingBorder = false
     private var xDown = 0
     private var yDown = 0
 
@@ -363,6 +416,10 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         folderResizeHandleLength =
             resources.getDimension(R.dimen.folder_resize_handle_length)
+
+        iconResizeOutlineRadius = resources.getDimension(R.dimen.icon_resize_outline_radius)
+        iconResizeOutlineMargin =
+            resources.getDimensionPixelSize(R.dimen.icon_resize_outline_margin)
 
         folderResizeOutlinePaint.apply {
             style = Paint.Style.STROKE
@@ -410,15 +467,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
 
-        val folderTarget =
-            if (::resizeTarget.isInitialized) {
-                resizeTarget as? FolderResizeTarget
-            } else {
-                null
-            }
-
-        if (folderTarget != null) {
-            updateFolderResizeGeometry(folderTarget.folderIcon)
+        if (::resizeTarget.isInitialized && resizeTarget.hasCornerHandle) {
+            updateFolderResizeGeometry(resizeTarget.view)
             systemGestureExclusionRectsHolder.forEach { it.setEmpty() }
             systemGestureExclusionRectsHolder[0].set(
                 folderResizeHandleTouchRect
@@ -442,10 +492,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         super.dispatchDraw(canvas)
 
         if (!::resizeTarget.isInitialized) return
-        val folderTarget =
-            resizeTarget as? FolderResizeTarget ?: return
+        if (!resizeTarget.hasCornerHandle) return
 
-        updateFolderResizeGeometry(folderTarget.folderIcon)
+        updateFolderResizeGeometry(resizeTarget.view)
         val offset = backgroundPadding.toFloat()
 
         canvas.save()
@@ -462,7 +511,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         canvas.restore()
 
-        if (folderTarget.folderIcon.isPreviewBackgroundAnimating) {
+        if ((resizeTarget as? FolderResizeTarget)?.folderIcon?.isPreviewBackgroundAnimating == true) {
             postInvalidateOnAnimation()
         }
     }
@@ -471,7 +520,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
      * The stroke is the frame's own border. The frame is sized to the folder background and
      * rotated with it, so this rect is the pill in the frame's local coordinates.
      */
-    private fun updateFolderResizeGeometry(folderIcon: FolderIcon) {
+    private fun updateFolderResizeGeometry(view: View) {
         val innerW = (width - 2f * backgroundPadding).coerceAtLeast(0f)
         val innerH = (height - 2f * backgroundPadding).coerceAtLeast(0f)
         folderResizeOutlineBounds.set(0f, 0f, innerW, innerH)
@@ -479,7 +528,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         folderResizeOutlinePath.reset()
         val cornerRadius =
             min(
-                folderIcon.previewBackgroundCornerRadius,
+                (view as? FolderIcon)?.previewBackgroundCornerRadius ?: iconResizeOutlineRadius,
                 min(innerW, innerH) / 2f,
             )
         if (innerW > 0f && innerH > 0f) {
@@ -642,7 +691,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             }
         }
 
-        cellLayout.markCellsAsUnoccupiedForView(target.view)
+        // The workspace keeps the cells of an icon up to date.
+        if (target !is IconResizeTarget) cellLayout.markCellsAsUnoccupiedForView(target.view)
 
         setOnKeyListener(this)
         target.onFrameSetup()
@@ -715,6 +765,15 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             )
 
         setupForTarget(target, cellLayout, dragLayer)
+        showCornerHandle()
+    }
+
+    private fun setupForIcon(icon: BubbleTextView, cellLayout: CellLayout, dragLayer: DragLayer) {
+        setupForTarget(IconResizeTarget(icon, launcher.workspace), cellLayout, dragLayer)
+        showCornerHandle()
+    }
+
+    private fun showCornerHandle() {
         findViewById<View>(R.id.widget_resize_frame).visibility =
             View.INVISIBLE
         dragHandles.all.forEach { it.visibility = View.INVISIBLE }
@@ -723,9 +782,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     private fun updateActiveResizeBorders(x: Int, y: Int) {
-        val folderTarget = resizeTarget as? FolderResizeTarget
-        if (folderTarget != null) {
-            updateFolderResizeGeometry(folderTarget.folderIcon)
+        if (resizeTarget.hasCornerHandle) {
+            updateFolderResizeGeometry(resizeTarget.view)
 
             val handleActive = folderResizeHandleTouchRect.contains(x, y)
             val rightBorderActive = x > folderResizeOutlineBounds.right + backgroundPadding - touchTargetWidth
@@ -735,10 +793,13 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                     && x >= folderResizeOutlineBounds.left + backgroundPadding
                     && x <= folderResizeOutlineBounds.right + backgroundPadding
 
+            // Both directions change the size of an icon.
+            val anyActive = resizeTarget is IconResizeTarget &&
+                    (rightBorderActive || bottomBorderActive)
             isLeftBorderActive = false
-            isRightBorderActive = handleActive || rightBorderActive
+            isRightBorderActive = handleActive || rightBorderActive || anyActive
             isTopBorderActive = false
-            isBottomBorderActive = handleActive || bottomBorderActive
+            isBottomBorderActive = handleActive || bottomBorderActive || anyActive
             return
         }
 
@@ -766,10 +827,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         if (anyBordersActive) {
             val folderTarget = resizeTarget as? FolderResizeTarget
-            if (folderTarget != null) {
-                folderTarget.folderIcon.setIsResizing(true)
-                rememberFolderResizePin()
-            }
+            folderTarget?.folderIcon?.setIsResizing(true)
+            if (resizeTarget.hasCornerHandle) rememberFolderResizePin()
+            (resizeTarget as? IconResizeTarget)?.let { iconSizeAtTouchDown = it.size }
             dragHandles.left.alpha = if (isLeftBorderActive) VISIBLE_ALPHA else DIMMED_ALPHA
             dragHandles.right.alpha = if (isRightBorderActive) VISIBLE_ALPHA else DIMMED_ALPHA
             dragHandles.top.alpha = if (isTopBorderActive) VISIBLE_ALPHA else DIMMED_ALPHA
@@ -778,7 +838,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         // Folder deltas are in the folder's own axes, so the screen edge of the layout box is
         // not the limit. A rotated folder must still be able to grow by a full page.
-        val rotatedFolder = resizeTarget is FolderResizeTarget && rotation != 0f
+        // An icon at the edge grows the other way.
+        val rotatedFolder = resizeTarget is IconResizeTarget ||
+            resizeTarget is FolderResizeTarget && rotation != 0f
         when {
             isLeftBorderActive -> deltaXRange.set(start = -left, end = width - 2 * touchTargetWidth)
 
@@ -812,6 +874,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private fun visualizeResizeForDelta(deltaX: Int, deltaY: Int) {
         this.deltaX = deltaXRange.clamp(deltaX)
         this.deltaY = deltaYRange.clamp(deltaY)
+        iconDeltaX = if (isLeftBorderActive || isRightBorderActive) deltaX else 0
+        iconDeltaY = if (isTopBorderActive || isBottomBorderActive) deltaY else 0
         val lp = layoutParams as BaseDragLayer.LayoutParams
 
         baselineXRange.applyDelta(
@@ -832,7 +896,17 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         lp.y = tempRange1.start
         lp.height = tempRange1.size()
 
-        if (resizeTarget is FolderResizeTarget) {
+        if (resizeTarget is IconResizeTarget) {
+            val scale =
+                (1f + strongest(
+                        this.deltaX / baselineXRange.size().toFloat(),
+                        this.deltaY / baselineYRange.size().toFloat(),
+                    ))
+                    .coerceAtMost(HomeIconSpan.MAX.toFloat())
+            lp.width = Math.round(baselineXRange.size() * scale)
+            lp.height = Math.round(baselineYRange.size() * scale)
+        }
+        if (resizeTarget.hasCornerHandle) {
             placeFolderFrameForSize(lp)
         }
 
@@ -890,7 +964,31 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         )
     }
 
+    private fun strongest(x: Float, y: Float) = if (abs(x) > abs(y)) x else y
+
+    private fun resizeIconIfNeeded(target: IconResizeTarget) {
+        val border = launcher.deviceProfile.workspaceProfile.cellLayoutBorderSpacePx
+        val change =
+            strongest(
+                iconDeltaX / (cellLayout.cellWidth + border.x).toFloat(),
+                iconDeltaY / (cellLayout.cellHeight + border.y).toFloat(),
+            )
+        val current = target.size
+        val increment = getSpanIncrement(iconSizeAtTouchDown + change - current)
+        val wanted = (current + increment).coerceIn(1, HomeIconSpan.MAX)
+        // The nearest size that fits.
+        val sizes = if (wanted > current) wanted downTo current + 1 else wanted until current
+        val size = sizes.firstOrNull(target::resizeTo) ?: return
+        stateAnnouncer?.announce(target.getResizeAnnouncement(launcher, size, size))
+        performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+    }
+
     private fun resizeTargetIfNeeded(onDismiss: Boolean) {
+        (resizeTarget as? IconResizeTarget)?.let {
+            // Every step is saved when it is made.
+            if (!onDismiss) resizeIconIfNeeded(it)
+            return
+        }
         val targetView = resizeTarget.view
         val wlp: ViewGroup.LayoutParams? = targetView.layoutParams
         if (wlp == null || wlp !is CellLayoutLayoutParams) return
@@ -1036,6 +1134,12 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         }
         val scale = resizeTarget.visualScale
         dragLayer.getViewRectRelativeToSelf(resizeTarget.view, out)
+        (resizeTarget as? IconResizeTarget)?.icon?.let { icon ->
+            // The empty space around a large icon would reach under the menu.
+            icon.getIconBounds(TempRect2)
+            out.bottom = out.top + getIconFrameBottom(icon)
+            out.top += max(0, TempRect2.top - iconResizeOutlineMargin)
+        }
 
         val width = 2 * backgroundPadding + Math.round(scale * out.width())
         val height = 2 * backgroundPadding + Math.round(scale * out.height())
@@ -1180,6 +1284,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     private fun handleTouchDown(ev: MotionEvent): Boolean {
+        isDraggingBorder = false
         val hitRect = Rect()
         val x = ev.x.toInt()
         val y = ev.y.toInt()
@@ -1188,7 +1293,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         if (hitRect.contains(x, y)) {
             val localX: Int
             val localY: Int
-            if (::resizeTarget.isInitialized && resizeTarget is FolderResizeTarget) {
+            if (::resizeTarget.isInitialized && resizeTarget.hasCornerHandle) {
                 dragLayerToLocal(x.toFloat(), y.toFloat())
                 localX = Math.round(folderPoint[0])
                 localY = Math.round(folderPoint[1])
@@ -1197,6 +1302,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 localY = y - top
             }
             if (beginResizeIfPointInRegion(localX, localY)) {
+                isDraggingBorder = true
                 xDown = x
                 yDown = y
                 return true
@@ -1218,6 +1324,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val x = ev.x.toInt()
         val y = ev.y.toInt()
 
+        if (action != MotionEvent.ACTION_DOWN && !isDraggingBorder) return true
         when (action) {
             MotionEvent.ACTION_DOWN -> return handleTouchDown(ev)
             MotionEvent.ACTION_MOVE -> {
@@ -1235,6 +1342,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 visualizeResizeForDelta(deltaX = localDx, deltaY = localDy)
                 onTouchUp()
                 (resizeTarget as? FolderResizeTarget)?.folderIcon?.setIsResizing(false)
+                isDraggingBorder = false
                 xDown = 0
                 yDown = 0
             }
@@ -1253,7 +1361,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             return false
         }
 
-        if (Flags.homeScreenEditImprovements() || resizeTarget is FolderResizeTarget) {
+        if (Flags.homeScreenEditImprovements() || resizeTarget.hasCornerHandle) {
             if (shouldIgnoreTouch()) {
                 return false
             }
@@ -1590,6 +1698,55 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                     activityContext
                         .asContext()
                         .getString(R.string.folder_frame_name, folderInfo.title)
+                (layoutParams as BaseDragLayer.LayoutParams).customPosition = true
+                snapToTarget(false)
+            }
+
+            dragLayer.addView(frame)
+            frame.mIsOpen = true
+            frame.post { frame.snapToTarget(false) }
+        }
+
+        private fun getIconFrameBottom(icon: BubbleTextView): Int {
+            val margin =
+                icon.resources.getDimensionPixelSize(R.dimen.icon_resize_outline_margin)
+            val textBottom = icon.extendedPaddingTop + (icon.layout?.height ?: 0)
+            return min(icon.height, textBottom + margin)
+        }
+
+        /** The height of the frame below the icon itself, or 0 if the icon gets no frame. */
+        @JvmStatic
+        fun getSpaceBelowIcon(icon: BubbleTextView): Int {
+            if (!HomeIconSpan.canResize(icon.context, icon.tag)) return 0
+            val bounds = Rect()
+            icon.getIconBounds(bounds)
+            return max(0, getIconFrameBottom(icon) - bounds.bottom)
+        }
+
+        /** Shows a frame around an app icon on a home page when the icon can be resized. */
+        @JvmStatic
+        fun showForIcon(icon: BubbleTextView, cellLayout: CellLayout) {
+            val activityContext = cellLayout.mActivity
+            if (icon.parent == null || !HomeIconSpan.canResize(icon.context, icon.tag)) return
+            val dragLayer = activityContext.dragLayer as DragLayer
+
+            closeAllOpenViewsExcept(activityContext, TYPE_ACTION_POPUP)
+
+            val frame =
+                activityContext.layoutInflater.inflate(
+                    R.layout.app_widget_resize_frame,
+                    dragLayer,
+                    false,
+                ) as AppWidgetResizeFrame
+
+            frame.apply {
+                setupForIcon(icon, cellLayout, dragLayer)
+                tag = icon.tag
+                accessibilityDelegate = activityContext.accessibilityDelegate
+                contentDescription =
+                    activityContext
+                        .asContext()
+                        .getString(R.string.icon_frame_name, (icon.tag as ItemInfo).title)
                 (layoutParams as BaseDragLayer.LayoutParams).customPosition = true
                 snapToTarget(false)
             }

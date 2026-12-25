@@ -95,23 +95,38 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
 
     open inner class ItemTarget(private val baseValues: Map<String, String>) {
         @JvmOverloads
-        fun putApp(packageName: String, className: String?, userType: String? = null) =
+        fun putApp(
+            packageName: String,
+            className: String?,
+            userType: String? = null,
+            span: Int = 1,
+        ) =
             addItem(
                 TAG_AUTO_INSTALL,
                 userType,
                 mapOf(
                     ATTR_PACKAGE_NAME to packageName,
                     ATTR_CLASS_NAME to (className ?: packageName),
-                ),
+                ) + spanAttributes(span),
             )
 
         @JvmOverloads
-        fun putShortcut(packageName: String, shortcutId: String, userType: String? = null) =
+        fun putShortcut(
+            packageName: String,
+            shortcutId: String,
+            userType: String? = null,
+            span: Int = 1,
+        ) =
             addItem(
                 TAG_SHORTCUT,
                 userType,
-                mapOf(ATTR_PACKAGE_NAME to packageName, ATTR_SHORTCUT_ID to shortcutId),
+                mapOf(ATTR_PACKAGE_NAME to packageName, ATTR_SHORTCUT_ID to shortcutId) +
+                    spanAttributes(span),
             )
+
+        private fun spanAttributes(span: Int): Map<String, String> =
+            if (span > 1) mapOf(ATTR_SPAN_X to span.toString(), ATTR_SPAN_Y to span.toString())
+            else emptyMap()
 
         @JvmOverloads
         fun putWidget(

@@ -68,6 +68,7 @@ import com.android.launcher3.celllayout.ReorderPreviewAnimation;
 import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.folder.PreviewBackground;
+import com.android.launcher3.model.HomeIconSpan;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.util.CellAndSpan;
@@ -87,6 +88,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Stack;
 
 public class CellLayout extends ViewGroup {
@@ -942,7 +945,13 @@ public class CellLayout extends ViewGroup {
         if (child instanceof DraggableView) {
             DraggableView draggableChild = (DraggableView) child;
             if (draggableChild.getViewType() == DRAGGABLE_ICON) {
-                cellToPoint(cellX, cellY, outPoint);
+                if (HomeIconSpan.isLarge(child.getTag())) {
+                    // The bounds are relative to the first cell of the icon.
+                    CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+                    cellToPoint(lp.getCellX(), lp.getCellY(), outPoint);
+                } else {
+                    cellToPoint(cellX, cellY, outPoint);
+                }
                 draggableChild.getWorkspaceVisualDragBounds(mTempRect);
                 mTempRect.offset(outPoint[0], outPoint[1]);
                 outPoint[0] = mTempRect.centerX();
@@ -959,7 +968,10 @@ public class CellLayout extends ViewGroup {
     public float getFolderCreationRadius(int[] targetCell) {
         DeviceProfile grid = mActivity.getDeviceProfile();
         float iconVisibleRadius = ICON_VISIBLE_AREA_FACTOR
-                * grid.getWorkspaceProfile().getIconSizePx() / 2;
+                * (getChildAt(targetCell[0], targetCell[1]) instanceof BubbleTextView icon
+                        && HomeIconSpan.isLarge(icon.getTag())
+                                ? icon.getIconSize()
+                                : grid.getWorkspaceProfile().getIconSizePx()) / 2;
         // Halfway between reorder radius and icon.
         return (getReorderRadius(targetCell, 1, 1) + iconVisibleRadius) / 2;
     }
@@ -972,10 +984,17 @@ public class CellLayout extends ViewGroup {
         getWorkspaceCellVisualCenter(targetCell[0], targetCell[1], centerPoint);
 
         Rect cellBoundsWithSpacing = mTempRect;
-        cellToRect(targetCell[0], targetCell[1], spanX, spanY, cellBoundsWithSpacing);
+        View child = getChildAt(targetCell[0], targetCell[1]);
+        if (spanX == 1 && spanY == 1 && child != null && HomeIconSpan.isLarge(child.getTag())) {
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+            cellToRect(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan,
+                    cellBoundsWithSpacing);
+        } else {
+            cellToRect(targetCell[0], targetCell[1], spanX, spanY, cellBoundsWithSpacing);
+        }
         cellBoundsWithSpacing.inset(-mBorderSpace.x / 2, -mBorderSpace.y / 2);
 
-        if (canCreateFolder(getChildAt(targetCell[0], targetCell[1])) && spanX == 1 && spanY == 1) {
+        if (canCreateFolder(child) && spanX == 1 && spanY == 1) {
             // Take only the circle in the smaller dimension, to ensure we don't start reordering
             // too soon before accepting a folder drop.
             int minRadius = centerPoint[0] - cellBoundsWithSpacing.left;
@@ -1694,7 +1713,8 @@ public class CellLayout extends ViewGroup {
                 lp.getCellY(),
                 lp.cellHSpan,
                 lp.cellVSpan);
-        markCellsAsUnoccupiedForView(view);
+        // Another item can share cells with the old area after moveItemsTo.
+        getOccupiedByOthers(view).copyTo(mOccupied);
 
         boolean committed = false;
         try {
@@ -1725,6 +1745,72 @@ public class CellLayout extends ViewGroup {
         }
     }
 
+    /** Whether {@link #resizeView} can make room by moving other items. */
+    boolean canResizeView(View view, CellAndSpan target, int[] direction) {
+        // A view that is being resized has its new size at its old cell, which can be off the grid.
+        if (isItemPlacementDirty()) return false;
+        if (!targetIsValid(target)) return false;
+        markCellsAsUnoccupiedForView(view);
+        ItemConfiguration solution = checkAreaForResize(target.cellX, target.cellY,
+                target.spanX, target.spanY, view, direction.clone());
+        markCellsAsOccupiedForView(view);
+        return solution != null && solution.isSolution;
+    }
+
+    /** The cells of all items other than {@code except}. */
+    public Map<View, CellAndSpan> getItemCells(View except) {
+        Map<View, CellAndSpan> cells = new HashMap<>();
+        for (int i = 0; i < mShortcutsAndWidgets.getChildCount(); i++) {
+            View child = mShortcutsAndWidgets.getChildAt(i);
+            if (child == except) continue;
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+            cells.put(child,
+                    new CellAndSpan(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan));
+        }
+        return cells;
+    }
+
+    /**
+     * Moves items back to the {@code cells} from {@link #getItemCells} and saves them. The caller
+     * has to make sure that {@code except} does not cover those cells afterwards.
+     *
+     * @return whether an item moved, never when other items were added, removed or resized since
+     */
+    boolean moveItemsTo(Map<View, CellAndSpan> cells, View except) {
+        Map<View, CellAndSpan> current = getItemCells(except);
+        if (!current.keySet().equals(cells.keySet())) return false;
+        for (Map.Entry<View, CellAndSpan> item : cells.entrySet()) {
+            CellAndSpan from = current.get(item.getKey());
+            CellAndSpan to = item.getValue();
+            if (from.spanX != to.spanX || from.spanY != to.spanY) return false;
+        }
+        boolean moved = false;
+        int screenId = mCellLayoutContainer.getCellLayoutId(this);
+        for (Map.Entry<View, CellAndSpan> item : cells.entrySet()) {
+            View child = item.getKey();
+            CellAndSpan from = current.get(child);
+            CellAndSpan to = item.getValue();
+            if (from.cellX == to.cellX && from.cellY == to.cellY) continue;
+            moved = true;
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+            animateChildToPosition(child, to.cellX, to.cellY, REORDER_ANIMATION_DURATION, 0,
+                    /* permanent= */ true, /* adjustOccupied= */ false);
+            lp.setCellX(to.cellX);
+            lp.setCellY(to.cellY);
+            lp.setTmpCellX(to.cellX);
+            lp.setTmpCellY(to.cellY);
+            if (child.getTag() instanceof ItemInfo info) {
+                mActivity.getModelWriter().modifyItemInDatabase(info, Favorites.CONTAINER_DESKTOP,
+                        screenId, to.cellX, to.cellY, to.spanX, to.spanY);
+            }
+        }
+        if (moved) {
+            rebuildOccupiedFromChildren();
+            mShortcutsAndWidgets.requestLayout();
+        }
+        return moved;
+    }
+
     private void setCellAndSpan(CellLayoutLayoutParams lp, CellAndSpan toCellAndSpan) {
         lp.setTmpCellX(toCellAndSpan.cellX);
         lp.setTmpCellY(toCellAndSpan.cellY);
@@ -1744,7 +1830,16 @@ public class CellLayout extends ViewGroup {
         return isWithinBounds;
     }
 
-    private void rebuildOccupiedFromChildren() {
+    /** A copy of the cells that all items other than {@code except} use. */
+    GridOccupancy getOccupiedByOthers(View except) {
+        GridOccupancy occupied = new GridOccupancy(mCountX, mCountY);
+        for (CellAndSpan cells : getItemCells(except).values()) {
+            occupied.markCells(cells, true);
+        }
+        return occupied;
+    }
+
+    void rebuildOccupiedFromChildren() {
         mOccupied.clear();
 
         int childCount = mShortcutsAndWidgets.getChildCount();
@@ -1801,6 +1896,14 @@ public class CellLayout extends ViewGroup {
         if (mode == MODE_SHOW_REORDER_HINT || mPreviousSolution == null) {
             finalSolution = calculateReorder(pixelX, pixelY, minSpanX, minSpanY, spanX, spanY,
                     dragView);
+            if (dragView != null && HomeIconSpan.isLarge(dragView.getTag())) {
+                // Shrinks as a square, which the reorder algorithm does not.
+                for (int span = spanX - 1; span > 0
+                        && (finalSolution == null || !finalSolution.isSolution); span--) {
+                    finalSolution = calculateReorder(pixelX, pixelY, span, span, span, span,
+                            dragView);
+                }
+            }
             mPreviousSolution = finalSolution;
         } else {
             finalSolution = mPreviousSolution;

@@ -54,6 +54,12 @@ class GridFitTest {
     }
 
     @Test
+    fun iconStaysSquareWhenItNoLongerFits() {
+        val icon = Item(1, 0, 0, 1, 4, 4, square = true)
+        assertEquals(listOf(icon.copy(width = 3, height = 3)), place(icon))
+    }
+
+    @Test
     fun fewerRowsAndNegativeCells() {
         val below = Item(1, 0, 2, 5, 1, 1)
         val negative = Item(2, 1, -1, -2, 1, 1)

@@ -94,11 +94,13 @@ import com.android.launcher3.graphics.AutomatedIconDelegate;
 import com.android.launcher3.graphics.PreloadIconDelegate;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.homeedit.SelectionMark;
+import com.android.launcher3.icons.BitmapInfo;
 import com.android.launcher3.icons.BitmapInfo.DrawableCreationFlags;
 import com.android.launcher3.icons.DotRenderer;
 import com.android.launcher3.icons.DotRenderer.IconShapeInfo;
 import com.android.launcher3.icons.FastBitmapDrawable;
 import com.android.launcher3.icons.IconCache.ItemInfoUpdateReceiver;
+import com.android.launcher3.icons.LargeIconLoader;
 import com.android.launcher3.icons.PlaceHolderDrawableDelegate;
 import com.android.launcher3.icons.cache.CacheLookupFlag;
 import com.android.launcher3.model.data.AppInfo;
@@ -195,7 +197,21 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     private boolean mLayoutHorizontal;
     private final boolean mIsRtl;
-    private final int mIconSize;
+    private int mIconSize;
+
+    // Only used by a home icon that takes more than one cell.
+    private float mSpanScale = 1f;
+    private int mBaseIconSize;
+    private float mBaseTextSize;
+    private int mBaseDrawablePadding;
+    @Nullable
+    private BitmapInfo mLargeIcon;
+    // The icon and the size that mLargeIcon is, or will be, made for.
+    @Nullable
+    private BitmapInfo mLargeIconSource;
+    private int mLargeIconSize;
+    @Nullable
+    private CancellableTask<BitmapInfo> mLargeIconRequest;
 
     @ViewDebug.ExportedProperty(category = "launcher")
     private boolean mHideBadge = false;
@@ -209,7 +225,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private ColorStateList mTextColorStateList;
     @ViewDebug.ExportedProperty(category = "launcher")
     private DotInfo mDotInfo;
-    private final DotRenderer mDotRenderer;
+    private DotRenderer mDotRenderer;
     private final NotificationBadgeCounter mNotificationBadgeCounter;
     private final int mDotColor;
     private int mBadgeCount;
@@ -484,6 +500,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             mIconLoadRequest.cancel();
             mIconLoadRequest = null;
         }
+        clearLargeIcon();
         // Reset any shifty arrangements in case animation is disrupted.
         setPivotY(0);
         setAlpha(1);
@@ -530,6 +547,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     public void applyFromWorkspaceItem(WorkspaceItemInfo info) {
         applyIconAndLabel(info);
         setItemInfo(info);
+        updateLargeIcon();
 
         // NOTE: We do not verify high res immediately for workspace items as doing so would result
         // in eager loading of icons for foldered items which should instead be lazily loaded on
@@ -627,10 +645,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
         if (isItemAutomated)  {
             // If icon is not already animated or underlying bitmap changed then replace it.
-            if (!isOldIconAutomated || !mIcon.isSameInfo(info.bitmap)) {
-                setIcon(newAutomatedIcon(getContext(), info, getIconCreationFlagsForInfo(info)));
+            if (!isOldIconAutomated || !mIcon.isSameInfo(getBitmapFor(info))) {
+                setIcon(newAutomatedIcon(getContext(), info, getIconCreationFlagsForInfo(info),
+                        getBitmapFor(info)));
             }
-        } else if (hasPendingAnimationCompleted(mIcon) || !mIcon.isSameInfo(info.bitmap)
+        } else if (hasPendingAnimationCompleted(mIcon) || !mIcon.isSameInfo(getBitmapFor(info))
                 || isOldIconAutomated) {
             // Set new, regular icon if loading completed, no longer automating, or bitmap changed
             setStandardIcon(info);
@@ -660,7 +679,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     private void setStandardIcon(ItemInfoWithIcon info) {
         FastBitmapDrawable iconDrawable =
-                info.newIcon(getContext(), getIconCreationFlagsForInfo(info));
+                info.newIcon(getContext(), getIconCreationFlagsForInfo(info), getBitmapFor(info));
         if (mIsShowingMinimalPopup) {
             iconDrawable.setAnimationEnabled(false);
         }
@@ -678,6 +697,73 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             return;
         }
         setIcon(iconDrawable);
+    }
+
+    /**
+     * Scales the icon and its label together, for a home icon that takes more than one cell. The
+     * parent calls this right before it measures the view.
+     */
+    @UiThread
+    public void setSpanScale(float scale) {
+        if (mSpanScale == scale) return;
+        if (mSpanScale == 1f) {
+            mBaseIconSize = mIconSize;
+            mBaseTextSize = getTextSize();
+            mBaseDrawablePadding = getCompoundDrawablePadding();
+        }
+        mSpanScale = scale;
+        mIconSize = Math.round(mBaseIconSize * scale);
+        mDotRenderer = new DotRenderer(mIconSize);
+        applyCompoundDrawables(getIconOrTransparentColor());
+        mDisableRelayout = true;
+        setCompoundDrawablePadding(Math.round(mBaseDrawablePadding * scale));
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, mBaseTextSize * scale);
+        mDisableRelayout = false;
+        forceLayout();
+        updateLargeIcon();
+    }
+
+    private BitmapInfo getBitmapFor(ItemInfoWithIcon info) {
+        return mLargeIcon != null && info.bitmap.equals(mLargeIconSource)
+                ? mLargeIcon : info.bitmap;
+    }
+
+    /** Loads the icon at the size that it is drawn when the cached one is too small. */
+    private void updateLargeIcon() {
+        if (mSpanScale <= 1f || !(getTag() instanceof WorkspaceItemInfo info)) {
+            boolean wasLarge = mLargeIcon != null;
+            clearLargeIcon();
+            if (wasLarge && getTag() instanceof WorkspaceItemInfo item) applyIconAndLabel(item);
+            return;
+        }
+        if (info.bitmap.isLowRes()) return;
+        boolean sameSource = info.bitmap.equals(mLargeIconSource);
+        if (sameSource && mLargeIconSize == mIconSize) return;
+        if (mLargeIconRequest != null) mLargeIconRequest.cancel();
+        // Another size of the same icon is still better than the cached one until the load ends.
+        if (!sameSource) mLargeIcon = null;
+        mLargeIconSource = info.bitmap;
+        mLargeIconSize = mIconSize;
+        mLargeIconRequest = LargeIconLoader.load(getContext(), info, mIconSize, icon -> {
+            mLargeIconRequest = null;
+            if (icon == null || !(getTag() instanceof WorkspaceItemInfo current)
+                    || !current.bitmap.equals(mLargeIconSource)) {
+                return;
+            }
+            icon.icon.prepareToDraw();
+            mLargeIcon = icon;
+            applyIconAndLabel(current);
+        });
+    }
+
+    private void clearLargeIcon() {
+        if (mLargeIconRequest != null) {
+            mLargeIconRequest.cancel();
+            mLargeIconRequest = null;
+        }
+        mLargeIcon = null;
+        mLargeIconSource = null;
+        mLargeIconSize = 0;
     }
 
     /**
@@ -1411,7 +1497,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         if (pid != null) {
             pid.reapplyProgress(info);
         } else {
-            setIcon(newPendingIcon(info, getContext(), getIconCreationFlagsForInfo(info)));
+            setIcon(newPendingIcon(info, getContext(), getIconCreationFlagsForInfo(info),
+                    getBitmapFor(info)));
             pid = extractPreloadDelegate(mIcon);
         }
         return pid;

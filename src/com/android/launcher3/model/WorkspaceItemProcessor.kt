@@ -406,8 +406,15 @@ class WorkspaceItemProcessor(
             c.applyCommonProperties(info)
             info.intent = intent
             info.rank = c.rank
-            info.spanX = 1
-            info.spanY = 1
+            // Reduced further to the free cells in [LoaderCursor.checkItemPlacement].
+            HomeIconSpan.setSpan(
+                info,
+                if (c.container == Favorites.CONTAINER_DESKTOP && HomeIconSpan.supports(info)) {
+                    HomeIconSpan.largest(c.spanX, c.spanY, HomeIconSpan.MAX, HomeIconSpan.MAX)
+                } else {
+                    1
+                },
+            )
             info.runtimeStatusFlags = info.runtimeStatusFlags or disabledState
             if (isSafeMode && !appInfoWrapper.isSystem()) {
                 info.runtimeStatusFlags =

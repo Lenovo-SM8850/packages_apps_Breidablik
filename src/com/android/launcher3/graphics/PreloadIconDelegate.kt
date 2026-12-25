@@ -422,8 +422,9 @@ class PreloadIconDelegate(
         fun ItemInfoWithIcon.newPendingIcon(
             context: Context,
             @DrawableCreationFlags creationFlags: Int = 0,
+            icon: BitmapInfo = bitmap,
         ): FastBitmapDrawable {
-            val originalState = newIcon(context, creationFlags).constantState
+            val originalState = newIcon(context, creationFlags, icon).constantState
             val themedSeedColor = context.resources.getColor(R.color.materialColorInverseSurface)
             val themedProgressColor = context.resources.getColor(R.color.materialColorPrimary)
             val themedProgressColorDark = context.resources.getColor(R.color.materialColorSecondary)

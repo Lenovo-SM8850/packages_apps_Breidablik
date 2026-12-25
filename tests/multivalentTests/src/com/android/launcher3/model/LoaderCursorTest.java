@@ -407,6 +407,36 @@ public class LoaderCursorTest {
     }
 
 
+    @Test
+    public void checkItemPlacement_reducesIconToTheCellsThatFit() {
+        mIDP.numRows = 4;
+        mIDP.numColumns = 4;
+        assertEquals(2, placedIconSpan(0, 0, 2, 2, 1));
+        assertEquals(2, placedIconSpan(2, 0, 3, 2, 1));
+        // Outside the grid
+        assertEquals(1, placedIconSpan(3, 3, 2, 2, 1));
+        // The icon at (2, 0) leaves two rows
+        assertEquals(2, placedIconSpan(0, 2, 3, 3, 1));
+        // Its second column is in use
+        assertEquals(1, placedIconSpan(2, 2, 2, 2, 1));
+        assertEquals(4, placedIconSpan(0, 0, 9, 9, 2));
+        assertEquals(1, placedIconSpan(0, 0, 0, 0, 3));
+    }
+
+    private int placedIconSpan(int cellX, int cellY, int spanX, int spanY, int screenId) {
+        WorkspaceItemInfo icon = new WorkspaceItemInfo();
+        icon.itemType = ITEM_TYPE_APPLICATION;
+        icon.cellX = cellX;
+        icon.cellY = cellY;
+        icon.spanX = spanX;
+        icon.spanY = spanY;
+        icon.container = CONTAINER_DESKTOP;
+        icon.screenId = screenId;
+        assertTrue(mLoaderCursor.checkItemPlacement(icon));
+        assertEquals(icon.spanX, icon.spanY);
+        return icon.spanX;
+    }
+
     private ItemInfo newItemInfo(int cellX, int cellY, int spanX, int spanY,
             int container, int screenId) {
         ItemInfo info = new ItemInfo();

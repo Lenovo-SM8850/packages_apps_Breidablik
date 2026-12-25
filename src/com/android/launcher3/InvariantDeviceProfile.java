@@ -783,7 +783,7 @@ public class InvariantDeviceProfile {
         return GridOption.parseAllValid(context, displayInfo, deviceType, isFixedLandscape);
     }
 
-    private int getLauncherIconDensity(int requiredSize) {
+    public int getLauncherIconDensity(int requiredSize) {
         // Densities typically defined by an app.
         int[] densityBuckets = new int[]{
                 DisplayMetrics.DENSITY_LOW,

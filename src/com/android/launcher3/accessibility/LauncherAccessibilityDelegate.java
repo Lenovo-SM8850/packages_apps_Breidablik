@@ -7,8 +7,10 @@ import static android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK
 import static com.android.launcher3.AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.decreaseHeightAction;
+import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.decreaseSizeAction;
 import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.decreaseWidthAction;
 import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.increaseHeightAction;
+import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.increaseSizeAction;
 import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.increaseWidthAction;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.anim.AnimatorListeners.forSuccessCallback;
@@ -150,6 +152,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 if (!getSupportedResizeActions(host, (LauncherAppWidgetInfo) item).isEmpty()) {
                     out.add(mActions.get(RESIZE));
                 }
+            } else if (!getSupportedResizeActions(host, item).isEmpty()) {
+                out.add(mActions.get(RESIZE));
             }
         }
 
@@ -225,8 +229,9 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         } else if (action == RESIZE) {
             final View itemView = (host instanceof AppWidgetResizeFrameBase)
                     ? ((AppWidgetResizeFrameBase) host).getViewForAccessibility() : host;
-            final LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) item;
-            List<PopupData> actions = getSupportedResizeActions(itemView, info);
+            List<PopupData> actions = item instanceof LauncherAppWidgetInfo info
+                    ? getSupportedResizeActions(itemView, info)
+                    : getSupportedResizeActions(itemView, item);
             var popup = PopupContainer.Companion.showForMenuItems(mContext, itemView, actions);
             if (popup == null) {
                 return false;
@@ -263,6 +268,20 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             }
         }
         return false;
+    }
+
+    private List<PopupData> getSupportedResizeActions(View host, ItemInfo item) {
+        View view = host instanceof AppWidgetResizeFrameBase frame
+                ? frame.getViewForAccessibility() : host;
+        List<PopupData> actions = new ArrayList<>();
+        if (!(view instanceof BubbleTextView icon)) return actions;
+        if (mContext.getWorkspace().canResizeHomeIcon(icon, item.spanX + 1)) {
+            actions.add(increaseSizeAction());
+        }
+        if (item.spanX > 1 && mContext.getWorkspace().canResizeHomeIcon(icon, item.spanX - 1)) {
+            actions.add(decreaseSizeAction());
+        }
+        return actions;
     }
 
     private List<PopupData> getSupportedResizeActions(View host, LauncherAppWidgetInfo info) {

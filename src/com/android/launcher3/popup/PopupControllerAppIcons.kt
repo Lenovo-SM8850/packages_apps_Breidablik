@@ -19,6 +19,7 @@ package com.android.launcher3.popup
 import android.content.Context
 import android.os.Trace
 import android.view.View
+import com.android.launcher3.AppWidgetResizeFrame
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.Flags
 import com.android.launcher3.Launcher
@@ -95,6 +96,10 @@ class PopupControllerForAppIcon<T> : PopupController<T> where T : Context, T : A
             }
             activityContext.refreshAndBindWidgetsForPackageUser(PackageUserKey.fromItemInfo(item))
             container.requestFocus()
+            val launcher = activityContext as Launcher
+            launcher.workspace.getParentCellLayoutForView(icon)?.let {
+                AppWidgetResizeFrame.showForIcon(icon, it)
+            }
         } finally {
             logEvent(activityContext.statsLogManager, item.itemType, PopupEvent.OPEN)
             Trace.endSection()

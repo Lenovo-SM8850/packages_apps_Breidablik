@@ -68,6 +68,20 @@ constructor(
 
     /** listenable value holder for current IconShape */
     val iconShapeData: ListenableRef<IconShape> = _iconShapeData.asListenable()
+    // The last shape made for icons of another size than that of the icon cache.
+    @Volatile private var otherSizeShape: Pair<ShapeDelegate, IconShape>? = null
+
+    /** The current shape for icon bitmaps of [size] pixels. */
+    fun getIconShapeData(size: Int): IconShape {
+        val shape = iconShapeData.value
+        if (shape.pathSize == size) return shape
+        val delegate = iconShape
+        otherSizeShape
+            ?.takeIf { it.first == delegate && it.second.pathSize == size }
+            ?.let { return it.second }
+        return delegate.createIconShape(size).also { otherSizeShape = delegate to it }
+    }
+
     /** Representation of the current icon state */
     var iconState = parseIconState(null)
         private set

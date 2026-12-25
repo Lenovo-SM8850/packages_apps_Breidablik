@@ -30,6 +30,8 @@ import androidx.annotation.CallSuper
 import androidx.annotation.Px
 import androidx.compose.ui.platform.ComposeView
 import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.AppWidgetResizeFrame
+import com.android.launcher3.BubbleTextView
 import com.android.launcher3.DragSource
 import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.Flags
@@ -356,6 +358,10 @@ open class PopupContainer<T : ActivityContext>(
                 if (iconHeight != null && iconHeight > 0) iconHeight else originalView.height
     }
 
+    override fun getSpaceBelowTarget(): Int =
+        // The label and the resize handle stay visible.
+        (originalView as? BubbleTextView)?.let(AppWidgetResizeFrame::getSpaceBelowIcon) ?: 0
+
     override fun isOfType(type: Int): Boolean {
         return (type and AbstractFloatingView.TYPE_ACTION_POPUP) != 0
     }
@@ -434,7 +440,7 @@ open class PopupContainer<T : ActivityContext>(
                     originalView.visibility = INVISIBLE
                 } else if (!dragStarted) {
                     originalView.visibility = VISIBLE
-                    if (!mIsAboveIcon && !transformed) {
+                    if (!mIsAboveIcon && !transformed && getSpaceBelowTarget() == 0) {
                         // Show the icon but keep the text hidden.
                         iconViewController.getFloatingViewTextAlpha()?.value = 0f
                     }

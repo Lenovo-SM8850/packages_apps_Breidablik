@@ -18,6 +18,7 @@ import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.homeedit.HomeEditController.Mode
 import com.android.launcher3.homeedit.SelectionMark
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.model.HomeIconSpan
 import com.android.launcher3.model.TransactionContext
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.CollectionInfo
@@ -247,13 +248,22 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         ids.removeAll(stationary)
         onPage.forEach(::bind)
         val moves = mutableMapOf<Int, Pair<CellLayout, Point>>()
-        for (target in pages) {
-            val occupied = GridOccupancy(target.countX, target.countY)
-            target.occupied.copyTo(occupied)
+        val occupancies =
+            pages.map { target ->
+                GridOccupancy(target.countX, target.countY).also { target.occupied.copyTo(it) }
+            }
+        pages.forEachIndexed { index, target ->
             val rtl =
                 Utilities.isRtl(launcher.resources) &&
                     !target.shortcutsAndWidgets.invertLayoutHorizontally()
-            planMoves(items, occupied, target.countX, target.countY, rtl, stationary + moves.keys)
+            planMoves(
+                    items,
+                    occupancies[index],
+                    target.countX,
+                    target.countY,
+                    rtl,
+                    stationary + moves.keys,
+                )
                 .forEach { (id, cell) -> moves[id] = target to cell }
         }
         if (
@@ -331,6 +341,12 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
                 freeX = anchor.freeX
                 freeY = anchor.freeY
                 rank = anchor.rank
+                if (HomeIconSpan.isLarge(anchor)) {
+                    spanX = anchor.spanX
+                    spanY = anchor.spanY
+                    minSpanX = spanX
+                    minSpanY = spanY
+                }
                 items.forEach { add(it) }
             }
         views.forEach { workspace.detachWorkspaceItem(it) }
@@ -340,6 +356,7 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         items.forEachIndexed { index, item ->
             item.clearFreePosition()
             item.container = folder.id
+            HomeIconSpan.setSpan(item, 1)
             item.screenId = 0
             item.rank = index
             val cell = grid.getPosForRank(index)

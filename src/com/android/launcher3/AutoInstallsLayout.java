@@ -307,6 +307,12 @@ public class AutoInstallsLayout {
 
         mValues.put(Favorites.CELLX, convertToDistanceFromEnd(element.get(ATTR_X), mColumnCount));
         mValues.put(Favorites.CELLY, convertToDistanceFromEnd(element.get(ATTR_Y), mRowCount));
+        // Parsers of items that have a size of their own replace these.
+        if (container == Favorites.CONTAINER_DESKTOP && element.get(ATTR_SPAN_X) != null
+                && element.get(ATTR_SPAN_Y) != null) {
+            mValues.put(Favorites.SPANX, element.get(ATTR_SPAN_X));
+            mValues.put(Favorites.SPANY, element.get(ATTR_SPAN_Y));
+        }
 
         TagParser tagParser = tagParserMap.get(element.getName());
         if (tagParser == null) {
@@ -321,8 +327,10 @@ public class AutoInstallsLayout {
         mValues.put(Favorites.INTENT, intent.toUri(0));
         mValues.put(Favorites.TITLE, title);
         mValues.put(Favorites.ITEM_TYPE, type);
-        mValues.put(Favorites.SPANX, 1);
-        mValues.put(Favorites.SPANY, 1);
+        if (!mValues.containsKey(Favorites.SPANX)) {
+            mValues.put(Favorites.SPANX, 1);
+            mValues.put(Favorites.SPANY, 1);
+        }
         mValues.put(Favorites._ID, id);
 
         ComponentName cn = intent.getComponent();

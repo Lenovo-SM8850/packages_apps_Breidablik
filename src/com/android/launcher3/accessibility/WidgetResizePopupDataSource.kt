@@ -18,12 +18,17 @@ package com.android.launcher3.accessibility
 
 import android.appwidget.AppWidgetHostView
 import android.view.View
+import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.AbstractFloatingView.TYPE_ACTION_POPUP
+import com.android.launcher3.BubbleTextView
 import com.android.launcher3.CellLayout
+import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.PopupCategory.SYSTEM_SHORTCUT
 import com.android.launcher3.popup.PopupData
+import com.android.launcher3.util.CellAndSpan
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 
@@ -45,6 +50,38 @@ object WidgetResizePopupDataSource {
     @JvmStatic
     fun decreaseHeightAction() =
         resizeAction(R.drawable.ic_widget_height_decrease, R.string.action_decrease_height)
+
+    @JvmStatic
+    fun increaseSizeAction() =
+        iconResizeAction(R.drawable.ic_widget_width_increase, R.string.action_increase_size, 1)
+
+    @JvmStatic
+    fun decreaseSizeAction() =
+        iconResizeAction(R.drawable.ic_widget_width_decrease, R.string.action_decrease_size, -1)
+
+    private fun iconResizeAction(iconResId: Int, labelResId: Int, change: Int) =
+        PopupData(iconResId = iconResId, labelResId = labelResId, category = SYSTEM_SHORTCUT) {
+            activity,
+            info,
+            view ->
+            val lp = view.layoutParams as CellLayoutLayoutParams
+            val resized =
+                (activity as Launcher)
+                    .workspace
+                    .resizeHomeIcon(
+                        view as BubbleTextView,
+                        info.spanX + change,
+                        CellAndSpan(lp.cellX, lp.cellY, lp.cellHSpan, lp.cellVSpan),
+                        /* others= */ null,
+                    )
+            if (resized) {
+                view.announceForAccessibility(
+                    view.context.getString(R.string.icon_resized, info.spanX, info.spanY)
+                )
+            }
+            // It only offers what was possible with the old size.
+            AbstractFloatingView.closeOpenViews(activity, true, TYPE_ACTION_POPUP)
+        }
 
     private fun resizeAction(iconResId: Int, labelResId: Int) =
         PopupData(iconResId = iconResId, labelResId = labelResId, category = SYSTEM_SHORTCUT) {

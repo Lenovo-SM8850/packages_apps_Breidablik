@@ -157,6 +157,10 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                     ITEM_TYPE_DEEP_SHORTCUT,
                     ITEM_TYPE_APPLICATION -> {
                         entry.mIntent = c.intentString
+                        val max = HomeIconSpan.MAX
+                        val span = HomeIconSpan.largest(entry.spanX, entry.spanY, max, max)
+                        entry.minSpanX = span
+                        entry.minSpanY = span
                     }
 
                     ITEM_TYPE_APPWIDGET -> {

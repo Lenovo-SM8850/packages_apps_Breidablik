@@ -383,6 +383,13 @@
     <!-- Resizable workspace folders -->
     <string name="folder_resized">Folder resized to width %1$d height %2$d</string>
     <string name="folder_frame_name">Resize folder %1$s</string>
+    <!-- Accessibility announcement for a resized app icon on the home screen -->
+    <string name="icon_resized">Icon resized to width %1$d height %2$d</string>
+    <!-- Accessibility name of the frame around an app icon -->
+    <string name="icon_frame_name">Resize %1$s</string>
+    <!-- Accessibility actions that resize an app icon on the home screen -->
+    <string name="action_increase_size">Increase size</string>
+    <string name="action_decrease_size">Decrease size</string>
 
     <!-- Home pages -->
     <string name="loop_pages_title">Loop home pages</string>

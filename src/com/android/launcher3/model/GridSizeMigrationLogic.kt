@@ -547,6 +547,10 @@ constructor(
                 // Preserve resized folders when the user switches to a smaller workspace grid.
                 entry.minSpanX = entry.minSpanX.coerceIn(1, trgX)
                 entry.minSpanY = entry.minSpanY.coerceIn(1, trgY)
+            } else if (HomeIconSpan.isIconType(entry.itemType)) {
+                val span = HomeIconSpan.largest(entry.minSpanX, entry.minSpanY, trgX, trgY)
+                entry.minSpanX = span
+                entry.minSpanY = span
             }
             if (entry.minSpanX > trgX || entry.minSpanY > trgY) {
                 iterator.remove()

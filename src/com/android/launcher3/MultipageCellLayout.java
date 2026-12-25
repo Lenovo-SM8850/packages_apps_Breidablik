@@ -94,6 +94,15 @@ public class MultipageCellLayout extends CellLayout {
     }
 
     @Override
+    boolean canResizeView(View view, CellAndSpan target, int[] direction) {
+        int seamOffset = target.cellX >= mCountX / 2 ? 1 : 0;
+        CellAndSpan shifted = new CellAndSpan(target.cellX + seamOffset, target.cellY,
+                target.spanX, target.spanY);
+        return createReorderAlgorithm().simulateSeam(
+                () -> super.canResizeView(view, shifted, direction));
+    }
+
+    @Override
     int[] performReorder(int pixelX, int pixelY, int minSpanX, int minSpanY, int spanX, int spanY,
             View dragView, int[] result, int[] resultSpan, int mode) {
         if (pixelX >= getWidth() / 2) {

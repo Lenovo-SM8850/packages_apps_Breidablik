@@ -40,6 +40,7 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.CellLayout.ContainerType;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.model.HomeIconSpan;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
@@ -186,12 +187,20 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             if (child instanceof FolderIcon folderIcon && folderIcon.usesWorkspacePreviewLayout()) {
                 child.setPadding(0, 0, 0, 0);
             } else {
+            boolean largeIcon = mContainerType == WORKSPACE && lp.cellHSpan > 1
+                    && lp.cellVSpan > 1 && child instanceof BubbleTextView
+                    && HomeIconSpan.supports(child.getTag())
+                    && mCellWidth > 0 && mCellHeight > 0;
+            float spanScale = largeIcon ? Math.min((float) lp.width / mCellWidth,
+                    (float) lp.height / mCellHeight) : 1f;
+            if (child instanceof BubbleTextView icon) icon.setSpanScale(spanScale);
+            int contentCellHeight = largeIcon ? mCellHeight : lp.height;
             // Center the icon/folder
             int cHeight = getCellContentHeight();
             int cellPaddingY =
                     dp.getWorkspaceProfile().getCellYPaddingPx() >= 0 && mContainerType == WORKSPACE
                             ? dp.getWorkspaceProfile().getCellYPaddingPx()
-                            : (int) Math.max(0, ((lp.height - cHeight) / 2f));
+                            : (int) Math.max(0, ((contentCellHeight - cHeight) / 2f));
 
             // No need to add padding when cell layout border spacing is present.
             boolean noPaddingX =
@@ -206,6 +215,12 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                     : mContainerType == WORKSPACE
                             ? dp.getWorkspaceProfile().getWorkspaceCellPaddingXPx()
                             : (int) (dp.getWorkspaceProfile().getEdgeMarginPx() / 2f);
+            if (largeIcon) {
+                // One cell scaled up, in the middle of what the taller spans leave over.
+                cellPaddingX = Math.round(cellPaddingX * spanScale);
+                cellPaddingY = Math.round(cellPaddingY * spanScale
+                        + (lp.height - mCellHeight * spanScale) / 2f);
+            }
             child.setPadding(cellPaddingX, cellPaddingY, cellPaddingX, 0);
             }
         }

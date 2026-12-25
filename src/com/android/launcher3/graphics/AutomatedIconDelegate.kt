@@ -363,12 +363,14 @@ class AutomatedIconDelegate(
         private val gradientPositions = floatArrayOf(0.2f, 0.5f, 0.8f)
 
         @JvmStatic
+        @JvmOverloads
         fun newAutomatedIcon(
             context: Context,
             info: ItemInfoWithIcon,
             @DrawableCreationFlags creationFlags: Int = 0,
+            icon: BitmapInfo = info.bitmap,
         ): FastBitmapDrawable {
-            val originalState = info.newIcon(context, creationFlags).constantState
+            val originalState = info.newIcon(context, creationFlags, icon).constantState
             val resources = context.resources
 
             val outlineStartColor =

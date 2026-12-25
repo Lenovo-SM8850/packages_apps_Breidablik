@@ -38,6 +38,7 @@ import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.icons.cache.CacheLookupFlag
 import com.android.launcher3.icons.cache.CachedObjectCachingLogic.loadFullResIcon
 import com.android.launcher3.icons.pack.IconPackDrawable
+import com.android.launcher3.model.HomeIconSpan
 import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
@@ -73,6 +74,12 @@ constructor(
     @WorkerThread
     fun getFullDrawable(info: ItemInfo, width: Int, height: Int, useTheme: Boolean): Result? {
         var mainIcon: Drawable? = null
+        val density =
+            if (HomeIconSpan.isLarge(info)) {
+                maxOf(idp.fillResIconDpi, idp.getLauncherIconDensity(width))
+            } else {
+                idp.fillResIconDpi
+            }
 
         var badge: Drawable? = null
         if ((info is ItemInfoWithIcon) && !info.matchingLookupFlag.useLowRes()) {
@@ -93,7 +100,7 @@ constructor(
                 ) {
                     info.bitmap.getBadgeDrawable(context, useTheme)
                 } else {
-                    iconProvider.getIcon(activityInfo.activityInfo, idp.fillResIconDpi)
+                    iconProvider.getIcon(activityInfo.activityInfo, density)
                 }
         } else if (info.itemType == Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
             val siList: List<ShortcutInfo> =
@@ -102,7 +109,7 @@ constructor(
                 return null
             } else {
                 val si = siList[0]
-                mainIcon = getIcon(context, si, idp.fillResIconDpi)
+                mainIcon = getIcon(context, si, density)
                 // Only fetch badge if the icon is on workspace
                 if (info.id != ItemInfo.NO_ID && badge == null) {
                     val badgeInfo =

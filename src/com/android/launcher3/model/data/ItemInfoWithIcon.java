@@ -359,12 +359,23 @@ public abstract class ItemInfoWithIcon extends ItemInfo {
     }
 
     public FastBitmapDrawable newIcon(Context context, @DrawableCreationFlags int creationFlags) {
+        return newIcon(context, creationFlags, bitmap);
+    }
+
+    /**
+     * Returns a drawable for the icon of this item made at another size.
+     */
+    public FastBitmapDrawable newIcon(Context context, @DrawableCreationFlags int creationFlags,
+            BitmapInfo bitmap) {
         ThemeManager themeManager = ThemeManager.INSTANCE.get(context);
         IconShape iconShape = null;
         if (HomeScreenFilesUtilsKt.isFileSystemFileItem(this)) {
             iconShape = themeManager.getFileShapeData();
         } else if (supportsCustomShapes(creationFlags)) {
-            iconShape = themeManager.getIconShapeData().getValue();
+            // A bitmap that is not from the icon cache can have another size than the shape.
+            iconShape = bitmap == this.bitmap
+                    ? themeManager.getIconShapeData().getValue()
+                    : themeManager.getIconShapeData(bitmap.icon.getWidth());
         }
         if (!themeManager.isIconThemeEnabled()) {
             creationFlags &= ~FLAG_THEMED;

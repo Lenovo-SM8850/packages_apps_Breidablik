@@ -138,6 +138,7 @@ import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
+import com.android.launcher3.model.HomeIconSpan;
 import com.android.launcher3.model.HomePages;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.DrawerFolderInfo;
@@ -190,6 +191,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -2674,9 +2676,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 minSpanY = ((PendingAddWidgetInfo) d.dragInfo).minSpanY;
             }
 
+            // A folder is made with the icon under the middle of a large one.
+            boolean largeIcon = spanX > 1 && HomeIconSpan.isLarge(d.dragInfo);
             mTargetCell = findNearestArea((int) mDragViewVisualCenter[0],
-                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, dropTargetLayout,
-                    mTargetCell);
+                    (int) mDragViewVisualCenter[1], largeIcon ? 1 : minSpanX,
+                    largeIcon ? 1 : minSpanY, dropTargetLayout, mTargetCell);
             if (WorkspaceFreeMode.isActive(dropTargetLayout)) {
                 View dropOver = WorkspaceFreeMode.findDropOverView(dropTargetLayout,
                         mDragViewVisualCenter[0], mDragViewVisualCenter[1],
@@ -2711,7 +2715,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int[] resultSpan = new int[2];
             mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
                     (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
-                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
+                    largeIcon && mDragInfo != null ? mDragInfo.cell : null, mTargetCell,
+                    resultSpan, CellLayout.MODE_ACCEPT_DROP);
             boolean foundCell = mTargetCell[0] >= 0 && mTargetCell[1] >= 0;
 
             // Don't accept the drop if there's no room for the item
@@ -2875,8 +2880,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             target.removeView(v);
             mStatsLogManager.logger().withItemInfo(destInfo).withInstanceId(d.logInstanceId)
                     .log(LauncherEvent.LAUNCHER_ITEM_DROP_FOLDER_CREATED);
-            FolderIcon fi = mLauncher.addFolder(target, container, screenId, targetCell[0],
-                    targetCell[1]);
+            FolderIcon fi;
+            if (container == CONTAINER_DESKTOP && HomeIconSpan.isLarge(destInfo)) {
+                FolderInfo largeFolder = new FolderInfo();
+                largeFolder.spanX = largeFolder.minSpanX = destInfo.spanX;
+                largeFolder.spanY = largeFolder.minSpanY = destInfo.spanY;
+                mLauncher.getModelWriter().addItemToDatabase(largeFolder, container, screenId,
+                        targetCell[0], targetCell[1]);
+                fi = mLauncher.addFolder(target, largeFolder);
+            } else {
+                fi = mLauncher.addFolder(target, container, screenId, targetCell[0],
+                        targetCell[1]);
+            }
             ItemInfo folderInfo = (ItemInfo) fi.getTag();
             if (destHadFree) {
                 folderInfo.freeX = destFreeX;
@@ -3082,8 +3097,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 // First we find the cell nearest to point at which the item is
                 // dropped, without any consideration to whether there is an item there.
 
+                boolean largeIcon = spanX > 1 && HomeIconSpan.isLarge(d.dragInfo);
                 mTargetCell = findNearestArea((int) mDragViewVisualCenter[0], (int)
-                        mDragViewVisualCenter[1], spanX, spanY, dropTargetLayout, mTargetCell);
+                        mDragViewVisualCenter[1], largeIcon ? 1 : spanX, largeIcon ? 1 : spanY,
+                        dropTargetLayout, mTargetCell);
                 boolean freeLayout = WorkspaceFreeMode.isActive(dropTargetLayout)
                         && !hasMovedIntoHotseat;
                 boolean createdOrAddedToFolder;
@@ -3121,12 +3138,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     return;
                 }
 
+                if (largeIcon) {
+                    mTargetCell = findNearestArea((int) mDragViewVisualCenter[0],
+                            (int) mDragViewVisualCenter[1], spanX, spanY, dropTargetLayout,
+                            mTargetCell);
+                }
+
                 // Aside from the special case where we're dropping a shortcut onto a shortcut,
                 // we need to find the nearest cell location that is vacant
                 ItemInfo item = d.dragInfo;
                 int minSpanX = spanX;
                 int minSpanY = spanY;
-                if (!collapseFolder && item.minSpanX > 0 && item.minSpanY > 0) {
+                if (!collapseFolder && !largeIcon && item.minSpanX > 0 && item.minSpanY > 0) {
                     minSpanX = item.minSpanX;
                     minSpanY = item.minSpanY;
                 }
@@ -3195,6 +3218,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         snappedToNewPage = true;
                     }
                     final ItemInfo info = (ItemInfo) cell.getTag();
+                    if (largeIcon) {
+                        HomeIconSpan.setSpan(item, resultSpan[0]);
+                        HomeIconSpan.setSpan(info, resultSpan[0]);
+                    }
                     if (info != item) {
                         info.freeX = item.freeX;
                         info.freeY = item.freeY;
@@ -3551,7 +3578,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private boolean shouldCollapseFolderForHotseat(ItemInfo item, CellLayout target) {
-        return item instanceof FolderInfo && mLauncher.isHotseatLayout(target);
+        return (item instanceof FolderInfo || HomeIconSpan.isLarge(item))
+                && mLauncher.isHotseatLayout(target);
     }
 
     /** Whether the view is a folder on a home page or in the dock. */
@@ -3605,7 +3633,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int spanY = collapseFolder ? 1 : item.spanY;
             int minSpanX = spanX;
             int minSpanY = spanY;
-            if (!collapseFolder && item.minSpanX > 0 && item.minSpanY > 0) {
+            boolean largeIcon = spanX > 1 && HomeIconSpan.isLarge(item);
+            if (!collapseFolder && !largeIcon && item.minSpanX > 0 && item.minSpanY > 0) {
                 minSpanX = item.minSpanX;
                 minSpanY = item.minSpanY;
             }
@@ -3637,10 +3666,20 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     mDragTargetLayout.clearDragOutlines();
                 }
             } else {
+                if (largeIcon) {
+                    mTargetCell = findNearestArea((int) mDragViewVisualCenter[0],
+                            (int) mDragViewVisualCenter[1], 1, 1, mDragTargetLayout, mTargetCell);
+                }
                 float targetCellDistance = mDragTargetLayout.getDistanceFromWorkspaceCellVisualCenter(
                         mDragViewVisualCenter[0], mDragViewVisualCenter[1], mTargetCell);
 
                 manageFolderFeedback(targetCellDistance, d);
+                if (largeIcon) {
+                    mTargetCell[0] = reorderX;
+                    mTargetCell[1] = reorderY;
+                    targetCellDistance = mDragTargetLayout.getDistanceFromWorkspaceCellVisualCenter(
+                            mDragViewVisualCenter[0], mDragViewVisualCenter[1], mTargetCell);
+                }
 
                 boolean nearestDropOccupied = mDragTargetLayout.isNearestDropLocationOccupied((int)
                                 mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1], spanX,
@@ -3911,9 +3950,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
             }
             mFolderCreateBg = new PreviewBackground(getContext());
+            // The folder takes the size of a large icon.
+            CellLayoutLayoutParams largeLp = HomeIconSpan.isLarge(mDragOverView.getTag())
+                    ? (CellLayoutLayoutParams) mDragOverView.getLayoutParams() : null;
             mFolderCreateBg.setup(mLauncher, mLauncher, null,
                     mDragOverView.getMeasuredWidth(), mDragOverView.getMeasuredHeight(),
-                    mDragOverView.getPaddingTop(), 1, 1);
+                    largeLp != null ? 0 : mDragOverView.getPaddingTop(),
+                    largeLp != null ? largeLp.cellHSpan : 1,
+                    largeLp != null ? largeLp.cellVSpan : 1);
 
             // The full preview background should appear behind the icon
             mFolderCreateBg.isClipping = false;
@@ -3922,7 +3966,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 api.getIconDrawableArea().onTemporaryContainerChange(DISPLAY_FOLDER);
             }
 
-            mFolderCreateBg.animateToAccept(mDragTargetLayout, mTargetCell[0], mTargetCell[1]);
+            mFolderCreateBg.animateToAccept(mDragTargetLayout,
+                    largeLp != null ? largeLp.getCellX() : mTargetCell[0],
+                    largeLp != null ? largeLp.getCellY() : mTargetCell[1]);
             if (WorkspaceFreeMode.isActive(mDragTargetLayout)) {
                 WorkspaceFreeMode.alignFolderPreview(mFolderCreateBg, mDragTargetLayout,
                         mDragOverView);
@@ -4971,6 +5017,99 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 targetSpanY);
 
         return resizeFolder(folderIcon, target, direction);
+    }
+
+    /**
+     * Gives an app icon on a home page {@code size} x {@code size} cells. Items around it only move
+     * when there is no room otherwise.
+     *
+     * @param origin where the icon was, and its size there, before the user began to resize it
+     * @param others the cells of the other items at that time, which they return to if they can, or
+     *     null to leave them where they are now
+     * @return false when the size does not fit or the icon cannot be resized
+     */
+    public boolean resizeHomeIcon(BubbleTextView icon, int size, CellAndSpan origin,
+            @Nullable Map<View, CellAndSpan> others) {
+        if (mLauncher.isWorkspaceLocked()
+                || !(icon.getTag() instanceof WorkspaceItemInfo info)
+                || !(icon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) {
+            return false;
+        }
+        CellLayout cellLayout = getParentCellLayoutForView(icon);
+        if (cellLayout == null) return false;
+        if (mLauncher.getUndoDeleteController().hasPending()) {
+            // The offer to undo a deletion drops all that is written after it.
+            mLauncher.getUndoDeleteController().commit();
+            AbstractFloatingView.closeOpenViews(mLauncher, false,
+                    AbstractFloatingView.TYPE_SNACKBAR);
+        }
+        // An item that was moved back can share cells with the old area of the icon.
+        boolean moved = others != null && cellLayout.moveItemsTo(others, icon);
+        Point cell = HomeIconSpan.resize(mLauncher, mLauncher.getModelWriter(), info, size,
+                getCellLayoutId(cellLayout), origin.cellX, origin.cellY,
+                cellLayout.getOccupiedByOthers(icon), getFolderResizeBounds(cellLayout, lp),
+                origin.spanX);
+        if (cell != null) {
+            lp.setCellX(cell.x);
+            lp.setTmpCellX(cell.x);
+            lp.setCellY(cell.y);
+            lp.setTmpCellY(cell.y);
+            lp.cellHSpan = size;
+            lp.cellVSpan = size;
+        }
+        cellLayout.rebuildOccupiedFromChildren();
+        boolean resized = cell != null;
+        if (!resized && HomeIconSpan.canResize(mLauncher, info)) {
+            CellAndSpan target = getHomeIconTarget(cellLayout, lp, size, origin);
+            resized = target != null && cellLayout.resizeView(icon, target,
+                    getResizeDirection(origin, target));
+        }
+        if (resized) {
+            icon.requestLayout();
+        } else if (moved && !resizeHomeIcon(icon, lp.cellHSpan, origin, others)) {
+            // The other items could not make way for the current size again. All fit as they were.
+            resizeHomeIcon(icon, origin.spanX, origin, others);
+        }
+        return resized;
+    }
+
+    /** The cells for a new size of a home icon if other items make room, or null. */
+    @Nullable
+    private static CellAndSpan getHomeIconTarget(CellLayout cellLayout, CellLayoutLayoutParams lp,
+            int size, CellAndSpan origin) {
+        Rect bounds = getFolderResizeBounds(cellLayout, lp);
+        if (size < 1 || size > HomeIconSpan.MAX
+                || size > bounds.width() || size > bounds.height()) {
+            return null;
+        }
+        return new CellAndSpan(
+                Math.min(origin.cellX, bounds.right - size),
+                Math.min(origin.cellY, bounds.bottom - size), size, size);
+    }
+
+    private static int[] getResizeDirection(CellAndSpan from, CellAndSpan to) {
+        return new int[] {
+                calculateResizeDirection(from.cellX, from.spanX, to.cellX, to.spanX),
+                calculateResizeDirection(from.cellY, from.spanY, to.cellY, to.spanY)};
+    }
+
+    /** Whether there is room for {@link #resizeHomeIcon} from the current size of the icon. */
+    public boolean canResizeHomeIcon(BubbleTextView icon, int size) {
+        CellLayout cellLayout = getParentCellLayoutForView(icon);
+        if (cellLayout == null || !HomeIconSpan.canResize(mLauncher, icon.getTag())
+                || !(icon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) {
+            return false;
+        }
+        if (HomeIconSpan.place(lp.getCellX(), lp.getCellY(), lp.cellHSpan, size,
+                cellLayout.getOccupiedByOthers(icon),
+                getFolderResizeBounds(cellLayout, lp)) != null) {
+            return true;
+        }
+        CellAndSpan current =
+                new CellAndSpan(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan);
+        CellAndSpan target = getHomeIconTarget(cellLayout, lp, size, current);
+        return target != null
+                && cellLayout.canResizeView(icon, target, getResizeDirection(current, target));
     }
 
     public boolean resizeFolder(FolderIcon folderIcon, CellAndSpan target, int[] direction) {

@@ -116,6 +116,8 @@ open class ModelWriter(
                         put(Favorites.CONTAINER, item.container)
                         put(Favorites.CELLX, item.cellX)
                         put(Favorites.CELLY, item.cellY)
+                        put(Favorites.SPANX, item.spanX)
+                        put(Favorites.SPANY, item.spanY)
                         put(Favorites.FREEX, item.freeX)
                         put(Favorites.FREEY, item.freeY)
                         put(Favorites.RANK, item.rank)
@@ -274,6 +276,9 @@ open class ModelWriter(
         item.cellX = modelPos.cellX
         item.cellY = modelPos.cellY
         item.screenId = modelPos.screenId
+        if (container != Favorites.CONTAINER_DESKTOP && HomeIconSpan.supports(item)) {
+            HomeIconSpan.setSpan(item, 1)
+        }
     }
 
     /**

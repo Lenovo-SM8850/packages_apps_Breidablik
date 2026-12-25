@@ -60,6 +60,7 @@ import com.android.launcher3.apppairs.AppPairIconDrawingParams;
 import com.android.launcher3.apppairs.AppPairIconGraphic;
 import com.android.launcher3.graphics.AutomatedIconDelegate;
 import com.android.launcher3.icons.FastBitmapDrawable;
+import com.android.launcher3.model.HomeIconSpan;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
@@ -154,6 +155,15 @@ public class PreviewItemManager {
         Drawable animateDrawable = destView instanceof AppPairIcon
                 ? ((AppPairIcon) destView).getIconDrawableArea().getDrawable()
                 : ((BubbleTextView) destView).getIcon();
+        if (HomeIconSpan.isLarge(destView.getTag())) {
+            // The preview holds icons of the usual size, not of this one.
+            mReferenceDrawable = null;
+            computePreviewDrawingParams(
+                    mIcon.mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx(),
+                    destView.getMeasuredWidth(),
+                    destView.getMeasuredHeight());
+            return animateDrawable;
+        }
         computePreviewDrawingParams(animateDrawable.getIntrinsicWidth(),
                 destView.getMeasuredWidth(),
                 destView.getMeasuredHeight());
@@ -496,7 +506,9 @@ public class PreviewItemManager {
     private PreviewItemDrawingParams getFinalIconParams(PreviewItemDrawingParams params) {
         float iconSize = mIcon.mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
 
-        final float scale = iconSize / mReferenceDrawable.getIntrinsicWidth();
+        // There is no reference after a folder was made on a large icon.
+        final float scale = mReferenceDrawable == null
+                ? 1f : iconSize / mReferenceDrawable.getIntrinsicWidth();
         final float trans = (mIcon.mBackground.previewSize - iconSize) / 2;
 
         if (params == null) {

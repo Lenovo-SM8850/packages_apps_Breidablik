@@ -23,6 +23,7 @@ object GridFit {
         val y: Int,
         val width: Int,
         val height: Int,
+        val square: Boolean = false,
     ) {
         fun firstRow(grid: Grid, freeLayout: Boolean) =
             if (!freeLayout && grid.pinnedFirstRow && page == FIRST_SCREEN_ID) 1 else 0
@@ -57,8 +58,12 @@ object GridFit {
         val priority = compareByDescending<Item> { it.width.toLong() * it.height }.then(order)
         for (item in items.sortedWith(priority)) {
             val top = item.firstRow(grid, freeLayout)
-            val width = item.width.coerceIn(1, grid.columns)
-            val height = item.height.coerceIn(1, grid.rows - top)
+            var width = item.width.coerceIn(1, grid.columns)
+            var height = item.height.coerceIn(1, grid.rows - top)
+            if (item.square) {
+                width = minOf(width, height)
+                height = width
+            }
             if (freeLayout) {
                 val fitted =
                     item.copy(
@@ -157,7 +162,7 @@ object GridFit {
         val items = mutableListOf<Item>()
         db.query(
                 TABLE_NAME,
-                arrayOf(_ID, SCREEN, CELLX, CELLY, SPANX, SPANY),
+                arrayOf(_ID, SCREEN, CELLX, CELLY, SPANX, SPANY, ITEM_TYPE),
                 desktop,
                 null,
                 null,
@@ -174,6 +179,7 @@ object GridFit {
                             c.getInt(3),
                             c.getInt(4),
                             c.getInt(5),
+                            HomeIconSpan.isIconType(c.getInt(6)),
                         )
                     )
                 }
