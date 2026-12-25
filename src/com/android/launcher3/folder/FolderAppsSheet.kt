@@ -34,7 +34,6 @@ import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.allapps.AllAppsStore
 import com.android.launcher3.allapps.folders.DrawerFolderApps
-import com.android.launcher3.allapps.folders.DrawerFolderShortcuts
 import com.android.launcher3.allapps.folders.DrawerFolderStore
 import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.FolderInfo
@@ -216,26 +215,18 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         if (!isOpen) return
         val launcher = mActivityContext
         close(true)
-        folderApps.apply(state.atOpen, state.ticked) { result ->
-            if (!launcher.isDestroyed) showResult(launcher, result)
-        }
+        folderApps.apply(state.atOpen, state.ticked) { result -> showResult(launcher, result) }
     }
 
     private fun showResult(launcher: Launcher, result: FolderApps.Result) {
         when (result) {
             is FolderApps.Result.Updated -> {}
             is FolderApps.Result.Removed ->
-                if (state.kind == FolderAppsState.Kind.LINKED) {
-                    LinkedFolderActions.removeFolders(launcher, state.folderId, result.folder)
-                } else {
-                    DrawerFolderShortcuts.showRemoved(
-                        launcher,
-                        DrawerFolderStore.INSTANCE.get(launcher),
-                        result.folder,
-                    )
-                }
+                LinkedFolderActions.removeFolders(launcher, state.folderId, result.folder)
             is FolderApps.Result.Failed ->
-                Snackbar.show(launcher, R.string.something_went_wrong, /* onDismissed= */ {})
+                if (!launcher.isDestroyed) {
+                    Snackbar.show(launcher, R.string.something_went_wrong, /* onDismissed= */ {})
+                }
         }
     }
 

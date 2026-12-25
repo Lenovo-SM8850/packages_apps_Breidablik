@@ -51,6 +51,7 @@ fun interface LauncherBindableItemsContainer {
                         v.folder.apply {
                             reapplyItemInfo()
                             if (isOpen()) close(false)
+                            replaceIfTooFewItems()
                         }
                     }
                 }

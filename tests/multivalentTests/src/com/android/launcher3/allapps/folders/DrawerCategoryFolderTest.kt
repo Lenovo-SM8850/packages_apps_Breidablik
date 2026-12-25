@@ -272,9 +272,16 @@ class DrawerCategoryFolderTest {
         assertThat(result.loose).containsExactlyElementsIn(apps)
         assertThat(store.foldersOf(keyOf(a))).isEmpty()
         assertThat(store.foldersOf(keyOf(d))).isEmpty()
-        assertThat(store.resolveAutomatic(games, apps)?.apps).containsExactly(a, b, c, d)
-        assertThat(store.resolveAutomatic(tools, apps)?.apps).containsExactly(d)
-        assertThat(store.resolveAutomatic("user", apps)).isNull()
+        assertThat(store.resolveFolder(games, apps)?.apps).containsExactly(a, b, c, d)
+        assertThat(store.resolveFolder(tools, apps)?.apps).containsExactly(d)
+        assertThat(store.resolveFolder("user", apps)).isNull()
+        val user = checkNotNull(store.create(keyOf(d)))
+        store.addApp(user.id, keyOf(a))
+        assertThat(store.resolveFolder(user.id, apps)?.apps).containsExactly(d, a).inOrder()
+        assertThat(store.resolveFolder(user.id, listOf(a))?.apps).containsExactly(a)
+        assertThat(store.resolveFolder(user.id, listOf(b))?.apps).isEmpty()
+        store.remove(user.id)
+        assertThat(store.resolveFolder(user.id, apps)).isNull()
         assertThat(prefs.getString(key, null)).isEqualTo(stored)
     }
 
@@ -310,7 +317,6 @@ class DrawerCategoryFolderTest {
                 { apps.toTypedArray() },
                 { if (it == work.user) work else main },
                 compareBy { it.componentName?.packageName },
-                { true },
             )
         store.addApp(tools, keyOf(a))
         val user = checkNotNull(store.create(keyOf(a)))
@@ -356,7 +362,6 @@ class DrawerCategoryFolderTest {
                 { apps.toTypedArray() },
                 { if (it == work.user) work else main },
                 compareBy { it.componentName?.packageName },
-                { true },
                 linked = true,
             )
         assertThat(sheet.title).isEqualTo("en game")
@@ -366,13 +371,13 @@ class DrawerCategoryFolderTest {
         sheet.apply(setOf(keyOf(a), keyOf(b), keyOf(c)), listOf(keyOf(c))) { result = it }
         drain()
         assertThat(result).isEqualTo(FolderApps.Result.Updated)
-        assertThat(store.resolveAutomatic(games, apps)?.apps).containsExactly(c)
+        assertThat(store.resolveFolder(games, apps)?.apps).containsExactly(c)
 
         sheet.apply(setOf(keyOf(c)), emptyList()) { result = it }
         drain()
         assertThat(result).isInstanceOf(FolderApps.Result.Removed::class.java)
         store.restore((result as FolderApps.Result.Removed).folder)
-        assertThat(store.resolveAutomatic(games, apps)?.apps).containsExactly(c)
+        assertThat(store.resolveFolder(games, apps)?.apps).containsExactly(c)
     }
 
     @Test

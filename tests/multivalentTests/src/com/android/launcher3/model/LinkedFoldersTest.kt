@@ -5,6 +5,7 @@
 package com.android.launcher3.model
 
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.os.Process
 import android.os.UserHandle
@@ -31,11 +32,14 @@ import com.android.users.UserType
 import com.google.common.truth.Truth.assertThat
 import java.util.UUID
 import java.util.concurrent.Executor
+import java.util.function.Predicate
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
@@ -291,6 +295,145 @@ class LinkedFoldersTest : AbstractWorkspaceModelTest() {
         runTasks()
 
         assertThat(contents()).containsExactly("game.b")
+    }
+
+    private fun key(pkg: String) = ComponentKey(ComponentName(pkg, "Main"), me)
+
+    /** A user folder of [packages] in the app list. */
+    private fun userFolder(vararg packages: String): String {
+        val id = checkNotNull(store.create(key(packages.first()))).id
+        packages.drop(1).forEach { store.addApp(id, key(it)) }
+        store.rename(id, "Mine", true)
+        return id
+    }
+
+    @Test
+    fun userFolderIsFollowed() {
+        val id = userFolder("tool.x", "game.b")
+        createFolder(id, item("game.b"), item("game.d"))
+        apps.data.addAll(listOf(app("game.b"), app("game.d"), app("tool.x")))
+        update()
+        assertThat(contents()).containsExactly("tool.x", "game.b").inOrder()
+        assertThat(folder.title.toString()).isEqualTo("Mine")
+
+        store.addApp(id, key("game.d"))
+        store.setColor(id, 4)
+        store.setApps(id, setOf(key("tool.x"), key("game.b")), emptyList())
+        runTasks()
+        assertThat(contents()).containsExactly("game.d")
+        assertThat(folder.colorIndex).isEqualTo(4)
+        assertThat(folder.sourceId).isEqualTo(id)
+    }
+
+    @Test
+    fun severalFoldersFollowOneUserFolder() {
+        val id = userFolder("game.a", "game.b")
+        apps.data.addAll(listOf(app("game.a"), app("game.b")))
+        createFolder(id, item("game.a"))
+        val first = folder
+        createFolder(id, item("game.b"))
+        update()
+        assertThat(contents()).containsExactly("game.a", "game.b").inOrder()
+        folder = first
+        assertThat(contents()).containsExactly("game.a", "game.b").inOrder()
+    }
+
+    @Test
+    fun removedUserFolderLeavesANormalFolderWhenUndoIsOver() {
+        val id = userFolder("game.a", "game.b")
+        createFolder(id, item("game.a"), item("game.b"))
+        apps.data.addAll(listOf(app("game.a"), app("game.b")))
+        update()
+
+        val undone = checkNotNull(store.remove(id))
+        assertUntouched { runTasks() }
+        store.restore(undone)
+        assertUntouched { runTasks() }
+        assertThat(folder.sourceId).isEqualTo(id)
+
+        val removed = checkNotNull(store.remove(id))
+        assertUntouched { runTasks() }
+        store.forget(removed)
+        runTasks()
+        assertThat(folder.sourceId).isNull()
+        assertThat(columns("_id=${folder.id}", Favorites.INTENT, Favorites.TITLE))
+            .containsExactly(listOf(null, "Mine"))
+        assertThat(contents()).containsExactly("game.a", "game.b").inOrder()
+        verify(controller).bindUpdatedWorkspaceItems(listOf(folder))
+        assertUntouched { update() }
+    }
+
+    @Test
+    fun linkToAnUnknownUserFolderIsClearedAfterTheLoad() {
+        createFolder(UUID.randomUUID().toString(), item("game.a"))
+        apps.data.add(app("game.b"))
+        update()
+        assertThat(folder.sourceId).isNull()
+        assertThat(columns("_id=${folder.id}", Favorites.INTENT)).containsExactly(listOf(null))
+        assertThat(contents()).containsExactly("game.a")
+    }
+
+    @Test
+    fun linkIsKeptWhileTheAppListFoldersAreUnreadable() {
+        val text = "{broken"
+        prefs.edit().putString(LauncherPrefs.DRAWER_FOLDERS.sharedPrefKey, text).commit()
+        createFolder(UUID.randomUUID().toString(), item("game.a"))
+        apps.data.add(app("game.a"))
+        assertUntouched { update() }
+        assertThat(folder.sourceId).isNotNull()
+    }
+
+    @Test
+    fun failedUnlinkIsTriedAgain() {
+        createFolder(UUID.randomUUID().toString(), item("game.a"))
+        val id = folder.sourceId
+        val row = "_id=${folder.id}"
+        fun setLink(intent: String?) =
+            model.modelDbController.update(
+                ContentValues().apply { put(Favorites.INTENT, intent) },
+                row,
+                null,
+            )
+        setLink("other")
+        assertUntouched { update() }
+        assertThat(folder.sourceId).isEqualTo(id)
+        setLink(id)
+        update()
+        assertThat(folder.sourceId).isNull()
+    }
+
+    @Test
+    fun userFolderWithOnlyUninstalledApps() {
+        val id = userFolder("game.gone", "game.a")
+        createFolder(id, item("game.a"))
+        apps.data.add(app("game.a"))
+        update()
+        assertThat(contents()).containsExactly("game.a")
+
+        // The package task takes the items of an uninstalled app.
+        apps.data.clear()
+        assertUntouched { update() }
+
+        apps.data.add(app("game.a"))
+        store.removeApp(id, key("game.a"))
+        update()
+        assertDeleted()
+    }
+
+    @Test
+    fun emptyFolderOfASourceWithoutAppsIsDeleted() {
+        createFolder("auto:game")
+        apps.data.add(app("tool.x"))
+        update()
+        assertDeleted()
+    }
+
+    private fun assertDeleted() {
+        val matcher = argumentCaptor<Predicate<ItemInfo?>>()
+        verify(controller).deleteAndBindComponentsRemoved(matcher.capture(), anyOrNull())
+        val folderItems = folder.getContents() + folder
+        assertThat(dataModel.itemsIdMap.filter { matcher.firstValue.test(it) })
+            .containsExactlyElementsIn(folderItems)
     }
 
     @Test

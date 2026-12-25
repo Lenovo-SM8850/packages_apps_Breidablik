@@ -7,6 +7,7 @@ package com.android.launcher3.folder
 import android.content.ComponentName
 import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherPrefs
@@ -65,6 +66,13 @@ class LinkedFolderActionsTest {
         }
 
     private fun added() = store.folders.flatMap { it.apps }.map { it.component }
+
+    private fun waitForWrites(count: Int) =
+        // The result of a write is posted, and starts the next one.
+        repeat(count) {
+            TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {}
+            getInstrumentation().waitForIdleSync()
+        }
 
     @Before
     fun setUp() {
@@ -138,6 +146,47 @@ class LinkedFolderActionsTest {
         LinkedFolderActions.removeApp(launcher, folder, item)
         undo.commit()
         assertThat(added()).isEmpty()
+    }
+
+    @Test
+    fun removeApp_takesTheLastOneOutOfAUserFolderForGood() {
+        val source = checkNotNull(store.create(mail.componentKey!!)).id
+        folder.sourceId = source
+        val item = homeItem(mail, 7, folder.id)
+
+        undo.begin()
+        LinkedFolderActions.removeApp(launcher, folder, item)
+        assertThat(store.folder(source)).isNotNull()
+        undo.commit()
+        assertThat(store.folder(source)).isNull()
+        waitForWrites(2)
+        assertThat(store.snapshot().isGone(source)).isTrue()
+    }
+
+    @Test
+    fun removeFolders_offersNothingOnAScreenThatIsGone() {
+        val source = checkNotNull(store.create(mail.componentKey!!)).id
+        val removed = checkNotNull(store.remove(source))
+        doReturn(true).whenever(launcher).isDestroyed
+        LinkedFolderActions.removeFolders(launcher, source, removed)
+        assertThat(store.snapshot().isGone(source)).isTrue()
+    }
+
+    @Test
+    fun rename_givesAUserFolderItsAutomaticNameBack() {
+        val created = checkNotNull(store.create(mail.componentKey!!))
+        folder.sourceId = created.id
+        LinkedFolderActions.rename(launcher, folder, "Fun")
+        assertThat(store.folder(created.id)?.title).isEqualTo("Fun")
+        LinkedFolderActions.rename(launcher, folder, "")
+        assertThat(store.folder(created.id)?.manualTitle).isFalse()
+        assertThat(folder.title.toString()).isNotEmpty()
+        assertThat(folder.title).isEqualTo(store.folder(created.id)?.title)
+
+        // The source can be gone while undo is offered.
+        store.remove(created.id)
+        LinkedFolderActions.rename(launcher, folder, "Late")
+        assertThat(folder.title).isNotEqualTo("Late")
     }
 
     @Test

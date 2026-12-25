@@ -6,6 +6,7 @@ package com.android.launcher3.allapps.folders
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.UserManager
 import androidx.annotation.MainThread
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherPrefs
@@ -34,6 +35,10 @@ import java.util.concurrent.Executor
 import java.util.function.Consumer
 import javax.inject.Inject
 
+/**
+ * What brings back a folder that is gone. Whoever gets this ends the offer to do so, either with
+ * [DrawerFolderStore.restore] or with [DrawerFolderStore.forget].
+ */
 class Removed internal constructor(val folder: DrawerFolder, val index: Int)
 
 /** What a [DrawerFolderStore] held at one time. For use on one thread at a time. */
@@ -42,6 +47,8 @@ internal constructor(
     private val folders: List<DrawerFolder>,
     private val users: UserLookup,
     source: CategorySource,
+    internal val isComplete: Boolean,
+    private val offered: Set<String>,
 ) {
     /** Sorting is slow, and every folder needs the same apps sorted. */
     private val categories: CategorySource =
@@ -52,9 +59,19 @@ internal constructor(
                 sorted.getOrPut(apps) { source.sort(apps) }
         }
 
-    /** See [DrawerFolderStore.resolveAutomatic]. */
-    fun resolveAutomatic(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
-        DrawerFolderResolver.resolveAutomatic(id, folders, apps, users, categories)
+    /** See [DrawerFolderStore.resolveFolder]. */
+    fun resolveFolder(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
+        DrawerFolderResolver.resolveFolder(id, folders, apps, users, categories)
+
+    /**
+     * Whether there is no user folder of [id] and none will come back. False while that is not
+     * known, because the folders cannot be read.
+     */
+    fun isGone(id: String): Boolean =
+        isComplete &&
+            !DrawerFolder.isAutomaticId(id) &&
+            id !in offered &&
+            folders.none { it.id == id }
 }
 
 @LauncherAppSingleton
@@ -118,6 +135,8 @@ constructor(
     // The apps of the last resolve, and the shown automatic folder that has them by category.
     private val known = mutableMapOf<ComponentKey, AppInfo>()
     private val sorted = mutableMapOf<ComponentKey, String>()
+    // The removed user folders that undo is offered for.
+    private val offered = mutableSetOf<String>()
     private val key = DRAWER_FOLDERS.sharedPrefKey
     private var loadedText: String? = null
     private var unreadable = false
@@ -226,14 +245,25 @@ constructor(
     }
 
     /**
-     * The automatic folder of [id] made from [apps], even if the app list shows no category
-     * folders. Its apps are all it has now, which can be one or none.
+     * The folder of [id] made from [apps], even if the app list does not show it. Its apps are all
+     * it has now, which can be one or none. Null if there is no such folder.
      */
-    fun resolveAutomatic(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
-        snapshot().resolveAutomatic(id, apps)
+    fun resolveFolder(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
+        snapshot().resolveFolder(id, apps)
 
     /** The folders as they are now, to be resolved on another thread. */
-    fun snapshot() = DrawerFolderSnapshot(folders, users(), categorySource)
+    fun snapshot(): DrawerFolderSnapshot {
+        val current = folders
+        // Before the first unlock the preferences are those of another storage.
+        val isUnlocked = context.getSystemService(UserManager::class.java)?.isUserUnlocked == true
+        return DrawerFolderSnapshot(
+            current,
+            users(),
+            categorySource,
+            isUnlocked && !unreadable && !partial,
+            offered.toSet(),
+        )
+    }
 
     private fun entry(id: String): DrawerFolder? =
         folders.find { it.id == id } ?: DrawerFolder.unchanged(id)
@@ -438,13 +468,27 @@ constructor(
         val index = folders.indexOfFirst { it.id == folderId }
         if (index < 0) return reject(done)
         val removed = Removed(folders[index], index)
+        if (removed.folder.category == null) offered.add(folderId)
         publish(folders - removed.folder, done)
         return removed
+    }
+
+    /** Ends the offer to bring back [removed]. */
+    fun forget(removed: Removed) {
+        if (offered.remove(removed.folder.id)) notifyListeners()
+    }
+
+    /** Ends the offers of a screen that is gone. */
+    fun forgetAll() {
+        if (offered.isEmpty()) return
+        offered.clear()
+        notifyListeners()
     }
 
     @JvmOverloads
     fun restore(removed: Removed, done: Consumer<Boolean>? = null) {
         if (!ready(done)) return
+        offered.remove(removed.folder.id)
         val automatic = removed.folder.category != null
         if (!automatic && folders.any { it.id == removed.folder.id }) {
             reject(done)
@@ -498,8 +542,10 @@ constructor(
         pendingWrites.addLast(write)
         folders = write.after
         if (pendingWrites.size == 1) commit(write)
-        listeners.toList().forEach { it.run() }
+        notifyListeners()
     }
+
+    private fun notifyListeners() = listeners.toList().forEach { it.run() }
 
     private fun commit(write: Write) {
         val expected = loadedText
@@ -555,7 +601,9 @@ constructor(
                     pendingWrites.clear()
                     folders = write.before
                     if (!unchanged) load()
-                    listeners.toList().forEach { it.run() }
+                    // Those whose removal failed are back.
+                    offered.removeAll { id -> folders.any { it.id == id } }
+                    notifyListeners()
                 }
                 write.callbacks.forEach { it.accept(success) }
             }

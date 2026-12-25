@@ -158,6 +158,7 @@ constructor(
         undo.onCommit { delete(removal) }
         views.forEach { launcher.removeItem(it, it.tag as ItemInfo, false) }
         workspace.removePage(request.pages)
+        launcher.workspaceSelection.refresh()
         showUndo({ undo.commit(token) }, { undoRemoval(removal, token) })
     }
 

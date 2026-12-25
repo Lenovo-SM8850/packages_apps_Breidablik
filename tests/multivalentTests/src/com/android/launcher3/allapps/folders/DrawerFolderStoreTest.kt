@@ -120,6 +120,62 @@ class DrawerFolderStoreTest {
     }
 
     @Test
+    fun removedFolderIsGoneOnceUndoIsNoLongerOffered() {
+        val store = newStore()
+        val id = checkNotNull(store.create(a)).id
+        drain()
+        fun isGone() = store.snapshot().isGone(id)
+        var calls = 0
+        store.addListener { calls++ }
+
+        store.restore(checkNotNull(store.remove(id)))
+        assertThat(isGone()).isFalse()
+        val removed = checkNotNull(store.removeApp(id, a))
+        drain()
+        assertThat(isGone()).isFalse()
+        assertThat(calls).isEqualTo(3)
+        store.forget(removed)
+        assertThat(isGone()).isTrue()
+        store.forget(removed)
+        assertThat(calls).isEqualTo(4)
+
+        val other = checkNotNull(store.create(b)).id
+        store.remove(other)
+        assertThat(store.snapshot().isGone(other)).isFalse()
+        store.forgetAll()
+        assertThat(store.snapshot().isGone(other)).isTrue()
+        assertThat(store.snapshot().isGone("auto:game")).isFalse()
+
+        // Nothing is offered after a restart.
+        drain()
+        assertThat(newStore().snapshot().isGone(id)).isTrue()
+    }
+
+    @Test
+    fun noFolderIsGoneWhileTheTextIsUnreadable() {
+        prefs.edit().putString(key, "{broken").commit()
+        assertThat(newStore().snapshot().isGone("any")).isFalse()
+    }
+
+    @Test
+    fun failedRemovalLeavesNoOffer() {
+        val store = newStore()
+        val id = checkNotNull(store.create(a)).id
+        drain()
+        // Another writer makes the store refuse its own change.
+        val text = prefs.getString(key, null)
+        val removed = checkNotNull(store.remove(id))
+        prefs.edit().putString(key, "$text ").commit()
+        drain()
+        assertThat(store.folders.map { it.id }).containsExactly(id)
+        var calls = 0
+        store.addListener { calls++ }
+        store.forget(removed)
+        assertThat(calls).isEqualTo(0)
+        assertThat(store.snapshot().isGone(id)).isFalse()
+    }
+
+    @Test
     fun appInTwoFolders_isReadBack_andRemovedFromTheOneMeant() {
         val store = newStore()
         val first = checkNotNull(store.create(a))

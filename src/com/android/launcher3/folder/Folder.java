@@ -646,8 +646,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
         reapplyItemInfo();
         // In case any children didn't come across during loading, clean up the folder accordingly
+        replaceIfTooFewItems();
+    }
+
+    /** Lets the last item replace a closed home folder that does not stay with so few. */
+    public void replaceIfTooFewItems() {
+        // Posted, as the caller may be iterating over the icons.
         mFolderIcon.post(() -> {
-            if (hasTooFewItems(getItemCount()) && !isInAppDrawer()) {
+            if (hasTooFewItems(getItemCount()) && !isInAppDrawer() && !mDestroyed && isClosed()
+                    && !mIsDragInProgress) {
                 replaceFolderWithFinalItem();
             }
         });
@@ -1521,7 +1528,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return mInfo != null && mInfo.container == ItemInfo.NO_ID;
     }
 
-    /** Whether the folder shows an automatic app list folder, which its items belong to. */
+    /** Whether the folder shows an app list folder, which its items belong to. */
     private boolean isLinked() {
         return mInfo != null && mInfo.getSourceId() != null;
     }

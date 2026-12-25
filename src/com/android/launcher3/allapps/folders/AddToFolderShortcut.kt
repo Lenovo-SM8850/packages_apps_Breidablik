@@ -16,6 +16,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDI
 import com.android.launcher3.R
 import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.folder.Folder
+import com.android.launcher3.folder.LinkedFolderActions
 import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.SystemShortcut
@@ -106,7 +107,7 @@ private constructor(
             removed =
                 store.removeApp(folderId, app) { success ->
                     if (success) {
-                        removed?.let { DrawerFolderShortcuts.showRemoved(mTarget, store, it) }
+                        removed?.let { LinkedFolderActions.removeFolders(mTarget, folderId, it) }
                     } else {
                         Log.w(TAG, "Failed to remove an app from its folder")
                     }

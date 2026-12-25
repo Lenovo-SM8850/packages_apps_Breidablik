@@ -21,7 +21,7 @@ import java.util.function.Consumer
 
 /**
  * Copies a list folder to the home screen. The list folder and its store are not changed. The home
- * folder of an automatic one stays linked to it, see [com.android.launcher3.model.LinkedFolders].
+ * folder stays linked to it, see [com.android.launcher3.model.LinkedFolders].
  */
 object DrawerFolderCopy {
 
@@ -29,8 +29,8 @@ object DrawerFolderCopy {
     class HomeFolder : FolderInfo()
 
     /**
-     * A [HomeFolder] of the apps shown now, or null without any. Of a user folder with only one app
-     * this is the home item of that app.
+     * A [HomeFolder] of the apps shown now, or null without any. If the folder cannot be linked and
+     * has only one app, this is the home item of that app.
      */
     @JvmStatic
     fun toHomeItem(
@@ -44,10 +44,11 @@ object DrawerFolderCopy {
                 .map { it as AppInfo }
                 .filter { it.runtimeStatusFlags and FLAG_NOT_PINNABLE == 0 }
                 .map { app -> app.makeWorkspaceItem(context).also { it.id = ItemInfo.NO_ID } }
-        if (items.isEmpty() || items.size == 1 && !info.isAutomatic) return items.firstOrNull()
-
         val folder = HomeFolder()
         folder.sourceId = info.folderId
+        if (items.isEmpty() || items.size == 1 && folder.sourceId == null) {
+            return items.firstOrNull()
+        }
         folder.title = info.title
         folder.setColorIndex(info.colorIndex, null)
         folder.setOption(

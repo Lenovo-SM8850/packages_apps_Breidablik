@@ -48,8 +48,8 @@ import javax.inject.Inject
 import javax.inject.Provider
 
 /**
- * Keeps the home folders with a [FolderInfo.getSourceId] equal to that automatic folder of the app
- * list. Only their contents, name and color change; no folder is made or removed here.
+ * Keeps the home folders with a [FolderInfo.getSourceId] equal to that folder of the app list. Once
+ * the source is gone for good, its home folders become normal ones.
  *
  * [DrawerFolderStore] belongs to the main thread and the rows to the model thread, so each run
  * takes a snapshot on the main thread and hands it to a model task. Tasks run one after another: a
@@ -138,16 +138,50 @@ constructor(
         snapshot: DrawerFolderSnapshot,
         data: List<AppInfo>,
     ) {
+        // Folders that could not be read must not count as gone or unchanged.
+        if (!snapshot.isComplete) return
         val folders = linkedFolders()
         if (folders.isEmpty()) return
         val apps = inListOrder(data)
         // The others may have more apps than the list knows now.
         val users = apps.map { it.user }.distinct().filter(isAvailable).toSet()
+        val installed = apps.map { it.key }.toSet()
         for (folder in folders) {
             val id = folder.sourceId ?: continue
-            snapshot.resolveAutomatic(id, apps)?.let { update(controller, folder, it, users) }
+            if (snapshot.isGone(id)) {
+                unlink(controller, folder, id)
+            } else {
+                snapshot.resolveFolder(id, apps)?.let {
+                    update(controller, folder, it, users, installed)
+                }
+            }
         }
     }
+
+    /** Makes [folder] a normal one with the apps, name and color it has. */
+    private fun unlink(controller: ModelTaskController, folder: FolderInfo, id: String) {
+        try {
+            val db = model.modelDbController
+            db.newTransaction().use { transaction ->
+                val values = ContentValues().apply { putNull(Favorites.INTENT) }
+                check(db.update(values, linkMatch(folder), arrayOf(id)) == 1) {
+                    "No row of the folder"
+                }
+                transaction.commit()
+            }
+        } catch (e: Exception) {
+            // The next run tries again.
+            Log.e(TAG, "Failed to unlink folder ${folder.id}", e)
+            return
+        }
+        // Here and not on the main thread, as the next write of the folder would store the link.
+        folder.sourceId = null
+        dataModel.updateItems(listOf(folder), ModelTask)
+        controller.bindUpdatedWorkspaceItems(listOf(folder))
+    }
+
+    private fun linkMatch(folder: FolderInfo) =
+        "${itemIdMatch(folder.id)} AND ${Favorites.INTENT}=?"
 
     /** The apps as the app list sorts them, which is the order in its folders. */
     private fun inListOrder(data: List<AppInfo>): List<AppInfo> {
@@ -171,13 +205,22 @@ constructor(
         folder: FolderInfo,
         source: DrawerFolderResolver.Resolved,
         users: Set<UserHandle>,
+        installed: Set<ComponentKey>,
     ) {
         val rows =
             synchronized(dataModel) { dataModel.itemsIdMap.filter { it.container == folder.id } }
                 .sortedWith(Folder.ITEM_POS_COMPARATOR)
-        val plan = plan(folder, rows, source.apps, users)
+        val takenOut = takenOut(rows, source, installed)
+        if (source.apps.isEmpty() && takenOut.size == rows.size) {
+            controller.deleteAndBindComponentsRemoved(
+                { it != null && (it.id == folder.id || it.container == folder.id) },
+                "The source of the folder has no app",
+            )
+            return
+        }
+        val plan = plan(folder, rows, source.apps, users, takenOut)
         val moved = plan.items.withIndex().filter { (rank, item) -> item.rank != rank }
-        val title = source.folder.title
+        val title = source.folder.title.orEmpty()
         val look = FolderInfo()
         look.options = folder.options
         look.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, source.folder.manualTitle, null)
@@ -217,12 +260,26 @@ constructor(
         controller.bindUpdatedWorkspaceItems(updates)
     }
 
+    /**
+     * The items to remove although [source] has no app now. A user folder is kept, and undo is not
+     * offered, when the user takes out all but its uninstalled apps. In an automatic folder undo
+     * may need the items, and those of an uninstalled app go with it.
+     */
+    private fun takenOut(
+        rows: List<ItemInfo>,
+        source: DrawerFolderResolver.Resolved,
+        installed: Set<ComponentKey>,
+    ): List<ItemInfo> =
+        if (source.apps.isNotEmpty() || source.folder.category != null) emptyList()
+        else rows.filter { row -> appKey(row)?.let { it in installed } == true }
+
     /** What to do so that [rows] are the apps of [source], followed by what is no app of it. */
     private fun plan(
         folder: FolderInfo,
         rows: List<ItemInfo>,
         source: List<AppInfo>,
         users: Set<UserHandle>,
+        takenOut: List<ItemInfo>,
     ): Plan {
         val left = rows.toMutableList()
         val items = mutableListOf<ItemInfo>()
@@ -242,12 +299,14 @@ constructor(
                 added.add(item)
             }
         }
-        val removed = left.filter { appKey(it) != null && it.user in users && !isInstalling(it) }
+        val removed =
+            if (source.isEmpty()) takenOut
+            else left.filter { appKey(it) != null && it.user in users && !isInstalling(it) }
         left.removeAll(removed)
         left.sortBy { appKey(it) == null }
         items.addAll(left)
-        // The uninstall of the last app decides about a folder without any.
-        return if (source.isEmpty() || items.isEmpty()) Plan(emptyList(), emptyList(), emptyList())
+        val keep = items.isEmpty() || source.isEmpty() && removed.isEmpty()
+        return if (keep) Plan(emptyList(), emptyList(), emptyList())
         else Plan(items, added, removed)
     }
 
@@ -267,7 +326,7 @@ constructor(
         rows: List<ItemInfo>,
         plan: Plan,
         moved: List<IndexedValue<ItemInfo>>,
-        title: String?,
+        title: String,
         options: Int,
     ) {
         val db = model.modelDbController
@@ -297,10 +356,8 @@ constructor(
                     put(Favorites.TITLE, title)
                     put(Favorites.OPTIONS, options)
                 }
-            val link = "${itemIdMatch(folder.id)} AND ${Favorites.INTENT}=?"
-            check(db.update(values, link, arrayOf(checkNotNull(folder.sourceId))) == 1) {
-                "No row of the folder"
-            }
+            val id = checkNotNull(folder.sourceId)
+            check(db.update(values, linkMatch(folder), arrayOf(id)) == 1) { "No row of the folder" }
             transaction.commit()
         }
     }

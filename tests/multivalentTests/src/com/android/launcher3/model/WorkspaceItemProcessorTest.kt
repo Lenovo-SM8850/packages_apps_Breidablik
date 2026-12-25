@@ -663,8 +663,9 @@ class WorkspaceItemProcessorTest {
     }
 
     @Test
-    fun `Folder is linked only to an automatic folder of a known category`() {
-        for (id in listOf("auto:system_apps", "auto:google_apps:work")) {
+    fun `Folder is linked only to a user folder or a known category`() {
+        val userId = "0b0cf1a5-7c1c-4a53-9a51-2f9c6a3c7d10"
+        for (id in listOf("auto:system_apps", "auto:google_apps:work", userId)) {
             assertThat(loadFolderWithSpans(CONTAINER_DESKTOP, 1, 1, id).sourceId).isEqualTo(id)
         }
         for (id in listOf(null, "auto:", "auto:no_such_category", "user", "#Intent;end")) {
@@ -678,21 +679,19 @@ class WorkspaceItemProcessorTest {
         savedSpanY: Int,
         intent: String? = null,
     ): FolderInfo {
-        val folder = FolderInfo()
-        mockCursor = mock<LoaderCursor>().apply {
-            user = mUserHandle
-            itemType = ITEM_TYPE_FOLDER
-            id = 1
-            container = folderContainer
-            whenever(spanX).thenReturn(savedSpanX)
-            whenever(spanY).thenReturn(savedSpanY)
-            whenever(intentString).thenReturn(intent)
-            whenever(findOrMakeFolder(eq(1), any())).thenReturn(folder)
-        }
+        // Every load reads the next row.
+        val row = if (realCursor.position < 0) realCursorRow else realCursor.newRow()
+        row.add(ITEM_TYPE, ITEM_TYPE_FOLDER)
+            .add(_ID, 1)
+            .add(CONTAINER, folderContainer)
+            .add(SPANX, savedSpanX)
+            .add(SPANY, savedSpanY)
+            .add(INTENT, intent)
         itemProcessorUnderTest = createWorkspaceItemProcessorUnderTest()
         itemProcessorUnderTest.processItem()
-        verify(mockCursor).checkAndAddItem(eq(folder), any(), anyOrNull())
-        return folder
+        val folder = argumentCaptor<FolderInfo>()
+        verify(mockCursor).checkAndAddItem(folder.capture(), any(), anyOrNull())
+        return folder.firstValue
     }
 
     @Test

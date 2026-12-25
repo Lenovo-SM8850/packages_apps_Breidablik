@@ -170,6 +170,7 @@ import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.AllAppsTransitionController;
 import com.android.launcher3.allapps.DiscoveryBounce;
+import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.PropertyListBuilder;
 import com.android.launcher3.apppairs.AppPairIcon;
@@ -791,6 +792,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             return false;
         }
 
+        if (mModelWriter != null) {
+            // A deletion that waits for undo is lost with the writer that is replaced below.
+            getUndoDeleteController().commit();
+        }
         mDeviceProfile = deviceProfile;
         mLauncherUiState.setDeviceProfile(deviceProfile);
 
@@ -1801,6 +1806,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             mNaturalScrollingChangedSafeCloseable = null;
         }
         ScreenOnTracker.INSTANCE.get(this).removeListener(mScreenOnListener);
+        // The snackbars with the offers to undo are gone.
+        getUndoDeleteController().commit();
+        DrawerFolderStore.INSTANCE.get(this).forgetAll();
 
         mModel.removeCallbacks(modelCallbacks);
         mRotationHelper.destroy();

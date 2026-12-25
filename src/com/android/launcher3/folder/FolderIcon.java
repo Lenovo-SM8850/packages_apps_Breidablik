@@ -984,7 +984,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 item = new WorkspaceItemInfo((WorkspaceItemInfo) d.dragInfo);
             }
         } else {
-            item = d.dragInfo;
+            item = LinkedFolderActions.draggedItem(d);
         }
         mFolder.notifyDrop();
         onDrop(item, d, null, 1.0f,

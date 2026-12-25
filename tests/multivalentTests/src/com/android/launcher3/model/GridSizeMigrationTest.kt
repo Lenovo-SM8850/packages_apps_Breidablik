@@ -72,6 +72,7 @@ class GridSizeMigrationTest {
     @Before
     fun setUp() {
         context.initDaggerComponent(mutatedComponentBuilder())
+        LauncherPrefs.get(context).removeSync(LauncherPrefs.HOTSEAT_ICONS)
         dbHelper = DatabaseHelper(context, null) {}
         db = dbHelper.writableDatabase
 
@@ -1028,16 +1029,18 @@ class GridSizeMigrationTest {
 
     @Test
     fun linkedFolderKeepsItsSource() {
-        for (container in listOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
-            db.delete(TMP_TABLE, null, null)
-            db.delete(TABLE_NAME, null, null)
-            // One app is enough for a linked folder.
-            addFolder(container, 1, TMP_TABLE, "auto:game", testPackage1)
+        for (source in listOf("auto:game", "0b0cf1a5-7c1c-4a53-9a51-2f9c6a3c7d10")) {
+            for (container in listOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
+                db.delete(TMP_TABLE, null, null)
+                db.delete(TABLE_NAME, null, null)
+                // One app is enough for a linked folder.
+                addFolder(container, 1, TMP_TABLE, source, testPackage1)
 
-            migrate(container)
+                migrate(container)
 
-            assertThat(folderSources()).containsExactly("auto:game")
-            assertThat(DatabaseUtils.queryNumEntries(db, TABLE_NAME)).isEqualTo(2)
+                assertThat(folderSources()).containsExactly(source)
+                assertThat(DatabaseUtils.queryNumEntries(db, TABLE_NAME)).isEqualTo(2)
+            }
         }
     }
 

@@ -453,6 +453,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 }
                 case WorkspaceItemInfo workspaceItemInfo -> {
                     WorkspaceItemInfo info = workspaceItemInfo.clone();
+                    info.id = ItemInfo.NO_ID;
                     info.checkAndApplyAutomationFlag(AutomationRepository.INSTANCE.get(mContext));
                     mContext.getModelWriter().addItemToDatabase(info,
                             LauncherSettings.Favorites.CONTAINER_DESKTOP,

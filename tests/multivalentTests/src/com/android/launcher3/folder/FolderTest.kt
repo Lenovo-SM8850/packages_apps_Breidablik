@@ -74,6 +74,7 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
@@ -145,6 +146,29 @@ class FolderTest {
         folder.mInfo.sourceId = "auto:game"
         assertTrue(folder.hasTooFewItems(0))
         assertFalse(folder.hasTooFewItems(1))
+    }
+
+    @Test
+    fun `A folder with a single item gives way once it is not linked`() {
+        folder.mInfo = FolderInfo()
+        folder.mInfo.container = LauncherSettings.Favorites.CONTAINER_DESKTOP
+        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
+        doAnswer {
+                it.getArgument<Runnable>(0).run()
+                true
+            }
+            .whenever(folder.mFolderIcon)
+            .post(any())
+        doReturn(1).whenever(folder).itemCount
+        doNothing().whenever(folder).replaceFolderWithFinalItem()
+
+        folder.mInfo.sourceId = "auto:game"
+        folder.replaceIfTooFewItems()
+        verify(folder, times(0)).replaceFolderWithFinalItem()
+
+        folder.mInfo.sourceId = null
+        folder.replaceIfTooFewItems()
+        verify(folder, times(1)).replaceFolderWithFinalItem()
     }
 
     @Test

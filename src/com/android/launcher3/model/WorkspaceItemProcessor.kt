@@ -39,6 +39,7 @@ import com.android.launcher3.LauncherSettings.Favorites.RANK
 import com.android.launcher3.LauncherSettings.Favorites.TABLE_NAME
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.allapps.folders.DrawerCategories
+import com.android.launcher3.allapps.folders.DrawerFolder
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError
 import com.android.launcher3.folder.Folder
@@ -523,8 +524,11 @@ class WorkspaceItemProcessor(
 
         if (collection is FolderInfo) {
             collection.options = c.options
+            // Whether a user folder still exists is known after the load, see [LinkedFolders].
             collection.sourceId =
-                c.intentString?.takeIf { DrawerCategories.isFolderId(context, it) }
+                c.intentString?.takeIf {
+                    !DrawerFolder.isAutomaticId(it) || DrawerCategories.isFolderId(context, it)
+                }
         } else {
             // An app pair may be inside another folder, so it needs to preserve rank information.
             collection.rank = c.rank

@@ -134,7 +134,7 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
 
         fun putFolder(titleResId: Int) = putFolder(ATTR_TITLE, titleResId.toString(), null)
 
-        /** [sourceId] is the automatic app list folder that the folder is linked to, if any. */
+        /** [sourceId] is the app list folder that the folder is linked to, if any. */
         @JvmOverloads
         fun putFolder(title: String?, sourceId: String? = null) =
             putFolder(ATTR_TITLE_TEXT, title, sourceId)

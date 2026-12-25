@@ -122,10 +122,10 @@ object DrawerFolderResolver {
     }
 
     /**
-     * The automatic folder of [id] with all the apps it has now, however few those are, or null if
-     * [id] is not one of an automatic folder.
+     * The folder of [id] with all the apps it has now, however few those are, or null if there is
+     * no such folder.
      */
-    internal fun resolveAutomatic(
+    internal fun resolveFolder(
         id: String,
         folders: List<DrawerFolder>,
         apps: List<AppInfo>,
@@ -133,8 +133,9 @@ object DrawerFolderResolver {
         categories: CategorySource,
     ): Resolved? {
         val entry = folders.find { it.id == id } ?: DrawerFolder.unchanged(id) ?: return null
-        val category = entry.category ?: return null
-        return automatic(folders, InstalledApps(apps), users, categories)
+        val installed = InstalledApps(apps)
+        val category = entry.category ?: return Resolved(entry, stored(entry, installed, users))
+        return automatic(folders, installed, users, categories)
             .find { it.folder.id == id }
             ?.resolved() ?: Resolved(titled(entry, categories.label(category)), emptyList())
     }

@@ -35,7 +35,6 @@ class DrawerFolderAppsTest {
     private val model = ArrayDeque<Runnable>()
     private val ui = ArrayDeque<Runnable>()
     private val installed = mutableListOf<AppInfo>()
-    private var editable = true
     private val store =
         DrawerFolderStore(
             context,
@@ -87,7 +86,6 @@ class DrawerFolderAppsTest {
             { installed.toTypedArray() },
             { user -> profiles.single { it.user == user } },
             compareBy { it.title.toString() },
-            { editable },
         )
 
     private fun ticked(id: String) =
@@ -191,17 +189,10 @@ class DrawerFolderAppsTest {
     }
 
     @Test
-    fun lockedLayoutOrFolderGoneChangesNothing() {
+    fun folderGoneChangesNothing() {
         app("A")
         val id = folder("Games", key("A"))
         val atOpen = ticked(id)
-        val original = store.folders
-
-        editable = false
-        assertThat(apply(id, atOpen, emptyList())).isEqualTo(FolderApps.Result.Failed)
-        assertThat(store.folders).isEqualTo(original)
-
-        editable = true
         store.remove(id)
         drain()
         assertThat(apply(id, atOpen, emptyList())).isEqualTo(FolderApps.Result.Failed)

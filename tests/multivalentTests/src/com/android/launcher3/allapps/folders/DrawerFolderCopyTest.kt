@@ -149,21 +149,22 @@ class DrawerFolderCopyTest {
     }
 
     @Test
-    fun onlyAnAutomaticFolderIsLinked() {
+    fun folderIsLinked_evenWithASingleApp() {
+        // The source of an id like this could not be told from other text in the database.
         assertThat((copy(listFolder(2)) as FolderInfo).sourceId).isNull()
 
-        val id = DrawerFolder.automaticId("game", true)
-        val source =
-            DrawerFolderInfo(checkNotNull(DrawerFolder.unchanged(id)), store).also {
-                it.add(app(0))
-            }
-        val folder = copy(source) as DrawerFolderCopy.HomeFolder
-        assertThat(folder.sourceId).isEqualTo(id)
-        assertThat(folder.getContents().single().targetComponent)
-            .isEqualTo(ComponentName("pkg", "App0"))
+        val automatic = checkNotNull(DrawerFolder.unchanged(DrawerFolder.automaticId("game", true)))
+        val user = DrawerFolder(UUID.randomUUID().toString(), "Games", true, 3, false, emptyList())
+        for (listed in listOf(automatic, user)) {
+            val source = DrawerFolderInfo(listed, store).also { it.add(app(0)) }
+            val folder = copy(source) as DrawerFolderCopy.HomeFolder
+            assertThat(folder.sourceId).isEqualTo(listed.id)
+            assertThat(folder.getContents().single().targetComponent)
+                .isEqualTo(ComponentName("pkg", "App0"))
 
-        source.getContents().clear()
-        assertThat(copy(source)).isNull()
+            source.getContents().clear()
+            assertThat(copy(source)).isNull()
+        }
     }
 
     @Test

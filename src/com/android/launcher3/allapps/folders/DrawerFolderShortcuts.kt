@@ -4,6 +4,7 @@
 
 package com.android.launcher3.allapps.folders
 
+import android.app.Activity
 import android.app.ActivityThread
 import android.util.Log
 import android.view.View
@@ -85,11 +86,14 @@ object DrawerFolderShortcuts {
             remove.takeUnless { info.isAutomatic },
         )
 
-    /** The entry that takes back the name of the source of [info], or null without such a name. */
+    /**
+     * The entry that gives the automatic source of [info] the name of its category back, or null if
+     * there is no such source or it has no other name.
+     */
     fun getResetNameData(info: ItemInfo): PopupData? =
         resetName.takeIf {
             info is FolderInfo &&
-                info.sourceId != null &&
+                info.sourceId?.let(DrawerFolder::isAutomaticId) == true &&
                 info.hasOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME)
         }
 
@@ -109,13 +113,20 @@ object DrawerFolderShortcuts {
             }
     }
 
-    /** Tells that a folder is gone, and offers to bring it back. */
+    /**
+     * Tells that a folder is gone, and offers to bring it back. Its home folders stay, and become
+     * normal ones with the end of the offer.
+     */
     internal fun showRemoved(context: ActivityContext, store: DrawerFolderStore, removed: Removed) {
+        if ((context as? Activity)?.isDestroyed == true) {
+            store.forget(removed)
+            return
+        }
         Snackbar.show(
             context,
             context.asContext().getText(R.string.drawer_folder_removed),
             R.string.undo,
-            /* onDismissed= */ {},
+            /* onDismissed= */ { store.forget(removed) },
             /* onActionClicked= */ {
                 store.restore(removed) { restored ->
                     if (!restored) Log.w(TAG, "Failed to restore a removed folder")

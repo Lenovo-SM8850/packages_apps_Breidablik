@@ -601,7 +601,7 @@ public class AutoInstallsLayout {
             mValues.put(Favorites.SPANY, 1);
             mValues.put(Favorites._ID, mCallback.generateNewItemId());
             final String sourceId = mFolderType == Favorites.ITEM_TYPE_FOLDER
-                    ? DrawerFolder.automaticIdOrNull(element.get(ATTR_SOURCE_ID)) : null;
+                    ? DrawerFolder.idOrNull(element.get(ATTR_SOURCE_ID)) : null;
             if (sourceId != null) {
                 mValues.put(Favorites.INTENT, sourceId);
             }

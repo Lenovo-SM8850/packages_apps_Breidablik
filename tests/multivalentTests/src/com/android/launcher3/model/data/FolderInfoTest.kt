@@ -11,6 +11,7 @@ import com.android.launcher3.model.data.FolderInfo.COLOR_DEFAULT
 import com.android.launcher3.model.data.FolderInfo.FLAG_MANUAL_FOLDER_NAME
 import com.android.launcher3.model.data.FolderInfo.FLAG_MULTI_PAGE_ANIMATION
 import com.google.common.truth.Truth.assertThat
+import java.util.UUID
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
@@ -77,12 +78,12 @@ class FolderInfoTest {
     }
 
     @Test
-    fun sourceId_isOnlyThatOfAnAutomaticFolder() {
-        for (id in listOf("auto:game", "auto:game:work")) {
+    fun sourceId_isOnlyThatOfAnAppListFolder() {
+        for (id in listOf("auto:game", "auto:game:work", UUID.randomUUID().toString())) {
             folder.sourceId = id
             assertThat(folder.sourceId).isEqualTo(id)
         }
-        for (id in listOf(null, "", "auto:", "auto::work", "user", "#Intent;end")) {
+        for (id in listOf(null, "", "auto:", "auto::work", "user", "1-1-1-1-1", "#Intent;end")) {
             folder.sourceId = "auto:game"
             folder.sourceId = id
             assertThat(folder.sourceId).isNull()

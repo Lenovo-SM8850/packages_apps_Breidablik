@@ -80,7 +80,7 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                     }
 
                     ITEM_TYPE_FOLDER -> {
-                        entry.mIntent = DrawerFolder.automaticIdOrNull(c.intentString)
+                        entry.mIntent = DrawerFolder.idOrNull(c.intentString)
                         val total = getFolderItemsCount(entry)
                         // If the folder contains fewer than 2 items, it is likely that the
                         // folder was created by mistake and should be removed.
@@ -180,7 +180,7 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                     }
 
                     ITEM_TYPE_FOLDER -> {
-                        entry.mIntent = DrawerFolder.automaticIdOrNull(c.intentString)
+                        entry.mIntent = DrawerFolder.idOrNull(c.intentString)
                         // Ensure that the folder has at least 2 items.
                         check(getFolderItemsCount(entry) >= minFolderItems(entry)) {
                             "Folder has too few items"

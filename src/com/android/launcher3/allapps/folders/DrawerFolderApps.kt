@@ -6,7 +6,6 @@ package com.android.launcher3.allapps.folders
 
 import android.os.UserHandle
 import com.android.launcher3.Launcher
-import com.android.launcher3.Utilities
 import com.android.launcher3.allapps.AppInfoComparator
 import com.android.launcher3.folder.FolderApps
 import com.android.launcher3.folder.folderRows
@@ -29,7 +28,6 @@ class DrawerFolderApps(
     private val apps: () -> Array<AppInfo>,
     private val userInfo: (UserHandle) -> UserIconInfo,
     private val order: Comparator<AppInfo>,
-    private val canEdit: () -> Boolean,
     private val linked: Boolean = false,
 ) : FolderApps {
 
@@ -43,7 +41,6 @@ class DrawerFolderApps(
         { launcher.appsView.appsStore.apps },
         { UserCache.INSTANCE.get(launcher).getUserInfo(it) },
         AppInfoComparator(launcher),
-        { Utilities.isWorkspaceEditAllowed(launcher) },
         linked,
     )
 
@@ -60,7 +57,7 @@ class DrawerFolderApps(
         val all = listed()
         val resolved = store.resolve(all).folders
         val shown =
-            if (linked) store.resolveAutomatic(folderId, all)
+            if (linked) store.resolveFolder(folderId, all)
             else resolved.find { it.folder.id == folderId }
         val inFolder = shown?.apps?.map { it.key }.orEmpty()
         val others = mutableMapOf<ComponentKey, MutableList<String>>()
@@ -80,7 +77,7 @@ class DrawerFolderApps(
         ticked: List<ComponentKey>,
         done: Consumer<FolderApps.Result>,
     ) {
-        if (folder() == null || !canEdit()) {
+        if (folder() == null) {
             done.accept(FolderApps.Result.Failed)
             return
         }
@@ -98,7 +95,7 @@ class DrawerFolderApps(
                 val snapshot =
                     gone.takeUnless {
                         linked &&
-                            store.resolveAutomatic(folderId, listed())?.apps?.isNotEmpty() == true
+                            store.resolveFolder(folderId, listed())?.apps?.isNotEmpty() == true
                     }
                 done.accept(
                     when {

@@ -97,7 +97,7 @@ public class FolderInfo extends CollectionInfo {
 
     public FolderNameInfos suggestedFolderNames;
 
-    /** Id of the automatic app list folder that this folder shows, or null. */
+    /** Id of the app list folder that this folder shows, or null. */
     @Nullable
     private String mSourceId;
 
@@ -155,17 +155,17 @@ public class FolderInfo extends CollectionInfo {
     }
 
     /**
-     * Returns the id of the automatic app list folder whose apps, name and color this folder has,
-     * or null if it is a folder of its own.
+     * Returns the id of the app list folder whose apps, name and color this folder has, or null if
+     * it is a folder of its own.
      */
     @Nullable
     public String getSourceId() {
         return mSourceId;
     }
 
-    /** Links the folder to an automatic app list folder. Any other id makes it a normal folder. */
+    /** Links the folder to an app list folder. Anything but such an id makes it a normal folder. */
     public void setSourceId(@Nullable String sourceId) {
-        mSourceId = DrawerFolder.automaticIdOrNull(sourceId);
+        mSourceId = DrawerFolder.idOrNull(sourceId);
     }
 
     public boolean hasOption(int optionFlag) {

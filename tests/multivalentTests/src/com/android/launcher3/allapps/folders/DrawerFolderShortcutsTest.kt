@@ -16,6 +16,7 @@ import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.popup.FolderSystemShortcuts
 import com.android.launcher3.util.LauncherMultivalentJUnit
 import com.google.common.truth.Truth.assertThat
+import java.util.UUID
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,6 +129,8 @@ class DrawerFolderShortcutsTest {
                 assertThat(labels(folder)).isEqualTo(entries)
                 folder.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, true, null)
                 assertThat(labels(folder)).isEqualTo(entries + R.string.drawer_folder_reset_name)
+                folder.sourceId = UUID.randomUUID().toString()
+                assertThat(labels(folder)).isEqualTo(entries)
             }
         }
     }

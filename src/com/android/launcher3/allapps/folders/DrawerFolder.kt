@@ -6,6 +6,7 @@ package com.android.launcher3.allapps.folders
 
 import android.content.ComponentName
 import com.android.launcher3.model.data.FolderInfo
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -48,9 +49,16 @@ data class DrawerFolder(
 
         fun isAutomaticId(id: String): Boolean = id.startsWith(AUTOMATIC_PREFIX)
 
-        /** [text] if it is a well-formed id of an automatic folder, or null. */
+        /**
+         * [text] if it is a well-formed id of an automatic or a user folder, or null. This does not
+         * tell whether there is such a folder.
+         */
         @JvmStatic
-        fun automaticIdOrNull(text: String?): String? = text?.takeIf { unchanged(it) != null }
+        fun idOrNull(text: String?): String? =
+            text?.takeIf { unchanged(it) != null || isUserId(it) }
+
+        private fun isUserId(text: String): Boolean =
+            runCatching { UUID.fromString(text).toString() == text }.getOrDefault(false)
 
         /** The automatic folder of [id] without any change, or null if [id] is not one. */
         fun unchanged(id: String): DrawerFolder? {

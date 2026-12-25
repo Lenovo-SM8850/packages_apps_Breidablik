@@ -20,10 +20,13 @@ import android.R
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.pm.PackageInstaller.SessionParams
+import android.os.Process
+import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
@@ -43,6 +46,7 @@ import com.android.launcher3.util.ModelTestExtensions.bgDataModel
 import com.android.launcher3.util.ModelTestExtensions.setEmptyModelLayout
 import com.android.launcher3.util.ModelTestExtensions.setModelLayout
 import java.util.function.Supplier
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,6 +67,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LayoutImportExportHelperTest {
     @get:Rule val context = SandboxApplication().withModelDependency()
+
+    @After
+    fun tearDown() {
+        LauncherPrefs.get(context).removeSync(LauncherPrefs.DRAWER_FOLDERS)
+    }
 
     private val workspaceItems: List<ItemInfo>
         get() =
@@ -124,17 +133,32 @@ class LayoutImportExportHelperTest {
                 "CustomFolder" == workspaceItems[0].title
         }
 
-    @Test
-    fun exportsLinkOfFolderWithOneApp() =
+    @Test fun exportsLinkToAUserFolder() = exportsLinkTo("0b0cf1a5-7c1c-4a53-9a51-2f9c6a3c7d10")
+
+    @Test fun exportsLinkToAnAutomaticFolder() = exportsLinkTo("auto:system_apps")
+
+    private fun exportsLinkTo(id: String) {
+        val serial =
+            context
+                .getSystemService(UserManager::class.java)!!
+                .getSerialNumberForUser(Process.myUserHandle())
+        // Without this folder the home folder would lose its link or its app after the load.
+        val category = if (id.startsWith("auto:")) """"category":"system_apps",""" else ""
+        val folders =
+            """{"format":1,"folders":[{"id":"$id","title":"Games","manual":true,"color":0,""" +
+                """"work":false,$category"apps":[{"c":"$TEST_PACKAGE/$TEST_ACTIVITY","u":$serial,""" +
+                """"t":"main"}]}]}"""
+        LauncherPrefs.get(context).putSync(LauncherPrefs.DRAWER_FOLDERS.to(folders))
         importVerifyExportClearReImportVerify(
             LauncherLayoutBuilder()
                 .atWorkspace(1, 1, 1)
-                .putFolder("Games", "auto:game")
+                .putFolder("Games", id)
                 .addApp(TEST_PACKAGE, TEST_ACTIVITY)
                 .build()
         ) {
-            (workspaceItems.singleOrNull() as? FolderInfo)?.sourceId == "auto:game"
+            (workspaceItems.singleOrNull() as? FolderInfo)?.sourceId == id
         }
+    }
 
     @Test
     fun importsFolderWithInvalidLinkAsNormalFolder() {

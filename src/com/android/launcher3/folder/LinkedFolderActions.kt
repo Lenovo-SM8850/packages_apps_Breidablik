@@ -10,6 +10,7 @@ import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.R
 import com.android.launcher3.UtilitiesKt.isPersistedModelItem
+import com.android.launcher3.allapps.folders.DrawerFolderShortcuts
 import com.android.launcher3.allapps.folders.DrawerFolderStore
 import com.android.launcher3.allapps.folders.Removed
 import com.android.launcher3.model.data.AppInfo
@@ -24,7 +25,7 @@ import java.util.function.Consumer
 
 /**
  * What the user does to a home folder with a [FolderInfo.getSourceId]. All of it changes that
- * automatic folder of the app list, and every home folder linked to it follows.
+ * folder of the app list, and every home folder linked to it follows.
  */
 object LinkedFolderActions {
 
@@ -118,16 +119,22 @@ object LinkedFolderActions {
             }
         }
         launcher.undoDeleteController.onCommit {
-            edit(launcher, sourceId, setOf(app), emptyList()) { success ->
-                if (!success) {
-                    launcher.model.reloadIfActive(TAG)
-                    showFailure(launcher)
-                } else if (emptied.isNotEmpty()) {
-                    // The source can have got another app in the meantime.
-                    if (hasApps(launcher, sourceId)) launcher.model.reloadIfActive(TAG)
-                    else delete(launcher, emptied)
+            var removed: Removed? = null
+            removed =
+                edit(launcher, sourceId, setOf(app), emptyList()) { success ->
+                    if (!success) {
+                        launcher.model.reloadIfActive(TAG)
+                        showFailure(launcher)
+                    } else {
+                        if (emptied.isNotEmpty()) {
+                            // The source can have got another app in the meantime.
+                            if (hasApps(launcher, sourceId)) launcher.model.reloadIfActive(TAG)
+                            else delete(launcher, emptied)
+                        }
+                        // After the deletion, as home folders without a source become normal ones.
+                        removed?.let(store(launcher)::forget)
+                    }
                 }
-            }
         }
         return true
     }
@@ -136,10 +143,16 @@ object LinkedFolderActions {
      * Removes the home folders of a source that lost its last app, and offers to bring back both.
      * [removed] is what the source needs for that.
      */
-    fun removeFolders(launcher: Launcher, sourceId: String, removed: Removed) {
+    fun removeFolders(context: ActivityContext, sourceId: String, removed: Removed) {
+        val launcher = (context as? Launcher)?.takeUnless { it.isDestroyed }
+        val icons = launcher?.let { icons(it, sourceId) }.orEmpty()
+        if (launcher == null || icons.isEmpty()) {
+            DrawerFolderShortcuts.showRemoved(context, store(context), removed)
+            return
+        }
         val undo = launcher.undoDeleteController
         val token = undo.begin()
-        for (icon in icons(launcher, sourceId)) {
+        for (icon in icons) {
             undo.deleteCollection(icon.mInfo)
             hide(launcher, icon)
         }
@@ -148,7 +161,10 @@ object LinkedFolderActions {
             launcher,
             R.string.drawer_folder_removed,
             R.string.undo,
-            /* onDismissed= */ { undo.commit(token) },
+            /* onDismissed= */ {
+                undo.commit(token)
+                store(launcher).forget(removed)
+            },
             /* onActionClicked= */ {
                 // Something else can have written the deletion while the message was closing.
                 if (undo.isCurrent(token)) {
@@ -156,17 +172,21 @@ object LinkedFolderActions {
                         if (!restored) Log.w(TAG, "Failed to restore the source of a home folder")
                     }
                     undo.abort(token)
+                } else {
+                    store(launcher).forget(removed)
                 }
             },
         )
     }
 
-    /** Names the source. An empty [title] gives it the name of its category back. */
+    /** Names the source. An empty [title] gives it its automatic name back. */
     @JvmStatic
     fun rename(context: ActivityContext, folder: FolderInfo, title: String) {
         val sourceId = folder.sourceId ?: return
         if (title == folder.title?.toString().orEmpty()) return
         val store = store(context)
+        // The automatic name of a user folder is made from the apps that the store resolved last.
+        if (title.isBlank() && context is Launcher) store.resolve(apps(context))
         store.rename(sourceId, title, true) { success ->
             if (!success) Log.w(TAG, "Failed to rename the source of a home folder")
         }
@@ -179,7 +199,7 @@ object LinkedFolderActions {
 
     /** Whether the source has an app now, even if the app list shows no category folders. */
     private fun hasApps(launcher: Launcher, sourceId: String): Boolean =
-        store(launcher).resolveAutomatic(sourceId, apps(launcher))?.apps?.isNotEmpty() == true
+        store(launcher).resolveFolder(sourceId, apps(launcher))?.apps?.isNotEmpty() == true
 
     private fun edit(
         launcher: Launcher,
@@ -187,12 +207,12 @@ object LinkedFolderActions {
         removed: Set<ComponentKey>,
         added: List<ComponentKey>,
         done: Consumer<Boolean>,
-    ) {
+    ): Removed? {
         val store = store(launcher)
         // The store knows the category of the apps it resolved last, and the app list may not
         // have asked for any yet.
         store.resolve(apps(launcher))
-        store.setApps(sourceId, removed, added, done)
+        return store.setApps(sourceId, removed, added, done)
     }
 
     private fun apps(launcher: Launcher): List<AppInfo> {
