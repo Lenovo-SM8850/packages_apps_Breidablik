@@ -399,6 +399,8 @@ private constructor(
         if (view is DeepShortcutView) {
             // System shortcut takes entire row with icon and text
             val shortcutView = view
+            // A row of icons can be wider than the default width of a menu.
+            shortcutView.layoutParams.width = containerWidth
             info.setIconAndLabelFor(shortcutView.iconView, shortcutView.bubbleText)
         } else if (view is ImageView) {
             // System shortcut is just an icon
