@@ -484,7 +484,8 @@ public class FloatingIconView extends FrameLayout implements
             mClipIconView.setLayoutParams(clipViewLp);
         }
 
-        setOriginalDrawableBackground(btvIcon);
+        setOriginalDrawableBackground(drawable instanceof AdaptiveIconDrawable || drawable == null
+                ? btvIcon : null);
         invalidate();
     }
 
