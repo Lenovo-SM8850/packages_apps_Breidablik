@@ -197,9 +197,20 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
 
             getPreferenceManager().setSharedPreferencesName(LauncherFiles.SHARED_PREFERENCES_KEY);
             setPreferencesFromResource(R.xml.launcher_preferences, rootKey);
+            setIntentPackages(getPreferenceScreen());
 
             if (getActivity() != null) {
                 getActivity().setTitle(getString(R.string.settings_button_text));
+            }
+        }
+
+        /** The resource cannot name the package, which differs between the launcher builds. */
+        private void setIntentPackages(PreferenceScreen screen) {
+            for (int i = 0; i < screen.getPreferenceCount(); i++) {
+                Intent intent = screen.getPreference(i).getIntent();
+                if (intent != null && intent.getComponent() != null) {
+                    intent.setClassName(requireContext(), intent.getComponent().getClassName());
+                }
             }
         }
 

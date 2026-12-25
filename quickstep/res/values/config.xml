@@ -16,6 +16,7 @@
 <resources>
     <string-array name="back_gesture_blocking_activities" translatable="false">
         <item>com.android.launcher3/com.android.quickstep.interaction.GestureSandboxActivity</item>
+        <item>com.google.android.apps.nexuslauncher/com.android.quickstep.interaction.GestureSandboxActivity</item>
     </string-array>
 
     <!-- The number of thumbnails and icons to keep in the cache. The thumbnail cache size also

@@ -183,6 +183,17 @@ genrule {
     out: ["BuildConfig.java"],
 }
 
+// Build config for the Quickstep launcher shipped as Breidablik
+genrule {
+    name: "launcher-quickstep-build-config",
+    tools: [
+        "launcher-build-config-tool",
+    ],
+    cmd: " $(location launcher-build-config-tool) " +
+        "--appId com.google.android.apps.nexuslauncher > $(out)",
+    out: ["BuildConfig.java"],
+}
+
 // Proguard files for Launcher3
 filegroup {
     name: "launcher-proguard-rules",
@@ -523,7 +534,7 @@ android_library {
         ":launcher-src",
         ":launcher-quickstep-src",
         ":launcher-quickstep-dagger",
-        ":launcher-build-config",
+        ":launcher-quickstep-build-config",
     ],
     resource_dirs: [],
     libs: [
@@ -594,6 +605,55 @@ android_app {
     ],
 
     manifest: "quickstep/AndroidManifest.xml",
+    jacoco: {
+        include_filter: ["com.android.launcher3.*"],
+    },
+
+}
+
+// Quickstep app that takes the place of the prebuilt launcher. The manifest
+// carries the package name so that authorities and permissions follow it.
+android_app {
+    name: "Breidablik",
+    static_libs: ["Launcher3QuickStepLib"],
+    optimize: {
+        proguard_flags_files: [":launcher-proguard-rules"],
+        enabled: true,
+        optimize: true,
+        ignore_warnings: false,
+    },
+
+    platform_apis: true,
+    certificate: "platform",
+
+    privileged: true,
+    system_ext_specific: true,
+    overrides: [
+        "Home",
+        "Launcher2",
+        "Launcher3",
+        "Launcher3QuickStep",
+        "NexusLauncherRelease",
+        "QuickSearchBox",
+    ],
+    required: [
+        "privapp_whitelist_com.google.android.apps.nexuslauncher",
+        "launcher.quickstep.protolog.pb",
+    ],
+
+    asset_dirs: ["assets"],
+    resource_dirs: ["quickstep/res"],
+
+    additional_manifests: [
+        "quickstep/AndroidManifest-launcher.xml",
+        "AndroidManifest-common.xml",
+    ],
+
+    manifest: "breidablik/AndroidManifest.xml",
+    aaptflags: [
+        "--custom-package com.android.launcher3",
+        "--version-code 100000",
+    ],
     jacoco: {
         include_filter: ["com.android.launcher3.*"],
     },
@@ -692,5 +752,13 @@ prebuilt_etc {
     system_ext_specific: true,
     sub_dir: "permissions",
     src: "privapp_whitelist_com.android.launcher3-ext.xml",
+    filename_from_src: true,
+}
+
+prebuilt_etc {
+    name: "privapp_whitelist_com.google.android.apps.nexuslauncher",
+    system_ext_specific: true,
+    sub_dir: "permissions",
+    src: "privapp_whitelist_com.google.android.apps.nexuslauncher.xml",
     filename_from_src: true,
 }
