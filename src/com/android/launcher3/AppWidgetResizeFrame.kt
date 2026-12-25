@@ -60,6 +60,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.popup.PopupContainer.Companion.getOpen
 import com.android.launcher3.util.CellAndSpan
 import com.android.launcher3.util.PendingRequestArgs
+import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.ArrowTipView
 import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.widget.LauncherAppWidgetHostView
@@ -78,6 +79,12 @@ abstract class AppWidgetResizeFrameBase(
     defStyleAttr: Int = 0,
 ) : AbstractFloatingView(context, attrs, defStyleAttr) {
     override fun isOfType(type: Int): Boolean = (type and TYPE_WIDGET_RESIZE_FRAME) != 0
+
+    /** The menu of the item is often open beside the frame, and goes with it. */
+    override fun onBackInvoked() {
+        val activity: ActivityContext = ActivityContext.lookupContext(context)
+        closeOpenViews(activity, true, TYPE_WIDGET_RESIZE_FRAME or TYPE_ACTION_POPUP)
+    }
 
     /** Retrieves the view where accessibility actions happen. */
     abstract fun getViewForAccessibility(): View
