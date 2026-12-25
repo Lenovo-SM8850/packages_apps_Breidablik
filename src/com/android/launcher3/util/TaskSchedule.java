@@ -42,7 +42,13 @@ public class TaskSchedule {
         }
     }
 
-    public static void runTasks(ArrayList<SafelyRunnable> runnableList, Executor executor, int parallelTasks, long timeOut) {
+    /**
+     * Runs the tasks on this thread and on {@code executor}, and returns when all are done or
+     * {@code timeOut} has passed. The caller holds the monitor of {@code callerLock}, which is
+     * released while this waits, because the tasks on the other threads can need it.
+     */
+    public static void runTasks(ArrayList<SafelyRunnable> runnableList, Executor executor,
+            int parallelTasks, long timeOut, Object callerLock) {
         int taskSize = runnableList.size();
         parallelTasks = Math.min(taskSize - 1, parallelTasks);
         Object LOCK = new Object();
@@ -65,14 +71,16 @@ public class TaskSchedule {
         while (true) {
             SafelyRunnable runnable = getTask(runnableList, LOCK);
             if (runnable == null) {
-                if (intCounter.isEqual(taskSize)) {
-                    break;
+                synchronized (LOCK) {
+                    if (intCounter.isEqual(taskSize)) {
+                        break;
+                    }
                 }
                 if (taskDoneTime == -1) {
                     taskDoneTime = SystemClock.uptimeMillis();
                 }
                 try {
-                    Thread.sleep(10);
+                    callerLock.wait(10);
                 } catch (InterruptedException e) {
                     Log.e(TAG, "InterruptedException-e:" + e.getMessage());
                 }

@@ -555,7 +555,10 @@ constructor(
                                     sectionKey.user,
                                 )
                             }
-                            iconRequestInfos.forEach { applyCacheEntry(entry, it.itemInfo) }
+                            // Free while the caller waits. It guards the entries of packages.
+                            synchronized(this@IconCache) {
+                                iconRequestInfos.forEach { applyCacheEntry(entry, it.itemInfo) }
+                            }
                         }
                     }
                 )
@@ -566,6 +569,7 @@ constructor(
             Executors.THREAD_POOL_EXECUTOR,
             Math.max(Runtime.getRuntime().availableProcessors() / 2, 2),
             2000,
+            this,
         )
         Trace.endSection()
     }
