@@ -59,6 +59,7 @@ import com.android.launcher3.preview.PreviewLifecycleObserver;
 import com.android.launcher3.preview.PreviewSurfaceRenderer;
 import com.android.launcher3.shapes.IconShapeModel;
 import com.android.launcher3.shapes.ShapesProvider;
+import com.android.launcher3.shapes.SystemIconShape;
 import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.util.AppReloader;
 import com.android.launcher3.util.ContentProviderProxy.ProxyProvider;
@@ -202,7 +203,11 @@ public class GridCustomizationsProxy implements ProxyProvider {
             case KEY_SHAPE_OPTIONS: {
                 MatrixCursor cursor = new MatrixCursor(new String[]{
                         KEY_SHAPE_KEY, KEY_SHAPE_TITLE, KEY_PATH, KEY_IS_DEFAULT});
-                final String currentShape = mPrefs.get(PREF_ICON_SHAPE);
+                final String savedShape = mPrefs.get(PREF_ICON_SHAPE);
+                // Without a saved shape the launcher follows the icon mask of the system.
+                final String currentShape = TextUtils.isEmpty(savedShape)
+                        ? SystemIconShape.getCurrentShapeKey(mContext)
+                        : savedShape;
                 IconShapeModel[] availableShapes = ShapesProvider.INSTANCE.getIconShapes();
 
                 if (availableShapes.length == 0) {
@@ -340,10 +345,15 @@ public class GridCustomizationsProxy implements ProxyProvider {
                 }
                 return 1;
             }
-            case SET_SHAPE:
-                mPrefs.put(PREF_ICON_SHAPE,
-                        requireNonNullElse(values.getAsString(KEY_SHAPE_KEY), ""));
+            case SET_SHAPE: {
+                String shapeKey = requireNonNullElse(values.getAsString(KEY_SHAPE_KEY), "");
+                mPrefs.put(PREF_ICON_SHAPE, shapeKey);
+                // A preview only changes its own sandbox, never the system.
+                if (!(mContext instanceof SandboxContext)) {
+                    SystemIconShape.apply(mContext, shapeKey);
+                }
                 return UPDATE_SETTING_SUCCESS;
+            }
             case ICON_THEMED:
             case SET_ICON_THEMED: {
                 if (values.getAsBoolean(BOOLEAN_VALUE)) {

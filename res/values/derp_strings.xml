@@ -21,7 +21,6 @@
     <string name="recents_category_title">Recents</string>
     <string name="recents_category_summary">Revamp the overview screen</string>
     <string name="folders_category_title">Folders</string>
-    <string name="wallpaper_effects_category_title">Wallpaper and effects</string>
     <string name="dock_category_title">Dock</string>
     <string name="layout_category_title">Layout</string>
     <string name="home_content_category_title">Shown on home screen</string>
@@ -132,6 +131,12 @@
 
     <!-- Icon pack -->
     <string name="icon_pack_default_label">Default</string>
+    <string name="app_icon_pack_title">App icon pack</string>
+    <string name="app_icon_pack_apply_failed">Unable to apply app icon pack</string>
+
+    <!-- Wallpaper & style app -->
+    <string name="wallpaper_style_app_title">More settings</string>
+    <string name="wallpaper_style_app_summary">Icon shape, colors, app grid</string>
 
     <!-- Icon size -->
     <string name="icon_size_title">Icon size</string>

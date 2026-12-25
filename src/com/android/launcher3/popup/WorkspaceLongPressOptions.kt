@@ -178,6 +178,20 @@ object WorkspaceLongPressOptions {
             }
         }
 
+    /** Returns the intent that opens the Wallpaper & style app. */
+    @JvmStatic
+    fun getWallpaperPickerIntent(context: Context): Intent {
+        val intent =
+            Intent(Intent.ACTION_SET_WALLPAPER)
+                .putExtra(EXTRA_WALLPAPER_LAUNCH_SOURCE, "app_launched_launcher")
+                .putExtra(EXTRA_WALLPAPER_FLAVOR, "focus_wallpaper")
+        val pickerPackage = context.getString(R.string.wallpaper_picker_package)
+        if (!TextUtils.isEmpty(pickerPackage)) {
+            intent.setPackage(pickerPackage)
+        }
+        return intent
+    }
+
     /**
      * Event handler for the wallpaper picker button that appears after a long press on the home
      * screen.
@@ -192,15 +206,9 @@ object WorkspaceLongPressOptions {
             return
         }
         val intent =
-            Intent(Intent.ACTION_SET_WALLPAPER)
+            getWallpaperPickerIntent(launcher)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra(EXTRA_WALLPAPER_OFFSET, launcher.workspace.wallpaperOffsetForCenterPage)
-                .putExtra(EXTRA_WALLPAPER_LAUNCH_SOURCE, "app_launched_launcher")
-                .putExtra(EXTRA_WALLPAPER_FLAVOR, "focus_wallpaper")
-        val pickerPackage = launcher.getString(R.string.wallpaper_picker_package)
-        if (!TextUtils.isEmpty(pickerPackage)) {
-            intent.setPackage(pickerPackage)
-        }
         launcher.startActivitySafely(
             v,
             intent,

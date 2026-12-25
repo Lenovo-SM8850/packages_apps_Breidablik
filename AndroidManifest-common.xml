@@ -175,14 +175,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Icons -->
-        <activity
-            android:name="com.android.launcher3.settings.SettingsIcons"
-            android:label="@string/icons_category_title"
-            android:theme="@style/HomeSettings.Theme"
-            android:exported="true"
-            android:autoRemoveFromRecents="true" />
-
         <!-- App drawer -->
         <activity
             android:name="com.android.launcher3.settings.SettingsAppDrawer"
@@ -215,10 +207,10 @@
             android:exported="true"
             android:autoRemoveFromRecents="true" />
 
-        <!-- Wallpaper and effects -->
+        <!-- Wallpaper & style -->
         <activity
             android:name="com.android.launcher3.settings.SettingsWallpaper"
-            android:label="@string/wallpaper_effects_category_title"
+            android:label="@string/styles_wallpaper_button_text"
             android:theme="@style/HomeSettings.Theme"
             android:exported="true"
             android:autoRemoveFromRecents="true" />
