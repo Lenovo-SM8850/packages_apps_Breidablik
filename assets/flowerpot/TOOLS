@@ -3,19 +3,15 @@
 # specs: https://del.dog/flowerpot
 $1
 # STATIC TEMPLATE
-&category|productivity
+&category|accessibility
 :android.intent.action.ASSIST
+:android.intent.action.WEB_SEARCH
 ;android.intent.category.APP_MARKET
 ;android.intent.category.APP_CALCULATOR
 ;android.intent.category.APP_FILES
-;android.intent.category.SECONDARY_HOME
 ;android.intent.category.APP_CALENDAR
 :android.intent.action.QUICK_CLOCK
-:android.intent.action.OPEN_DOCUMENT_TREE
-:android.intent.action.OPEN_DOCUMENT
-:android.intent.action.CREATE_DOCUMENT
 :android.intent.action.TRANSLATE
-:android.intent.action.SEARCH
 :android.intent.action.DEFINE
 # TOOLS
 com.sec.android.app.popupcalculator

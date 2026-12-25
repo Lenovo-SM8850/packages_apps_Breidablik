@@ -20,10 +20,6 @@ $1
 :org.kustom.provider.LOCKSCREENS
 # Zooper intent
 :org.zooper.zw.TEMPLATES
-# Wallpaper picker intent
-:android.intent.action.SET_WALLPAPER
-# Muzei intent
-:com.google.android.apps.muzei.api.MuzeiArtProvider
 ;android.intent.category.SECONDARY_HOME
 # PERSONALIZATION
 com.tcl.android.launcher

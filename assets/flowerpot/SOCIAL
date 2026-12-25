@@ -1,6 +1,8 @@
 # format: flowerpot-1 (azalea)
 # specs: https://del.dog/flowerpot
 $1
+# STATIC TEMPLATE
+&category|social
 # SOCIAL
 messenger.chat.social.messenger
 com.facebook.katana

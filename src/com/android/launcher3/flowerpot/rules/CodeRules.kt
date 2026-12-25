@@ -44,6 +44,7 @@ sealed class CodeRules(vararg val args: String) {
                 "news" -> ApplicationInfo.CATEGORY_NEWS
                 "maps" -> ApplicationInfo.CATEGORY_MAPS
                 "productivity" -> ApplicationInfo.CATEGORY_PRODUCTIVITY
+                "accessibility" -> ApplicationInfo.CATEGORY_ACCESSIBILITY
                 else -> throw IllegalArgumentException(
                     "Expected a known category, got '${args[0]}' instead",
                 )
