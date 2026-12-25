@@ -157,7 +157,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             return false
         }
 
-        if (pointInFrame(ev.x, ev.y)) {
+        if (containsControllerTouch(ev)) {
             return false // let the widget's OR our compose view's handling do its thing.
         }
 
@@ -176,7 +176,13 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     /** Retrieves the view where accessibility actions happen. */
     override fun getViewForAccessibility(): View = widgetView
 
-    fun containsControllerTouch(ev: MotionEvent): Boolean = pointInFrame(ev.x, ev.y)
+    /** The frame reaches under the menu of the widget, where a new touch is for the menu. */
+    fun containsControllerTouch(ev: MotionEvent): Boolean {
+        val isOnPopup =
+            ev.action == MotionEvent.ACTION_DOWN &&
+                popupTouchHandler.isEventOverOpenPopup(PopupContainer.getOpen(launcher), ev)
+        return !isOnPopup && pointInFrame(ev.x, ev.y)
+    }
 
     /** Touch is in drag-layer coordinates. A rotated frame's layout box is not its outline. */
     private fun pointInFrame(x: Float, y: Float): Boolean {

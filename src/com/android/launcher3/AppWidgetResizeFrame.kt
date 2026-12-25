@@ -1353,7 +1353,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     override fun onControllerInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (ev.action != MotionEvent.ACTION_DOWN) return false
 
-        if (handleTouchDown(ev)) {
+        // The touch area of the handles reaches under the menu.
+        val isOnPopup = popupTouchHandler.isEventOverOpenPopup(getOpen(launcher), ev)
+        if (!isOnPopup && handleTouchDown(ev)) {
             return true
         }
 
