@@ -223,6 +223,7 @@ public abstract class BaseAllAppsAdapter
             java.util.List<ItemInfo> otherApps = other.getContents();
             if (!TextUtils.equals(folder.title, other.title)
                     || folder.getColorIndex() != other.getColorIndex()
+                    || folder.getShapeIndex() != other.getShapeIndex()
                     || apps.size() != otherApps.size()) {
                 return false;
             }

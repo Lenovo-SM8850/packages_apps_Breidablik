@@ -38,6 +38,8 @@ import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.folder.FolderShapes;
+import com.android.launcher3.graphics.ShapeDelegate;
 import com.android.launcher3.icons.BitmapRenderer;
 import com.android.launcher3.util.Preconditions;
 import com.android.launcher3.views.ActivityContext;
@@ -51,21 +53,29 @@ public class FolderAdaptiveIcon extends AdaptiveIconDrawable {
 
     private final Drawable mBadge;
     private final Path mMask;
+    private final ShapeDelegate mShape;
     private final ConstantState mConstantState;
     private static final Rect sTmpRect = new Rect();
 
-    private FolderAdaptiveIcon(Drawable bg, Drawable fg, Drawable badge, Path mask) {
+    private FolderAdaptiveIcon(Drawable bg, Drawable fg, Drawable badge, Path mask,
+            ShapeDelegate shape) {
         super(bg, fg);
         mBadge = badge;
         mMask = mask;
+        mShape = shape;
 
         mConstantState = new MyConstantState(bg.getConstantState(), fg.getConstantState(),
-                badge.getConstantState(), mask);
+                badge.getConstantState(), mask, shape);
     }
 
     @Override
     public Path getIconMask() {
         return mMask;
+    }
+
+    /** The shape of the folder icon. */
+    public ShapeDelegate getShape() {
+        return mShape;
     }
 
     public Drawable getBadge() {
@@ -102,15 +112,17 @@ public class FolderAdaptiveIcon extends AdaptiveIconDrawable {
         mask.addRect(-shift, -shift, requestedSize + shift, requestedSize + shift,
                 Direction.CCW);
 
+        ShapeDelegate shape;
         // Initialize the actual draw commands on the UI thread to avoid race conditions with
         // FolderIcon draw pass
         try {
-            MAIN_EXECUTOR.submit(() -> {
+            shape = MAIN_EXECUTOR.submit(() -> {
                 FolderIcon icon = activity.findFolderIcon(folderId);
                 if (icon == null) {
                     throw new IllegalArgumentException("Folder not found with id: " + folderId);
                 }
                 initLayersOnUiThread(icon, requestedSize, bgCanvas, fgCanvas, badgeCanvas);
+                return FolderShapes.getShape(icon.getContext(), icon.mInfo);
             }).get();
         } catch (Exception e) {
             Log.e(TAG, "Unable to create folder icon", e);
@@ -133,7 +145,7 @@ public class FolderAdaptiveIcon extends AdaptiveIconDrawable {
                 new BitmapRendererDrawable(
                         c -> c.drawBitmap(fgBitmap, -shift, -shift, foregroundPaint)),
                 new BitmapRendererDrawable(c -> c.drawPicture(badge)),
-                mask);
+                mask, shape);
     }
 
     @UiThread
@@ -176,18 +188,21 @@ public class FolderAdaptiveIcon extends AdaptiveIconDrawable {
         private final ConstantState mFg;
         private final ConstantState mBadge;
         private final Path mMask;
+        private final ShapeDelegate mShape;
 
-        MyConstantState(ConstantState bg, ConstantState fg, ConstantState badge, Path mask) {
+        MyConstantState(ConstantState bg, ConstantState fg, ConstantState badge, Path mask,
+                ShapeDelegate shape) {
             mBg = bg;
             mFg = fg;
             mBadge = badge;
             mMask = mask;
+            mShape = shape;
         }
 
         @Override
         public Drawable newDrawable() {
             return new FolderAdaptiveIcon(mBg.newDrawable(), mFg.newDrawable(),
-                    mBadge.newDrawable(), mMask);
+                    mBadge.newDrawable(), mMask, mShape);
         }
 
         @Override

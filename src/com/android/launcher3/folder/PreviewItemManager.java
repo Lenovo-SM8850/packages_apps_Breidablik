@@ -318,6 +318,16 @@ public class PreviewItemManager {
             float gridWidth = spanX * itemSize + (spanX - 1) * columnGap;
             float gridHeight = spanY * itemSize + (spanY - 1) * rowGap;
 
+            if (spanX == spanY) {
+                float scale = mIcon.mBackground.getContentScale(
+                        backgroundBounds.width(), gridWidth, itemSize, idealPadding / 2f);
+                itemSize *= scale;
+                columnGap *= scale;
+                rowGap *= scale;
+                gridWidth *= scale;
+                gridHeight *= scale;
+            }
+
             // Center the grid inside the background bounds
             float startX = backgroundBounds.left + (backgroundBounds.width() - gridWidth) / 2f;
             float startY = backgroundBounds.top + (backgroundBounds.height() - gridHeight) / 2f;

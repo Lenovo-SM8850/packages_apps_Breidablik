@@ -306,7 +306,7 @@ public class DragView extends FrameLayout {
                 adaptiveIcon.setBounds(shrunkBounds);
 
                 final Path mask;
-                if (adaptiveIcon instanceof FolderAdaptiveIcon) {
+                if (adaptiveIcon instanceof FolderAdaptiveIcon folderIcon) {
                     // In order to not clip preview icons, need to account for both parallax
                     // as well padding for the icon overlap outside of the folder icon.
                     Rect maskBounds = new Rect(shrunkBounds);
@@ -315,7 +315,7 @@ public class DragView extends FrameLayout {
                     final int maxParallax =
                             (int) (getResources().getDisplayMetrics().density * PARALLAX_MAX_IN_DP);
                     maskBounds.inset(-maxParallax, -maxParallax);
-                    mask = themeManager.getFolderShape().getPath(maskBounds);
+                    mask = folderIcon.getShape().getPath(maskBounds);
                 } else {
                     mask = themeManager.getIconShape().getPath(shrunkBounds);
                 }

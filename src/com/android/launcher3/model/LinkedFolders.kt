@@ -225,6 +225,7 @@ constructor(
         look.options = folder.options
         look.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, source.folder.manualTitle, null)
         look.setColorIndex(source.folder.color, null)
+        look.setShapeIndex(source.folder.shape, null)
         if (
             plan.added.isEmpty() &&
                 plan.removed.isEmpty() &&

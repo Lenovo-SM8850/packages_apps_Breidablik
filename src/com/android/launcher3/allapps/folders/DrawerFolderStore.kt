@@ -492,6 +492,15 @@ constructor(
         update(folderId, done) { it.copy(color = color) }
     }
 
+    @JvmOverloads
+    fun setShape(folderId: String, shape: Int, done: Consumer<Boolean>? = null) {
+        if (shape !in 0..FolderInfo.SHAPE_MAX) {
+            reject(done)
+            return
+        }
+        update(folderId, done) { it.copy(shape = shape) }
+    }
+
     private fun update(
         id: String,
         done: Consumer<Boolean>?,

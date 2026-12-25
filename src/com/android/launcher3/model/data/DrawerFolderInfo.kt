@@ -23,6 +23,7 @@ class DrawerFolderInfo(val folderId: String, private val store: DrawerFolderStor
         title = folder.title.orEmpty()
         super.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, folder.manualTitle, null)
         super.setColorIndex(folder.color, null)
+        super.setShapeIndex(folder.shape, null)
     }
 
     override fun setTitle(title: CharSequence?, modelWriter: IModelWriter?) {
@@ -45,6 +46,12 @@ class DrawerFolderInfo(val folderId: String, private val store: DrawerFolderStor
         val old = options
         super.setColorIndex(colorIndex, null)
         if (options != old) store.setColor(folderId, colorIndex)
+    }
+
+    override fun setShapeIndex(shapeIndex: Int, writer: IModelWriter?) {
+        val old = options
+        super.setShapeIndex(shapeIndex, null)
+        if (options != old) store.setShape(folderId, shapeIndex)
     }
 
     override fun setOption(option: Int, isEnabled: Boolean, writer: IModelWriter?) {

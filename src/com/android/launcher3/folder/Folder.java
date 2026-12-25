@@ -100,7 +100,6 @@ import com.android.launcher3.dragndrop.DragController.DragListener;
 import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.graphics.PathWrapper;
 import com.android.launcher3.graphics.ShapeDelegate;
-import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.logger.LauncherAtom.FromState;
 import com.android.launcher3.logger.LauncherAtom.ToState;
 import com.android.launcher3.logging.StatsLogManager;
@@ -358,6 +357,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return ColorUtils.setAlphaComponent(color,
                 mInfo.getColorIndex() == FolderInfo.COLOR_DEFAULT
                         ? DEFAULT_BACKGROUND_ALPHA : COLORED_BACKGROUND_ALPHA);
+    }
+
+    /** Shows the shape of the folder icon, which was changed while the folder is open. */
+    void onShapeChanged() {
+        // How large the icons of a large folder can be depends on its shape.
+        mFolderIcon.getPreviewItemManager().updatePreviewItems(false);
+        mFolderIcon.getFolderBackground().invalidate();
     }
 
     /** Shows the color of the folder, which was changed while it is open. */
@@ -1053,7 +1059,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 && !mFolderIcon.usesWorkspacePreviewLayout();
         if (shouldUseSpringMotion) {
             ShapeDelegate shapeDelegate =
-                    ThemeManager.INSTANCE.get(mActivityContext.asContext()).getFolderShape();
+                    FolderShapes.getShape(mActivityContext.asContext(), mInfo);
             return new FolderAnimationSpringBuilderManager(
                     this, shapeDelegate, mLauncherDelegate
             );

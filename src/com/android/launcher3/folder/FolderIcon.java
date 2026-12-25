@@ -461,7 +461,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     public float getPreviewBackgroundCornerRadius() {
-        return mBackground.getDrawnCornerRadius();
+        return mBackground.getFrameCornerRadius();
     }
 
     public Folder getFolder() {

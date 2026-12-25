@@ -44,6 +44,7 @@ import android.util.Property;
 import android.view.View;
 import android.view.animation.Interpolator;
 
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.CellLayout;
@@ -63,6 +64,7 @@ import com.android.launcher3.views.ActivityContext;
  */
 public class PreviewBackground extends DelegatedCellDrawing {
 
+    private static final float SHAPE_FRAME_RADIUS_RATIO = 1 / 6f;
     private static final boolean DRAW_SHADOW = false;
     private static final boolean DRAW_STROKE = false;
 
@@ -96,7 +98,6 @@ public class PreviewBackground extends DelegatedCellDrawing {
     int previewSize;
     private int mSpanX = 1;
     private int mSpanY = 1;
-    private boolean mIsWorkspace = false;
 
     private CellLayout mDrawingDelegate;
 
@@ -250,7 +251,6 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
         boolean isWorkspace = (invalidateDelegate instanceof FolderIcon folderIcon)
                 && folderIcon.usesWorkspacePreviewLayout();
-        mIsWorkspace = isWorkspace;
 
         int labelHeight = (invalidateDelegate instanceof FolderIcon folderIcon)
                 ? folderIcon.getFolderLabelHeight() : 0;
@@ -438,15 +438,27 @@ public class PreviewBackground extends DelegatedCellDrawing {
         drawShadow(canvas);
     }
 
-    private ShapeDelegate getShape() {
-        return ThemeManager.INSTANCE.get(mContext).getFolderShape();
+    ShapeDelegate getShape() {
+        ShapeDelegate ownShape = getOwnShape();
+        return ownShape != null
+                ? ownShape : ThemeManager.INSTANCE.get(mContext).getFolderShape();
+    }
+
+    /** The shape chosen for this folder alone, or null. */
+    @Nullable
+    private ShapeDelegate getOwnShape() {
+        // By the drawn size, which is ahead of the stored one while the folder is resized.
+        return mSpanX == mSpanY && mInvalidateDelegate instanceof FolderIcon folderIcon
+                && folderIcon.mInfo != null
+                ? FolderShapes.getOwnShape(folderIcon.mInfo.getShapeIndex()) : null;
     }
 
     private float getCornerRadius(
             ShapeDelegate shape,
             RectF bounds,
             float scale) {
-        if (mIsWorkspace || mSpanX > 1 || mSpanY > 1) {
+        // Any shape would be distorted in a folder that is not as wide as high.
+        if (mSpanX != mSpanY) {
             float widgetRadius = RoundedCornerEnforcement.computeEnforcedRadius(mContext);
             return Math.min(widgetRadius * scale, Math.min(bounds.width(), bounds.height()) / 2f);
         }
@@ -460,10 +472,28 @@ public class PreviewBackground extends DelegatedCellDrawing {
         }
 
         float fixedRadius =
-                previewSize / 2f * roundedSquare.getRadiusRatio() * scale;
+                (mSpanX > 1 || getOwnShape() != null ? mBackgroundBounds.width() : previewSize)
+                        / 2f * roundedSquare.getRadiusRatio() * scale;
         return Math.min(
                 fixedRadius,
                 Math.min(bounds.width(), bounds.height()) / 2f);
+    }
+
+    /**
+     * Returns how much a centered square of icons has to shrink, so that the icons in its corners
+     * stay inside the round corners of a background of {@code size}.
+     */
+    float getContentScale(float size, float contentSize, float itemSize, float margin) {
+        if (mSpanX != mSpanY || !(getShape() instanceof ShapeDelegate.RoundedSquare shape)) {
+            return 1f;
+        }
+        float cornerRadius = size / 2f * shape.getRadiusRatio();
+        // From the center of the content to the center of an icon in its corner, on each axis.
+        float offset = (contentSize - itemSize) / 2f;
+        float sqrt2 = (float) Math.sqrt(2);
+        float scale = (cornerRadius - margin + sqrt2 * (size / 2f - cornerRadius))
+                / (sqrt2 * offset + itemSize / 2f);
+        return Math.min(1f, scale);
     }
 
     private void drawShapeInBounds(
@@ -493,6 +523,14 @@ public class PreviewBackground extends DelegatedCellDrawing {
         } else {
             shape.addToPathInBounds(path, bounds);
         }
+    }
+
+    /** The corner radius of a frame around the background, also for shapes without corners. */
+    float getFrameCornerRadius() {
+        float radius = getDrawnCornerRadius();
+        if (radius > 0 || getShape() instanceof ShapeDelegate.RoundedSquare) return radius;
+        RectF bounds = getBoundsAtScale(mScale);
+        return Math.min(bounds.width(), bounds.height()) * SHAPE_FRAME_RADIUS_RATIO;
     }
 
     float getDrawnCornerRadius() {

@@ -51,6 +51,7 @@ object DrawerFolderCopy {
         }
         folder.title = info.title
         folder.setColorIndex(info.colorIndex, null)
+        folder.setShapeIndex(info.shapeIndex, null)
         folder.setOption(
             FolderInfo.FLAG_MANUAL_FOLDER_NAME,
             info.hasOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME),

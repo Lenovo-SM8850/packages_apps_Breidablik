@@ -241,7 +241,7 @@ public class ClipIconView extends View implements ClipPathView {
             mIsFolderIcon = drawable instanceof FolderAdaptiveIcon;
             final ThemeManager themeManager = ThemeManager.INSTANCE.get(getContext());
             if (mIsFolderIcon) {
-                mCurrentShape = themeManager.getFolderShape();
+                mCurrentShape = ((FolderAdaptiveIcon) drawable).getShape();
             } else if (usingCustomShape) {
                 mCurrentShape = themeManager.getIconShape();
             } else {

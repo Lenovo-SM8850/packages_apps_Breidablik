@@ -32,13 +32,17 @@ data class DrawerFolder(
     val apps: List<FolderApp>,
     val category: String? = null,
     val excluded: List<FolderApp> = emptyList(),
+    val shape: Int = FolderInfo.SHAPE_DEFAULT,
 ) {
     /** Whether something would be lost without this entry. */
     internal val isKept: Boolean
         get() =
             apps.isNotEmpty() ||
                 category != null &&
-                    (manualTitle || color != FolderInfo.COLOR_DEFAULT || excluded.isNotEmpty())
+                    (manualTitle ||
+                        color != FolderInfo.COLOR_DEFAULT ||
+                        shape != FolderInfo.SHAPE_DEFAULT ||
+                        excluded.isNotEmpty())
 
     companion object {
         private const val AUTOMATIC_PREFIX = "auto:"
@@ -91,6 +95,7 @@ object FolderJson {
                     .put("work", folder.work)
                     .put("apps", encodeApps(folder.apps))
             folder.category?.let { entry.put("category", it) }
+            if (folder.shape != FolderInfo.SHAPE_DEFAULT) entry.put("shape", folder.shape)
             if (folder.excluded.isNotEmpty()) entry.put("excluded", encodeApps(folder.excluded))
             entries.put(entry)
         }
@@ -129,6 +134,10 @@ object FolderJson {
                                 (entry.opt("color") as? Int)?.takeIf {
                                     it in 0 until FolderInfo.COLOR_COUNT
                                 } ?: FolderInfo.COLOR_DEFAULT
+                            val shape =
+                                (entry.opt("shape") as? Int)?.takeIf {
+                                    it in 0..FolderInfo.SHAPE_MAX
+                                } ?: FolderInfo.SHAPE_DEFAULT
                             val category = entry.opt("category") as? String
                             if (category != null && id != DrawerFolder.automaticId(category, work))
                                 continue
@@ -149,6 +158,7 @@ object FolderJson {
                                     apps,
                                     category,
                                     excluded,
+                                    shape,
                                 )
                             if (!folder.isKept) continue
                             ids.add(id)

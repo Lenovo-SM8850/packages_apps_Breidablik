@@ -69,6 +69,16 @@ public class FolderInfo extends CollectionInfo {
     /** Number of known color indices, the default included. */
     public static final int COLOR_COUNT = 9;
 
+    // Index of the folder's own shape
+    private static final int SHAPE_INDEX_MASK = 0x0003F000;
+    private static final int SHAPE_INDEX_SHIFT = 12;
+
+    /** The folder has the shape that all folders share. */
+    public static final int SHAPE_DEFAULT = 0;
+
+    /** Highest index that fits. */
+    public static final int SHAPE_MAX = SHAPE_INDEX_MASK >> SHAPE_INDEX_SHIFT;
+
     /**
      * Different states of folder label.
      */
@@ -184,6 +194,24 @@ public class FolderInfo extends CollectionInfo {
         } else {
             options &= ~option;
         }
+        if (writer != null && oldOptions != options) {
+            writer.updateItemInDatabase(this);
+        }
+    }
+
+    /** Returns the index of the folder's own shape, or {@link #SHAPE_DEFAULT} if it has none. */
+    public int getShapeIndex() {
+        return (options & SHAPE_INDEX_MASK) >> SHAPE_INDEX_SHIFT;
+    }
+
+    /**
+     * @param shapeIndex shape to use, up to {@link #SHAPE_MAX}
+     * @param writer if not null, save changes to the db.
+     */
+    public void setShapeIndex(int shapeIndex, @Nullable IModelWriter writer) {
+        int oldOptions = options;
+        options = (options & ~SHAPE_INDEX_MASK)
+                | ((shapeIndex << SHAPE_INDEX_SHIFT) & SHAPE_INDEX_MASK);
         if (writer != null && oldOptions != options) {
             writer.updateItemInDatabase(this);
         }

@@ -16,6 +16,7 @@ import com.android.launcher3.allapps.folders.Removed
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_QUIET_USER
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.ComponentKey
@@ -45,7 +46,9 @@ object LinkedFolderActions {
         if (item.container == folder.id) return true
         val app = appKey(item) ?: return false
         // The source does not show an app that is still to be installed, so its icon would be lost.
-        return context.appsView.appsStore.getApp(app) != null &&
+        // Home folders get the apps of a paused profile only when it runs again.
+        val shown = context.appsView.appsStore.getApp(app) ?: return false
+        return shown.runtimeStatusFlags and FLAG_DISABLED_QUIET_USER == 0 &&
             store(context).accepts(sourceId, item)
     }
 
@@ -192,9 +195,15 @@ object LinkedFolderActions {
         val store = store(context)
         // The automatic name of a user folder is made from the apps that the store resolved last.
         if (title.isBlank() && context is Launcher) store.resolve(apps(context))
+        var rejected = false
         store.rename(sourceId, title, true) { success ->
-            if (!success) Log.w(TAG, "Failed to rename the source of a home folder")
+            if (!success) {
+                rejected = true
+                Log.w(TAG, "Failed to rename the source of a home folder")
+            }
         }
+        // At once if the store cannot be read, and then it does not know the folder either.
+        if (rejected) return
         // Saved here as well, because an update by the model would close the open folder.
         val source = store.folder(sourceId) ?: return
         folder.title = source.title
@@ -206,12 +215,35 @@ object LinkedFolderActions {
     fun setColor(context: ActivityContext, folder: FolderInfo, colorIndex: Int) {
         val sourceId = folder.sourceId ?: return
         val store = store(context)
+        var rejected = false
         store.setColor(sourceId, colorIndex) { success ->
-            if (!success) Log.w(TAG, "Failed to change the color of the source of a home folder")
+            if (!success) {
+                rejected = true
+                Log.w(TAG, "Failed to change the color of the source of a home folder")
+            }
         }
+        // At once if the store cannot be read, and then it does not know the folder either.
+        if (rejected) return
         // Saved here as well, because an update by the model would close the open folder.
         val source = store.folder(sourceId) ?: return
         folder.setColorIndex(source.color, context.modelWriter)
+    }
+
+    /** Gives the source the shape [shapeIndex]. */
+    fun setShape(context: ActivityContext, folder: FolderInfo, shapeIndex: Int) {
+        val sourceId = folder.sourceId ?: return
+        val store = store(context)
+        var rejected = false
+        store.setShape(sourceId, shapeIndex) { success ->
+            if (!success) {
+                rejected = true
+                Log.w(TAG, "Failed to change the shape of the source of a home folder")
+            }
+        }
+        // At once if the store cannot be read, and then it does not know the folder either.
+        if (rejected) return
+        val source = store.folder(sourceId) ?: return
+        folder.setShapeIndex(source.shape, context.modelWriter)
     }
 
     /** Whether the source has an app now, even if the app list shows no category folders. */
