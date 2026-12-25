@@ -58,6 +58,7 @@ import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.provider.RestoreDbTask.Companion.sendMetricsForFailedMigration
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.SQLiteTable
+import com.android.launcher3.util.SandboxContext
 import com.android.launcher3.util.WriteProtectedSQLiteTable
 import com.android.launcher3.widget.LauncherWidgetHolder
 import java.util.concurrent.CancellationException
@@ -403,7 +404,11 @@ internal constructor(
                 MAIN_EXECUTOR.execute {
                     if (idp.dbFile == dest.dbFile && idp.hasCustomGridSize == custom) {
                         if (validStore(src)) idp.setGridSize(src.columns, src.rows)
-                        Toast.makeText(context, R.string.grid_size_failed, Toast.LENGTH_SHORT).show()
+                        // A preview only changes its own copy.
+                        if (context !is SandboxContext) {
+                            Toast.makeText(context, R.string.grid_size_failed, Toast.LENGTH_SHORT)
+                                .show()
+                        }
                     }
                 }
                 throw CancellationException("Grid migration failed").apply { initCause(e) }

@@ -678,6 +678,16 @@ public class InvariantDeviceProfile {
         });
     }
 
+    /** Switches to a grid together with a chosen size, where 0 is the size of the grid. */
+    public void setCurrentGrid(String newGridName, int columns, int rows) {
+        if (TextUtils.equals(mPrefs.get(GRID_NAME), newGridName)
+                && mPrefs.get(GRID_COLUMNS) == columns && mPrefs.get(GRID_ROWS) == rows) {
+            return;
+        }
+        mPrefs.put(GRID_NAME.to(newGridName), GRID_COLUMNS.to(columns), GRID_ROWS.to(rows));
+        mMainExecutor.execute(this::onConfigChanged);
+    }
+
     /** Returns whether the request was saved. The model reports migration failures at load. */
     public boolean setGridSize(int columns, int rows) {
         boolean clear = (columns == 0 && rows == 0)

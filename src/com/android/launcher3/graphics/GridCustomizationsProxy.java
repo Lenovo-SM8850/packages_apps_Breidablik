@@ -22,6 +22,7 @@ import static com.android.launcher3.preview.PreviewSurfaceRenderer.KEY_BITMAP_GE
 import static com.android.launcher3.preview.PreviewSurfaceRenderer.KEY_VIEW_HEIGHT;
 import static com.android.launcher3.preview.PreviewSurfaceRenderer.KEY_VIEW_WIDTH;
 import static com.android.launcher3.preview.PreviewSurfaceRenderer.MIN_BITMAP_GENERATION_DELAY_MS;
+import static com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 
@@ -94,6 +95,7 @@ import javax.inject.Inject;
  *          preview_count: number of previews available for this grid option. The preview uri
  *                         looks like /preview/[grid-name]/[preview index starting with 0]
  *          is_default: true if this grid option is currently set to the system
+ *      A size chosen in the launcher settings is listed as custom_size.
  *
  *     /get_preview: Open a file stream for the grid preview
  *
@@ -157,6 +159,9 @@ public class GridCustomizationsProxy implements ProxyProvider {
     public static final String KEY_HIDE_BOTTOM_ROW = "hide_bottom_row";
     public static final String KEY_GRID_NAME = "grid_name";
     public static final String KEY_IMAGE = "image";
+
+    /** Name of the option for a size chosen in the launcher settings. */
+    public static final String CUSTOM_SIZE = "custom_size";
 
     // Number of rows updated as part of an update call
     protected static final int UPDATE_SETTING_SUCCESS = 1;
@@ -258,9 +263,20 @@ public class GridCustomizationsProxy implements ProxyProvider {
                             .add(KEY_ROWS, gridOption.numRows)
                             .add(KEY_COLS, gridOption.numColumns)
                             .add(KEY_PREVIEW_COUNT, 1)
-                            .add(KEY_IS_DEFAULT, mIdp.numColumns == gridOption.numColumns
+                            .add(KEY_IS_DEFAULT, !mIdp.hasCustomGridSize
+                                    && mIdp.numColumns == gridOption.numColumns
                                     && mIdp.numRows == gridOption.numRows)
                             .add(KEY_GRID_ICON_ID, gridOption.gridIconId);
+                }
+                // The picker shows no list at all unless exactly one option is the default.
+                if (mIdp.hasCustomGridSize) {
+                    cursor.newRow()
+                            .add(KEY_NAME, CUSTOM_SIZE)
+                            .add(KEY_ROWS, mIdp.numRows)
+                            .add(KEY_COLS, mIdp.numColumns)
+                            .add(KEY_PREVIEW_COUNT, 1)
+                            .add(KEY_IS_DEFAULT, true)
+                            .add(KEY_GRID_ICON_ID, INVALID_RESOURCE_HANDLE);
                 }
                 return cursor;
             }
@@ -322,19 +338,33 @@ public class GridCustomizationsProxy implements ProxyProvider {
             case KEY_DEFAULT_GRID: {
                 String gridName = values.getAsString(KEY_NAME);
                 gridName = gridName == null ? values.getAsString(KEY_GRID_NAME) : gridName;
-                // Verify that this is a valid grid option
-                GridOption match = null;
-                for (GridOption option : mIdp.parseAllGridOptions(mContext)) {
-                    String name = option.name;
-                    if (name != null && name.equals(gridName)) {
-                        match = option;
-                        break;
+                if (CUSTOM_SIZE.equals(gridName)) {
+                    if (!(mContext instanceof SandboxContext sandbox)) {
+                        // It is only listed while it is in use.
+                        return UPDATE_SETTING_SUCCESS;
                     }
+                    // The preview may show another grid: return to the size of the real launcher.
+                    LauncherPrefs prefs = LauncherPrefs.get(
+                            sandbox.getBaseContext().getApplicationContext());
+                    mIdp.setCurrentGrid(prefs.get(LauncherPrefs.GRID_NAME),
+                            prefs.get(LauncherPrefs.GRID_COLUMNS),
+                            prefs.get(LauncherPrefs.GRID_ROWS));
+                } else {
+                    // Verify that this is a valid grid option
+                    GridOption match = null;
+                    for (GridOption option : mIdp.parseAllGridOptions(mContext)) {
+                        String name = option.name;
+                        if (name != null && name.equals(gridName)) {
+                            match = option;
+                            break;
+                        }
+                    }
+                    if (match == null) {
+                        return UPDATE_SETTING_FAILURE;
+                    }
+                    // The last choice wins, so the grid replaces a chosen size.
+                    mIdp.setCurrentGrid(gridName, 0, 0);
                 }
-                if (match == null) {
-                    return UPDATE_SETTING_FAILURE;
-                }
-                mIdp.setCurrentGrid(gridName);
 
                 LauncherModel launcherModel = LauncherAppState.getInstance(mContext).getModel();
                 try {

@@ -29,6 +29,11 @@
             android:summaryOn="@string/settings_lock_layout_summary_on"
             android:summaryOff="@string/settings_lock_layout_summary_off" />
 
+        <Preference
+            android:key="pref_grid_size"
+            android:title="@string/grid_size_title"
+            android:persistent="false" />
+
         <SwitchPreferenceCompat
             android:key="pref_fixed_landscape_mode"
             android:title="@string/landscape_mode_title"

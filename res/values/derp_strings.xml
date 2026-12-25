@@ -421,6 +421,13 @@
     <string name="recents_layout_row">Single row</string>
 
     <!-- Home screen grid, rotation and widget replacement -->
+    <string name="grid_size_title">Home screen grid</string>
+    <string name="grid_size_value" translatable="false">%1$d × %2$d</string>
+    <string name="grid_size_columns">Columns</string>
+    <string name="grid_size_rows">Rows</string>
+    <string name="grid_size_message">Items that don\'t fit move to other pages. Large widgets get smaller.</string>
+    <string name="grid_size_default">Default</string>
+    <string name="grid_size_unavailable">Not available in landscape mode</string>
     <string name="grid_size_failed">Could not change the grid. Nothing was moved.</string>
     <string name="home_rotation_title">Home screen rotation</string>
     <string name="home_rotation_system">Follow system settings</string>

@@ -776,13 +776,13 @@ class WorkspaceItemProcessor(
         val itemsDeleted = c.commitDeleted()
 
         // Drop incomplete groups before computing folder ranks and preview icons.
-        modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
+        val groupsDeleted = modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
         processFolderItems()
         // After all items have been processed and added to the BgDataModel, this method
         // requests high-res icons for the items that are part of an app pair.
         loadedItems.forEach { if (it is AppPairInfo) it.fetchHiResIconsIfNeeded(iconCache) }
         c.commitRestoredItems()
-        if (itemsDeleted) {
+        if (itemsDeleted || groupsDeleted) {
             // Remove any empty folder
             modelDbController.deleteItemsBasedOnItemIdQuery(EMPTY_FOLDER_QUERY)
         }
@@ -793,7 +793,8 @@ class WorkspaceItemProcessor(
         return loadedItems
     }
 
-    private fun ModelDbController.deleteItemsBasedOnItemIdQuery(selection: String) {
+    /** Returns whether anything was deleted. */
+    private fun ModelDbController.deleteItemsBasedOnItemIdQuery(selection: String): Boolean {
         try {
             val table = getTable()
             table.newTransaction().use { t ->
@@ -808,10 +809,11 @@ class WorkspaceItemProcessor(
                     }
                     loadedItems.remove(id)
                 }
+                return itemIds.isNotEmpty()
             }
         } catch (ex: SQLException) {
             Log.e(TAG, ex.message, ex)
-            return
+            return false
         }
     }
 

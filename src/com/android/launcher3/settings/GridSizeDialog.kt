@@ -1,0 +1,217 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.launcher3.settings
+
+import android.app.AlertDialog
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.Bundle
+import android.os.VibrationEffect
+import android.util.AttributeSet
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.core.view.ViewCompat
+import androidx.fragment.app.DialogFragment
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.R
+import com.android.launcher3.deviceprofile.GridSizeRange
+import com.google.android.material.slider.Slider
+import java.text.NumberFormat
+import kotlin.math.min
+import org.derpfest.support.util.VibrationUtils
+
+/** Picks the columns and rows of the home screen. */
+class GridSizeDialog : DialogFragment() {
+
+    private var columns = 0
+    private var rows = 0
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val context = requireContext()
+        val idp = InvariantDeviceProfile.INSTANCE[context]
+        val range = GridSizeRange.get(idp)
+        columns =
+            (savedInstanceState?.getInt(STATE_COLUMNS) ?: idp.numColumns).coerceIn(range.columns)
+        rows = (savedInstanceState?.getInt(STATE_ROWS) ?: idp.numRows).coerceIn(range.rows)
+
+        val builder = AlertDialog.Builder(context)
+        val content = LayoutInflater.from(builder.context).inflate(R.layout.grid_size_dialog, null)
+        val preview = content.requireViewById<GridSizePreview>(R.id.grid_size_preview)
+        val deviceProperties = idp.getDeviceProfile(context).deviceProperties
+        preview.aspectRatio =
+            deviceProperties.widthPx.toFloat() / deviceProperties.heightPx.coerceAtLeast(1)
+        preview.setGridSize(columns, rows)
+        bindRow(
+            content.requireViewById(R.id.grid_size_columns),
+            R.string.grid_size_columns,
+            range.columns,
+            columns,
+        ) {
+            columns = it
+            preview.setGridSize(columns, rows)
+        }
+        bindRow(
+            content.requireViewById(R.id.grid_size_rows),
+            R.string.grid_size_rows,
+            range.rows,
+            rows,
+        ) {
+            rows = it
+            preview.setGridSize(columns, rows)
+        }
+
+        if (idp.hasCustomGridSize) {
+            builder.setNeutralButton(R.string.grid_size_default) { _, _ ->
+                applySize(context, idp, 0, 0)
+            }
+        }
+        return builder
+            .setTitle(R.string.grid_size_title)
+            .setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (columns != idp.numColumns || rows != idp.numRows) {
+                    applySize(context, idp, columns, rows)
+                }
+            }
+            .create()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_COLUMNS, columns)
+        outState.putInt(STATE_ROWS, rows)
+    }
+
+    private fun applySize(context: Context, idp: InvariantDeviceProfile, columns: Int, rows: Int) {
+        if (!idp.setGridSize(columns, rows)) {
+            Toast.makeText(context, R.string.grid_size_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun bindRow(
+        row: View,
+        @StringRes label: Int,
+        range: IntRange,
+        initial: Int,
+        onChange: (Int) -> Unit,
+    ) {
+        row.requireViewById<TextView>(android.R.id.title).setText(label)
+        val valueView = row.requireViewById<TextView>(R.id.value)
+        val slider = row.requireViewById<Slider>(R.id.slider)
+        val format = NumberFormat.getIntegerInstance()
+        fun showValue(value: Int) {
+            val text = format.format(value)
+            valueView.text = text
+            ViewCompat.setStateDescription(slider, text)
+        }
+
+        slider.contentDescription = row.resources.getText(label)
+        slider.valueFrom = range.first.toFloat()
+        // The slider throws on an empty range, so a single value gets a second, unreachable one.
+        slider.valueTo = range.last.coerceAtLeast(range.first + 1).toFloat()
+        slider.stepSize = 1f
+        slider.value = initial.toFloat()
+        slider.isEnabled = range.first < range.last
+        showValue(initial)
+
+        var current = initial
+        slider.addOnChangeListener(
+            Slider.OnChangeListener { _, newValue, fromUser ->
+                val value = newValue.toInt()
+                if (value == current) return@OnChangeListener
+                current = value
+                showValue(value)
+                onChange(value)
+                if (fromUser) {
+                    VibrationUtils.doHapticFeedback(
+                        slider.context,
+                        VibrationEffect.EFFECT_TEXTURE_TICK,
+                    )
+                }
+            }
+        )
+    }
+
+    private companion object {
+        const val STATE_COLUMNS = "columns"
+        const val STATE_ROWS = "rows"
+    }
+}
+
+/** Outline of a home screen page with its cells. */
+class GridSizePreview @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
+    View(context, attrs) {
+
+    /** Width of the page divided by its height. */
+    var aspectRatio = 1f
+
+    private var columns = 1
+    private var rows = 1
+
+    private val pagePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = context.getColor(R.color.materialColorSecondaryContainer)
+        }
+    private val cellPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = context.getColor(R.color.materialColorPrimary)
+        }
+    private val pageRadius = resources.getDimension(R.dimen.grid_size_preview_page_radius)
+    private val pagePadding = resources.getDimension(R.dimen.grid_size_preview_page_padding)
+    private val cellRadius = resources.getDimension(R.dimen.grid_size_preview_cell_radius)
+    private val cellGap = resources.getDimension(R.dimen.grid_size_preview_cell_gap)
+
+    fun setGridSize(columns: Int, rows: Int) {
+        this.columns = columns
+        this.rows = rows
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val pageHeight = min(height.toFloat(), width / aspectRatio)
+        val pageWidth = pageHeight * aspectRatio
+        val pageLeft = (width - pageWidth) / 2
+        val pageTop = (height - pageHeight) / 2
+        canvas.drawRoundRect(
+            pageLeft,
+            pageTop,
+            pageLeft + pageWidth,
+            pageTop + pageHeight,
+            pageRadius,
+            pageRadius,
+            pagePaint,
+        )
+
+        // Every cell has half a gap on each side.
+        val inset = pagePadding - cellGap / 2
+        val stepX = (pageWidth - 2 * inset) / columns
+        val stepY = (pageHeight - 2 * inset) / rows
+        val cellWidth = stepX - cellGap
+        val cellHeight = stepY - cellGap
+        if (cellWidth <= 0 || cellHeight <= 0) return
+        val radius = min(cellRadius, min(cellWidth, cellHeight) / 2)
+        for (row in 0 until rows) {
+            val top = pageTop + pagePadding + row * stepY
+            for (column in 0 until columns) {
+                val left = pageLeft + pagePadding + column * stepX
+                canvas.drawRoundRect(
+                    left,
+                    top,
+                    left + cellWidth,
+                    top + cellHeight,
+                    radius,
+                    radius,
+                    cellPaint,
+                )
+            }
+        }
+    }
+}

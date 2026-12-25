@@ -161,11 +161,14 @@ public class PreviewSurfaceRenderer {
 
         String gridName = bundle.getString("name");
         bundle.remove("name");
-        if (gridName == null) {
-            gridName = LauncherPrefs.get(context).get(GRID_NAME);
+        if (GridCustomizationsProxy.CUSTOM_SIZE.equals(gridName)) {
+            // The chosen size belongs to the present home screen, which needs no name.
+            gridName = null;
         }
-        boolean isFixedLandscape = Objects.equals(gridName, FIXED_LANDSCAPE_GRID);
-        if (isFixedLandscape) {
+        boolean isFixedLandscape = Objects.equals(
+                gridName == null ? LauncherPrefs.get(context).get(GRID_NAME) : gridName,
+                FIXED_LANDSCAPE_GRID);
+        if (isFixedLandscape && gridName != null) {
             gridName = LauncherPrefs.get(context).get(NON_FIXED_LANDSCAPE_GRID_NAME);
         }
 

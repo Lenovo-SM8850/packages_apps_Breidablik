@@ -16,6 +16,7 @@
 
 package com.android.launcher3.settings;
 
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
 import static com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY;
 import static com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET;
 import static com.android.launcher3.settings.SettingsActivity.FIXED_LANDSCAPE_MODE;
@@ -27,6 +28,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 
+import androidx.annotation.Nullable;
 import androidx.preference.Preference;
 import androidx.preference.TwoStatePreference;
 
@@ -46,6 +48,7 @@ import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants;
 public class SettingsHomescreen extends SettingsCategoryActivity {
 
     private static final String SEARCH_PACKAGE = "com.google.android.googlequicksearchbox";
+    private static final String GRID_SIZE_KEY = "pref_grid_size";
 
     @Override
     protected String getSettingsFragmentName() {
@@ -54,6 +57,10 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
 
     public static class HomescreenSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
+
+        // Also reports a grid picked elsewhere and a failed change that was taken back.
+        private final InvariantDeviceProfile.OnIDPChangeListener mGridListener =
+                modelPropertiesChanged -> updateGridSize(findPreference(GRID_SIZE_KEY));
 
         @Override
         protected int getPreferencesXmlResId() {
@@ -81,6 +88,15 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                         }
                 );
                 return !info.isLargeScreen(info.realBounds);
+            }
+            if (GRID_SIZE_KEY.equals(preference.getKey())) {
+                if (InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType
+                        == TYPE_DESKTOP) {
+                    return false;
+                }
+                preference.setFragment(GridSizeDialog.class.getName());
+                updateGridSize(preference);
+                return true;
             }
             if (LauncherPrefs.HOME_ROTATION.getSharedPrefKey().equals(preference.getKey())) {
                 return InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType == TYPE_TABLET;
@@ -156,6 +172,18 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             return super.initPreference(preference);
         }
 
+        private void updateGridSize(@Nullable Preference preference) {
+            if (preference == null) {
+                return;
+            }
+            Context context = preference.getContext();
+            InvariantDeviceProfile idp = InvariantDeviceProfile.INSTANCE.get(context);
+            preference.setEnabled(!idp.isFixedLandscape);
+            preference.setSummary(idp.isFixedLandscape
+                    ? context.getString(R.string.grid_size_unavailable)
+                    : context.getString(R.string.grid_size_value, idp.numColumns, idp.numRows));
+        }
+
         private void updateFillEmptyCells(Preference preference, boolean freeLayout) {
             preference.setEnabled(!freeLayout);
             preference.setSummary(freeLayout
@@ -179,12 +207,15 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
         public void onStart() {
             super.onStart();
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
+            InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mGridListener);
+            updateGridSize(findPreference(GRID_SIZE_KEY));
         }
 
         @Override
         public void onStop() {
             super.onStop();
             LauncherPrefs.getPrefs(getContext()).unregisterOnSharedPreferenceChangeListener(this);
+            InvariantDeviceProfile.INSTANCE.get(getContext()).removeOnChangeListener(mGridListener);
         }
 
         @Override
