@@ -73,10 +73,12 @@ class SheetNestedScrollConnection(
     override suspend fun onPreFling(available: Velocity): Velocity {
         val availableVelocity = available.y
 
-        // Accept fling if we were already scrolling OR if child wasn't scrolling.
+        // Accept fling if we were already scrolling OR if child wasn't scrolling. A sheet that is
+        // off its resting position always settles, even if the finger was still when it lifted.
         acceptFling =
             enabled &&
                 (sheetConsumedPreScrollDelta != 0f ||
+                    isSheetMoving() ||
                     (availableVelocity != 0f && !childConsumedAnyScroll))
 
         return when {
