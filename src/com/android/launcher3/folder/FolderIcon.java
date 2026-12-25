@@ -477,7 +477,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     private boolean willAcceptItem(ItemInfo item) {
-        return (willAcceptItemType(item.itemType) && item != mInfo && !mFolder.isOpen());
+        return (willAcceptItemType(item.itemType) && item != mInfo && !mFolder.isOpen())
+                && (mInfo.getSourceId() == null
+                        || LinkedFolderActions.accepts(mActivity, mInfo, item));
     }
 
     public boolean acceptDrop(ItemInfo dragInfo) {
@@ -963,6 +965,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
 
     public void onDrop(DragObject d, boolean itemReturnedOnFailedDrop) {
+        if (mInfo.getSourceId() != null && mActivity instanceof Launcher launcher) {
+            LinkedFolderActions.drop(launcher, mInfo, LinkedFolderActions.draggedItem(d));
+            if (d.dragView != null) animateIntoBackground(launcher, d.dragView);
+            return;
+        }
         ItemInfo item;
         if (d.dragInfo instanceof WorkspaceItemFactory) {
             // Came from all apps -- make a copy
@@ -984,6 +991,24 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 itemReturnedOnFailedDrop ? item.rank : mInfo.getContents().size(),
                 itemReturnedOnFailedDrop
         );
+    }
+
+    /** For an item that gets its place in the preview only later, or is there already. */
+    private void animateIntoBackground(Launcher launcher, DragView dragView) {
+        Rect to = new Rect();
+        Workspace<?> workspace = launcher.getWorkspace();
+        workspace.setFinalTransitionTransform();
+        float scale = launcher.getDragLayer().getDescendantRectRelativeToSelf(this, to);
+        workspace.resetTransitionTransform();
+
+        Rect background = new Rect();
+        mBackground.getBounds(background);
+        to.offset(Math.round(scale * background.exactCenterX()) - dragView.getMeasuredWidth() / 2,
+                Math.round(scale * background.exactCenterY()) - dragView.getMeasuredHeight() / 2);
+        float finalScale = scale * background.width() / (2f * dragView.getMeasuredWidth());
+        launcher.getDragLayer().animateView(dragView, to, 0f, finalScale, finalScale,
+                DROP_IN_ANIMATION_DURATION, Interpolators.DECELERATE_2, null,
+                DragLayer.ANIMATION_END_DISAPPEAR, null);
     }
 
     /** Keep the notification dot up to date with the sum of all the content's dots. */

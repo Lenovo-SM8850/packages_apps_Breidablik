@@ -38,6 +38,7 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.RANK
 import com.android.launcher3.LauncherSettings.Favorites.TABLE_NAME
 import com.android.launcher3.LauncherSettings.Favorites._ID
+import com.android.launcher3.allapps.folders.DrawerCategories
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError
 import com.android.launcher3.folder.Folder
@@ -522,6 +523,8 @@ class WorkspaceItemProcessor(
 
         if (collection is FolderInfo) {
             collection.options = c.options
+            collection.sourceId =
+                c.intentString?.takeIf { DrawerCategories.isFolderId(context, it) }
         } else {
             // An app pair may be inside another folder, so it needs to preserve rank information.
             collection.rank = c.rank

@@ -24,6 +24,7 @@ import com.android.launcher3.AutoInstallsLayout.ATTR_RANK
 import com.android.launcher3.AutoInstallsLayout.ATTR_SCREEN
 import com.android.launcher3.AutoInstallsLayout.ATTR_SHAPE
 import com.android.launcher3.AutoInstallsLayout.ATTR_SHORTCUT_ID
+import com.android.launcher3.AutoInstallsLayout.ATTR_SOURCE_ID
 import com.android.launcher3.AutoInstallsLayout.ATTR_SPAN_X
 import com.android.launcher3.AutoInstallsLayout.ATTR_SPAN_Y
 import com.android.launcher3.AutoInstallsLayout.ATTR_TITLE
@@ -131,9 +132,12 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
                 ),
             )
 
-        fun putFolder(titleResId: Int) = putFolder(ATTR_TITLE, titleResId.toString())
+        fun putFolder(titleResId: Int) = putFolder(ATTR_TITLE, titleResId.toString(), null)
 
-        fun putFolder(title: String?) = putFolder(ATTR_TITLE_TEXT, title)
+        /** [sourceId] is the automatic app list folder that the folder is linked to, if any. */
+        @JvmOverloads
+        fun putFolder(title: String?, sourceId: String? = null) =
+            putFolder(ATTR_TITLE_TEXT, title, sourceId)
 
         open fun putAppPair(title: String) = putAppPair(title, null)
 
@@ -163,9 +167,11 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
             return this@LauncherLayoutBuilder
         }
 
-        protected open fun putFolder(titleKey: String, titleValue: String?) =
+        protected open fun putFolder(titleKey: String, titleValue: String?, sourceId: String?) =
             FolderBuilder().also {
-                addItem(TAG_FOLDER, null, mapOf(titleKey to (titleValue ?: "")), it.childNodes)
+                val attrs = mutableMapOf(titleKey to (titleValue ?: ""))
+                if (sourceId != null) attrs[ATTR_SOURCE_ID] = sourceId
+                addItem(TAG_FOLDER, null, attrs, it.childNodes)
             }
     }
 
@@ -198,7 +204,11 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
             return this@LauncherLayoutBuilder
         }
 
-        override fun putFolder(titleKey: String, titleValue: String?): FolderBuilder {
+        override fun putFolder(
+            titleKey: String,
+            titleValue: String?,
+            sourceId: String?,
+        ): FolderBuilder {
             throw IllegalArgumentException("Can't have folder inside a $javaClass")
         }
 

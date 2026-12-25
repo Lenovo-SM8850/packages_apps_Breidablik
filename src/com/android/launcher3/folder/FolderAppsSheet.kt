@@ -139,6 +139,8 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
                 FolderAppsState.Kind.HOME ->
                     HomeFolderApps(mActivityContext, state.folderId.toInt())
                 FolderAppsState.Kind.DRAWER -> DrawerFolderApps(mActivityContext, state.folderId)
+                FolderAppsState.Kind.LINKED ->
+                    DrawerFolderApps(mActivityContext, state.folderId, linked = true)
             }
         rows = folderApps.rows()
         // The folder is gone.
@@ -222,11 +224,15 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         when (result) {
             is FolderApps.Result.Updated -> {}
             is FolderApps.Result.Removed ->
-                DrawerFolderShortcuts.showRemoved(
-                    launcher,
-                    DrawerFolderStore.INSTANCE.get(launcher),
-                    result.folder,
-                )
+                if (state.kind == FolderAppsState.Kind.LINKED) {
+                    LinkedFolderActions.removeFolders(launcher, state.folderId, result.folder)
+                } else {
+                    DrawerFolderShortcuts.showRemoved(
+                        launcher,
+                        DrawerFolderStore.INSTANCE.get(launcher),
+                        result.folder,
+                    )
+                }
             is FolderApps.Result.Failed ->
                 Snackbar.show(launcher, R.string.something_went_wrong, /* onDismissed= */ {})
         }
@@ -472,10 +478,13 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         private const val MIN_ROWS = 3
 
         fun show(launcher: Launcher, folder: FolderInfo) {
+            val sourceId = folder.sourceId
             show(
                 launcher,
                 if (folder is DrawerFolderInfo) {
                     FolderAppsState(FolderAppsState.Kind.DRAWER, folder.folderId)
+                } else if (sourceId != null) {
+                    FolderAppsState(FolderAppsState.Kind.LINKED, sourceId)
                 } else {
                     FolderAppsState(
                         FolderAppsState.Kind.HOME,

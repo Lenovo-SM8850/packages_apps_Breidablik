@@ -95,6 +95,7 @@ object FolderSystemShortcuts : PopupDataMapper {
                     PopupDataSource.removePopupData,
                     FolderAppsShortcut.getPopupData(itemInfo),
                     FolderColorShortcut.getPopupData(itemInfo),
+                    DrawerFolderShortcuts.getResetNameData(itemInfo),
                 )
         }
 }

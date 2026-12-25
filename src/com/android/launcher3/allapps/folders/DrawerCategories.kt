@@ -23,7 +23,9 @@ class DrawerCategories(private val context: Context) : CategorySource {
 
     override fun sort(apps: List<AppInfo>): Map<String, List<AppInfo>> {
         val others = context.getString(R.string.others_category_label)
-        return AppsListUtils.categorizeAppsWithSystemAndGoogle(context, apps)
+        val pots = Flowerpot.Manager.getInstance(context)
+        // The rules keep their last result, and both the app list and the model sort apps.
+        return synchronized(pots) { AppsListUtils.categorizeAppsWithSystemAndGoogle(context, apps) }
             // Never fold leftovers into an "Others" folder.
             .filterKeys { it != others }
             .mapKeys { keyOf(it.key) }
@@ -43,8 +45,16 @@ class DrawerCategories(private val context: Context) : CategorySource {
             else -> Flowerpot.Manager.getInstance(context).nameOf(label) ?: label
         }
 
-    private companion object {
-        const val SYSTEM_APPS = "system_apps"
-        const val GOOGLE_APPS = "google_apps"
+    companion object {
+        private const val SYSTEM_APPS = "system_apps"
+        private const val GOOGLE_APPS = "google_apps"
+
+        /** Whether [id] is one of an automatic folder, and of a category that exists. */
+        fun isFolderId(context: Context, id: String): Boolean {
+            val category = DrawerFolder.unchanged(id)?.category ?: return false
+            return category == SYSTEM_APPS ||
+                category == GOOGLE_APPS ||
+                Flowerpot.Manager.getInstance(context).getPot(category, false) != null
+        }
     }
 }

@@ -24,6 +24,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.allapps.folders.DrawerFolderStore
 import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -67,12 +68,14 @@ object FolderColorShortcut {
     /** Returns the popup entry, or null when the color of [itemInfo] cannot be changed. */
     fun getPopupData(itemInfo: ItemInfo): PopupData? =
         popupData.takeIf {
-            // A folder of the app list is no part of the home layout, so the lock leaves it.
+            // A folder of the app list is no part of the home layout, so the lock leaves it. The
+            // color of a linked home folder is that of such a folder.
             itemInfo is DrawerFolderInfo ||
                 (itemInfo is FolderInfo &&
                     (itemInfo.container == CONTAINER_DESKTOP ||
                         itemInfo.container == CONTAINER_HOTSEAT) &&
-                    Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication()))
+                    (itemInfo.sourceId != null ||
+                        Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())))
         }
 
     /**
@@ -176,9 +179,12 @@ private class FolderColorPopup(
     }
 
     private fun onColorSelected(colorIndex: Int) {
+        val sourceId = folderInfo.sourceId
         // The layout may have been locked or reloaded while the popup was open. A list folder
         // is no part of the layout, and its store refuses a folder that is gone.
-        if (
+        if (sourceId != null) {
+            DrawerFolderStore.INSTANCE.get(context).setColor(sourceId, colorIndex)
+        } else if (
             folderInfo is DrawerFolderInfo ||
                 (Utilities.isWorkspaceEditAllowed(context) && folderIcon.isAttachedToWindow)
         ) {

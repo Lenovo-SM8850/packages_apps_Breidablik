@@ -41,6 +41,7 @@ import com.android.launcher3.LauncherSettings.Favorites.SCREEN
 import com.android.launcher3.LauncherSettings.Favorites.SPANX
 import com.android.launcher3.LauncherSettings.Favorites.SPANY
 import com.android.launcher3.LauncherSettings.Favorites._ID
+import com.android.launcher3.allapps.folders.DrawerFolder
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.widget.WidgetManagerHelper
@@ -79,11 +80,12 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                     }
 
                     ITEM_TYPE_FOLDER -> {
+                        entry.mIntent = DrawerFolder.automaticIdOrNull(c.intentString)
                         val total = getFolderItemsCount(entry)
                         // If the folder contains fewer than 2 items, it is likely that the
                         // folder was created by mistake and should be removed.
-                        if (total < 2) {
-                            throw Exception("Folder contains fewer than 2 items")
+                        if (total < minFolderItems(entry)) {
+                            throw Exception("Folder contains too few items")
                         }
                     }
 
@@ -178,8 +180,11 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                     }
 
                     ITEM_TYPE_FOLDER -> {
+                        entry.mIntent = DrawerFolder.automaticIdOrNull(c.intentString)
                         // Ensure that the folder has at least 2 items.
-                        check(getFolderItemsCount(entry) > 1) { "Folder has too few items" }
+                        check(getFolderItemsCount(entry) >= minFolderItems(entry)) {
+                            "Folder has too few items"
+                        }
                         // Workspace folders can be resized, so they cannot shrink below their
                         // current span during grid migration.
                         entry.minSpanX = entry.spanX
@@ -209,6 +214,9 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
         c.close()
         return workspaceEntries
     }
+
+    /** A folder that is linked to its source can have a single app. */
+    private fun minFolderItems(entry: DbEntry): Int = if (entry.mIntent != null) 1 else 2
 
     private fun getFolderItemsCount(entry: DbEntry): Int {
         val c = queryWorkspace(arrayOf(_ID, INTENT), "$CONTAINER = ${entry.id}")

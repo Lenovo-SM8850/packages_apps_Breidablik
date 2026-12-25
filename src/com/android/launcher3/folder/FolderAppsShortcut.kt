@@ -37,11 +37,13 @@ object FolderAppsShortcut {
     /** Returns the popup entry, or null when the apps of [itemInfo] cannot be changed. */
     fun getPopupData(itemInfo: ItemInfo): PopupData? =
         popupData.takeIf {
-            // A folder of the app list is no part of the home layout, so the lock leaves it.
+            // A folder of the app list is no part of the home layout, so the lock leaves it. The
+            // apps of a linked home folder are those of such a folder.
             itemInfo is DrawerFolderInfo ||
                 (itemInfo is FolderInfo &&
                     (itemInfo.container == CONTAINER_DESKTOP ||
                         itemInfo.container == CONTAINER_HOTSEAT) &&
-                    Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication()))
+                    (itemInfo.sourceId != null ||
+                        Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())))
         }
 }

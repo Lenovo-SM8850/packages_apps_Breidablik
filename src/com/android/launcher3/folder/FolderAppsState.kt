@@ -21,6 +21,9 @@ class FolderAppsState(val kind: Kind, val folderId: String, val store: String? =
     enum class Kind {
         HOME,
         DRAWER,
+
+        /** The app list folder that a home folder is linked to. */
+        LINKED,
     }
 
     private val held = mutableSetOf<ComponentKey>()
@@ -95,7 +98,7 @@ class FolderAppsState(val kind: Kind, val folderId: String, val store: String? =
      * with those that have no row now: they keep the folder.
      */
     fun removesFolder(rows: List<FolderApps.Row>, stored: Int): Boolean =
-        kind == Kind.DRAWER && tickedCount(rows) == 0 && rows.count { it.ticked } >= stored
+        kind != Kind.HOME && tickedCount(rows) == 0 && rows.count { it.ticked } >= stored
 
     /** The rows that match [query] the way the search of the app list does. */
     fun filter(rows: List<FolderApps.Row>): List<FolderApps.Row> {

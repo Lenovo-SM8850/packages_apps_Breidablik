@@ -279,5 +279,10 @@ class FolderAppsStateTest {
         home.refresh(listOf(mail))
         home.toggle(mail)
         assertThat(home.removesFolder(listOf(mail), stored = 0)).isFalse()
+
+        val linked = FolderAppsState(Kind.LINKED, "auto:game")
+        linked.refresh(listOf(mail))
+        linked.toggle(mail)
+        assertThat(linked.removesFolder(listOf(mail), stored = 1)).isTrue()
     }
 }

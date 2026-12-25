@@ -18,6 +18,7 @@ package com.android.launcher3.model
 import android.content.ContentValues
 import android.content.Intent
 import android.database.Cursor
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Point
 import android.os.Process
@@ -1024,6 +1025,79 @@ class GridSizeMigrationTest {
             }
         }
     }
+
+    @Test
+    fun linkedFolderKeepsItsSource() {
+        for (container in listOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
+            db.delete(TMP_TABLE, null, null)
+            db.delete(TABLE_NAME, null, null)
+            // One app is enough for a linked folder.
+            addFolder(container, 1, TMP_TABLE, "auto:game", testPackage1)
+
+            migrate(container)
+
+            assertThat(folderSources()).containsExactly("auto:game")
+            assertThat(DatabaseUtils.queryNumEntries(db, TABLE_NAME)).isEqualTo(2)
+        }
+    }
+
+    @Test
+    fun linkedFolderIsNotTakenForOneWithTheSameApps() {
+        for (container in listOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
+            db.delete(TMP_TABLE, null, null)
+            db.delete(TABLE_NAME, null, null)
+            addFolder(container, 1, TMP_TABLE, "auto:game", testPackage1, testPackage2)
+            addFolder(container, 11, TABLE_NAME, null, testPackage1, testPackage2)
+
+            migrate(container)
+
+            assertThat(folderSources()).containsExactly("auto:game")
+        }
+    }
+
+    @Test
+    fun linkedFolderWithOtherAppsIsTheSame() {
+        addFolder(CONTAINER_DESKTOP, 1, TMP_TABLE, "auto:game", testPackage1, testPackage2)
+        addFolder(CONTAINER_DESKTOP, 11, TABLE_NAME, "auto:game", testPackage1)
+
+        migrate(CONTAINER_DESKTOP)
+
+        assertThat(folderSources()).containsExactly("auto:game")
+        assertThat(DatabaseUtils.queryNumEntries(db, TABLE_NAME, "$_ID=11")).isEqualTo(1)
+    }
+
+    private fun addFolder(
+        container: Int,
+        id: Int,
+        table: String,
+        source: String?,
+        vararg packages: String,
+    ) {
+        addItem(ITEM_TYPE_FOLDER, 0, container, 0, 0, null, id, table)
+        db.update(table, ContentValues().apply { put(INTENT, source) }, "$_ID=$id", null)
+        packages.forEachIndexed { rank, name ->
+            addItem(ITEM_TYPE_APPLICATION, 0, id, rank, 0, name, id + 1 + rank, table)
+        }
+    }
+
+    private fun migrate(container: Int) {
+        val logic = context.appComponent.createNewGridSizeMigrationLogic()
+        val source = DbReader(db, TMP_TABLE, context)
+        val target = DbReader(db, TABLE_NAME, context)
+        if (container == CONTAINER_HOTSEAT) {
+            logic.migrateHotseat(4, 4, source, target, dbHelper, mutableListOf())
+        } else {
+            logic.migrateWorkspace(source, target, dbHelper, Point(4, 4), mutableListOf())
+        }
+    }
+
+    private fun folderSources(): List<String?> =
+        db.query(TABLE_NAME, arrayOf(INTENT, ITEM_TYPE), null, null, null, null, null).use { c ->
+            generateSequence { if (c.moveToNext()) c else null }
+                .filter { c.getInt(1) == ITEM_TYPE_FOLDER }
+                .map { c.getString(0) }
+                .toList()
+        }
 
     private fun addItem(
         type: Int,

@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 
-/** The menu entries of the three kinds of folder. */
+/** The menu entries of the four kinds of folder. */
 @RunWith(LauncherMultivalentJUnit::class)
 class DrawerFolderShortcutsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -109,6 +109,26 @@ class DrawerFolderShortcutsTest {
                     R.string.folder_color,
                 )
                 .inOrder()
+        }
+    }
+
+    @Test
+    fun linkedHomeFolder() {
+        for (locked in booleanArrayOf(false, true)) {
+            setLocked(locked)
+            for (container in intArrayOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
+                val folder = homeFolder(container)
+                folder.sourceId = DrawerFolder.automaticId("game", false)
+                val entries =
+                    listOf(
+                        R.string.remove_system_shortcut_label,
+                        R.string.folder_add_apps,
+                        R.string.folder_color,
+                    )
+                assertThat(labels(folder)).isEqualTo(entries)
+                folder.setOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME, true, null)
+                assertThat(labels(folder)).isEqualTo(entries + R.string.drawer_folder_reset_name)
+            }
         }
     }
 

@@ -75,4 +75,25 @@ class FolderInfoTest {
 
         verify(writer, times(1)).updateItemInDatabase(folder)
     }
+
+    @Test
+    fun sourceId_isOnlyThatOfAnAutomaticFolder() {
+        for (id in listOf("auto:game", "auto:game:work")) {
+            folder.sourceId = id
+            assertThat(folder.sourceId).isEqualTo(id)
+        }
+        for (id in listOf(null, "", "auto:", "auto::work", "user", "#Intent;end")) {
+            folder.sourceId = "auto:game"
+            folder.sourceId = id
+            assertThat(folder.sourceId).isNull()
+        }
+    }
+
+    @Test
+    fun sourceId_isKeptByCopies() {
+        folder.sourceId = "auto:game"
+
+        assertThat((folder.makeShallowCopy() as FolderInfo).sourceId).isEqualTo("auto:game")
+        assertThat(FolderInfo().apply { copyFrom(folder) }.sourceId).isEqualTo("auto:game")
+    }
 }

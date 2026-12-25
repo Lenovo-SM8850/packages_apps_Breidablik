@@ -125,6 +125,33 @@ class LayoutImportExportHelperTest {
         }
 
     @Test
+    fun exportsLinkOfFolderWithOneApp() =
+        importVerifyExportClearReImportVerify(
+            LauncherLayoutBuilder()
+                .atWorkspace(1, 1, 1)
+                .putFolder("Games", "auto:game")
+                .addApp(TEST_PACKAGE, TEST_ACTIVITY)
+                .build()
+        ) {
+            (workspaceItems.singleOrNull() as? FolderInfo)?.sourceId == "auto:game"
+        }
+
+    @Test
+    fun importsFolderWithInvalidLinkAsNormalFolder() {
+        context.setModelLayout(
+            LauncherLayoutBuilder()
+                .atWorkspace(1, 1, 1)
+                .putFolder("Games", "game")
+                .addApp(TEST_PACKAGE, TEST_ACTIVITY)
+                .addApp(TEST_PACKAGE, TEST_ACTIVITY2)
+                .build()
+        )
+        val folder = workspaceItems.single() as FolderInfo
+        assertEquals(null, folder.sourceId)
+        assertEquals(2, folder.getContents().size)
+    }
+
+    @Test
     fun exportWidgetFromWorkspace() {
         val pendingAppPkg = "com.test.pending"
 

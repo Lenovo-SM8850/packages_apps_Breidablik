@@ -36,6 +36,27 @@ import javax.inject.Inject
 
 class Removed internal constructor(val folder: DrawerFolder, val index: Int)
 
+/** What a [DrawerFolderStore] held at one time. For use on one thread at a time. */
+class DrawerFolderSnapshot
+internal constructor(
+    private val folders: List<DrawerFolder>,
+    private val users: UserLookup,
+    source: CategorySource,
+) {
+    /** Sorting is slow, and every folder needs the same apps sorted. */
+    private val categories: CategorySource =
+        object : CategorySource by source {
+            private val sorted = mutableMapOf<List<AppInfo>, Map<String, List<AppInfo>>>()
+
+            override fun sort(apps: List<AppInfo>): Map<String, List<AppInfo>> =
+                sorted.getOrPut(apps) { source.sort(apps) }
+        }
+
+    /** See [DrawerFolderStore.resolveAutomatic]. */
+    fun resolveAutomatic(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
+        DrawerFolderResolver.resolveAutomatic(id, folders, apps, users, categories)
+}
+
 @LauncherAppSingleton
 @MainThread
 class DrawerFolderStore
@@ -208,7 +229,10 @@ constructor(
      * folders. Its apps are all it has now, which can be one or none.
      */
     fun resolveAutomatic(id: String, apps: List<AppInfo>): DrawerFolderResolver.Resolved? =
-        DrawerFolderResolver.resolveAutomatic(id, folders, apps, users(), categorySource)
+        snapshot().resolveAutomatic(id, apps)
+
+    /** The folders as they are now, to be resolved on another thread. */
+    fun snapshot() = DrawerFolderSnapshot(folders, users(), categorySource)
 
     private fun entry(id: String): DrawerFolder? =
         folders.find { it.id == id } ?: DrawerFolder.unchanged(id)
@@ -239,6 +263,14 @@ constructor(
         val component = app.targetComponent ?: return false
         return app.itemType == ITEM_TYPE_APPLICATION &&
             users().app(ComponentKey(component, app.user)) != null
+    }
+
+    /** Whether the folder of [folderId] can take [app] now. A folder has apps of one kind only. */
+    fun accepts(folderId: String, app: ItemInfo): Boolean {
+        if (!canHold(app) || !ready(null)) return false
+        val folder = entry(folderId) ?: return false
+        val key = app.componentKey ?: return false
+        return (users().app(key)?.type == UserType.WORK) == folder.work
     }
 
     /** The folders that [app] can be moved to: those of its kind that show one of [apps] now. */

@@ -441,6 +441,9 @@ public class LoaderTask implements Runnable {
                     restoreEventLogger.reportLauncherRestoreResults();
                 }
             }
+            if (mParams.getLoadNonWorkspaceItems()) {
+                mModelTaskController.getLinkedFolders().schedule();
+            }
         } catch (CancellationException e) {
             // Loader stopped, ignore
             FileLog.w(TAG, "LoaderTask cancelled");

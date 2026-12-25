@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.UserHandle
 import androidx.test.core.app.ApplicationProvider
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.folder.FolderApps
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.util.ComponentKey
@@ -66,7 +67,7 @@ class DrawerCategoryFolderTest {
 
     private fun keyOf(app: AppInfo) = ComponentKey(app.componentName!!, app.user)
 
-    private fun newStore() =
+    private fun newStore(ui: Executor = Executor { it.run() }) =
         DrawerFolderStore(
             context,
             prefs,
@@ -74,7 +75,7 @@ class DrawerCategoryFolderTest {
             { users },
             false,
             Executor { it.run() },
-            Executor { it.run() },
+            ui,
             categories,
         )
 
@@ -286,6 +287,58 @@ class DrawerCategoryFolderTest {
 
         switch(false)
         assertThat(sheet.rows()).isEmpty()
+    }
+
+    @Test
+    fun sheetOfALinkedFolder_worksWithoutCategoryFolders() {
+        switch(false)
+        // Results arrive after the call has returned.
+        val results = ArrayDeque<Runnable>()
+        val store = newStore { results.addLast(it) }
+        fun drain() {
+            while (results.isNotEmpty()) results.removeFirst().run()
+        }
+        val sheet =
+            DrawerFolderApps(
+                games,
+                store,
+                { apps.toTypedArray() },
+                { if (it == work.user) work else main },
+                compareBy { it.componentName?.packageName },
+                { true },
+                linked = true,
+            )
+        assertThat(sheet.title).isEqualTo("en game")
+        assertThat(sheet.rows().filter { it.ticked }.map { it.app }).containsExactly(a, b, c)
+
+        var result: FolderApps.Result? = null
+        sheet.apply(setOf(keyOf(a), keyOf(b), keyOf(c)), listOf(keyOf(c))) { result = it }
+        drain()
+        assertThat(result).isEqualTo(FolderApps.Result.Updated)
+        assertThat(store.resolveAutomatic(games, apps)?.apps).containsExactly(c)
+
+        sheet.apply(setOf(keyOf(c)), emptyList()) { result = it }
+        drain()
+        assertThat(result).isInstanceOf(FolderApps.Result.Removed::class.java)
+        store.restore((result as FolderApps.Result.Removed).folder)
+        assertThat(store.resolveAutomatic(games, apps)?.apps).containsExactly(c)
+    }
+
+    @Test
+    fun accepts_onlyAppsOfTheSameKind() {
+        switch(false)
+        val store = newStore()
+        assertThat(store.accepts(games, a)).isTrue()
+        assertThat(store.accepts(games, d)).isTrue()
+        assertThat(store.accepts(games, app("game.w", work))).isFalse()
+        assertThat(store.accepts(DrawerFolder.automaticId("game", true), app("game.w", work)))
+            .isTrue()
+        assertThat(store.accepts("gone", a)).isFalse()
+        val shortcut = app("game.s").apply { itemType = ITEM_TYPE_DEEP_SHORTCUT }
+        assertThat(store.accepts(games, shortcut)).isFalse()
+
+        prefs.edit().putString(key, "no json").commit()
+        assertThat(newStore().accepts(games, a)).isFalse()
     }
 
     @Test

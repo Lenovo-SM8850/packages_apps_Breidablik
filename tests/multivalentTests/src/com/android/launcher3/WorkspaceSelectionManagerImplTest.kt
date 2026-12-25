@@ -330,5 +330,12 @@ class WorkspaceSelectionManagerImplTest {
             listOf(first, second, pair, folder, dock).map { WriterAction.DeleteItem(it) },
             writer.actions,
         )
+
+        // A linked folder is deleted by its container, with what the model added meanwhile.
+        writer.actions.clear()
+        folder.sourceId = "auto:game"
+        WorkspaceSelectionActions.prepareRemoval(undo, listOf(folder, dock))
+        undo.commit()
+        assertEquals(listOf(dock, folder).map { WriterAction.DeleteItem(it) }, writer.actions)
     }
 }

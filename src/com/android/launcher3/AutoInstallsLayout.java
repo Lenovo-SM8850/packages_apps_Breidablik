@@ -46,6 +46,7 @@ import androidx.annotation.StringRes;
 import androidx.annotation.XmlRes;
 
 import com.android.launcher3.LauncherSettings.Favorites;
+import com.android.launcher3.allapps.folders.DrawerFolder;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
@@ -140,6 +141,8 @@ public class AutoInstallsLayout {
     public static final String ATTR_CONTAINER = "container";
     public static final String ATTR_RANK = "rank";
     public static final String ATTR_SHAPE = "shape";
+    /** Id of the automatic app list folder that a folder is linked to. */
+    public static final String ATTR_SOURCE_ID = "sourceId";
 
     public static final String ATTR_PACKAGE_NAME = "packageName";
     public static final String ATTR_CLASS_NAME = "className";
@@ -597,6 +600,11 @@ public class AutoInstallsLayout {
             mValues.put(Favorites.SPANX, 1);
             mValues.put(Favorites.SPANY, 1);
             mValues.put(Favorites._ID, mCallback.generateNewItemId());
+            final String sourceId = mFolderType == Favorites.ITEM_TYPE_FOLDER
+                    ? DrawerFolder.automaticIdOrNull(element.get(ATTR_SOURCE_ID)) : null;
+            if (sourceId != null) {
+                mValues.put(Favorites.INTENT, sourceId);
+            }
             int folderId = mCallback.insertAndCheck(mDb, mValues);
             if (folderId < 0) {
                 if (LOGD) Log.e(TAG, "Unable to add folder");
@@ -648,8 +656,9 @@ public class AutoInstallsLayout {
 
             // We can only have folders with >= 2 items, so we need to remove the
             // folder and clean up if less than 2 items were included, or some
-            // failed to add, and less than 2 were actually added
-            if (isInvalidSize(folderItems.size())) {
+            // failed to add, and less than 2 were actually added. A linked folder can have one.
+            if (isInvalidSize(folderItems.size())
+                    && !(sourceId != null && folderItems.size() == 1)) {
                 // Delete the folder
                 mDb.delete(TABLE_NAME, itemIdMatch(folderId), null);
                 addedId = -1;

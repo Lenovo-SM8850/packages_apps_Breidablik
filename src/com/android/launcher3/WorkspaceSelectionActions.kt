@@ -405,7 +405,10 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
 
         fun prepareRemoval(undo: UndoDeleteController, items: List<ItemInfo>): Int {
             val token = undo.begin()
-            undo.deleteItems(removalBatch(items), "Workspace selection")
+            // The model can add apps to a linked folder until this is written.
+            val (linked, others) = items.partition { it is FolderInfo && it.sourceId != null }
+            if (others.isNotEmpty()) undo.deleteItems(removalBatch(others), "Workspace selection")
+            linked.forEach { undo.deleteCollection(it as FolderInfo) }
             return token
         }
 

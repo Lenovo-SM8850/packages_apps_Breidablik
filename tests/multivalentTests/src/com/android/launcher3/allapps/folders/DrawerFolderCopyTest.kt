@@ -149,6 +149,24 @@ class DrawerFolderCopyTest {
     }
 
     @Test
+    fun onlyAnAutomaticFolderIsLinked() {
+        assertThat((copy(listFolder(2)) as FolderInfo).sourceId).isNull()
+
+        val id = DrawerFolder.automaticId("game", true)
+        val source =
+            DrawerFolderInfo(checkNotNull(DrawerFolder.unchanged(id)), store).also {
+                it.add(app(0))
+            }
+        val folder = copy(source) as DrawerFolderCopy.HomeFolder
+        assertThat(folder.sourceId).isEqualTo(id)
+        assertThat(folder.getContents().single().targetComponent)
+            .isEqualTo(ComponentName("pkg", "App0"))
+
+        source.getContents().clear()
+        assertThat(copy(source)).isNull()
+    }
+
+    @Test
     fun copySharesNothingAndLeavesTheStore() {
         val text =
             """{"format":1,"folders":[{"id":"id","title":"Games","manual":true,"color":3,""" +

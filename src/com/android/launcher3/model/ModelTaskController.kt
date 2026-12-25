@@ -41,6 +41,7 @@ constructor(
     val allAppsList: AllAppsList,
     val model: LauncherModel,
     val modelWriterFactory: ModelWriterFactory,
+    val linkedFolders: LinkedFolders,
 ) {
 
     private val uiExecutor = MAIN_EXECUTOR
@@ -99,6 +100,7 @@ constructor(
             scheduleCallbackTask {
                 it.bindAllApplications(data.apps, data.flags, data.packageUserKeyToUidMap)
             }
+            linkedFolders.schedule()
         }
     }
 

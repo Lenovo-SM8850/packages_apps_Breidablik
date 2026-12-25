@@ -115,5 +115,7 @@ public class UserLockStateChangedTask implements ModelUpdateTask {
                         ? new ShortcutRequest(context, mUser).query(ShortcutRequest.ALL)
                         : Collections.emptyList(),
                 key -> key.user.equals(mUser));
+        // Linked folders keep the apps of a locked user until now.
+        taskController.getLinkedFolders().schedule();
     }
 }

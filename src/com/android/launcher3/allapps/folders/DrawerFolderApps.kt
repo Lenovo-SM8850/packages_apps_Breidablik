@@ -19,7 +19,10 @@ import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.UserIconInfo
 import java.util.function.Consumer
 
-/** The apps of an app list folder. */
+/**
+ * The apps of an app list folder. With [linked] a home folder shows it, also while the app list
+ * shows no category folders.
+ */
 class DrawerFolderApps(
     private val folderId: String,
     private val store: DrawerFolderStore,
@@ -27,11 +30,13 @@ class DrawerFolderApps(
     private val userInfo: (UserHandle) -> UserIconInfo,
     private val order: Comparator<AppInfo>,
     private val canEdit: () -> Boolean,
+    private val linked: Boolean = false,
 ) : FolderApps {
 
     constructor(
         launcher: Launcher,
         folderId: String,
+        linked: Boolean = false,
     ) : this(
         folderId,
         DrawerFolderStore.INSTANCE.get(launcher),
@@ -39,19 +44,25 @@ class DrawerFolderApps(
         { UserCache.INSTANCE.get(launcher).getUserInfo(it) },
         AppInfoComparator(launcher),
         { Utilities.isWorkspaceEditAllowed(launcher) },
+        linked,
     )
 
     private fun folder() =
-        store.folder(folderId)?.takeIf { it.category == null || store.showsCategories() }
+        store.folder(folderId)?.takeIf { linked || it.category == null || store.showsCategories() }
+
+    private fun listed() = apps().filterNot { userInfo(it.user).isPrivate }
 
     override val title: CharSequence?
         get() = folder()?.title
 
     override fun rows(): List<FolderApps.Row> {
         val folder = folder() ?: return emptyList()
-        val all = apps().filterNot { userInfo(it.user).isPrivate }
+        val all = listed()
         val resolved = store.resolve(all).folders
-        val inFolder = resolved.find { it.folder.id == folderId }?.apps?.map { it.key }.orEmpty()
+        val shown =
+            if (linked) store.resolveAutomatic(folderId, all)
+            else resolved.find { it.folder.id == folderId }
+        val inFolder = shown?.apps?.map { it.key }.orEmpty()
         val others =
             resolved
                 .filter { it.folder.id != folderId }
@@ -82,7 +93,12 @@ class DrawerFolderApps(
         var gone: Removed? = null
         gone =
             store.setApps(folderId, toggles.removed, toggles.added.map { it.key }) { success ->
-                val snapshot = gone
+                // Without category folders the store does not know which apps are left.
+                val snapshot =
+                    gone.takeUnless {
+                        linked &&
+                            store.resolveAutomatic(folderId, listed())?.apps?.isNotEmpty() == true
+                    }
                 done.accept(
                     when {
                         !success -> FolderApps.Result.Failed

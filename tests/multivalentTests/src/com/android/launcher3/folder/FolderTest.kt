@@ -136,6 +136,36 @@ class FolderTest {
     }
 
     @Test
+    fun `Only a linked folder stays with a single item`() {
+        folder.mInfo = FolderInfo()
+        assertTrue(folder.hasTooFewItems(0))
+        assertTrue(folder.hasTooFewItems(1))
+        assertFalse(folder.hasTooFewItems(2))
+
+        folder.mInfo.sourceId = "auto:game"
+        assertTrue(folder.hasTooFewItems(0))
+        assertFalse(folder.hasTooFewItems(1))
+    }
+
+    @Test
+    fun `Removing the second last item of a linked folder does not close it`() {
+        val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
+        folderInfo.sourceId = "auto:game"
+        val item = folderInfo.getContents()[0]
+        folder.mInfo = folderInfo
+        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
+        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+        doReturn(Mockito.mock(View::class.java)).whenever(folder).getViewForInfo(item)
+        doReturn(1).whenever(folder).itemCount
+        folder.setIsOpen(true)
+
+        folder.removeFolderContent(false, item)
+
+        verify(folder, times(0)).close(true)
+        verify(folder, times(0)).replaceFolderWithFinalItem()
+    }
+
+    @Test
     fun `Do not undo a folder with 2 icons when onDropCompleted is called`() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = folderInfo

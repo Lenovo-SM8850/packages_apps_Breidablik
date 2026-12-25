@@ -185,6 +185,7 @@ import com.android.launcher3.dragndrop.LauncherDragController;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderAppsRestore;
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.folder.LinkedFolderActions;
 import com.android.launcher3.homeedit.HomeEditController;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.logger.LauncherAtom;
@@ -2069,6 +2070,11 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public boolean removeItem(View v, final ItemInfo itemInfo, boolean deleteFromDb,
             @Nullable final String reason) {
+        if (deleteFromDb && itemInfo.container >= 0
+                && mWorkspace.getViewByItemId(itemInfo.container) instanceof FolderIcon folderIcon
+                && LinkedFolderActions.removeApp(this, folderIcon.mInfo, itemInfo)) {
+            return true;
+        }
         if (itemInfo instanceof WorkspaceItemInfo) {
             if (!removeItemFromCollectionIfNecessary(itemInfo, deleteFromDb)) {
                 mWorkspace.removeWorkspaceItem(v);

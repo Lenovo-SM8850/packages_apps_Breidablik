@@ -89,7 +89,8 @@ class DbEntry : ItemInfo(), Comparable<DbEntry> {
      */
     private fun getEntryMigrationId(): String? {
         when (itemType) {
-            ITEM_TYPE_FOLDER,
+            // A linked folder gets its apps from its source, whatever it holds now.
+            ITEM_TYPE_FOLDER -> return mIntent ?: getFolderMigrationId()
             ITEM_TYPE_APP_GROUP -> return getFolderMigrationId()
             ITEM_TYPE_APPWIDGET ->
                 // mProvider is the app the widget belongs to and appWidgetId it's the unique

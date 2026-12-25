@@ -19,13 +19,19 @@ import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_NOT_PINNABLE
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import java.util.function.Consumer
 
-/** Copies a list folder to the home screen. The list folder and its store are not changed. */
+/**
+ * Copies a list folder to the home screen. The list folder and its store are not changed. The home
+ * folder of an automatic one stays linked to it, see [com.android.launcher3.model.LinkedFolders].
+ */
 object DrawerFolderCopy {
 
     /** A home folder that is not written yet. Its contents have to be written with it. */
     class HomeFolder : FolderInfo()
 
-    /** A [HomeFolder] of the apps shown now, the home item of the only one, or null. */
+    /**
+     * A [HomeFolder] of the apps shown now, or null without any. Of a user folder with only one app
+     * this is the home item of that app.
+     */
     @JvmStatic
     fun toHomeItem(
         context: Context,
@@ -38,9 +44,10 @@ object DrawerFolderCopy {
                 .map { it as AppInfo }
                 .filter { it.runtimeStatusFlags and FLAG_NOT_PINNABLE == 0 }
                 .map { app -> app.makeWorkspaceItem(context).also { it.id = ItemInfo.NO_ID } }
-        if (items.size <= 1) return items.firstOrNull()
+        if (items.isEmpty() || items.size == 1 && !info.isAutomatic) return items.firstOrNull()
 
         val folder = HomeFolder()
+        folder.sourceId = info.folderId
         folder.title = info.title
         folder.setColorIndex(info.colorIndex, null)
         folder.setOption(
@@ -122,6 +129,10 @@ object DrawerFolderCopy {
                 launcher.model.reloadIfActive("DrawerFolderCopy")
                 onReload?.accept(success)
             } else {
+                // The source can have changed since the apps were copied.
+                launcher.model.enqueueModelUpdateTask { controller, _, _ ->
+                    controller.linkedFolders.schedule()
+                }
                 onSaved?.run()
             }
         }

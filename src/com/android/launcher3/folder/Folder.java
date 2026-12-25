@@ -486,7 +486,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (dragObject.dragSource != this) {
             return;
         }
-        if (isInAppDrawer()) {
+        if (isInAppDrawer() || isLinked()) {
             close(true);
             // Only a copy goes to the home screen, so the app stays in the folder. The flag keeps
             // the dragged view bound while the folder closes.
@@ -527,9 +527,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (DEBUG) {
             Log.d(TAG, "onBackKey newTitle=" + newTitle);
         }
-        mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
+        if (isLinked()) {
+            LinkedFolderActions.rename(mActivityContext, mInfo, newTitle);
+        } else {
+            mInfo.setTitle(newTitle, mActivityContext.getModelWriter());
+        }
         // An app list folder gets the automatic name back in place of an emptied one.
-        if (isInAppDrawer() && !TextUtils.isEmpty(mInfo.title)) {
+        if ((isInAppDrawer() || isLinked()) && !TextUtils.isEmpty(mInfo.title)) {
             newTitle = mInfo.title.toString();
             mFolderName.setText(newTitle);
         }
@@ -643,7 +647,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         reapplyItemInfo();
         // In case any children didn't come across during loading, clean up the folder accordingly
         mFolderIcon.post(() -> {
-            if (getItemCount() <= 1 && !isInAppDrawer()) {
+            if (hasTooFewItems(getItemCount()) && !isInAppDrawer()) {
                 replaceFolderWithFinalItem();
             }
         });
@@ -658,6 +662,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         } else {
             mFolderName.setText("");
             mFolderName.setHint(R.string.folder_hint_text);
+        }
+        // The source can be renamed while this folder is closed. During bind() the icon is not
+        // ready, but has the name already.
+        if (isLinked() && mFolderIcon != null && mFolderIcon.getFolder() == this) {
+            mFolderIcon.onTitleChanged(mInfo.title);
         }
     }
 
@@ -918,7 +927,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * Determines whether we should animate the folder opening.
      */
     boolean shouldAnimateOpen(List<ItemInfo> items) {
-        if (items == null || items.size() <= 1) {
+        if (items == null || hasTooFewItems(items.size())) {
             Log.d(TAG, "Couldn't animate folder open because items is: " + items);
             return false;
         }
@@ -1006,7 +1015,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
 
         int size = getIconsInReadingOrder().size();
-        if (size <= 1) {
+        if (hasTooFewItems(size)) {
             Log.d(TAG, "Couldn't animate folder closed because there's " + size + " icons");
             closeComplete(false);
             post(this::announceAccessibilityChanges);
@@ -1090,7 +1099,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             rearrangeChildren();
             mRearrangeOnClose = false;
         }
-        if (getItemCount() <= 1) {
+        if (hasTooFewItems(getItemCount())) {
             if (!mIsDragInProgress && !mSuppressFolderDeletion && !isInAppDrawer()) {
                 replaceFolderWithFinalItem();
             } else if (mIsDragInProgress) {
@@ -1115,7 +1124,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     public boolean acceptDrop(DragObject d) {
-        return willAcceptItemType(d.dragInfo.itemType);
+        return willAcceptItemType(d.dragInfo.itemType)
+                && (!isLinked()
+                        || LinkedFolderActions.accepts(mActivityContext, mInfo, d.dragInfo));
     }
 
     public void onDragEnter(DragObject d) {
@@ -1152,7 +1163,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         final float[] r = new float[2];
         mTargetRank = getTargetRank(d, r);
 
-        if (mTargetRank != mPrevTargetRank) {
+        // A linked folder has the order of its source.
+        if (mTargetRank != mPrevTargetRank && !isLinked()) {
             mReorderAlarm.cancelAlarm();
             mReorderAlarm.setOnAlarmListener(mReorderAlarmListener);
             mReorderAlarm.setAlarm(REORDER_DELAY);
@@ -1261,7 +1273,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public void onDropCompleted(final View target, final DragObject d,
             final boolean success) {
-        if (isInAppDrawer()) {
+        if (isInAppDrawer() || isLinked()) {
             // Nothing left the folder, so there is nothing to return, delete or save.
             mDeleteFolderOnDropCompleted = false;
             mIsDragInProgress = false;
@@ -1509,6 +1521,19 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return mInfo != null && mInfo.container == ItemInfo.NO_ID;
     }
 
+    /** Whether the folder shows an automatic app list folder, which its items belong to. */
+    private boolean isLinked() {
+        return mInfo != null && mInfo.getSourceId() != null;
+    }
+
+    /**
+     * Whether a home folder with {@code itemCount} items gives way to the last one. A linked folder
+     * stays with a single app, as its source does.
+     */
+    boolean hasTooFewItems(int itemCount) {
+        return itemCount <= (isLinked() ? 0 : 1);
+    }
+
     public boolean isDestroyed() {
         return mDestroyed;
     }
@@ -1551,6 +1576,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     public void onDrop(DragObject d, DragOptions options) {
+        if (isLinked()) {
+            dropOnLinkedFolder(d);
+            return;
+        }
         // If the icon was dropped while the page was being scrolled, we need to compute
         // the target location again such that the icon is placed of the final page.
         if (!mContent.rankOnCurrentPage(mEmptyCellRank)) {
@@ -1591,7 +1620,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 si = ((WorkspaceItemFactory) d.dragInfo).makeWorkspaceItem(launcher);
             } else {
                 // WorkspaceItemInfo or AppPairInfo
-                si = d.dragInfo;
+                si = LinkedFolderActions.draggedItem(d);
             }
 
             View currentDragView;
@@ -1652,6 +1681,30 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             launcher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
         }
 
+        if (d.stateAnnouncer != null) {
+            d.stateAnnouncer.completeAction(R.string.item_moved);
+        }
+        mStatsLogManager.logger().withItemInfo(d.dragInfo).withInstanceId(d.logInstanceId)
+                .log(LAUNCHER_ITEM_DROP_COMPLETED);
+    }
+
+    /** The source gets the app, and the model adds it here at its place. */
+    private void dropOnLinkedFolder(DragObject d) {
+        Launcher launcher = mLauncherDelegate.getLauncher();
+        if (launcher == null) {
+            return;
+        }
+        LinkedFolderActions.drop(launcher, mInfo, LinkedFolderActions.draggedItem(d));
+        d.deferDragViewCleanupPostAnimation = false;
+        mOnScrollHintAlarm.cancelAlarm();
+        mScrollPauseAlarm.cancelAlarm();
+        mIsDragInProgress = false;
+        // Also takes away the empty cell for the dragged icon.
+        completeDragExit();
+
+        if (!launcher.isInState(EDIT_MODE)) {
+            launcher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
+        }
         if (d.stateAnnouncer != null) {
             d.stateAnnouncer.completeAction(R.string.item_moved);
         }
@@ -1734,7 +1787,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             } else {
                 rearrangeChildren();
             }
-            if (getItemCount() <= 1 && !isInAppDrawer()) {
+            if (hasTooFewItems(getItemCount()) && !isInAppDrawer()) {
                 if (mIsOpen) {
                     close(true);
                 } else {
@@ -1768,7 +1821,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mActivityContext.getModelWriter().getNotifier()
                 .notifyItemModifiedOptimistically(mInfo);
 
-        if (getItemCount() > 1) {
+        if (!hasTooFewItems(getItemCount())) {
             mFolderIcon.onItemsChanged(false);
             if (!removed.isEmpty()) {
                 requestAutoShrink(previousItemCount);
@@ -1808,7 +1861,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mAutoShrinkPreviousItemCount = -1;
 
         int itemCount = getItemCount();
-        if (mDestroyed || itemCount <= 1 || itemCount >= previousItemCount) return;
+        if (mDestroyed || hasTooFewItems(itemCount) || itemCount >= previousItemCount) return;
 
         mFolderIcon.syncPreviewItems();
         mLauncherDelegate.autoShrinkFolder(mFolderIcon);

@@ -48,6 +48,10 @@ data class DrawerFolder(
 
         fun isAutomaticId(id: String): Boolean = id.startsWith(AUTOMATIC_PREFIX)
 
+        /** [text] if it is a well-formed id of an automatic folder, or null. */
+        @JvmStatic
+        fun automaticIdOrNull(text: String?): String? = text?.takeIf { unchanged(it) != null }
+
         /** The automatic folder of [id] without any change, or null if [id] is not one. */
         fun unchanged(id: String): DrawerFolder? {
             if (!isAutomaticId(id)) return null

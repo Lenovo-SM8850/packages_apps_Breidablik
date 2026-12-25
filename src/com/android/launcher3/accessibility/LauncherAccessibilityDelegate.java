@@ -532,6 +532,10 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     public boolean moveToWorkspace(ItemInfo item) {
         Folder folder = Folder.getOpen(mContext);
         folder.close(true);
+        if (folder.getInfo().getSourceId() != null) {
+            // As with a drag, a linked folder keeps the app.
+            return addToWorkspace(item, true /*accessibility*/, null /*finishCallback*/);
+        }
         WorkspaceItemInfo info = (WorkspaceItemInfo) item;
         folder.removeFolderContent(false, info);
 

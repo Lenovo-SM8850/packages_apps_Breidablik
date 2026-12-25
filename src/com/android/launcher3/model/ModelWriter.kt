@@ -181,7 +181,9 @@ open class ModelWriter(
             outChangeLog.itemsRemoved.add(info)
             model.modelDbController.delete(Favorites.CONTAINER + "=" + info.id, null)
             model.modelDbController.delete(Favorites._ID + "=" + info.id, null)
-            val itemsToDelete = info.getContents() + info
+            // A model task can have added items that are not in the contents yet.
+            val children = bgDataModel.itemsIdMap.filter { it.container == info.id }
+            val itemsToDelete = (info.getContents() + children + info).distinct()
             bgDataModel.removeItems(context, itemsToDelete, modificationSource)
         }
 

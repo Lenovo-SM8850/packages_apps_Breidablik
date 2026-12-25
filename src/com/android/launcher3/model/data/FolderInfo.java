@@ -33,6 +33,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.LauncherSettings;
+import com.android.launcher3.allapps.folders.DrawerFolder;
 import com.android.launcher3.folder.FolderNameInfos;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logger.LauncherAtom.Attribute;
@@ -96,6 +97,10 @@ public class FolderInfo extends CollectionInfo {
 
     public FolderNameInfos suggestedFolderNames;
 
+    /** Id of the automatic app list folder that this folder shows, or null. */
+    @Nullable
+    private String mSourceId;
+
     /**
      * The apps and shortcuts
      */
@@ -145,6 +150,22 @@ public class FolderInfo extends CollectionInfo {
     public void onAddToDatabase(@NonNull ContentWriter writer) {
         super.onAddToDatabase(writer);
         writer.put(LauncherSettings.Favorites.OPTIONS, options);
+        // Folders have no intent of their own.
+        writer.put(LauncherSettings.Favorites.INTENT, mSourceId);
+    }
+
+    /**
+     * Returns the id of the automatic app list folder whose apps, name and color this folder has,
+     * or null if it is a folder of its own.
+     */
+    @Nullable
+    public String getSourceId() {
+        return mSourceId;
+    }
+
+    /** Links the folder to an automatic app list folder. Any other id makes it a normal folder. */
+    public void setSourceId(@Nullable String sourceId) {
+        mSourceId = DrawerFolder.automaticIdOrNull(sourceId);
     }
 
     public boolean hasOption(int optionFlag) {
@@ -260,6 +281,8 @@ public class FolderInfo extends CollectionInfo {
         super.copyFrom(info);
         if (info instanceof FolderInfo fi) {
             contents.addAll(fi.getContents());
+            mSourceId = fi.mSourceId;
+            options = fi.options;
         }
     }
 

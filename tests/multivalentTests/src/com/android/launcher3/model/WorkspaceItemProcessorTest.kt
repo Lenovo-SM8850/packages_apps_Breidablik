@@ -662,7 +662,22 @@ class WorkspaceItemProcessorTest {
         assertThat(folder.minSpanY).isEqualTo(1)
     }
 
-    private fun loadFolderWithSpans(folderContainer: Int, savedSpanX: Int, savedSpanY: Int): FolderInfo {
+    @Test
+    fun `Folder is linked only to an automatic folder of a known category`() {
+        for (id in listOf("auto:system_apps", "auto:google_apps:work")) {
+            assertThat(loadFolderWithSpans(CONTAINER_DESKTOP, 1, 1, id).sourceId).isEqualTo(id)
+        }
+        for (id in listOf(null, "auto:", "auto:no_such_category", "user", "#Intent;end")) {
+            assertThat(loadFolderWithSpans(CONTAINER_DESKTOP, 1, 1, id).sourceId).isNull()
+        }
+    }
+
+    private fun loadFolderWithSpans(
+        folderContainer: Int,
+        savedSpanX: Int,
+        savedSpanY: Int,
+        intent: String? = null,
+    ): FolderInfo {
         val folder = FolderInfo()
         mockCursor = mock<LoaderCursor>().apply {
             user = mUserHandle
@@ -671,6 +686,7 @@ class WorkspaceItemProcessorTest {
             container = folderContainer
             whenever(spanX).thenReturn(savedSpanX)
             whenever(spanY).thenReturn(savedSpanY)
+            whenever(intentString).thenReturn(intent)
             whenever(findOrMakeFolder(eq(1), any())).thenReturn(folder)
         }
         itemProcessorUnderTest = createWorkspaceItemProcessorUnderTest()

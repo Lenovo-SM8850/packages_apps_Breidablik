@@ -179,7 +179,8 @@ constructor(
                 }
             ITEM_TYPE_FOLDER ->
                 (info as FolderInfo).let { folderInfo ->
-                    putFolder(folderInfo.title?.toString() ?: "").also { folderBuilder ->
+                    putFolder(folderInfo.title?.toString() ?: "", folderInfo.sourceId).also {
+                        folderBuilder ->
                         folderInfo.getContents().forEach { folderContent ->
                             folderBuilder.addItem(context, folderContent)
                         }

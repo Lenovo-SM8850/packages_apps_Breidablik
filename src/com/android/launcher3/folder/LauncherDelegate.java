@@ -73,7 +73,7 @@ public class LauncherDelegate {
             public void run() {
                 int itemCount = folder.getItemCount();
                 FolderInfo info = folder.mInfo;
-                if (itemCount <= 1) {
+                if (folder.hasTooFewItems(itemCount)) {
                     View newIcon = null;
                     ItemInfo finalItem = null;
 

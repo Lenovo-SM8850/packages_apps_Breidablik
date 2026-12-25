@@ -124,6 +124,7 @@ import com.android.launcher3.dragndrop.SystemDragParams;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.folder.FolderPreviewLayout;
+import com.android.launcher3.folder.LinkedFolderActions;
 import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.graphics.DragPreviewProvider;
 import com.android.launcher3.homeedit.HomeEditController;
@@ -4047,6 +4048,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // Read by the inflation of a folder.
             copy.container = container;
             d.dragInfo = copy;
+        } else {
+            d.dragInfo = LinkedFolderActions.draggedItem(d);
         }
 
         Optional<SystemDragItemInfo.UriListPayload> systemDragUriListPayload = Optional.empty();
@@ -4776,7 +4779,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (!(folderIcon.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return null;
         if (!(folderIcon.getTag() instanceof FolderInfo folderInfo)) return null;
         if (folderInfo.container != CONTAINER_DESKTOP
-                || folderInfo.getContents().size() <= 1) return null;
+                || folderInfo.getContents().size()
+                        <= (folderInfo.getSourceId() == null ? 1 : 0)) return null;
 
         CellLayout cellLayout = getParentCellLayoutForView(folderIcon);
         if (cellLayout == null) return null;

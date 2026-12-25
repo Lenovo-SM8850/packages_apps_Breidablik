@@ -55,10 +55,13 @@ object DrawerFolderShortcuts {
             labelResId = R.string.drawer_folder_reset_name,
             category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
         ) { activityContext: ActivityContext, itemInfo: ItemInfo, _: View ->
-            if (itemInfo is DrawerFolderInfo) {
+            val folderId =
+                if (itemInfo is DrawerFolderInfo) itemInfo.folderId
+                else (itemInfo as? FolderInfo)?.sourceId
+            if (folderId != null) {
                 AbstractFloatingView.closeAllOpenViews(activityContext)
                 DrawerFolderStore.INSTANCE.get(activityContext.asContext()).rename(
-                    itemInfo.folderId,
+                    folderId,
                     null,
                     false,
                 ) { success ->
@@ -81,6 +84,14 @@ object DrawerFolderShortcuts {
             // An automatic folder would come back.
             remove.takeUnless { info.isAutomatic },
         )
+
+    /** The entry that takes back the name of the source of [info], or null without such a name. */
+    fun getResetNameData(info: ItemInfo): PopupData? =
+        resetName.takeIf {
+            info is FolderInfo &&
+                info.sourceId != null &&
+                info.hasOption(FolderInfo.FLAG_MANUAL_FOLDER_NAME)
+        }
 
     private fun removeFolder(launcher: Launcher, info: DrawerFolderInfo) {
         AbstractFloatingView.closeAllOpenViews(launcher)
