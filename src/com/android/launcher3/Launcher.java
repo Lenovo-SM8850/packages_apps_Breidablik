@@ -272,7 +272,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -414,7 +416,28 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     private @Nullable SafeCloseable mNaturalScrollingChangedSafeCloseable;
 
+    // Settings that views only read when they are created. A listener gets every key of the file.
+    private static final Set<String> RECREATE_KEYS = Stream.of(
+            SMARTSPACER_ENABLED,
+            SHOW_AT_A_GLANCE,
+            SHOW_SEARCH_BAR,
+            LauncherPrefs.ALL_APPS_DARK_TEXT,
+            LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_DARK,
+            LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED,
+            LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT,
+            LauncherPrefs.APP_DRAWER_STYLE,
+            LauncherPrefs.AUTO_HIDE_DOTS,
+            LauncherPrefs.BLUR_DEPTH,
+            LauncherPrefs.DRAWER_LIST,
+            LauncherPrefs.RECENTS_MEMINFO,
+            LauncherPrefs.RECENTS_OPACITY,
+            LauncherPrefs.SHOW_STATUS_BAR
+    ).map(Item::getSharedPrefKey).collect(Collectors.toUnmodifiableSet());
+
     private final LauncherPrefChangeListener mLayoutPreferenceChangedListener = key -> {
+        if (!RECREATE_KEYS.contains(key)) {
+            return;
+        }
         if (SHOW_AT_A_GLANCE.getSharedPrefKey().equals(key)
                 && Utilities.firstPagePinnedItemEnabled(this)) {
             mModel.reloadIfActive("At a Glance enabled");
