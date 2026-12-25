@@ -640,15 +640,6 @@ public abstract class RecentsView<
                 }
                 updateOverlapState();
                 resetTaskVisuals();
-                int count = getChildCount();
-                for (int i = 0; i < count; i++) {
-                    View child = getChildAt(i);
-                    if (child instanceof TaskView taskView) {
-                        taskView.setCurveScale(1f);
-                        taskView.setTranslationZ(0f);
-                        taskView.setRotationY(0f);
-                    }
-                }
                 requestLayout();
             };
 
@@ -1237,6 +1228,7 @@ public abstract class RecentsView<
 
     public void updateOverlapState() {
         DeviceProfile dp = mContainer.getDeviceProfile();
+        String previousStyle = mRecentsStyle;
         if (dp.getDeviceProperties().isLargeScreen()) {
             // Small grid is a grid: it takes none of the carousel effects.
             mRecentsStyle = dp.getOverviewProfile().getShowTasksAsGrid()
@@ -1245,14 +1237,36 @@ public abstract class RecentsView<
             mRecentsStyle = LauncherPrefs.RECENTS_STYLE.get(getContext());
         }
         mEnableOverlap = isCustomRecentsStyleActive();
+        if (!previousStyle.equals(mRecentsStyle)) {
+            resetScrollStyle();
+        }
+    }
+
+    /** Clears what the previous style left on the cards, without touching the live tile. */
+    private void resetScrollStyle() {
+        // They are not children while there are no tasks.
+        setOverviewCardScale(mClearAllButton, 1f);
+        if (mAddDesktopButton != null) setOverviewCardScale(mAddDesktopButton, 1f);
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            setOverviewCardScale(child, 1f);
+            if (child instanceof TaskView taskView) {
+                taskView.setTranslationZ(0f);
+                taskView.setRotationY(0f);
+                taskView.setColorTint(0f, 0);
+            }
+        }
     }
 
     public boolean isCustomRecentsStyleActive() {
         return !"default".equals(mRecentsStyle) && !"row".equals(mRecentsStyle);
     }
 
+    /** Whether a large screen shows its cards in one row, with or without a style effect. */
     public boolean isLargeScreenRow() {
-        return "row".equals(mContainer.getDeviceProfile().getOverviewProfile().getLargeStyle());
+        DeviceProfile dp = mContainer.getDeviceProfile();
+        return dp.getDeviceProperties().isLargeScreen()
+                && !dp.getOverviewProfile().getShowTasksAsGrid();
     }
 
     @Override
@@ -1540,8 +1554,7 @@ public abstract class RecentsView<
     }
 
     public boolean isTaskViewVisible(TaskView tv) {
-        if (isStackRecentsStyleActive() && !showAsGrid()
-                && !mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen()) {
+        if (isStackRecentsStyleActive() && !showAsGrid()) {
             return isStackTaskWithinBounds(tv);
         }
         if (showAsGrid()) {
@@ -6180,9 +6193,18 @@ public abstract class RecentsView<
     }
 
     private boolean isScrollScaleEnabled() {
-        return isPageScrollsInitialized() && !showAsGrid()
-                && !mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen()
-                && !"default".equals(mRecentsStyle);
+        return isPageScrollsInitialized() && !showAsGrid() && mEnableOverlap;
+    }
+
+    /** Starts the launch of a card that is not running from where the style has drawn it. */
+    public void applyScrollStyle(TaskView taskView, TaskViewSimulator simulator) {
+        if (!isScrollScaleEnabled() || taskView.isRunningTask()) {
+            return;
+        }
+        simulator.scrollScale.value = getPagedOrientationHandler().getPrimaryValue(
+                taskView.getScaleX(), taskView.getScaleY());
+        simulator.taskPrimaryTranslation.value = getPagedOrientationHandler().getPrimaryValue(
+                taskView.getTranslationX(), taskView.getTranslationY());
     }
 
     /** Returns the scroll position that scroll scale should be measured against. */
@@ -6455,13 +6477,14 @@ public abstract class RecentsView<
     private void applyIOSStyle(TaskView taskView, View child, float dist, float absDist,
             float childSize, float baseScale, float overlapFactor) {
         float currentTrans = taskView.getPrimaryTaskOffsetTranslationProperty().get(taskView);
-        if (dist < 0) {
+        int side = getStackSide();
+        if (dist * side < 0) {
             float stapleDistance = childSize * 0.1f;
             if (absDist > stapleDistance) {
                 float excess = absDist - stapleDistance;
                 float pullBack = stackPull(excess, childSize * IOS_STACK_SQUISH);
                 taskView.getPrimaryTaskOffsetTranslationProperty().set(taskView,
-                        currentTrans + pullBack * overlapFactor);
+                        currentTrans + side * pullBack * overlapFactor);
 
                 float zOffset = -(excess / childSize) * 24f * overlapFactor;
                 if (child.getTranslationZ() != zOffset) {
@@ -6486,11 +6509,12 @@ public abstract class RecentsView<
     private void applyOxygenStyle(TaskView taskView, View child, float dist, float absDist,
             float childSize, float baseScale, float overlapFactor) {
         float currentTrans = taskView.getPrimaryTaskOffsetTranslationProperty().get(taskView);
-        if (dist < 0 && absDist > 0f) {
+        int side = getStackSide();
+        if (dist * side < 0) {
             float excess = absDist;
             float pullBack = getOxygenVisualPullBack(absDist, childSize);
             taskView.getPrimaryTaskOffsetTranslationProperty().set(taskView,
-                    currentTrans + pullBack * overlapFactor);
+                    currentTrans + side * pullBack * overlapFactor);
 
             float zOffset = -(excess / childSize) * 12f * overlapFactor;
             if (child.getTranslationZ() != zOffset) {
@@ -6597,6 +6621,11 @@ public abstract class RecentsView<
         return reflowTarget + targetStackOffset - currentStackOffset;
     }
 
+    /** Returns 1 if older tasks, which stack up, come before newer ones, and -1 if after. */
+    private int getStackSide() {
+        return mIsRtl ? 1 : -1;
+    }
+
     private float getStackStyleOverlapFactor() {
         if (!mEnableOverlap || mFullscreenProgress >= STACK_STYLE_FULLSCREEN_PROGRESS) {
             return 0f;
@@ -6620,18 +6649,18 @@ public abstract class RecentsView<
         }
         if ("ios".equals(mRecentsStyle)) {
             float stapleDistance = childSize * 0.1f;
-            if (dist >= 0 || absDist <= stapleDistance) {
+            if (dist * getStackSide() >= 0 || absDist <= stapleDistance) {
                 return 0f;
             }
             float excess = absDist - stapleDistance;
             float pullBack = stackPull(excess, childSize * IOS_STACK_SQUISH);
-            return pullBack * overlapFactor;
+            return getStackSide() * pullBack * overlapFactor;
         }
         if ("oxygen".equals(mRecentsStyle)) {
-            if (dist >= 0 || absDist <= 0f) {
+            if (dist * getStackSide() >= 0) {
                 return 0f;
             }
-            return getOxygenVisualPullBack(absDist, childSize) * overlapFactor;
+            return getStackSide() * getOxygenVisualPullBack(absDist, childSize) * overlapFactor;
         }
         return 0f;
     }

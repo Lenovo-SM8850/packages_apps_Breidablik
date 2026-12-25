@@ -173,11 +173,19 @@
         <item>@string/recents_layout_grid</item>
         <item>@string/recents_layout_small_grid</item>
         <item>@string/recents_layout_row</item>
+        <item>@string/recents_style_stock</item>
+        <item>@string/recents_layout_stack</item>
+        <item>@string/recents_layout_side_stack</item>
+        <item>@string/recents_layout_overlap</item>
     </string-array>
 
     <string-array name="recents_styles_large_values" translatable="false">
         <item>default</item>
         <item>small_grid</item>
         <item>row</item>
+        <item>stock</item>
+        <item>staple</item>
+        <item>ios</item>
+        <item>oxygen</item>
     </string-array>
 </resources>

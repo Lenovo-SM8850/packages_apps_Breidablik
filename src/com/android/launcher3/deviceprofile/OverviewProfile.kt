@@ -39,8 +39,13 @@ data class OverviewProfile(
         get() = if (largeStyle == "small_grid") 0.75f else 1f
 
     companion object Factory {
+        private val GRID_STYLES = setOf("default", "small_grid")
+        private val ROW_STYLES = setOf("row", "stock", "staple", "ios", "oxygen")
+
         fun resolveLargeStyle(isLargeScreen: Boolean, storedLargeStyle: String): String =
-            if (isLargeScreen && (storedLargeStyle == "row" || storedLargeStyle == "small_grid")) {
+            if (
+                isLargeScreen && (storedLargeStyle in GRID_STYLES || storedLargeStyle in ROW_STYLES)
+            ) {
                 storedLargeStyle
             } else {
                 "default"
@@ -57,7 +62,7 @@ data class OverviewProfile(
             val taskMarginPx = res.getDimensionPixelSize(R.dimen.overview_task_margin)
             return OverviewProfile(
                 largeStyle = largeStyle,
-                showTasksAsGrid = isLargeScreen && largeStyle != "row",
+                showTasksAsGrid = isLargeScreen && largeStyle in GRID_STYLES,
                 taskMarginPx = taskMarginPx,
                 taskIconSizePx = taskIconSizePx,
                 taskIconDrawableSizePx =

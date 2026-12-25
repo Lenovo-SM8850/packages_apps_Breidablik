@@ -20,7 +20,10 @@ public class RecentsLayoutTest {
         assertEquals("default", OverviewProfile.Factory.resolveLargeStyle(true, "unknown"));
         assertEquals("default", OverviewProfile.Factory.resolveLargeStyle(false, "row"));
         assertEquals("default", OverviewProfile.Factory.resolveLargeStyle(true, "default"));
-        assertEquals("row", OverviewProfile.Factory.resolveLargeStyle(true, "row"));
+        for (String style : new String[]{
+                "small_grid", "row", "stock", "staple", "ios", "oxygen"}) {
+            assertEquals(style, OverviewProfile.Factory.resolveLargeStyle(true, style));
+        }
     }
 
     @Test

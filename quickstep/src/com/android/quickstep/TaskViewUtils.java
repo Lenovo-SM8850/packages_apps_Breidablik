@@ -914,6 +914,7 @@ public final class TaskViewUtils {
             // handles (for example split-screen); applying the launching TaskView scale to every
             // simulator can start another target with the wrong transform.
             tvsLocal.scrollScale.value = recentsView.getScrollScale(handle);
+            recentsView.applyScrollStyle(taskView, tvsLocal);
             tvsLocal.recentsViewScroll.value = scrollOffset;
             tvsLocal.taskSecondaryTranslation.value = gridTranslationY;
 
