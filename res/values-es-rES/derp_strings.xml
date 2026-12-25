@@ -159,15 +159,8 @@
     <string name="teardrop_shape_title">Gota</string>
     <string name="vessel_shape_title">Vasija</string>
     <string name="rounded_hexagon_shape_title">Hexágono redondeado</string>
-    <string name="others_category_label">Otros</string>
     <string name="system_apps_category_label">Aplicaciones del sistema</string>
     <string name="google_apps_category_label">Aplicaciones de Google</string>
-    <string name="productivity_category_label">Productividad</string>
-    <string name="news_category_label">Noticias</string>
-    <string name="social_category_label">Redes sociales</string>
-    <string name="audio_category_label">Audio</string>
-    <string name="video_category_label">Vídeo</string>
-    <string name="image_category_label">Imagen</string>
     <string name="category_art_and_design">Arte y diseño</string>
     <string name="category_auto_and_vehicles">Motor y vehículos</string>
     <string name="category_beauty">Belleza</string>

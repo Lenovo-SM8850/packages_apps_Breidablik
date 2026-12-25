@@ -16,10 +16,14 @@
 package com.android.launcher3.flowerpot
 
 import android.content.Context
-import com.android.launcher3.R
+import android.content.pm.LauncherApps
+import android.os.Process
+import android.os.UserHandle
 import com.android.launcher3.flowerpot.parser.FlowerpotReader
+import com.android.launcher3.flowerpot.rules.CategoryRules
 import com.android.launcher3.flowerpot.rules.Rules
-import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.android.launcher3.util.PackageUserKey
 import java.io.InputStream
 import java.util.Locale
 
@@ -48,25 +52,13 @@ class Flowerpot(
     private var loaded = false
     val rules: MutableSet<Rules> = mutableSetOf()
     val size get() = rules.size
-    lateinit var apps: FlowerpotApps
 
     @Synchronized
     fun ensureLoaded() {
         if (!loaded) {
-            load()
+            loader(this)
             loaded = true
         }
-    }
-
-    private fun load() {
-        loader(this)
-        apps = FlowerpotApps(context, this)
-    }
-
-    fun categorizeApps(appList: List<AppInfo?>?): Map<String, List<AppInfo>> {
-        ensureLoaded()
-        apps.updateAppList(appList)
-        return apps.categorizedApps.toSortedMap()
     }
 
     private fun loadFromInputStream(inputStream: InputStream) {
@@ -106,7 +98,7 @@ class Flowerpot(
         const val AZALEA = 1
     }
 
-    /** Loads all pots from assets and categorizes apps across them. */
+    /** Loads all pots from assets. */
     class Manager private constructor(private val context: Context) {
 
         private val pots = mutableMapOf<String, Flowerpot>()
@@ -129,41 +121,22 @@ class Flowerpot(
 
         fun getAllPots() = pots.values
 
-        /** The language independent name of the category shown as [displayName]. */
-        fun nameOf(displayName: String): String? =
-            pots.values.firstOrNull { it.displayName == displayName }?.name
-
-        /** The first category whose rules take [packageName], as [categorizeApps] would. */
-        fun categoryOf(packageName: String): String? =
-            pots.values.firstOrNull { it.ensureLoaded(); it.apps.matches(packageName) }
-                ?.displayName
-
-        fun categorizeApps(appList: List<AppInfo?>?): Map<String, List<AppInfo>> {
-            val categorizedApps = mutableMapOf<String, MutableList<AppInfo>>()
-            val categorizedAppKeys = mutableSetOf<String>()
-            val validAppList = appList?.filterNotNull() ?: emptyList()
-
-            pots.values.forEach { pot ->
-                pot.categorizeApps(appList).forEach { (category, apps) ->
-                    apps.forEach { app ->
-                        val key = flowerpotComponentKey(app)
-                        if (key !in categorizedAppKeys) {
-                            categorizedApps.getOrPut(category) { mutableListOf() }.add(app)
-                            categorizedAppKeys.add(key)
-                        }
-                    }
-                }
-            }
-
-            validAppList.filter { flowerpotComponentKey(it) !in categorizedAppKeys }
-                .takeIf { it.isNotEmpty() }
-                ?.let {
-                    categorizedApps[context.getString(R.string.others_category_label)] =
-                        it.toMutableList()
-                }
-
-            return categorizedApps.toSortedMap()
+        /** The categories of the installed apps. The first use loads all pots. */
+        val apps by lazy {
+            FlowerpotApps(
+                CategoryRules(pots.values),
+                context.getSystemService(LauncherApps::class.java)!!,
+                context.packageManager,
+                MODEL_EXECUTOR.handler,
+            )
         }
+
+        /** The name of the category of [packageName] as far as it is known now, or null. */
+        fun categoryOf(
+            packageName: String,
+            user: UserHandle = Process.myUserHandle(),
+        ): String? =
+            apps.categoryOf(PackageUserKey(packageName, user))?.let { pots[it]?.displayName }
 
         companion object {
             @Volatile
@@ -177,7 +150,3 @@ class Flowerpot(
         }
     }
 }
-
-/** Stable key used to de-dupe an app across overlapping Flowerpot categories. */
-private fun flowerpotComponentKey(app: AppInfo): String =
-    "${app.targetComponent?.flattenToString() ?: app.targetPackage}#${app.user}"

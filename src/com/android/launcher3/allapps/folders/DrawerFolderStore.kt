@@ -139,6 +139,10 @@ constructor(
                 val manager = loadCategories()
                 manager.getAllPots().forEach { it.ensureLoaded() }
                 categories = manager
+                categorySource.addListener {
+                    main.execute { listeners.toList().forEach { it.run() } }
+                }
+                categorySource.prepare()
             }
         }
         load(afterRestore)
@@ -281,8 +285,11 @@ constructor(
 
     private fun automaticName(apps: List<FolderApp>): String {
         val manager = categories ?: return context.getString(R.string.default_new_folder_name)
+        val lookup = users()
         return apps
-            .mapNotNull { manager.categoryOf(it.component.packageName) }
+            .mapNotNull { app ->
+                lookup.key(app)?.let { manager.categoryOf(app.component.packageName, it.user) }
+            }
             .groupingBy { it }
             .eachCount()
             .maxByOrNull { it.value }

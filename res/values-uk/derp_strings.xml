@@ -18,7 +18,6 @@
     <string name="allow_wallpaper_zooming_summary">Збільшення або зменшення масштабу шпалер під час використання панелі програм або нещодавніх програм</string>
     <string name="app_drawer_category_summary">Налаштувати панель програм</string>
     <string name="app_drawer_category_title">Панель програм</string>
-    <string name="audio_category_label">Аудіо</string>
     <!-- Auto-hide page indicator dots -->
     <string name="auto_hide_dots">Автоматичне приховування індикатора сторінки</string>
     <string name="auto_hide_dots_summary">Автоматично приховує індикатор сторінки (крапочки)</string>
@@ -102,7 +101,6 @@
     <string name="icons_category_title">Іконки</string>
     <!-- Icon size -->
     <string name="icon_size_title">Розмір іконок</string>
-    <string name="image_category_label">Зображення</string>
     <string name="interface_category_title">Інтерфейс</string>
     <string name="label_ai_mode">Режим ШІ</string>
     <string name="label_lens">Google Об\'єктив</string>
@@ -117,9 +115,7 @@
     <string name="msg_minus_one_on_left">Коли ви свайпаєте вправо з головного екрана</string>
     <!-- Settings message explaining when the -1 screen is available on an RTL device. [CHAR LIMIT=100] -->
     <string name="msg_minus_one_on_right">Коли ви свайпаєте вліво з головного екрана</string>
-    <string name="news_category_label">Новини</string>
     <!-- App drawer categories -->
-    <string name="others_category_label">Інші</string>
     <!-- Pause apps shortcut -->
     <string name="pause">Пауза</string>
     <string name="pause_apps_dialog_message">Сповіщення для %1$s будуть призупинені</string>
@@ -165,7 +161,6 @@
     <string name="pref_themed_icons_summary">Слідувати тематичним іконкам, що використовуються на головному екрані</string>
     <!-- All apps themed icons -->
     <string name="pref_themed_icons_title">Іконки з темою</string>
-    <string name="productivity_category_label">Продуктивність</string>
     <string name="qsb_outer_opacity_summary">Налаштувати непрозорість зовнішньої форми рядка пошуку</string>
     <string name="qsb_outer_opacity_title">Зовнішня непрозорість рядка пошуку</string>
     <!-- QuickSpace: QuickEvent: Ambient Play -->
@@ -350,7 +345,6 @@
     <string name="show_top_shadow_title">Показувати тінь зверху</string>
     <string name="single_page_center_summary">Розташувати шпалери по центру, якщо використовується лише одна сторінка</string>
     <string name="single_page_center_title">Центрування при одній сторінці</string>
-    <string name="social_category_label">Соцмережі</string>
     <string name="suggestion_pref_screen_desc">Пропозиції для панелі програм та головного екрана</string>
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">Пропозиції</string>
@@ -361,7 +355,6 @@
     <string name="themed_icons_disabled_summary">Тематичні значки вимкнено в розділі \"Шпалери та стиль\"</string>
     <!-- Settings title to show Google Now at -1 screen on launcher. [CHAR LIMIT=50] -->
     <!-- Trust apps -->
-    <string name="video_category_label">Відео</string>
     <string-array name="welcome_message_variants">
         <item>Дякуємо, що обрали DerpFest</item>
         <item>Найкраща прошивка за всю історію</item>

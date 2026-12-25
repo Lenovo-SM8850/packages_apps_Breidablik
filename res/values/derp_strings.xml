@@ -314,15 +314,8 @@
     <string name="complex_clover_shape_title">Complex clover</string>
 
     <!-- App drawer categories -->
-    <string name="others_category_label">Others</string>
     <string name="system_apps_category_label">System Apps</string>
     <string name="google_apps_category_label">Google Apps</string>
-    <string name="productivity_category_label">Productivity</string>
-    <string name="news_category_label">News</string>
-    <string name="social_category_label">Social</string>
-    <string name="audio_category_label">Audio</string>
-    <string name="video_category_label">Video</string>
-    <string name="image_category_label">Image</string>
     <string name="category_art_and_design">Art &amp; design</string>
     <string name="category_auto_and_vehicles">Auto &amp; vehicles</string>
     <string name="category_beauty">Beauty</string>

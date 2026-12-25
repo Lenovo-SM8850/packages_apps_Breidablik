@@ -1362,7 +1362,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         String best = null;
         for (WorkspaceItemInfo item : info.getAppContents()) {
             String pkg = item.getTargetPackage();
-            String category = pkg == null ? null : pots.categoryOf(pkg);
+            String category = pkg == null ? null : pots.categoryOf(pkg, item.user);
             if (category == null) continue;
             int count = counts.merge(category, 1, Integer::sum);
             if (best == null || count > counts.get(best)) best = category;

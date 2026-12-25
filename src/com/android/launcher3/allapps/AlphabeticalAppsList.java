@@ -51,7 +51,6 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
-import com.android.launcher3.util.AppsListUtils;
 import com.android.launcher3.util.LabelComparator;
 import com.android.launcher3.views.ActivityContext;
 
@@ -278,8 +277,6 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         if (waitForOpenFolder()) {
             return;
         }
-        // Recategorize from the current installed set (Flowerpot refreshes intent matches).
-        AppsListUtils.clearPackageInfoCache();
         // Sort the list of apps
         mApps.clear();
         mPrivateApps.clear();
