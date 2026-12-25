@@ -56,6 +56,8 @@
     <!-- Overview scrolling scale animation -->
     <dimen name="overview_scroll_scale">0.9</dimen>
 
+    <dimen name="drawer_folder_chooser_max_height">320dp</dimen>
+
     <!-- Home screen grid dialog -->
     <dimen name="grid_size_preview_height">160dp</dimen>
     <dimen name="grid_size_preview_page_radius">12dp</dimen>

@@ -166,6 +166,12 @@ constructor(
             users().app(ComponentKey(component, app.user)) != null
     }
 
+    /** The folders that [app] can be moved to: those of its kind that show one of [apps] now. */
+    fun foldersFor(app: ComponentKey, apps: List<AppInfo>): List<DrawerFolder> {
+        val work = users().app(app)?.type == UserType.WORK
+        return resolve(apps).folders.map { it.folder }.filter { it.work == work }
+    }
+
     private fun automaticName(apps: List<FolderApp>): String {
         val manager = categories ?: return context.getString(R.string.default_new_folder_name)
         return apps

@@ -27,6 +27,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.annotation.CallSuper
 import androidx.annotation.LayoutRes
+import androidx.core.view.children
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.DragSource
 import com.android.launcher3.Flags
@@ -174,6 +175,13 @@ private constructor(
 
         if (deepShortcutCount > 0) {
             addAllShortcuts(deepShortcutCount, systemShortcuts)
+        } else if (
+            shortcutHeight * systemShortcuts.size >
+                mActivityContext.deviceProfile.deviceProperties.availableHeightPx
+        ) {
+            collapseEligibleSystemShortcutsIfOverThreshold(systemShortcuts)
+            // The icon row takes the width of the rows, which can be too narrow for its icons.
+            widgetContainer?.children?.forEach { it.layoutParams.width = containerWidth }
         } else if (systemShortcuts.isNotEmpty()) {
             addSystemShortcuts(
                 systemShortcuts,

@@ -68,18 +68,23 @@ object DrawerFolderShortcuts {
                 if (!success || undo == null) {
                     Log.w(TAG, "Failed to remove a folder of the app list")
                 } else {
-                    Snackbar.show(
-                        launcher,
-                        R.string.drawer_folder_removed,
-                        R.string.undo,
-                        /* onDismissed= */ {},
-                        /* onActionClicked= */ {
-                            store.restore(undo) { restored ->
-                                if (!restored) Log.w(TAG, "Failed to restore a removed folder")
-                            }
-                        },
-                    )
+                    showRemoved(launcher, store, undo)
                 }
             }
+    }
+
+    /** Tells that a folder is gone, and offers to bring it back. */
+    internal fun showRemoved(context: ActivityContext, store: DrawerFolderStore, removed: Removed) {
+        Snackbar.show(
+            context,
+            context.asContext().getText(R.string.drawer_folder_removed),
+            R.string.undo,
+            /* onDismissed= */ {},
+            /* onActionClicked= */ {
+                store.restore(removed) { restored ->
+                    if (!restored) Log.w(TAG, "Failed to restore a removed folder")
+                }
+            },
+        )
     }
 }
