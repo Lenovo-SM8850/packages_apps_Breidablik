@@ -412,6 +412,9 @@
     <string name="folder_color_default">Default</string>
 
     <!-- Selecting several home screen items -->
+    <string name="select_items">Select items</string>
+    <string name="move_here">Move here</string>
+    <string name="create_folder">Create folder</string>
     <string name="page_full">Not enough space on this page</string>
 
     <!-- App list search results -->
@@ -445,6 +448,10 @@
     <string name="page_remove_message">{count, plural, =1{# item will be removed from the home screen. Apps stay installed.} other{# items will be removed from the home screen. Apps stay installed.}}</string>
     <string name="page_removed">Page removed</string>
     <string name="page_layout_locked">Layout is locked</string>
+    <string name="home_edit_wallpaper">Wallpaper</string>
+    <string name="home_edit_settings">Settings</string>
+    <string name="home_edit_more">More</string>
+    <string name="home_edit_done">Done</string>
     <string name="left_page_switch">Show %1$s page</string>
 
     <!-- App drawer folders -->

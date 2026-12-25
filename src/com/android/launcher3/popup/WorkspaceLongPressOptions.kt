@@ -21,6 +21,7 @@ import android.content.Intent
 import android.text.TextUtils
 import android.view.View
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.Flags
 import com.android.launcher3.Launcher
@@ -28,7 +29,6 @@ import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherState
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
-import com.android.launcher3.config.FeatureFlags
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUpdate.Extras.Companion.builder
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.IGNORE
@@ -71,18 +71,6 @@ object WorkspaceLongPressOptions {
                     LAUNCHER_WIDGETSTRAY_BUTTON_TAP_OR_LONGPRESS,
                 ) { ac, _, _ ->
                     openWidgetPicker(ac.asContext())
-                }
-            )
-        }
-        if (FeatureFlags.MULTI_SELECT_EDIT_MODE.get()) {
-            add(
-                PopupData(
-                    R.drawable.enter_home_gardening_icon,
-                    R.string.edit_home_screen,
-                    SYSTEM_SHORTCUT,
-                    LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS,
-                ) { ac, _, _ ->
-                    (ac as? Launcher)?.stateManager?.goToState(LauncherState.EDIT_MODE)
                 }
             )
         }
@@ -167,6 +155,30 @@ object WorkspaceLongPressOptions {
                 }
             )
         }
+    }
+
+    /** The entries of the row in the small view of the home pages. */
+    data class RowOptions(
+        val row: List<PopupData>,
+        /** The entries that depend on a flag, for the popup behind "More". */
+        val more: List<PopupData>,
+    )
+
+    fun getForRow(ctx: Context): RowOptions = toRow(getAll(ctx))
+
+    @VisibleForTesting
+    fun toRow(all: List<PopupData>): RowOptions {
+        fun find(label: Int) = all.find { it.labelResId == label }
+        val row =
+            listOfNotNull(
+                find(R.string.styles_wallpaper_button_text),
+                find(R.string.widget_button_text),
+                find(R.string.settings_button_text),
+            )
+        return RowOptions(
+            row,
+            all.filter { it !in row && it.labelResId != R.string.all_apps_button_label },
+        )
     }
 
     @JvmStatic

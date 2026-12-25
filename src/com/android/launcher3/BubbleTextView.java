@@ -93,6 +93,7 @@ import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.graphics.AutomatedIconDelegate;
 import com.android.launcher3.graphics.PreloadIconDelegate;
 import com.android.launcher3.graphics.ThemeManager;
+import com.android.launcher3.homeedit.SelectionMark;
 import com.android.launcher3.icons.BitmapInfo.DrawableCreationFlags;
 import com.android.launcher3.icons.DotRenderer;
 import com.android.launcher3.icons.DotRenderer.IconShapeInfo;
@@ -135,7 +136,7 @@ import java.util.Locale;
  */
 public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         FloatingIconViewCompanion, DraggableView, Reorderable, Poppable, IconViewController,
-        CustomTouchDelegate, FreeIconTransformHost {
+        CustomTouchDelegate, FreeIconTransformHost, SelectionMark.Host {
 
     public static final String TAG = "BubbleTextView";
 
@@ -217,6 +218,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private Animator mDotScaleAnim;
     private boolean mForceHideDot;
     private boolean mIsShowingMinimalPopup;
+    @Nullable
+    private SelectionMark mSelectionMark;
 
     // These fields, related to showing running apps, are only used for Taskbar.
     private final int mRunningAppIndicatorHeight;
@@ -471,6 +474,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         mForceHideDot = false;
         setBackground(null);
         configureMinimalPopup(false);
+        if (mSelectionMark != null) WorkspaceSelectionActions.unbind(this);
 
         mLineIndicatorColor = Color.TRANSPARENT;
         mLineIndicatorWidth = 0;
@@ -509,7 +513,10 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     @Override
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {
-        if (delegate instanceof BaseAccessibilityDelegate) {
+        if (delegate instanceof BaseAccessibilityDelegate
+                || delegate instanceof WorkspaceSelectionActions.SelectionDelegate
+                || getAccessibilityDelegate()
+                        instanceof WorkspaceSelectionActions.SelectionDelegate) {
             super.setAccessibilityDelegate(delegate);
         } else {
             // NO-OP
@@ -956,6 +963,32 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         super.onDraw(canvas);
         drawDotIfNecessary(canvas);
         drawRunningAppIndicatorIfNecessary(canvas);
+        drawSelectionMarkIfNecessary(canvas);
+    }
+
+    @Nullable
+    @Override
+    public SelectionMark getSelectionMark() {
+        return mSelectionMark;
+    }
+
+    @Override
+    public void setSelectionMark(@Nullable SelectionMark mark) {
+        if (mSelectionMark == mark) return;
+        mSelectionMark = mark;
+        invalidate();
+    }
+
+    protected void drawSelectionMarkIfNecessary(Canvas canvas) {
+        if (mSelectionMark == null || !mIsIconVisible) return;
+        Rect bounds = mSelectionMark.getIconBounds();
+        getIconBounds(bounds);
+        Utilities.scaleRectAboutCenter(bounds, ICON_VISIBLE_AREA_FACTOR);
+        final int scrollX = getScrollX();
+        final int scrollY = getScrollY();
+        canvas.translate(scrollX, scrollY);
+        mSelectionMark.draw(canvas);
+        canvas.translate(-scrollX, -scrollY);
     }
 
     protected void drawSelectedBackgroundIfNecessary(Canvas canvas) {

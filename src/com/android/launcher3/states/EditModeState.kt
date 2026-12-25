@@ -34,7 +34,8 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
     }
 
     override fun getTransitionDuration(context: ActivityContext, isToState: Boolean) =
-        if (context is Launcher && context.homeEditController.isActive) 300 else 150
+        if (context !is Launcher || !context.homeEditController.isActive) 150
+        else if (isToState) 350 else 300
 
     override fun getTitle() = R.string.edit_home_screen
 

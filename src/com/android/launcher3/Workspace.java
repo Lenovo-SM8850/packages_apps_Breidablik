@@ -1407,7 +1407,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     // extend outside our local bounds. The three-argument View method is hidden in the SDK.
     public boolean pointInView(float x, float y, float slop) {
         return (x >= -slop && y >= -slop && x < getWidth() + slop && y < getHeight() + slop)
-                || (mLauncher.getHomeEditController().getMode() == HomeEditController.Mode.PAGES
+                || (mLauncher.getHomeEditController().isActive()
                         && getHomeEditPageAt(x, y) != INVALID_PAGE);
     }
 
@@ -1464,22 +1464,42 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN
                 && mLauncher.getHomeEditController().isActive()
                 && mLauncher.getWorkspaceSelection().isSelecting()) {
-            // Hit-test the actual views in draw order, including overlapping free-layout items.
-            ShortcutAndWidgetContainer items = ((CellLayout) v).getShortcutsAndWidgets();
-            int x = (int) event.getX() - items.getLeft();
-            int y = (int) event.getY() - items.getTop();
-            for (int i = items.getChildCount() - 1; i >= 0; i--) {
-                View child = items.getChildAt(i);
-                if (child.getVisibility() != VISIBLE) continue;
-                child.getHitRect(mTempRect);
-                if (mTempRect.contains(x, y)) {
-                    return child instanceof LauncherAppWidgetHostView
-                            || child == mFirstPagePinnedItem
-                            || child.getTag() instanceof LauncherAppWidgetInfo;
-                }
-            }
+            View child = getItemAt((CellLayout) v, event.getX(), event.getY());
+            return child instanceof LauncherAppWidgetHostView
+                    || (child != null && child == mFirstPagePinnedItem)
+                    || (child != null && child.getTag() instanceof LauncherAppWidgetInfo);
         }
         return false;
+    }
+
+    /** Hit-tests the actual views in draw order, including overlapping free-layout items. */
+    @Nullable
+    private View getItemAt(CellLayout page, float pageX, float pageY) {
+        ShortcutAndWidgetContainer items = page.getShortcutsAndWidgets();
+        int x = (int) pageX - items.getLeft();
+        int y = (int) pageY - items.getTop();
+        for (int i = items.getChildCount() - 1; i >= 0; i--) {
+            View child = items.getChildAt(i);
+            if (child.getVisibility() != VISIBLE) continue;
+            child.getHitRect(mTempRect);
+            if (mTempRect.contains(x, y)) return child;
+        }
+        return null;
+    }
+
+    /** Returns the item at a point of this view while the pages are small. */
+    @Nullable
+    public View getHomeEditItemAt(float x, float y) {
+        for (int i = 0; i < getPageCount(); i++) {
+            CellLayout page = (CellLayout) getPageAt(i);
+            if (page.getVisibility() != VISIBLE) continue;
+            float[] point = {x, y};
+            Utilities.mapCoordInSelfToDescendant(page, this, point);
+            if (Utilities.pointInView(page, point[0], point[1], 0)) {
+                return getItemAt(page, point[0], point[1]);
+            }
+        }
+        return null;
     }
 
     private boolean shouldConsumeTouch(View v) {
@@ -1786,6 +1806,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return getSidePageScroll(scroll) > getHomeEditPageDistance() / 2;
     }
 
+    /** Whether any part of the way to the side page is scrolled. */
+    public boolean isPartlyOnSidePage() {
+        return isPageScrollsInitialized() && getSidePageScroll() > 0;
+    }
+
     public boolean isOnSidePage() {
         return isPageScrollsInitialized() && getSidePageScroll() > getHomeEditPageDistance() / 2;
     }
@@ -1801,7 +1826,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     protected boolean canSwipePastEdge(boolean forward) {
         return mLoop != null ? mLoop.allows(forward)
-                : !forward && mLauncher.getHomeEditController().getHasSidePage();
+                : (!forward || mIsDownOnSidePage)
+                        && mLauncher.getHomeEditController().getHasSidePage();
     }
 
     @Override

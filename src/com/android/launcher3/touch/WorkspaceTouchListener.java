@@ -27,12 +27,12 @@ import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE;
-import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_WORKSPACE_LONGPRESS;
 
 import android.content.Context;
 import android.graphics.PointF;
 import android.graphics.Rect;
+import android.os.SystemClock;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
@@ -56,7 +56,8 @@ import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.TouchUtil;
 
 /**
- * Helper class to handle touch on empty space in workspace and show options popup on long press
+ * Helper class to handle touch on empty space in workspace and show the small view of the home
+ * pages on long press
  */
 public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListener
         implements OnTouchListener {
@@ -79,6 +80,8 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
     private final float mTouchSlop;
 
     private int mLongPressState = STATE_CANCELLED;
+    /** Whether the finger came down on pages that were still moving. */
+    private boolean mHoldsMovingPages;
 
     private final GestureDetector mGestureDetector;
     private final BoxSelectionHelper mBoxSelectionHelper;
@@ -100,7 +103,11 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
     @Override
     public boolean onTouch(View view, MotionEvent ev) {
-        if (mLauncher.getWorkspaceSelection().isActive()) {
+        // The long press that opened the small view must not go on to swipe its pages.
+        boolean endsLongPress = ev.getActionMasked() != ACTION_DOWN
+                && (mLongPressState == STATE_PENDING_PARENT_INFORM
+                || mLongPressState == STATE_COMPLETED);
+        if (mLauncher.getWorkspaceSelection().isActive() && !endsLongPress) {
             cancelLongPress();
             mGestureDetector.setOnDoubleTapListener(null);
             mGestureDetector.onTouchEvent(ev);
@@ -108,7 +115,10 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
             mWorkspace.onTouchEvent(ev);
             return true;
         }
-        if (ev.getActionMasked() == ACTION_DOWN) mGestureDetector.setOnDoubleTapListener(this);
+        if (ev.getActionMasked() == ACTION_DOWN) {
+            mGestureDetector.setOnDoubleTapListener(this);
+            mLauncher.getHomeEditController().cancelPendingEnter();
+        }
         // TODO(http://b/465503610): Unify touch delegation logic into CustomEventsTouchHandler
         if (mBoxSelectionHelper != null) {
             mBoxSelectionHelper.onTouchEvent(ev);
@@ -146,6 +156,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
             }
 
             mWorkspace.onTouchEvent(ev);
+            mHoldsMovingPages = mWorkspace.isHandlingTouch();
             // Return true to keep receiving touch events
             return true;
         }
@@ -170,7 +181,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
             result = true;
         } else if (mLongPressState == STATE_REQUESTED) {
             mWorkspace.onTouchEvent(ev);
-            if (mWorkspace.isHandlingTouch()) {
+            if (mWorkspace.isHandlingTouch() && !mHoldsMovingPages) {
                 cancelLongPress();
             } else if (action == ACTION_MOVE && PointF.length(
                     mTouchDownPoint.x - ev.getX(), mTouchDownPoint.y - ev.getY()) > mTouchSlop) {
@@ -223,6 +234,12 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
                 || mWorkspace.isPageInTransition()) {
             return false;
         }
+        View item = mWorkspace.getHomeEditItemAt(ev.getX(), ev.getY());
+        if (item != null && mWorkspace.isOnSidePage()) {
+            mWorkspace.snapToPage(0);
+            return true;
+        }
+        if (item != null && mLauncher.getWorkspaceSelection().toggle(item)) return true;
         int index = mWorkspace.getHomeEditPageAt(ev.getX(), ev.getY());
         if (index < 0) return false;
         if (Workspace.EXTRA_EMPTY_SCREEN_IDS.contains(mWorkspace.getScreenIdForPageIndex(index))) {
@@ -262,10 +279,17 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
                 mWorkspace.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
                         HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 mLauncher.getStatsLogManager().logger().log(LAUNCHER_WORKSPACE_LONGPRESS);
-                mLauncher.showDefaultOptions(mTouchDownPoint.x, mTouchDownPoint.y);
-                if (mLauncher.isSplitSelectionActive()) {
-                    mLauncher.dismissSplitSelection(LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED);
+                if (mWorkspace.isHandlingTouch()) {
+                    // The finger holds pages that were still moving. A finger that stays still
+                    // sends no event that would let go of them.
+                    long now = SystemClock.uptimeMillis();
+                    MotionEvent cancel = MotionEvent.obtain(now, now, ACTION_CANCEL,
+                            mTouchDownPoint.x, mTouchDownPoint.y, 0);
+                    mWorkspace.onTouchEvent(cancel);
+                    cancel.recycle();
+                    mLongPressState = STATE_COMPLETED;
                 }
+                mLauncher.showHomeEdit(mTouchDownPoint.x, mTouchDownPoint.y);
             } else {
                 cancelLongPress();
             }

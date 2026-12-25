@@ -85,6 +85,7 @@ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCH
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ONRESUME;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ONSTOP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SPLIT_SELECTION_EXIT_HOME;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPELEFT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPERIGHT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_WIDGET_RECONFIGURED;
@@ -207,6 +208,7 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.pm.PinRequestHelper;
 import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.popup.PopupController;
+import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
 import com.android.launcher3.statemanager.StateManager;
@@ -1630,6 +1632,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         if (isActionMain) {
             mFolderAppsRestore.clear();
+            mHomeEditController.cancelPendingEnter();
             if (!internalStateHandled) {
                 // In all these cases, only animate if we're already on home
                 int excludedViews = AbstractFloatingView.TYPE_LISTENER;
@@ -2680,16 +2683,43 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     /**
+     * Opens the small view of the home pages, or the default options popup if the home screen stays
+     * too busy for that, as while it is still loading.
+     */
+    public void showHomeEdit(float x, float y) {
+        if (isSplitSelectionActive()) {
+            dismissSplitSelection(LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED);
+        }
+        mHomeEditController.enterWhenReady(() -> showDefaultOptions(x, y));
+    }
+
+    /**
      * Shows the default options popup
      */
     public void showDefaultOptions(float x, float y) {
+        showOptions(x, y, WorkspaceLongPressOptions.getAll(this));
+    }
+
+    /**
+     * Shows the recent wallpapers below the given "Wallpaper & style" option.
+     *
+     * @return false if there is no such popup.
+     */
+    public boolean showWallpaperOptions(float x, float y, PopupData wallpaperOption) {
+        return false;
+    }
+
+    /**
+     * Shows a popup with the given options
+     */
+    public void showOptions(float x, float y, List<PopupData> options) {
         Rect pos = new Rect();
         pos.offsetTo((int) x, (int) y);
         pos.inset(-20, -20);
         PopupContainer.Companion.showForMenuItems(
                 this,
                 getRootView(),
-                WorkspaceLongPressOptions.getAll(this),
+                options,
                 pos
         );
     }

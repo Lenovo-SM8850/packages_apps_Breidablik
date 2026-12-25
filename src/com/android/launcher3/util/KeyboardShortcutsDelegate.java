@@ -166,12 +166,12 @@ public class KeyboardShortcutsDelegate {
                 // Close any open floating views.
                 mLauncher.closeOpenViews();
 
-                // Setting the touch point to (-1, -1) will show the options popup in the center of
-                // the screen.
+                // If the small view of the home pages cannot be opened, the touch point (-1, -1)
+                // will show the options popup in the center of the screen.
                 if (Utilities.isRunningInTestHarness()) {
                     Log.d(TestProtocol.PERMANENT_DIAG_TAG, "Opening options popup on key up");
                 }
-                mLauncher.showDefaultOptions(-1, -1);
+                mLauncher.showHomeEdit(-1, -1);
             }
             return true;
         }

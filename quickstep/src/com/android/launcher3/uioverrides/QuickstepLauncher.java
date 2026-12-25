@@ -162,6 +162,7 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.popup.OptionsPopupDialog;
+import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.proxy.ProxyActivityStarter;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
@@ -839,12 +840,17 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
-    public void showDefaultOptions(float x, float y) {
+    public void showOptions(float x, float y, List<PopupData> options) {
         // Pixel-style menu in its own window: tapping a wallpaper reveals it in a soft
         // circle from that thumbnail while the menu stays open.
-        if (!OptionsPopupDialog.show(this, x, y)) {
-            super.showDefaultOptions(x, y);
+        if (!OptionsPopupDialog.show(this, x, y, options)) {
+            super.showOptions(x, y, options);
         }
+    }
+
+    @Override
+    public boolean showWallpaperOptions(float x, float y, PopupData wallpaperOption) {
+        return OptionsPopupDialog.show(this, x, y, List.of(wallpaperOption));
     }
 
     @Override

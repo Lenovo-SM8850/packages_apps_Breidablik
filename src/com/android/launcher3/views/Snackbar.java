@@ -37,9 +37,11 @@ import androidx.annotation.VisibleForTesting;
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
 import com.android.launcher3.dragndrop.DragLayer;
+import com.android.launcher3.homeedit.HomeEditLayout;
 
 /**
  * A toast-like UI at the bottom of the screen with a label, button action, and dismiss action.
@@ -151,18 +153,30 @@ public class Snackbar extends AbstractFloatingView {
         int marginBottom = res.getDimensionPixelSize(R.dimen.snackbar_margin_bottom);
         int absoluteMaxWidth = res.getDimensionPixelSize(R.dimen.snackbar_max_width);
         Rect insets = activity.getDeviceProfile().getInsets();
+        DeviceProfile deviceProfile = activity.getDeviceProfile();
+        HomeEditLayout.Bounds row = activity instanceof Launcher launcher
+                && launcher.getHomeEditController().isActive()
+                ? launcher.getHomeEditController().getLayout().getRow() : null;
+        // A column of buttons beside the pages, which the snackbar stays clear of.
+        int column = row != null && deviceProfile.isVerticalBarLayout() ? (int) row.getWidth() : 0;
         int maxWidth = Math.min(
-                dragLayer.getWidth() - minMarginLeftRight * 2 - insets.left - insets.right,
+                dragLayer.getWidth() - minMarginLeftRight * 2 - insets.left - insets.right - column,
                 absoluteMaxWidth);
         int minWidth = Math.min(
-                dragLayer.getWidth() - maxMarginLeftRight * 2 - insets.left - insets.right,
+                dragLayer.getWidth() - maxMarginLeftRight * 2 - insets.left - insets.right - column,
                 absoluteMaxWidth);
         params.width = minWidth;
-        DeviceProfile deviceProfile = activity.getDeviceProfile();
-        params.setMargins(0, 0, 0, marginBottom
+        int bottom = marginBottom
                 + (deviceProfile.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent()
                 ? deviceProfile.getTaskbarProfile().getHeight() + deviceProfile.getTaskbarOffsetY()
-                : insets.bottom));
+                : insets.bottom);
+        if (row != null && column == 0) {
+            bottom = dragLayer.getHeight() - (int) row.getTop()
+                    + res.getDimensionPixelSize(R.dimen.home_edit_gap);
+        }
+        // A margin moves a centered view by all of it, so half the column centers it on the rest.
+        params.setMargins(deviceProfile.isSeascape() ? column / 2 : 0, 0,
+                deviceProfile.isSeascape() ? 0 : column / 2, bottom);
 
         TextView labelView = snackbar.findViewById(R.id.label);
         labelView.setText(labelString);

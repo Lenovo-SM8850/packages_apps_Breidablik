@@ -66,9 +66,11 @@ public class AccessibilityActionsView extends View implements StateListener<Laun
     public AccessibilityNodeInfo createAccessibilityNodeInfo() {
         AccessibilityNodeInfo info = super.createAccessibilityNodeInfo();
         for (PopupData item : WorkspaceLongPressOptions.getAll(getContext())) {
-            info.addAction(new AccessibilityAction(item.getIconResId(),
+            info.addAction(new AccessibilityAction(item.getLabelResId(),
                     getContext().getString(item.getLabelResId())));
         }
+        info.addAction(new AccessibilityAction(R.string.edit_home_screen,
+                getContext().getString(R.string.edit_home_screen)));
         return info;
     }
 
@@ -81,6 +83,10 @@ public class AccessibilityActionsView extends View implements StateListener<Laun
         if (action == R.string.all_apps_button_label) {
             l.getActivityComponent().getKeyboardStateManager().setLaunchedFromA11y(true);
             l.getStateManager().goToState(ALL_APPS);
+            return true;
+        }
+        if (action == R.string.edit_home_screen) {
+            l.showHomeEdit(-1, -1);
             return true;
         }
         for (PopupData item : WorkspaceLongPressOptions.getAll(l)) {

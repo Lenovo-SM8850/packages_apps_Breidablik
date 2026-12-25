@@ -36,6 +36,7 @@ import com.android.launcher3.Reorderable
 import com.android.launcher3.UtilitiesKt.drawWorkspaceItemSelectionHighlight
 import com.android.launcher3.anim.AnimatedFloat
 import com.android.launcher3.dragndrop.DraggableView
+import com.android.launcher3.homeedit.SelectionMark
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.IconViewController
@@ -63,7 +64,8 @@ class AppPairIcon :
     Poppable,
     IconViewController,
     CustomTouchDelegate,
-    FreeIconTransformHost {
+    FreeIconTransformHost,
+    SelectionMark.Host {
     // A view that holds the app pair icon graphic.
     lateinit var iconDrawableArea: AppPairIconGraphic
         private set
@@ -80,6 +82,13 @@ class AppPairIcon :
     // aspects of how the icon is drawn.
     var container: Int = 0
         private set
+
+    override var selectionMark: SelectionMark? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            invalidate()
+        }
 
     // TODO(b/465247812): Remove this and overridden functions in favor of Kotlin interface
     //  delegation, upon file conversion to Kotlin.
@@ -225,6 +234,11 @@ class AppPairIcon :
             drawWorkspaceItemSelectionHighlight(canvas, this)
         }
         super.dispatchDraw(canvas)
+        val mark = selectionMark ?: return
+        if (iconDrawableArea.visibility == VISIBLE) {
+            iconDrawableArea.getIconBounds(mark.iconBounds)
+            mark.draw(canvas)
+        }
     }
 
     /**

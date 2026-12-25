@@ -16,6 +16,7 @@ import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.folder.FolderGridOrganizer
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.homeedit.HomeEditController.Mode
+import com.android.launcher3.homeedit.SelectionMark
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.TransactionContext
 import com.android.launcher3.model.data.AppPairInfo
@@ -51,9 +52,13 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
     var isActive = false
         private set
 
-    // The flag-gated popup enters EDIT_MODE directly, without the home editor.
+    // start() enters EDIT_MODE directly if the home editor is not open.
     val isSelecting
         get() = isActive && launcher.homeEditController.mode != Mode.PAGES
+
+    /** Whether items show a check box. The first one that is checked starts the selecting mode. */
+    private val canSelect
+        get() = isSelecting || (isActive && Utilities.isWorkspaceEditAllowed(launcher))
 
     fun start() {
         if (launcher.homeEditController.isActive) {
@@ -108,7 +113,7 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
     }
 
     // Expose both states to TalkBack and suppress normal shortcut actions while selecting.
-    private class SelectionDelegate(val original: View.AccessibilityDelegate?) :
+    class SelectionDelegate(val original: View.AccessibilityDelegate?) :
         View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
@@ -154,31 +159,54 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
                 flags.descendants?.let { (view as ViewGroup).descendantFocusability = it }
             }
         }
+        val item = if (canSelect) selectable(view) else null
+        if (item == null) {
+            unbind(view)
+            return
+        }
         val previous = view.accessibilityDelegate
-        val item = if (isSelecting) selectable(view) else null
-        if (item != null) {
-            if (previous !is SelectionDelegate) {
-                view.accessibilityDelegate = SelectionDelegate(previous)
+        if (previous !is SelectionDelegate) {
+            view.accessibilityDelegate = SelectionDelegate(previous)
+        }
+        val selected = item.id in ids
+        view.isSelected = selected
+        SelectionMark.show(view, selected, launcher.homeEditController.controlsProgress.value)
+    }
+
+    fun setMarkAlpha(alpha: Float) {
+        for (i in 0 until workspace.childCount) {
+            val items = (workspace.getChildAt(i) as? CellLayout)?.shortcutsAndWidgets ?: continue
+            for (j in 0 until items.childCount) {
+                (items.getChildAt(j) as? SelectionMark.Host)?.selectionMark?.alpha = alpha
             }
-            view.isSelected = item.id in ids
-        } else if (previous is SelectionDelegate) {
-            view.isSelected = false
-            view.accessibilityDelegate = previous.original
         }
     }
 
-    fun toggle(view: View) {
-        if (!ready() || workspace.getParentCellLayoutForView(view) == null) return
-        val item = selectable(view) ?: return
+    /** Returns whether [view] can be selected, so that a touch of it is used up. */
+    fun toggle(view: View): Boolean {
+        val item = selectable(view)
+        if (!canSelect || item == null || workspace.getParentCellLayoutForView(view) == null) {
+            return false
+        }
+        if (!isSelecting) launcher.homeEditController.startSelecting()
+        if (!ready()) return true
         if (!ids.add(item.id)) ids.remove(item.id)
         bind(view)
-        onChanged?.invoke()
+        if (!closeIfEmpty()) onChanged?.invoke()
+        return true
     }
 
     fun refresh() {
-        if (!isSelecting || launcher.isWorkspaceLoading) return
+        if (!isActive || launcher.isWorkspaceLoading) return
+        val hadSelection = ids.isNotEmpty()
         ids.removeAll { workspace.getViewByItemId(it)?.let(::selectable) == null }
-        onModeChanged()
+        if (!hadSelection || !closeIfEmpty()) onModeChanged()
+    }
+
+    private fun closeIfEmpty(): Boolean {
+        if (ids.isNotEmpty() || !launcher.homeEditController.isActive) return false
+        close()
+        return true
     }
 
     private fun ready() =
@@ -268,7 +296,7 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         if (ids.isNotEmpty()) {
             Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
         }
-        if (ids.isEmpty() || launcher.homeEditController.isActive) close() else onChanged?.invoke()
+        if (ids.isEmpty()) close() else onChanged?.invoke()
     }
 
     fun createFolder() {
@@ -361,6 +389,15 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
 
     companion object {
         private val containers = setOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)
+
+        /** Returns an item to its state outside the small view. */
+        @JvmStatic
+        fun unbind(view: View) {
+            SelectionMark.clear(view)
+            val delegate = view.accessibilityDelegate as? SelectionDelegate ?: return
+            view.isSelected = false
+            view.accessibilityDelegate = delegate.original
+        }
 
         fun canGroup(items: List<ItemInfo>) =
             items.size >= 2 &&

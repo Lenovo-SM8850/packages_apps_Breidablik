@@ -19,8 +19,10 @@ package com.android.launcher3;
 import static androidx.dynamicanimation.animation.DynamicAnimation.MIN_VISIBLE_CHANGE_SCALE;
 
 import static com.android.app.animation.Interpolators.ACCELERATE_2;
+import static com.android.app.animation.Interpolators.EMPHASIZED_DECELERATE;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.app.animation.Interpolators.ZOOM_OUT;
+import static com.android.app.animation.Interpolators.clampToProgress;
 import static com.android.launcher3.Flags.centerSpringLoadedStateVertically;
 import static com.android.launcher3.LauncherAnimUtils.HOTSEAT_SCALE_PROPERTY_FACTORY;
 import static com.android.launcher3.LauncherAnimUtils.SCALE_INDEX_WORKSPACE_STATE;
@@ -28,6 +30,7 @@ import static com.android.launcher3.LauncherAnimUtils.VIEW_ALPHA;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_Y;
 import static com.android.launcher3.LauncherAnimUtils.WORKSPACE_SCALE_PROPERTY_FACTORY;
+import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.FLAG_HAS_SYS_UI_SCRIM;
 import static com.android.launcher3.LauncherState.FLAG_HOTSEAT_INACCESSIBLE;
 import static com.android.launcher3.LauncherState.HINT_STATE;
@@ -62,6 +65,7 @@ import com.android.launcher3.anim.PropertySetter;
 import com.android.launcher3.anim.SpringAnimationBuilder;
 import com.android.launcher3.graphics.Scrim;
 import com.android.launcher3.graphics.SysUiScrim;
+import com.android.launcher3.homeedit.HomeEditController;
 import com.android.launcher3.states.EditModeState;
 import com.android.launcher3.states.SpringLoadedState;
 import com.android.launcher3.states.StateAnimationConfig;
@@ -125,7 +129,9 @@ public class WorkspaceStateTransitionAnimation {
 
         int elements = state.getVisibleElements(mLauncher.getLauncherUiState());
         Hotseat hotseat = mWorkspace.getHotseat();
-        Interpolator scaleInterpolator = config.getInterpolator(ANIM_WORKSPACE_SCALE, ZOOM_OUT);
+        boolean homeEdit = isHomeEditActive();
+        Interpolator scaleInterpolator =
+                config.getInterpolator(ANIM_WORKSPACE_SCALE, getMoveInterpolator());
         LauncherState fromState = mLauncher.getStateManager().getState();
 
         boolean shouldSpring = propertySetter instanceof PendingAnimation
@@ -156,8 +162,15 @@ public class WorkspaceStateTransitionAnimation {
         float workspacePageIndicatorAlpha = (elements & WORKSPACE_PAGE_INDICATOR) != 0 ? 1 : 0;
         propertySetter.setViewAlpha(mLauncher.getWorkspace().getPageIndicator(),
                 workspacePageIndicatorAlpha, workspaceFadeInterpolator);
+        Interpolator defaultHotseatFade = workspaceFadeInterpolator;
+        if (homeEdit && state == EDIT_MODE) {
+            // The dock is gone before the buttons come to its place, and the other way round.
+            defaultHotseatFade = clampToProgress(LINEAR, 0f, 0.3f);
+        } else if (homeEdit && state == NORMAL) {
+            defaultHotseatFade = clampToProgress(LINEAR, 0.3f, 0.8f);
+        }
         Interpolator hotseatFadeInterpolator = config.getInterpolator(ANIM_HOTSEAT_FADE,
-                workspaceFadeInterpolator);
+                defaultHotseatFade);
         float hotseatIconsAlpha = (elements & HOTSEAT_ICONS) != 0 ? 1 : 0;
         propertySetter.setViewAlpha(hotseat, hotseatIconsAlpha, hotseatFadeInterpolator);
 
@@ -170,7 +183,7 @@ public class WorkspaceStateTransitionAnimation {
                 ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_BEFORE_DESCENDANTS);
 
         Interpolator translationInterpolator =
-                config.getInterpolator(ANIM_WORKSPACE_TRANSLATE, ZOOM_OUT);
+                config.getInterpolator(ANIM_WORKSPACE_TRANSLATE, getMoveInterpolator());
         propertySetter.setFloat(mWorkspace, VIEW_TRANSLATE_X,
                 scaleAndTranslation.translationX, translationInterpolator);
         propertySetter.setFloat(mWorkspace, VIEW_TRANSLATE_Y,
@@ -199,9 +212,22 @@ public class WorkspaceStateTransitionAnimation {
                     state.getDropTargetBarTranslationY(mLauncher), translationInterpolator);
         }
 
+        if (homeEdit) {
+            mLauncher.getHomeEditController().animateControls(propertySetter, state == EDIT_MODE);
+        }
+
         if (!config.hasAnimationFlag(SKIP_SCRIM)) {
             setScrim(propertySetter, state, config);
         }
+    }
+
+    private boolean isHomeEditActive() {
+        HomeEditController homeEdit = mLauncher.getHomeEditController();
+        return homeEdit != null && homeEdit.isActive();
+    }
+
+    private Interpolator getMoveInterpolator() {
+        return isHomeEditActive() ? EMPHASIZED_DECELERATE : ZOOM_OUT;
     }
 
     public void setScrim(PropertySetter propertySetter, LauncherState state,
@@ -231,7 +257,7 @@ public class WorkspaceStateTransitionAnimation {
         float springLoadedProgress =
                 (state instanceof SpringLoadedState || state instanceof EditModeState) ? 1f : 0f;
         propertySetter.setFloat(cl,
-                CellLayout.SPRING_LOADED_PROGRESS, springLoadedProgress, ZOOM_OUT);
+                CellLayout.SPRING_LOADED_PROGRESS, springLoadedProgress, getMoveInterpolator());
         Interpolator fadeInterpolator = config.getInterpolator(ANIM_WORKSPACE_FADE,
                 pageAlphaProvider.interpolator);
         propertySetter.setFloat(cl.getShortcutsAndWidgets(), VIEW_ALPHA,

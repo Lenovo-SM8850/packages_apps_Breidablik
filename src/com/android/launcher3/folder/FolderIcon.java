@@ -81,6 +81,7 @@ import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.flowerpot.Flowerpot;
 import com.android.launcher3.graphics.ThemeManager;
+import com.android.launcher3.homeedit.SelectionMark;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.icons.DotRenderer;
 import com.android.launcher3.logger.LauncherAtom.FromState;
@@ -120,7 +121,7 @@ import java.util.function.Predicate;
  */
 public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion,
         DraggableView, Reorderable, Poppable, IconViewController, CustomTouchDelegate,
-        FreeIconTransformHost {
+        FreeIconTransformHost, SelectionMark.Host {
 
     private final MultiTranslateDelegate mTranslateDelegate = new MultiTranslateDelegate(this);
     @Thunk ActivityContext mActivity;
@@ -169,6 +170,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private Animator mDotScaleAnim;
 
     private Rect mTouchArea = new Rect();
+
+    @Nullable
+    private SelectionMark mSelectionMark;
 
     @Nullable
     private FolderPreviewLayout.ItemPlacement mPressedPreviewItem;
@@ -1128,7 +1132,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             mBackground.drawBackground(canvas);
         }
 
-        if (mCurrentPreviewItems.isEmpty() && !mAnimating) return;
+        if (mCurrentPreviewItems.isEmpty() && !mAnimating) {
+            drawSelectionMark(canvas);
+            return;
+        }
 
         mPreviewItemManager.draw(canvas);
 
@@ -1137,6 +1144,26 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         }
 
         drawDot(canvas);
+        drawSelectionMark(canvas);
+    }
+
+    @Nullable
+    @Override
+    public SelectionMark getSelectionMark() {
+        return mSelectionMark;
+    }
+
+    @Override
+    public void setSelectionMark(@Nullable SelectionMark mark) {
+        if (mSelectionMark == mark) return;
+        mSelectionMark = mark;
+        invalidate();
+    }
+
+    private void drawSelectionMark(Canvas canvas) {
+        if (mSelectionMark == null) return;
+        mBackground.getBounds(mSelectionMark.getIconBounds());
+        mSelectionMark.draw(canvas);
     }
 
     @Override

@@ -34,6 +34,13 @@ class HomeEditButton(context: Context, attrs: AttributeSet?) : ImageButton(conte
     /** Size of the filled shape as a part of the button. */
     private val fill = Spring(FILL_STIFFNESS, FILL_DAMPING, 0f)
 
+    /** Set while the menu of the button is open. */
+    var keepsPressedShape = false
+        set(value) {
+            field = value
+            updateShape()
+        }
+
     // The constructor of the super class already reports a drawable state.
     private var ready = false
 
@@ -55,7 +62,9 @@ class HomeEditButton(context: Context, attrs: AttributeSet?) : ImageButton(conte
     }
 
     private fun updateShape() {
-        corner.moveTo(if (isPressed) PRESSED else if (isActivated) ACTIVATED else ROUND)
+        corner.moveTo(
+            if (isPressed || keepsPressedShape) PRESSED else if (isActivated) ACTIVATED else ROUND
+        )
         fill.moveTo(if (isActivated) 1f else 0f)
         invalidate()
     }
@@ -73,7 +82,9 @@ class HomeEditButton(context: Context, attrs: AttributeSet?) : ImageButton(conte
         }
 
         paint.color = if (isActivated) filledContentColor else contentColor
-        if (isPressed || isHovered || isFocused) {
+        // Not isFocused and the like: the state can be that of the parent.
+        val isFocused = android.R.attr.state_focused in drawableState
+        if (isPressed || isFocused || android.R.attr.state_hovered in drawableState) {
             paint.alpha = if (isPressed || isFocused) PRESSED_ALPHA else HOVERED_ALPHA
             drawShape(canvas, 0f, radius)
         }

@@ -107,8 +107,11 @@ import kotlinx.coroutines.runBlocking
  * Wallpapers come from [WallpaperService], which already keeps the ones set on this device.
  */
 class OptionsPopupDialog
-private constructor(private var launcher: Launcher?, private val anchor: Point?) :
-    Application.ActivityLifecycleCallbacks {
+private constructor(
+    private var launcher: Launcher?,
+    private val anchor: Point?,
+    private val options: List<PopupData>,
+) : Application.ActivityLifecycleCallbacks {
 
     private val application = launcher!!.application
     private val context: Context =
@@ -147,11 +150,10 @@ private constructor(private var launcher: Launcher?, private val anchor: Point?)
 
     private fun show(): Boolean {
         val launcher = launcher ?: return false
-        val options = WorkspaceLongPressOptions.getAll(launcher)
         if (options.isEmpty()) return false
         val wallpaperItem = options.find { it.labelResId == R.string.styles_wallpaper_button_text }
         val otherItems = options.filter { it !== wallpaperItem }
-        val wallpapers = loadCarousel(launcher)
+        val wallpapers = if (wallpaperItem != null) loadCarousel(launcher) else emptyList()
         selectedWallpaperId.value = wallpapers.firstOrNull()?.id
         val configuration = launcher.resources.configuration
         val menuWidth = (homescreenPopupWidthPx(launcher) / launcher.resources.displayMetrics.density).dp
@@ -772,7 +774,7 @@ private constructor(private var launcher: Launcher?, private val anchor: Point?)
                 anchor?.let { Point(it.x - location[0], it.y - location[1]) }
                     ?: Point(this.width / 2, this.height / 2)
 
-            // Same 40px box Launcher.showDefaultOptions builds around the touch.
+            // Same 40px box Launcher.showOptions builds around the touch.
             val inset = 20
             val targetRect =
                 Rect(center.x - inset, center.y - inset, center.x + inset, center.y + inset)
@@ -989,13 +991,13 @@ private constructor(private var launcher: Launcher?, private val anchor: Point?)
         }
 
         /**
-         * Shows the menu for a long press at ([x], [y]) in the drag layer, or in the middle of the
-         * screen when they are negative.
+         * Shows [options] at ([x], [y]) in the drag layer, or in the middle of the screen when they
+         * are negative. The recent wallpapers come with the "Wallpaper & style" option.
          *
          * @return whether the menu is shown.
          */
         @JvmStatic
-        fun show(launcher: Launcher, x: Float, y: Float): Boolean {
+        fun show(launcher: Launcher, x: Float, y: Float, options: List<PopupData>): Boolean {
             if (launcher.display == null) return false
             val anchor =
                 if (x < 0 || y < 0) {
@@ -1005,7 +1007,7 @@ private constructor(private var launcher: Launcher?, private val anchor: Point?)
                     Point(x.toInt() + location[0], y.toInt() + location[1])
                 }
             return try {
-                OptionsPopupDialog(launcher, anchor).show()
+                OptionsPopupDialog(launcher, anchor, options).show()
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Unable to show the options popup", e)
                 false

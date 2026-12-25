@@ -4,6 +4,8 @@
 
 package com.android.launcher3.homeedit
 
+import android.animation.Animator.AnimatorListener
+import android.animation.AnimatorSet
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
@@ -35,7 +37,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -142,6 +146,18 @@ class HomeEditControllerTest {
         verify(icon, never()).isSelected = true
         assertEquals(0, selection.count)
         assertFalse(selection.isSelecting)
+    }
+
+    @Test
+    fun widgetListOpensAfterTheHomeScreenIsBack() {
+        edit.prepare()
+        var opened = false
+        edit.exitThen { opened = true }
+        assertFalse(opened)
+        val listener = argumentCaptor<AnimatorListener>()
+        verify(states).goToState(eq(NORMAL), listener.capture())
+        listener.firstValue.onAnimationEnd(AnimatorSet())
+        assertTrue(opened)
     }
 
     @Test

@@ -4,8 +4,12 @@
 
 package com.android.launcher3.homeedit
 
+import android.os.SystemClock
 import android.view.View
 import androidx.annotation.MainThread
+import com.android.app.animation.Interpolators.EMPHASIZED_DECELERATE
+import com.android.app.animation.Interpolators.LINEAR
+import com.android.app.animation.Interpolators.clampToProgress
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.Launcher
@@ -15,6 +19,9 @@ import com.android.launcher3.LauncherUiState
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS
+import com.android.launcher3.anim.AnimatedFloat
+import com.android.launcher3.anim.AnimatorListeners
+import com.android.launcher3.anim.PropertySetter
 import com.android.launcher3.homeedit.HomeEditLayout.Bounds
 import com.android.launcher3.homeedit.HomeEditLayout.Sizes
 import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
@@ -46,6 +53,8 @@ constructor(
         private const val MAX_PAGES = 20
         /** The time in which the small view grows back. */
         private const val SIDE_PAGE_EXIT_MS = 250
+        /** Longer than a page scroll, a state animation or a rebind after a rotation. */
+        private const val ENTER_WAIT_MS = 1500L
 
         // getVisibleElements receives only LauncherUiState, including on the taskbar thread.
         private val editing =
@@ -78,6 +87,32 @@ constructor(
 
     val isActive
         get() = mode != Mode.NONE
+
+    /** How far the buttons in the place of the dock are shown. */
+    val rowProgress = AnimatedFloat()
+
+    /** How far the buttons around the pages and the check boxes are shown. */
+    val controlsProgress = AnimatedFloat { value: Float ->
+        launcher.workspaceSelection.setMarkAlpha(value)
+    }
+
+    /** Shows or hides everything that belongs to the small view along with the pages. */
+    fun animateControls(setter: PropertySetter, show: Boolean) {
+        val target = if (show) 1f else 0f
+        val leave = clampToProgress(LINEAR, 0f, 0.3f)
+        setter.setFloat(
+            rowProgress,
+            AnimatedFloat.VALUE,
+            target,
+            if (show) clampToProgress(EMPHASIZED_DECELERATE, 0.25f, 1f) else leave,
+        )
+        setter.setFloat(
+            controlsProgress,
+            AnimatedFloat.VALUE,
+            target,
+            if (show) clampToProgress(LINEAR, 0.2f, 0.7f) else leave,
+        )
+    }
 
     /** Whether the page before the first one is shown, which the workspace can scroll to. */
     var hasSidePage = false
@@ -118,6 +153,44 @@ constructor(
         return true
     }
 
+    private var pendingEnter: Runnable? = null
+
+    /**
+     * Enters as soon as a page scroll, a state animation or a rebind that is still going on has
+     * ended. Runs [onUnavailable] if the home screen stays busy, and nothing at all if something
+     * else takes over in the meantime.
+     */
+    fun enterWhenReady(onUnavailable: Runnable) {
+        cancelPendingEnter()
+        if (isActive || enter()) return
+        val deadline = SystemClock.uptimeMillis() + ENTER_WAIT_MS
+        pendingEnter =
+            object : Runnable {
+                override fun run() {
+                    pendingEnter = null
+                    val superseded =
+                        isActive ||
+                            !launcher.isStarted ||
+                            !launcher.isInState(NORMAL) ||
+                            launcher.dragController.isDragging ||
+                            AbstractFloatingView.getTopOpenView(launcher) != null
+                    if (superseded || enter()) return
+                    if (SystemClock.uptimeMillis() >= deadline) {
+                        onUnavailable.run()
+                    } else {
+                        pendingEnter = this
+                        workspace.postOnAnimation(this)
+                    }
+                }
+            }
+        workspace.postOnAnimation(pendingEnter)
+    }
+
+    fun cancelPendingEnter() {
+        pendingEnter?.let { workspace.removeCallbacks(it) }
+        pendingEnter = null
+    }
+
     @JvmOverloads
     fun restore(savedMode: String, editAllowed: Boolean, onExtraPage: Boolean = false) {
         restoreExtra = onExtraPage
@@ -128,6 +201,8 @@ constructor(
 
     private fun prepare(initialMode: Mode) {
         if (isActive) return
+        rowProgress.value = 0f
+        controlsProgress.value = 0f
         editing.add(launcher.launcherUiState)
         workspace.setHomeEditOverlayBlocked(true)
         workspace.pageIndicator.addOnLayoutChangeListener(dotsLayoutListener)
@@ -163,6 +238,15 @@ constructor(
             workspace.setCurrentPage(realPage(pageIndex))
         }
         states.goToState(NORMAL)
+    }
+
+    /**
+     * Leaves, and runs [action] when the home screen is back, unless something else comes first.
+     */
+    fun exitThen(action: Runnable) {
+        if (!isActive) return
+        workspace.setCurrentPage(realPage(workspace.currentPage))
+        states.goToState(NORMAL, AnimatorListeners.forSuccessCallback(action))
     }
 
     fun onBackInvoked() {
@@ -241,6 +325,9 @@ constructor(
         pageBeforeBind = -1
     }
 
+    // Whether the workspace was still scrolled towards the side page when the edit screen went.
+    private var leftOffPage = false
+
     fun onStateSetEnd() {
         if (states.currentStableState == NORMAL) workspace.setHomeEditOverlayBlocked(false)
         if (isActive && states.currentStableState == EDIT_MODE) {
@@ -249,14 +336,16 @@ constructor(
         }
         if (isActive) {
             cleanupPending = true
+            leftOffPage = workspace.isPartlyOnSidePage
             clear()
         }
         if (cleanupPending && states.currentStableState == NORMAL) {
             cleanupPending = false
             val target = realPage(workspace.nextPage)
-            if (target != workspace.nextPage || target != workspace.currentPage) {
+            if (leftOffPage || target != workspace.nextPage || target != workspace.currentPage) {
                 workspace.setCurrentPage(target)
             }
+            leftOffPage = false
             workspace.removeExtraEmptyScreen(true)
         }
     }
@@ -266,9 +355,10 @@ constructor(
         editing.remove(launcher.launcherUiState)
         pageBeforeBind = -1
         restoreExtra = false
-        hasSidePage = false
         cachedLayout = null
         mode = Mode.NONE
+        // Without a scroll to the first page, which would go on in the normal state.
+        hasSidePage = false
         view?.let { launcher.dragLayer.removeView(it) }
         view = null
     }

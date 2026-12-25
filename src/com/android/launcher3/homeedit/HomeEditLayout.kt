@@ -43,7 +43,7 @@ class HomeEditLayout(
     private val window =
         Bounds(insets.left, insets.top, width - insets.right, height - insets.bottom)
     private val rowSize = sizes.row + 24 * density * (fontScale - 1).coerceAtLeast(0f)
-    val row =
+    private val edge =
         when {
             !sideDock -> window.copy(top = window.bottom - rowSize)
             dockOnLeft -> window.copy(right = window.left + rowSize)
@@ -51,9 +51,9 @@ class HomeEditLayout(
         }
     private val area =
         when {
-            !sideDock -> window.copy(bottom = row.top)
-            dockOnLeft -> window.copy(left = row.right)
-            else -> window.copy(right = row.left)
+            !sideDock -> window.copy(bottom = edge.top)
+            dockOnLeft -> window.copy(left = edge.right)
+            else -> window.copy(right = edge.left)
         }
     private val pageWidth = page.width * panels + panelGap * (panels - 1)
     private val freeHeight = area.height - sizes.header - sizes.dots - 2 * sizes.gap
@@ -64,6 +64,14 @@ class HomeEditLayout(
     private val h = page.height * scale
     private val top = area.top + sizes.header + sizes.gap + (freeHeight - h) / 2
     val dotsY = top + h + sizes.gap + sizes.dots / 2
+
+    /** The place of the buttons: beside the pages, or in the middle of the space below the dots. */
+    val row =
+        if (sideDock) edge
+        else {
+            val center = (dotsY + sizes.dots / 2 + window.bottom) / 2
+            edge.copy(top = center - rowSize / 2, bottom = center + rowSize / 2)
+        }
     val translationY = top + h / 2 - (height / 2f + (page.centerY - height / 2f) * scale)
     private val pageCenter = page.left + pageWidth / 2
     val translationX = area.centerX - (width / 2f + (pageCenter - width / 2f) * scale)

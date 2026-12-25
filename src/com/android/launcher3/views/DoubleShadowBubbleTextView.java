@@ -136,6 +136,7 @@ public class DoubleShadowBubbleTextView extends BubbleTextView {
 
         drawDotIfNecessary(canvas);
         drawRunningAppIndicatorIfNecessary(canvas);
+        drawSelectionMarkIfNecessary(canvas);
     }
 
     private boolean skipDoubleShadow() {

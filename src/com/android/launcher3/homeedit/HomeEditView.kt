@@ -13,13 +13,14 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.material3.Text
 import androidx.core.view.isVisible
-import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.EDIT_MODE
@@ -35,6 +36,18 @@ import com.android.launcher3.util.Themes
 import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.views.SimpleDialog
 import com.android.launcher3.views.SimpleDialogViewModel
+
+private const val FADE_MS = 150L
+
+internal fun fade(view: View, show: Boolean) {
+    val target = if (show) 1f else 0f
+    view.animate().cancel()
+    if (view.isVisible == show && view.alpha == target) return
+    if (show) view.visibility = View.VISIBLE
+    view.animate().alpha(target).setDuration(FADE_MS).withEndAction {
+        if (!show) view.visibility = View.INVISIBLE
+    }
+}
 
 /** What is shown for one page, or for one pair of pages in two panels. */
 data class HomeEditPage(
@@ -73,8 +86,9 @@ data class HomeEditPage(
 }
 
 /**
- * The buttons around the small pages. The pages themselves stay in the workspace: this view only
- * follows them, and leaves every touch beside its buttons to them.
+ * The buttons around the small pages, and the row in the place of the dock. The pages themselves
+ * stay in the workspace: this view only follows them, and leaves every touch beside its buttons to
+ * them.
  */
 @SuppressLint("ViewConstructor")
 class HomeEditView(private val launcher: Launcher) :
@@ -95,6 +109,10 @@ class HomeEditView(private val launcher: Launcher) :
         launcher.layoutInflater.inflate(R.layout.home_edit_side_card, this, false) as SidePageCard
     private var pages: List<PageControls> = emptyList()
 
+    private var row = createRow()
+    private var rowLayout: HomeEditLayout? = null
+    private val selectionListener: () -> Unit = { row.bindSelection() }
+
     private var geometry: HomeEditLayout? = null
     private var tileWidth = 0
     private var tileHeight = 0
@@ -112,8 +130,8 @@ class HomeEditView(private val launcher: Launcher) :
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         clipChildren = false
-        alpha = 0f
         addView(card)
+        addView(row)
         card.onAvailabilityChanged = { showCard() }
         card.switch.setOnFocusChangeListener { _, focused ->
             if (focused && !isInTouchMode) workspace.snapToSidePage()
@@ -123,8 +141,11 @@ class HomeEditView(private val launcher: Launcher) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         controller.listener = this
+        launcher.workspaceSelection.onChanged = selectionListener
         launcher.stateManager.addStateListener(this)
         viewTreeObserver.addOnPreDrawListener(this)
+        placeRow()
+        row.bind()
         refresh()
     }
 
@@ -132,6 +153,8 @@ class HomeEditView(private val launcher: Launcher) :
         viewTreeObserver.removeOnPreDrawListener(this)
         launcher.stateManager.removeStateListener(this)
         if (controller.listener === this) controller.listener = null
+        val selection = launcher.workspaceSelection
+        if (selection.onChanged === selectionListener) selection.onChanged = null
         closeDialog()
         super.onDetachedFromWindow()
     }
@@ -140,17 +163,29 @@ class HomeEditView(private val launcher: Launcher) :
         super.onWindowFocusChanged(hasWindowFocus)
         // The layout lock or the Google app can have changed in the settings.
         if (hasWindowFocus) {
+            row.bind()
             refresh()
+            launcher.workspaceSelection.refresh()
             card.loadApp()
         }
     }
 
     override fun onModeChanged(mode: Mode) {
         if (mode != Mode.PAGES) closeDialog()
+        row.bind()
         refresh()
+        // The button that had the focus is gone.
+        when (mode) {
+            Mode.PAGES -> pageAt(workspace.nextPage)?.let(::focusLater)
+            Mode.SELECTING -> row.focusSelection()
+            Mode.NONE -> Unit
+        }
     }
 
-    override fun onPagesChanged() = refresh()
+    override fun onPagesChanged() {
+        row.bind()
+        refresh()
+    }
 
     override fun onStateTransitionComplete(finalState: LauncherState) {
         if (finalState != EDIT_MODE) return
@@ -217,19 +252,31 @@ class HomeEditView(private val launcher: Launcher) :
         fade(card, controller.hasSidePage)
     }
 
-    private fun fade(view: View, show: Boolean) {
-        val target = if (show) 1f else 0f
-        view.animate().cancel()
-        if (view.isVisible == show && view.alpha == target) return
-        if (show) view.visibility = VISIBLE
-        view.animate().alpha(target).setDuration(FADE_MS).withEndAction {
-            if (!show) view.visibility = INVISIBLE
+    private fun createRow() =
+        HomeEditRow(launcher, launcher.deviceProfile.isVerticalBarLayout, ::isStable)
+
+    private fun placeRow() {
+        val layout = controller.layout
+        if (rowLayout === layout) return
+        rowLayout = layout
+        if (row.vertical != launcher.deviceProfile.isVerticalBarLayout) {
+            removeView(row)
+            row = createRow()
+            addView(row)
+            row.bind()
         }
+        row.place(layout.row)
     }
 
     override fun onPreDraw(): Boolean {
-        (workspace.getPageAt(workspace.nextPage) as? CellLayout)?.let {
-            alpha = it.springLoadedProgress.coerceIn(0f, 1f)
+        placeRow()
+        row.follow(controller.rowProgress.value)
+        // Apart from their own alpha, which changes with the mode.
+        val shown = controller.controlsProgress.value
+        card.transitionAlpha = shown
+        for (i in pages.indices) {
+            pages[i].tile.transitionAlpha = shown
+            pages[i].buttons.transitionAlpha = shown
         }
         if (geometry !== controller.layout) resize()
         for (i in pages.indices) pages[i].followPage()
@@ -380,6 +427,7 @@ class HomeEditView(private val launcher: Launcher) :
             addForAccessibility(page.tile, outChildren)
             addForAccessibility(page.buttons, outChildren)
         }
+        addForAccessibility(row, outChildren)
     }
 
     private fun addForAccessibility(view: View, outChildren: ArrayList<View>) {
@@ -394,34 +442,56 @@ class HomeEditView(private val launcher: Launcher) :
 
     private fun nextFocus(focused: View, direction: Int): View? {
         val page = pages.find { focused === it.tile || focused in it.buttonViews }
+        val rowButtons: List<View> = row.buttons
+        val inRow = focused in rowButtons
+        val current = pageAt(workspace.nextPage)?.tile
         val start = listOf<View>(card.switch)
         val tiles = start + pages.map { it.tile }
         fun List<View>.next(step: Int): View? {
             val from = indexOf(focused)
             if (from < 0) return null
             var i = from + step
-            while (i in indices && !(this[i].isShown && this[i].isFocusable)) i += step
+            while (i in indices && !canFocus(this[i])) i += step
             return getOrNull(i)
         }
         return when (direction) {
             FOCUS_FORWARD,
             FOCUS_BACKWARD ->
-                (start + pages.flatMap { listOf<View>(it.tile) + it.buttonViews }).next(
-                    if (direction == FOCUS_FORWARD) 1 else -1
-                )
+                (start + pages.flatMap { listOf<View>(it.tile) + it.buttonViews } + rowButtons)
+                    .next(if (direction == FOCUS_FORWARD) 1 else -1)
             FOCUS_LEFT,
             FOCUS_RIGHT -> {
                 val step = if ((direction == FOCUS_RIGHT) != isRtl) 1 else -1
-                if (focused is PageTile) tiles.next(step)
-                else (start + pages.flatMap { it.buttonViews }).next(step) ?: tiles.next(step)
+                if (inRow) {
+                    if (row.vertical) current?.takeIf(::canFocus) else rowButtons.next(step)
+                } else if (focused is PageTile) {
+                    tiles.next(step)
+                        ?: if (row.vertical) rowButtons.firstOrNull(::canFocus) else null
+                } else {
+                    (start + pages.flatMap { it.buttonViews }).next(step) ?: tiles.next(step)
+                }
             }
             FOCUS_UP ->
-                page?.takeIf { focused === it.tile }?.buttonViews?.firstOrNull { it.isShown }
+                if (inRow) {
+                    if (row.vertical) rowButtons.next(-1) else current?.takeIf(::canFocus)
+                } else {
+                    page?.takeIf { focused === it.tile }?.buttonViews?.firstOrNull { it.isShown }
+                }
             FOCUS_DOWN ->
-                if (page == null) pages.firstOrNull()?.tile else page.tile.takeIf { it !== focused }
+                if (inRow) {
+                    if (row.vertical) rowButtons.next(1) else null
+                } else if (page == null) {
+                    pages.firstOrNull()?.tile
+                } else if (focused === page.tile) {
+                    rowButtons.firstOrNull(::canFocus)
+                } else {
+                    page.tile
+                }
             else -> null
         }
     }
+
+    private fun canFocus(view: View) = view.isShown && view.isFocusable && view.isEnabled
 
     private class Removing(val screenId: Int, val position: Int)
 
@@ -457,6 +527,11 @@ class HomeEditView(private val launcher: Launcher) :
                 tile.addView(it)
             }
             tile.setOnClickListener { openPage(this) }
+            // The items are out of reach of the keyboard and screen readers until then.
+            tile.setOnLongClickListener {
+                controller.startSelecting()
+                controller.mode == Mode.SELECTING
+            }
             main.setOnClickListener { setMain(this) }
             remove.setOnClickListener { askToRemove(this) }
             buttonViews.forEach {
@@ -478,6 +553,7 @@ class HomeEditView(private val launcher: Launcher) :
             val editing = controller.mode != Mode.SELECTING
             // Touch exploration has to reach the items below while they are selected.
             tile.isClickable = editing
+            tile.isLongClickable = editing && !newState.isPlus && !newState.isLocked
             tile.isFocusable = editing
             tile.importantForAccessibility =
                 if (editing) IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -523,7 +599,7 @@ class HomeEditView(private val launcher: Launcher) :
             tile.x = centerX - tile.width / 2f
             tile.y = y
             buttons.x = centerX - buttons.width / 2f
-            buttons.y = y - gap - headerSize
+            buttons.y = pageTop - gap - headerSize
         }
     }
 
@@ -548,6 +624,17 @@ class HomeEditView(private val launcher: Launcher) :
 
         override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            if (!isLongClickable) return
+            info.addAction(
+                AccessibilityAction(
+                    AccessibilityAction.ACTION_LONG_CLICK.id,
+                    context.getString(R.string.select_items),
+                )
+            )
+        }
+
         override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
             val done = super.performAccessibilityAction(action, arguments)
             if (done && action == ACTION_ACCESSIBILITY_FOCUS) onFocused()
@@ -569,7 +656,6 @@ class HomeEditView(private val launcher: Launcher) :
     }
 
     companion object {
-        private const val FADE_MS = 150L
         private const val FOCUS_WIDTH_DP = 3
 
         /** Adds the view above the workspace and below everything that opens over it. */
