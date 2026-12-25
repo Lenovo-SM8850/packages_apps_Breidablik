@@ -22,6 +22,7 @@ import static com.android.launcher3.AbstractFloatingView.TYPE_ALL_APPS_EDU;
 import static com.android.launcher3.LauncherAnimUtils.SUCCESS_TRANSITION_PROGRESS;
 import static com.android.launcher3.LauncherAnimUtils.newSingleUseCancelListener;
 import static com.android.launcher3.LauncherState.ALL_APPS;
+import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
 import static com.android.launcher3.anim.AnimatorListeners.forSuccessCallback;
@@ -77,6 +78,7 @@ public class NavBarToHomeTouchController implements TouchController,
 
     private boolean mNoIntercept;
     private LauncherState mStartState;
+    private boolean mFromHomeEdit;
     private LauncherState mEndState = NORMAL;
     private AnimatorPlaybackController mCurrentAnimation;
 
@@ -97,6 +99,8 @@ public class NavBarToHomeTouchController implements TouchController,
     public final boolean onControllerInterceptTouchEvent(MotionEvent ev) {
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             mStartState = mLauncher.getStateManager().getState();
+            mFromHomeEdit = (mStartState == EDIT_MODE || mStartState == NORMAL)
+                    && mLauncher.getHomeEditController().isActive();
             mNoIntercept = !canInterceptTouch(ev);
             if (mNoIntercept) {
                 return false;
@@ -126,7 +130,7 @@ public class NavBarToHomeTouchController implements TouchController,
         if (!cameFromNavBar) {
             return false;
         }
-        if (mStartState.isRecentsViewVisible || mStartState == ALL_APPS) {
+        if (mStartState.isRecentsViewVisible || mStartState == ALL_APPS || mFromHomeEdit) {
             return true;
         }
         int typeToClose = TYPE_ALL & ~TYPE_ALL_APPS_EDU;
@@ -249,7 +253,13 @@ public class NavBarToHomeTouchController implements TouchController,
             // Quickly return to the state we came from (we didn't move far).
             ValueAnimator anim = mCurrentAnimation.getAnimationPlayer();
             anim.setFloatValues(progress, 0);
-            anim.addListener(forSuccessCallback(() -> onSwipeInteractionCompleted(mStartState)));
+            // A cancelled edit swipe has no state animation to undo. Home may already have won.
+            if (mFromHomeEdit) {
+                anim.addListener(forSuccessCallback(this::clearState));
+            } else {
+                anim.addListener(forSuccessCallback(
+                        () -> onSwipeInteractionCompleted(mStartState)));
+            }
             anim.setDuration(80).start();
         }
     }

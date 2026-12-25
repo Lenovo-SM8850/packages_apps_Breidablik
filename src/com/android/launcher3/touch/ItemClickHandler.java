@@ -100,8 +100,10 @@ public class ItemClickHandler {
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;
 
         if (launcher.getWorkspaceSelection().isActive()) {
-            launcher.getActivityComponent().getWorkspaceSelectionManager()
-                    .updateItemSelection(v, ItemSelectionType.TOGGLE_SINGLE);
+            if (launcher.getWorkspaceSelection().isSelecting()) {
+                launcher.getActivityComponent().getWorkspaceSelectionManager()
+                        .updateItemSelection(v, ItemSelectionType.TOGGLE_SINGLE);
+            }
             return;
         }
         Trace.beginSection("ItemClickHandler#onClick");

@@ -23,6 +23,7 @@ import static android.view.MotionEvent.ACTION_UP;
 
 import static com.android.launcher3.Flags.enableWorkspaceSelection;
 import static com.android.launcher3.LauncherState.ALL_APPS;
+import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE;
@@ -48,6 +49,7 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.allapps.AppDrawerStyle;
 import com.android.launcher3.dragndrop.DragLayer;
+import com.android.launcher3.homeedit.HomeEditController;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
@@ -98,6 +100,15 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
     @Override
     public boolean onTouch(View view, MotionEvent ev) {
+        if (mLauncher.getWorkspaceSelection().isActive()) {
+            cancelLongPress();
+            mGestureDetector.setOnDoubleTapListener(null);
+            mGestureDetector.onTouchEvent(ev);
+            // Keep the tap stream even when PagedView ignores mouse drags.
+            mWorkspace.onTouchEvent(ev);
+            return true;
+        }
+        if (ev.getActionMasked() == ACTION_DOWN) mGestureDetector.setOnDoubleTapListener(this);
         // TODO(http://b/465503610): Unify touch delegation logic into CustomEventsTouchHandler
         if (mBoxSelectionHelper != null) {
             mBoxSelectionHelper.onTouchEvent(ev);
@@ -201,6 +212,25 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
         }
 
         return result;
+    }
+
+    @Override
+    public boolean onSingleTapUp(MotionEvent ev) {
+        HomeEditController edit = mLauncher.getHomeEditController();
+        if (edit.getMode() != HomeEditController.Mode.PAGES
+                || !mLauncher.getStateManager().isInStableState(EDIT_MODE)
+                || mLauncher.isWorkspaceLoading() || mWorkspace.isHandlingTouch()
+                || mWorkspace.isPageInTransition()) {
+            return false;
+        }
+        int index = mWorkspace.getHomeEditPageAt(ev.getX(), ev.getY());
+        if (index < 0) return false;
+        if (Workspace.EXTRA_EMPTY_SCREEN_IDS.contains(mWorkspace.getScreenIdForPageIndex(index))) {
+            mLauncher.getHomePageActions().add();
+        } else {
+            edit.exit(index);
+        }
+        return true;
     }
 
     private boolean canHandleLongPress() {

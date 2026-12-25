@@ -6,6 +6,7 @@ package com.android.launcher3
 
 import android.graphics.Point
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
@@ -14,15 +15,18 @@ import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.folder.FolderGridOrganizer
 import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.homeedit.HomeEditController.Mode
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.TransactionContext
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.views.Snackbar
+import java.util.WeakHashMap
 
 /** Activity-local edit mode. Only ids, in tap order, survive a bind or rotation. */
 class WorkspaceSelectionActions(private val launcher: Launcher) {
@@ -47,14 +51,22 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
     var isActive = false
         private set
 
+    // The flag-gated popup enters EDIT_MODE directly, without the home editor.
+    val isSelecting
+        get() = isActive && launcher.homeEditController.mode != Mode.PAGES
+
     fun start() {
-        if (Utilities.isWorkspaceEditAllowed(launcher) && !launcher.isWorkspaceLocked) {
+        if (launcher.homeEditController.isActive) {
+            launcher.homeEditController.startSelecting()
+        } else if (Utilities.isWorkspaceEditAllowed(launcher) && !launcher.isWorkspaceLocked) {
             launcher.stateManager.goToState(LauncherState.EDIT_MODE)
         }
     }
 
     fun close() {
-        if (isActive) launcher.stateManager.goToState(LauncherState.NORMAL)
+        if (!isActive) return
+        if (launcher.homeEditController.isActive) launcher.homeEditController.stopSelecting()
+        else launcher.stateManager.goToState(LauncherState.NORMAL)
     }
 
     fun restore(saved: IntArray?) {
@@ -67,9 +79,13 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         if (active) {
             AbstractFloatingView.closeOpenViews(launcher, false, AbstractFloatingView.TYPE_SNACKBAR)
         } else {
-            ids.clear()
             workspace.resumePageCompaction()
         }
+        onModeChanged()
+    }
+
+    fun onModeChanged() {
+        if (!isSelecting) ids.clear()
         workspace.mapOverItems { _, view ->
             bind(view)
             false
@@ -80,6 +96,7 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
     private fun selectable(view: View): ItemInfo? {
         val item = view.tag as? ItemInfo ?: return null
         if (item.id < 0 || item.container !in containers) return null
+        if (launcher.homeEditController.isActive && item.container != CONTAINER_DESKTOP) return null
         return when {
             view is BubbleTextView &&
                 item is WorkspaceItemInfo &&
@@ -101,9 +118,44 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         }
     }
 
+    private data class WidgetFlags(
+        val accessibility: Int,
+        val focus: Int,
+        val focusInTouchMode: Boolean,
+        val descendants: Int?,
+    )
+
+    private val blockedWidgets = WeakHashMap<View, WidgetFlags>()
+
     fun bind(view: View) {
+        if (
+            isSelecting &&
+                launcher.homeEditController.isActive &&
+                (view.tag == null || view.tag is LauncherAppWidgetInfo)
+        ) {
+            // A widget can expose its own actions even when its parent intercepts all touches.
+            blockedWidgets.getOrPut(view) {
+                WidgetFlags(
+                    view.importantForAccessibility,
+                    view.getFocusable(),
+                    view.isFocusableInTouchMode,
+                    (view as? ViewGroup)?.descendantFocusability,
+                )
+            }
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            if (view.hasFocus()) view.clearFocus()
+            view.setFocusable(View.NOT_FOCUSABLE)
+            if (view is ViewGroup) view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        } else {
+            blockedWidgets.remove(view)?.let { flags ->
+                view.importantForAccessibility = flags.accessibility
+                view.isFocusableInTouchMode = flags.focusInTouchMode
+                view.setFocusable(flags.focus)
+                flags.descendants?.let { (view as ViewGroup).descendantFocusability = it }
+            }
+        }
         val previous = view.accessibilityDelegate
-        val item = if (isActive) selectable(view) else null
+        val item = if (isSelecting) selectable(view) else null
         if (item != null) {
             if (previous !is SelectionDelegate) {
                 view.accessibilityDelegate = SelectionDelegate(previous)
@@ -124,13 +176,13 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
     }
 
     fun refresh() {
-        if (!isActive) return
+        if (!isSelecting || launcher.isWorkspaceLoading) return
         ids.removeAll { workspace.getViewByItemId(it)?.let(::selectable) == null }
-        onChanged?.invoke()
+        onModeChanged()
     }
 
     private fun ready() =
-        isActive &&
+        isSelecting &&
             launcher.model.isModelLoaded() &&
             Utilities.isWorkspaceEditAllowed(launcher) &&
             !launcher.isWorkspaceLocked &&
@@ -153,17 +205,29 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         val page = workspace.getPageAt(workspace.currentPage) as? CellLayout ?: return
         val views = selectedViews()
         if (views.isEmpty()) return
-        val occupied = GridOccupancy(page.countX, page.countY)
-        page.occupied.copyTo(occupied)
-        val rtl =
-            Utilities.isRtl(launcher.resources) &&
-                !page.shortcutsAndWidgets.invertLayoutHorizontally()
+        val pages =
+            if (launcher.homeEditController.isActive) {
+                listOfNotNull(page, workspace.getScreenPair(page))
+            } else listOf(page)
         val items = views.map { it.tag as ItemInfo }
-        val onPage = views.filter { workspace.getParentCellLayoutForView(it) === page }
+        val onPage =
+            views.filter {
+                val parent = workspace.getParentCellLayoutForView(it)
+                parent != null && parent in pages
+            }
         val stationary = onPage.mapTo(mutableSetOf()) { (it.tag as ItemInfo).id }
         ids.removeAll(stationary)
         onPage.forEach(::bind)
-        val moves = planMoves(items, occupied, page.countX, page.countY, rtl, stationary)
+        val moves = mutableMapOf<Int, Pair<CellLayout, Point>>()
+        for (target in pages) {
+            val occupied = GridOccupancy(target.countX, target.countY)
+            target.occupied.copyTo(occupied)
+            val rtl =
+                Utilities.isRtl(launcher.resources) &&
+                    !target.shortcutsAndWidgets.invertLayoutHorizontally()
+            planMoves(items, occupied, target.countX, target.countY, rtl, stationary + moves.keys)
+                .forEach { (id, cell) -> moves[id] = target to cell }
+        }
         if (
             moves.isNotEmpty() &&
                 WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS.contains(
@@ -177,13 +241,13 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         val moved = mutableListOf<ItemInfo>()
         views.forEachIndexed { index, view ->
             val item = items[index]
-            val cell = moves[item.id] ?: return@forEachIndexed
+            val (target, cell) = moves[item.id] ?: return@forEachIndexed
             workspace.detachWorkspaceItem(view)
             val pos =
                 launcher.cellPosMapper.mapPresenterToModel(
                     cell.x,
                     cell.y,
-                    screen,
+                    workspace.getCellLayoutId(target),
                     CONTAINER_DESKTOP,
                 )
             item.container = CONTAINER_DESKTOP
@@ -201,12 +265,10 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
             writeBatch(loadId) { it.moveItemsInDatabase(moved, CONTAINER_DESKTOP, screen) }
             workspace.stripEmptyScreens()
         }
-        if (ids.isEmpty()) {
-            close()
-        } else {
-            onChanged?.invoke()
+        if (ids.isNotEmpty()) {
             Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
         }
+        if (ids.isEmpty() || launcher.homeEditController.isActive) close() else onChanged?.invoke()
     }
 
     fun createFolder() {
@@ -318,9 +380,7 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
             }
         }
 
-        /**
-         * Reserve entire spans on a copy. A skipped item keeps its original cells and selection.
-         */
+        /** Reserve entire spans on a copy. A skipped item keeps its original cells. */
         @JvmOverloads
         fun planMoves(
             items: List<ItemInfo>,

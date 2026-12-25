@@ -125,6 +125,7 @@ import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.folder.FolderPreviewLayout;
 import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.graphics.DragPreviewProvider;
+import com.android.launcher3.homeedit.HomeEditController;
 import com.android.launcher3.homescreenfiles.HomeScreenFile;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUpdate;
@@ -353,6 +354,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     // State related to Launcher Overlay
     private OverlayEdgeEffect mOverlayEdgeEffect;
+    private boolean mHomeEditOverlayBlocked;
+    private long mHeldEventTime = -1;
     private boolean mLoopPages;
     private final LauncherPrefChangeListener mLoopListener =
             key -> mLoopPages = LauncherPrefs.LOOP_PAGES.get(getContext());
@@ -479,7 +482,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     /** Forwards workspace double-tap events to the configured home-screen gesture. */
     public boolean checkDoubleTap(MotionEvent ev) {
-        return mGestureListener.onTouchEvent(ev);
+        return !mLauncher.getWorkspaceSelection().isActive() && mGestureListener.onTouchEvent(ev);
     }
 
     @Override
@@ -844,6 +847,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     public void removeAllWorkspaceScreens() {
+        mLauncher.getHomeEditController().beforeRebind();
         // Disable all layout transitions before removing all pages to ensure that we don't get the
         // transition animations competing with us changing the scroll when we add pages
         disableLayoutTransitions();
@@ -968,6 +972,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * two extra screens.
      **/
     public void addExtraEmptyScreens() {
+        // HomePageActions.add() requests the next plus even after committing page 20.
+        if (mLauncher.getHomeEditController().isActive()) {
+            mLauncher.getHomeEditController().onPagesChanged();
+        } else {
+            insertExtraEmptyScreens();
+        }
+    }
+
+    public void insertExtraEmptyScreens() {
         forEachExtraEmptyPageId(extraEmptyPageId -> {
             if (!mWorkspaceScreens.containsKey(extraEmptyPageId)) {
                 insertNewWorkspaceScreen(extraEmptyPageId);
@@ -1076,6 +1089,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             return;
         }
 
+        boolean wasOnExtra = mLauncher.getHomeEditController().isActive()
+                && EXTRA_EMPTY_SCREEN_IDS.contains(getScreenIdForPageIndex(getNextPage()));
         // First we convert the last page to an extra page if the last page is empty
         // and we don't already have an extra page.
         convertFinalScreenToEmptyScreenIfNecessary();
@@ -1102,6 +1117,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             stripEmptyScreens();
         }
 
+        if (!stripEmptyScreens || mStripScreensOnPageStopMoving) {
+            mLauncher.getHomeEditController().onPagesChanged();
+        }
+        if (wasOnExtra && hasExtraEmptyScreens()) {
+            setCurrentPage(getPageCount() - getPanelCount());
+        }
         if (onComplete != null) {
             onComplete.run();
         }
@@ -1282,6 +1303,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         setCurrentPage(currentPage - pageShift);
         updateAccessibilityViewPageDescription();
+        mLauncher.getHomeEditController().onPagesChanged();
     }
 
     public void stripEmptyScreens() {
@@ -1359,6 +1381,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         // Now that we have removed some pages, ensure state description is up to date.
         updateAccessibilityViewPageDescription();
+        mLauncher.getHomeEditController().onPagesChanged();
     }
 
     /**
@@ -1369,7 +1392,28 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (isTrackpadMultiFingerSwipe(ev)) {
             return false;
         }
-        return super.onInterceptTouchEvent(ev);
+        return super.onInterceptTouchEvent(ev)
+                || mLauncher.getHomeEditController().getMode() == HomeEditController.Mode.PAGES;
+    }
+
+    // ViewGroup checks this before dispatching to a scaled child. The visible neighbours
+    // extend outside our local bounds. The three-argument View method is hidden in the SDK.
+    public boolean pointInView(float x, float y, float slop) {
+        return (x >= -slop && y >= -slop && x < getWidth() + slop && y < getHeight() + slop)
+                || (mLauncher.getHomeEditController().getMode() == HomeEditController.Mode.PAGES
+                        && getHomeEditPageAt(x, y) != INVALID_PAGE);
+    }
+
+    public int getHomeEditPageAt(float x, float y) {
+        for (int i = 0; i < getPageCount(); i++) {
+            View page = getPageAt(i);
+            if (page.getVisibility() != VISIBLE) continue;
+            page.getHitRect(mTempRect);
+            if (mTempRect.contains((int) (x + getScrollX()), (int) (y + getScrollY()))) {
+                return getLeftmostVisiblePageForIndex(i);
+            }
+        }
+        return INVALID_PAGE;
     }
 
     /**
@@ -1409,11 +1453,30 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouch(View v, MotionEvent event) {
-        return shouldConsumeTouch(v);
+        if (shouldConsumeTouch(v)) return true;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && mLauncher.getHomeEditController().isActive()
+                && mLauncher.getWorkspaceSelection().isSelecting()) {
+            // Hit-test the actual views in draw order, including overlapping free-layout items.
+            ShortcutAndWidgetContainer items = ((CellLayout) v).getShortcutsAndWidgets();
+            int x = (int) event.getX() - items.getLeft();
+            int y = (int) event.getY() - items.getTop();
+            for (int i = items.getChildCount() - 1; i >= 0; i--) {
+                View child = items.getChildAt(i);
+                if (child.getVisibility() != VISIBLE) continue;
+                child.getHitRect(mTempRect);
+                if (mTempRect.contains(x, y)) {
+                    return child instanceof LauncherAppWidgetHostView
+                            || child == mFirstPagePinnedItem
+                            || child.getTag() instanceof LauncherAppWidgetInfo;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean shouldConsumeTouch(View v) {
-        if (mLauncher.isInState(EDIT_MODE)) return false;
+        if (mLauncher.isInState(EDIT_MODE)) return !mLauncher.getWorkspaceSelection().isSelecting();
         return !workspaceIconsCanBeDragged()
                 || (!workspaceInModalState() && !isVisible(v));
     }
@@ -1443,6 +1506,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     protected void updateIsBeingDraggedOnTouchDown(MotionEvent ev) {
         super.updateIsBeingDraggedOnTouchDown(ev);
+        mIsDownOverHorizontalScrollContent = false;
+        if (mLauncher.getHomeEditController().isActive()) {
+            cancelLoop();
+            return;
+        }
         int count = getChildCount();
         int stride = mLoopPages && count > 1 ? mMaxScroll / (count - 1) : 0;
         if (stride > 0 && isPageScrollsInitialized()
@@ -1456,7 +1524,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         float x = ev.getX();
         float y = ev.getY();
 
-        mIsDownOverHorizontalScrollContent = false;
         int childCount = getChildCount();
         if (childCount <= 0) return;
         int currentPage = getCurrentPage();
@@ -1484,8 +1551,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 (targetItem instanceof ScrollableContent sc) && sc.canScrollHorizontally();
     }
 
+    // Public for the pinch gesture, which runs above this view.
+    @Override
+    public void cancelCurrentPageLongPress() {
+        super.cancelCurrentPageLongPress();
+    }
+
+    /**
+     * Keeps the event with this time from starting a page swipe, because two fingers may still
+     * become a pinch. The drag layer sees every event before this view.
+     */
+    public void holdPageSwipe(long eventTime) {
+        mHeldEventTime = eventTime;
+    }
+
     @Override
     protected void determineScrollingStart(MotionEvent ev) {
+        if (ev.getEventTime() == mHeldEventTime) return;
         if (!isFinishedSwitchingState() || mIsDownOverHorizontalScrollContent) return;
 
         float deltaX = ev.getX() - getDownMotionX();
@@ -1563,12 +1645,28 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             overlay.setOverlayCallbacks(this);
         }
 
-        if (mIsRtl) {
-            mEdgeGlowRight = newEffect;
-        } else {
-            mEdgeGlowLeft = newEffect;
-        }
+        if (!mHomeEditOverlayBlocked) setStartEdgeEffect(newEffect);
         onOverlayScrollChanged(0);
+    }
+
+    public boolean canEnterHomeEdit() {
+        return mOverlayProgress == 0 && !mOverlayShown && mLoopPage == null && !hasPendingWrap()
+                && !isPageInTransition() && !isHandlingTouch();
+    }
+
+    public void setHomeEditOverlayBlocked(boolean blocked) {
+        if (blocked == mHomeEditOverlayBlocked) return;
+        mHomeEditOverlayBlocked = blocked;
+        setStartEdgeEffect(blocked || mOverlayEdgeEffect == null
+                ? new EdgeEffectCompat(getContext()) : mOverlayEdgeEffect);
+    }
+
+    private void setStartEdgeEffect(EdgeEffectCompat effect) {
+        if (mIsRtl) {
+            mEdgeGlowRight = effect;
+        } else {
+            mEdgeGlowLeft = effect;
+        }
     }
 
     @Override
@@ -1913,12 +2011,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mWallpaperOffset.jumpToFinal();
         }
         super.onLayout(changed, left, top, right, bottom);
+        if (mLauncher.getHomeEditController().isActive()) {
+            mLauncher.getHomeEditController().invalidateLayout();
+            if (mLauncher.getStateManager().isInStableState(EDIT_MODE)
+                    && !mLauncher.getStateManager().isInTransition()) {
+                // Restore can run before the first pair of pages has been measured.
+                mStateTransitionAnimation.setState(EDIT_MODE);
+            }
+        }
         updatePageAlphaValues();
     }
 
     @Override
     public int getDescendantFocusability() {
-        if (workspaceInModalState() && !mLauncher.isInState(EDIT_MODE)) {
+        if (workspaceInModalState() && (!mLauncher.isInState(EDIT_MODE)
+                || !mLauncher.getWorkspaceSelection().isSelecting())) {
             return ViewGroup.FOCUS_BLOCK_DESCENDANTS;
         }
         return super.getDescendantFocusability();
@@ -1989,6 +2096,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     public void onWallpaperTap(MotionEvent ev) {
+        if (mLauncher.getWorkspaceSelection().isActive()) return;
         final int[] position = mTempXY;
         getLocationOnScreen(position);
 
@@ -2059,10 +2167,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     public void updateAccessibilityFlags() {
         // TODO: Update the accessibility flags appropriately when dragging.
-        int accessibilityFlag =
-                mLauncher.getStateManager().getState().hasFlag(FLAG_WORKSPACE_INACCESSIBLE)
-                        ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                        : IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        boolean editingPages = mLauncher.isInState(EDIT_MODE)
+                && !mLauncher.getWorkspaceSelection().isSelecting();
+        if (editingPages && hasFocus()) clearFocus();
+        int accessibilityFlag = editingPages
+                || mLauncher.getStateManager().getState().hasFlag(FLAG_WORKSPACE_INACCESSIBLE)
+                ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : IMPORTANT_FOR_ACCESSIBILITY_AUTO;
         if (!mLauncher.getAccessibilityDelegate().isInAccessibleDrag()) {
             int total = getPageCount();
             for (int i = 0; i < total; i++) {

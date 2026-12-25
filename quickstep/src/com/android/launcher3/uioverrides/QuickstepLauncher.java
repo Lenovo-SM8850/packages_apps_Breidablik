@@ -177,6 +177,7 @@ import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleBarController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.touch.HomePinchController;
 import com.android.launcher3.uioverrides.states.QuickstepAtomicAnimationFactory;
 import com.android.launcher3.uioverrides.touchcontrollers.NavBarToHomeTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.NoButtonNavbarToOverviewTouchController;
@@ -825,6 +826,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 animController -> getStateManager().setCurrentUserControlledAnimation(
                         animController)));
         list.add(new TaskViewDismissTouchController<>(this));
+        // Dragging an item still comes first.
+        HomePinchController pinch = new HomePinchController(this);
+        list.replaceAll(c -> c == getDragController() ? c : pinch.hold(c));
+        list.add(1, pinch);
         return list.toArray(new TouchController[list.size()]);
     }
 

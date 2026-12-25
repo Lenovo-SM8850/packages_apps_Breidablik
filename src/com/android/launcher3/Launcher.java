@@ -184,6 +184,7 @@ import com.android.launcher3.dragndrop.LauncherDragController;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderAppsRestore;
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.homeedit.HomeEditController;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logger.LauncherAtom.ContainerInfo;
@@ -217,6 +218,7 @@ import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.AllAppsItemCustomActionsListener;
 import com.android.launcher3.touch.AllAppsSwipeController;
 import com.android.launcher3.touch.CustomActionsListener;
+import com.android.launcher3.touch.HomePinchController;
 import com.android.launcher3.touch.ItemClickHandler;
 import com.android.launcher3.touch.ItemLongClickListener;
 import com.android.launcher3.util.ActivityResultInfo;
@@ -419,6 +421,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         recreate();
     };
+
+    private static final String HOME_EDIT_MODE = "launcher.home_edit_mode";
+    private final HomeEditController mHomeEditController = new HomeEditController(this);
+
+    public HomeEditController getHomeEditController() {
+        return mHomeEditController;
+    }
 
     private static final String SELECTED_ITEM_IDS = "launcher.selected_item_ids";
     private final WorkspaceSelectionActions mWorkspaceSelection =
@@ -1016,6 +1025,9 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     protected void onStop() {
+        if (!isChangingConfigurations() && mHomeEditController.isActive()) {
+            mStateManager.goToState(NORMAL, false);
+        }
         super.onStop();
         hideKeyboard();
         logStopAndResume(false /* isResume */);
@@ -1106,7 +1118,13 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onStateSetStart(LauncherState state) {
         super.onStateSetStart(state);
-        mWorkspaceSelection.onStateChanged(state == EDIT_MODE);
+        // A close can be reversed. Keep the ids and delegates until it completes.
+        if (!mHomeEditController.isActive() || state == EDIT_MODE) {
+            mWorkspaceSelection.onStateChanged(state == EDIT_MODE);
+        }
+        if (state == EDIT_MODE) {
+            mHomeEditController.onPagesChanged();
+        }
         addActivityFlags(ACTIVITY_STATE_TRANSITION_ACTIVE);
 
         if (state.hasFlag(FLAG_WORKSPACE_ICONS_BEING_DRAGGED)) {
@@ -1119,7 +1137,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             mWorkspace.setClipChildren(false);
         }
         // When multiple pages are visible or desktop devices, show persistent page indicator
-        mWorkspace.getPageIndicator().setShouldAutoHide(LauncherPrefs.AUTO_HIDE_DOTS.get(this));
+        mWorkspace.getPageIndicator().setShouldAutoHide(
+                !(state == EDIT_MODE && mHomeEditController.isActive())
+                        && LauncherPrefs.AUTO_HIDE_DOTS.get(this));
 
         mPrevLauncherState = mStateManager.getCurrentStableState();
         if (mPrevLauncherState != state && ALL_APPS.equals(state)
@@ -1164,6 +1184,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onStateSetEnd(LauncherState state) {
         super.onStateSetEnd(state);
+        if (mHomeEditController.isActive() && state != EDIT_MODE) {
+            mWorkspaceSelection.onStateChanged(false);
+        }
+        mHomeEditController.onStateSetEnd();
         getAppWidgetHolder().setStateIsNormal(state == LauncherState.NORMAL);
         getWorkspace().setClipChildren(!state.hasFlag(FLAG_MULTI_PAGE));
 
@@ -1202,7 +1226,8 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     protected void setTitle(@NonNull LauncherState state) {
         // Set screen title for Talkback
-        setTitle(state.getTitle());
+        setTitle(state == EDIT_MODE && !mHomeEditController.isActive()
+                ? NORMAL.getTitle() : state.getTitle());
     }
 
     /**
@@ -1269,8 +1294,22 @@ public class Launcher extends StatefulActivity<LauncherState>
                 && ((lastInstance.config.diff(mOldConfig) & CONFIG_UI_MODE) != 0
                 || savedState.getBoolean(RUNTIME_STATE_RECREATE_TO_UPDATE_THEME));
         if (state == EDIT_MODE) {
-            if (Utilities.isWorkspaceEditAllowed(this)) {
-                mWorkspaceSelection.restore(savedState.getIntArray(SELECTED_ITEM_IDS));
+            String mode = savedState.getString(HOME_EDIT_MODE);
+            int[] selectedIds = savedState.getIntArray(SELECTED_ITEM_IDS);
+            boolean editAllowed = Utilities.isWorkspaceEditAllowed(this);
+            if (mode != null) {
+                int[] pages = savedState.getIntArray(RUNTIME_STATE_CURRENT_SCREEN_IDS);
+                boolean onExtra = pages != null && pages.length > 0
+                        && WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS.contains(pages[0]);
+                if (selectedIds != null && selectedIds.length > 0) {
+                    mode = HomeEditController.Mode.SELECTING.name();
+                }
+                mHomeEditController.restore(mode, editAllowed, onExtra);
+            }
+            if (mode != null || editAllowed) {
+                if (editAllowed) {
+                    mWorkspaceSelection.restore(selectedIds);
+                }
                 mStateManager.goToState(EDIT_MODE, false);
             }
         } else if (!state.shouldDisableRestore(isUiModeChange)) {
@@ -1558,6 +1597,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         // Check this condition before handling isActionMain, as this will get reset.
         boolean shouldMoveToDefaultScreen = alreadyOnHome && isInState(NORMAL)
+                && !mHomeEditController.isActive()
                 && AbstractFloatingView.getTopOpenView(this) == null;
         boolean isActionMain = Intent.ACTION_MAIN.equals(intent.getAction());
         boolean internalStateHandled = ACTIVITY_TRACKER.handleNewIntent(this);
@@ -1573,7 +1613,9 @@ public class Launcher extends StatefulActivity<LauncherState>
                 AbstractFloatingView.closeAllOpenViewsExcept(this, isStarted(), excludedViews);
 
 
-                if (!isInState(NORMAL)) {
+                if (mHomeEditController.isActive()) {
+                    mStateManager.goToState(NORMAL, false);
+                } else if (!isInState(NORMAL)) {
                     // Only change state, if not already the same. This prevents cancelling any
                     // animations running as part of resume
                     mStateManager.goToState(NORMAL, mStateManager.shouldAnimateStateChange());
@@ -1688,7 +1730,12 @@ public class Launcher extends StatefulActivity<LauncherState>
     protected void onSaveInstanceState(Bundle outState) {
         outState.putIntArray(RUNTIME_STATE_CURRENT_SCREEN_IDS,
                 mWorkspace.getCurrentPageScreenIds().getArray().toArray());
-        outState.putInt(RUNTIME_STATE, mStateManager.getState().ordinal);
+        LauncherState savedState = mHomeEditController.isActive()
+                ? mStateManager.getCurrentStableState() : mStateManager.getState();
+        outState.putInt(RUNTIME_STATE, savedState.ordinal);
+        if (mHomeEditController.getStableMode() != HomeEditController.Mode.NONE) {
+            outState.putString(HOME_EDIT_MODE, mHomeEditController.getStableMode().name());
+        }
         if (mWorkspaceSelection.isActive()) {
             outState.putIntArray(SELECTED_ITEM_IDS, mWorkspaceSelection.getSelectedIds());
         }
@@ -1715,6 +1762,10 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public void onDestroy() {
+        if (mHomeEditController.isActive()) {
+            mStateManager.cancelAnimation();
+            mHomeEditController.clear();
+        }
         super.onDestroy();
         ACTIVITY_TRACKER.onContextDestroyed(this);
 
@@ -2106,7 +2157,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     protected void onScreenOnChanged(boolean isOn) {
         // Reset AllApps to its initial state only if we are not in the middle of
         // processing a multi-step drop
-        if (!isOn && mPendingRequestArgs == null) {
+        if (!isOn && mHomeEditController.isActive()) {
+            onUiChangedWhileSleeping();
+            mStateManager.goToState(NORMAL, false);
+        } else if (!isOn && mPendingRequestArgs == null) {
             if (!isInState(NORMAL)) {
                 onUiChangedWhileSleeping();
             }
@@ -2363,6 +2417,7 @@ public class Launcher extends StatefulActivity<LauncherState>
      * Implementation of the method from LauncherModel.Callbacks.
      */
     public void finishBindingItems(IntSet pagesBoundFirst) {
+        mHomeEditController.finishRebind();
         mWorkspaceSelection.refresh();
         mWorkspace.compactAllPages();
         mFolderAppsRestore.onWorkspaceBound();
@@ -2629,7 +2684,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     public TouchController[] createTouchControllers() {
-        return new TouchController[] {getDragController(), new AllAppsSwipeController(this)};
+        HomePinchController pinch = new HomePinchController(this);
+        return new TouchController[] {
+                getDragController(), pinch, pinch.hold(new AllAppsSwipeController(this))};
     }
 
     public void onDragLayerHierarchyChanged() {

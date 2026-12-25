@@ -13,6 +13,7 @@ import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dragndrop.DragLayer
 import com.android.launcher3.dragndrop.LauncherDragController
+import com.android.launcher3.homeedit.HomeEditController
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.model.AbstractWorkspaceModelTest
 import com.android.launcher3.model.BgDataModel
@@ -83,6 +84,7 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
         doReturn(createWriter()).whenever(launcher).modelWriter
         doReturn(undo).whenever(launcher).undoDeleteController
         doReturn(workspace).whenever(launcher).workspace
+        doReturn(mock<HomeEditController>()).whenever(launcher).homeEditController
         doReturn(mock<WorkspaceSelectionActions>()).whenever(launcher).workspaceSelection
         doAnswer { (it.arguments[0] as Runnable).run() }
             .whenever(workspace)
