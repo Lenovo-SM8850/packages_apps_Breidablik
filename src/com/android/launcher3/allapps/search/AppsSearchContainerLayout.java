@@ -74,6 +74,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     private ActivityAllAppsContainerView<?> mAppsView;
 
+    private boolean mEnterDown;
+
     // The amount of pixels to shift down and overlap with the rest of the content.
     private final int mContentOverlap;
 
@@ -312,6 +314,32 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     public boolean isSearchQueryEmpty() {
         String query = Utilities.trim(getEditableText().toString());
         return query.isEmpty();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (isEnter(keyCode)) {
+            mEnterDown = true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (isEnter(keyCode)) {
+            boolean enterDown = mEnterDown;
+            mEnterDown = false;
+            if (!enterDown) {
+                // The keyboard app used the press to commit the text being composed. Keep the
+                // focus, or the text that it commits after this is lost.
+                return true;
+            }
+        }
+        return super.onKeyUp(keyCode, event);
+    }
+
+    private static boolean isEnter(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
     }
 
     @Override

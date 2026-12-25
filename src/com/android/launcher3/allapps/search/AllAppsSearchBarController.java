@@ -96,6 +96,13 @@ public class AllAppsSearchBarController
 
     @Override
     public void afterTextChanged(final Editable s) {
+        if (mQuery != null && !mQuery.isEmpty() && s.toString().equals(mQuery + "\n")) {
+            // A keyboard app that uses a hardware Enter key to commit the text being composed
+            // adds the line break to the text instead of sending the key.
+            s.delete(s.length() - 1, s.length());
+            mLauncher.getAppsView().getMainAdapterProvider().launchHighlightedItem();
+            return;
+        }
         mQuery = s.toString();
         if (mQuery.isEmpty()) {
             mSearchAlgorithm.cancel(true);
