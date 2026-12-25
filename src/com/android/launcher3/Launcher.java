@@ -426,6 +426,12 @@ public class Launcher extends StatefulActivity<LauncherState>
         return mWorkspaceSelection;
     }
 
+    private final HomePageActions mHomePageActions = new HomePageActions(this);
+
+    public HomePageActions getHomePageActions() {
+        return mHomePageActions;
+    }
+
     private final LauncherPrefChangeListener mFillEmptyCellsListener = key -> {
         if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(key)) {
             mWorkspace.compactAllPages();

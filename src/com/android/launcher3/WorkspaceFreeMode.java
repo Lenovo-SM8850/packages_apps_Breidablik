@@ -24,6 +24,8 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.annotation.Nullable;
+
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
@@ -675,6 +677,8 @@ public final class WorkspaceFreeMode {
         FileLog.d(TAG, "Copied launcher store to " + destName);
     }
 
+    /** The widget ids in the store, or null if it cannot be read. */
+    @Nullable
     public static IntSet widgetIdsInStore(Context context, String dbName) {
         IntSet ids = new IntSet();
         if (!storeExists(context, dbName)) {
@@ -691,6 +695,7 @@ public final class WorkspaceFreeMode {
             }
         } catch (Exception e) {
             Log.w(TAG, "widgetIdsInStore failed for " + dbName, e);
+            return null;
         }
         return ids;
     }

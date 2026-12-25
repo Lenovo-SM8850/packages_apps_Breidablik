@@ -1,0 +1,267 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.launcher3
+
+import android.util.Log
+import android.view.View
+import androidx.annotation.VisibleForTesting
+import com.android.launcher3.LauncherSettings.Favorites
+import com.android.launcher3.homescreenfiles.isFileSystemItem
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.model.HomePages
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.android.launcher3.util.IntSet
+import com.android.launcher3.views.Snackbar
+import java.util.concurrent.Executor
+
+/** Edits of whole home pages. */
+class HomePageActions
+@VisibleForTesting
+constructor(
+    private val launcher: Launcher,
+    private val modelExecutor: Executor,
+    private val mainExecutor: Executor,
+    private val showUndo: (onDismissed: Runnable, onUndo: Runnable) -> Unit,
+) {
+    constructor(
+        launcher: Launcher
+    ) : this(
+        launcher,
+        MODEL_EXECUTOR,
+        MAIN_EXECUTOR,
+        { onDismissed, onUndo ->
+            Snackbar.show(launcher, R.string.page_removed, R.string.undo, onDismissed, onUndo)
+        },
+    )
+
+    private val workspace
+        get() = launcher.workspace
+
+    fun canEdit(): Boolean =
+        Utilities.isWorkspaceEditAllowed(launcher) &&
+            !launcher.isWorkspaceLocked &&
+            launcher.model.isModelLoaded() &&
+            !workspace.isPageInTransition &&
+            !launcher.dragController.isDragging
+
+    /** The number of items on the page, or on both pages in two panels. */
+    fun itemCount(pageIndex: Int): Int = viewsOn(pagesAt(pageIndex)).size
+
+    /** Rows that are not shown are only known from the store, so [remove] checks for them. */
+    fun canRemove(pageIndex: Int): Boolean {
+        if (!canEdit()) return false
+        val pages = pagesAt(pageIndex)
+        if (pages.isEmpty || pages.contains(Workspace.FIRST_SCREEN_ID)) return false
+        return viewsOn(pages).all {
+            val item = it.tag as? ItemInfo
+            // Removing only the row of a file would not remove the file.
+            item != null && !item.isFileSystemItem()
+        }
+    }
+
+    /**
+     * Removes a page and what is on it, with undo when it has items. The store is read on the model
+     * thread first, and a page with rows that are not shown is left alone.
+     */
+    fun remove(pageIndex: Int) {
+        if (!canRemove(pageIndex)) return
+        val pages = pagesAt(pageIndex)
+        val request =
+            Request(
+                pages,
+                storedScreens(pages),
+                launcher.model.lastLoadId,
+                launcher.model.modelDbController.openStoreName,
+            )
+        // Write a waiting deletion first, so that the store matches what is shown.
+        launcher.undoDeleteController.commit()
+        AbstractFloatingView.closeOpenViews(launcher, true, AbstractFloatingView.TYPE_SNACKBAR)
+        modelExecutor.execute {
+            val rows = rowsOn(request.stored)
+            mainExecutor.execute { start(request, rows) }
+        }
+    }
+
+    private fun start(request: Request, rows: Set<Int>) {
+        if (
+            launcher.isDestroyed ||
+                !canEdit() ||
+                launcher.model.lastLoadId != request.loadId ||
+                launcher.model.modelDbController.openStoreName != request.db ||
+                request.pages.all { workspace.getScreenWithId(it) == null }
+        ) {
+            return
+        }
+        val views = viewsOn(request.pages)
+        val items = views.map { it.tag as? ItemInfo ?: return }
+        val batch = WorkspaceSelectionActions.removalBatch(items)
+        val ids = batch.mapTo(HashSet()) { it.id }
+        if (ids != rows) {
+            Log.w(TAG, "Page not removed: shown items $ids, stored rows $rows")
+            return
+        }
+        if (items.isEmpty()) {
+            // At once, since the next new page can get the same id.
+            homePages(request.db).forget(request.stored)
+            workspace.removePage(request.pages)
+            return
+        }
+
+        val pages = homePages(request.db)
+        val marks = pages.kept() + pages.main()
+        val removal =
+            Removal(request, ids, batch, IntSet.wrap(request.stored.filter(marks::contains)))
+        val undo = launcher.undoDeleteController
+        val token = undo.begin()
+        undo.onCommit { delete(removal) }
+        views.forEach { launcher.removeItem(it, it.tag as ItemInfo, false) }
+        workspace.removePage(request.pages)
+        showUndo({ undo.commit(token) }, { undoRemoval(removal, token) })
+    }
+
+    private fun undoRemoval(removal: Removal, token: Int) {
+        val undo = launcher.undoDeleteController
+        if (!undo.isCurrent(token)) return
+        launcher.setPagesToBindSynchronously(removal.request.pages)
+        undo.abort(token)
+        launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+    }
+
+    private fun delete(removal: Removal) {
+        val request = removal.request
+        launcher.modelWriter.scheduleTransaction<Unit>({ success, _ -> finish(removal, success) }) {
+            check(launcher.model.lastLoadId == request.loadId) { "The workspace was loaded again" }
+            check(launcher.model.modelDbController.openStoreName == request.db) {
+                "Another store is open"
+            }
+            check(rowsOn(request.stored) == removal.ids) { "The page changed" }
+            it.deleteItemsFromDatabase(removal.items, "Home page removal")
+            check(rowsOn(request.stored).isEmpty() && queryIds(matching(removal.ids)).isEmpty()) {
+                "Rows are left"
+            }
+        }
+    }
+
+    // On the model thread, after the transaction.
+    private fun finish(removal: Removal, success: Boolean) {
+        if (success) {
+            // Only now: until the rows are gone, Undo and a dead process keep the page.
+            // A new page can have the id of one without a mark by now.
+            if (!removal.marked.isEmpty) homePages(removal.request.db).forget(removal.marked)
+            releaseWidgets(removal)
+        }
+        mainExecutor.execute {
+            // A bind without a load can have shown the items again.
+            if (!success || removal.ids.any { workspace.getViewByItemId(it) != null }) {
+                launcher.model.reloadIfActive("HomePageRemoval")
+            }
+        }
+    }
+
+    private fun releaseWidgets(removal: Removal) {
+        val ids =
+            removal.items
+                .filterIsInstance<LauncherAppWidgetInfo>()
+                .filter { !it.isCustomWidget && it.isWidgetIdAllocated }
+                .map { it.appWidgetId }
+        if (ids.isEmpty()) return
+        val holder = launcher.appWidgetHolder
+        if (holder == null) {
+            Log.e(TAG, "No widget host to release $ids")
+            return
+        }
+        // The free-layout store and its grid store can hold the same widget.
+        val shared =
+            WorkspaceFreeMode.widgetIdsInStore(
+                launcher.applicationContext,
+                WorkspaceFreeMode.otherDbName(removal.request.db),
+            )
+        if (shared == null) {
+            Log.w(TAG, "Widgets not released, the other store cannot be read: $ids")
+            return
+        }
+        ids.filterNot(shared::contains).forEach(holder::deleteAppWidgetId)
+    }
+
+    /** The stored pages of one store, whichever is open. */
+    private fun homePages(db: String) = HomePages(LauncherPrefs.get(launcher)) { db }
+
+    private fun pagesAt(pageIndex: Int): IntSet {
+        val id = workspace.getScreenIdForPageIndex(pageIndex)
+        // Also the temporary empty pages, which have negative ids.
+        if (id < 0) return IntSet()
+        return if (workspace.panelCount > 1) {
+            IntSet.wrap(id, workspace.getScreenPair(id))
+        } else {
+            IntSet.wrap(id)
+        }
+    }
+
+    // A fold can show two stored screens on one page, the second one right of the first columns.
+    private fun storedScreens(pages: IntSet): IntSet {
+        val screens = IntSet()
+        for (page in pages) {
+            for (x in intArrayOf(0, Int.MAX_VALUE)) {
+                screens.add(
+                    launcher.cellPosMapper
+                        .mapPresenterToModel(x, 0, page, Favorites.CONTAINER_DESKTOP)
+                        .screenId
+                )
+            }
+        }
+        return screens
+    }
+
+    private fun viewsOn(pages: IntSet): List<View> =
+        pages
+            .flatMap { id ->
+                val container = workspace.getScreenWithId(id)?.shortcutsAndWidgets
+                if (container == null) {
+                    emptyList<View>()
+                } else {
+                    (0 until container.childCount).map { container.getChildAt(it) }
+                }
+            }
+            // At a Glance is pinned and has no row.
+            .filter { it.id != R.id.search_container_workspace }
+
+    /** The ids of the rows on [screens], with what is inside their folders and app pairs. */
+    private fun rowsOn(screens: IntSet): Set<Int> {
+        val found = HashSet<Int>()
+        var selection =
+            "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP} AND " +
+                "${Favorites.SCREEN} IN (${screens.joinToString()})"
+        while (true) {
+            val next = queryIds(selection).filter(found::add)
+            if (next.isEmpty()) return found
+            selection = "${Favorites.CONTAINER} IN (${next.joinToString()})"
+        }
+    }
+
+    private fun matching(ids: Set<Int>) = "${Favorites._ID} IN (${ids.joinToString()})"
+
+    private fun queryIds(selection: String): List<Int> =
+        launcher.model.modelDbController.query(arrayOf(Favorites._ID), selection, null, null).use {
+            cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) }
+        }
+
+    private class Request(val pages: IntSet, val stored: IntSet, val loadId: Int, val db: String)
+
+    /** [marked] are the stored pages that are kept or the main page. */
+    private class Removal(
+        val request: Request,
+        val ids: Set<Int>,
+        val items: List<ItemInfo>,
+        val marked: IntSet,
+    )
+
+    private companion object {
+        const val TAG = "HomePageActions"
+    }
+}

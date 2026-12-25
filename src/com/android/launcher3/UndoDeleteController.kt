@@ -39,14 +39,55 @@ constructor(
     private val modelReloader: ModelReloader,
 ) {
     private val pendingDeletes = mutableListOf<Consumer<TransactionContext>>()
+    private val pendingCommits = mutableListOf<Runnable>()
+
+    // The number of the waiting batch. Writing, dropping or replacing the batch ends it.
+    private var batch = 0
+
+    // Deletions can also wait in the model writer, which holds back all writes meanwhile.
+    private var isWaiting = false
 
     /**
      * Prepares for a new delete operation by clearing any previously pending ones. This corresponds
      * to the start of a user interaction that might be undone.
      */
     fun prepareToUndoDelete() {
+        batch++
         pendingDeletes.clear()
+        pendingCommits.clear()
+        isWaiting = true
         activityContext.modelWriter.suspendWrites()
+    }
+
+    /**
+     * Writes a waiting batch, then does what [prepareToUndoDelete] does. The returned token names
+     * the new batch for [commit] and [abort].
+     */
+    fun begin(): Int {
+        commit()
+        prepareToUndoDelete()
+        return batch
+    }
+
+    /** Whether a deletion can be waiting to be written. */
+    fun hasPending() = isWaiting || pendingDeletes.isNotEmpty() || pendingCommits.isNotEmpty()
+
+    /** Whether the batch that [begin] returned [token] for is still waiting. */
+    fun isCurrent(token: Int) = token == batch
+
+    /** Like [commit], but does nothing for an old [token]. */
+    fun commit(token: Int) {
+        if (isCurrent(token)) commit()
+    }
+
+    /** Like [abort], but does nothing for an old [token]. */
+    fun abort(token: Int) {
+        if (isCurrent(token)) abort()
+    }
+
+    /** Runs [action] when the batch is written, for a deletion that needs its own transaction. */
+    fun onCommit(action: Runnable) {
+        pendingCommits.add(action)
     }
 
     /** Enqueues a raw transaction operation to be executed upon commit. */
@@ -59,17 +100,21 @@ constructor(
      * "Undo" window has expired or the user explicitly dismissed it.
      */
     fun commit() {
-        if (pendingDeletes.isEmpty()) {
-            activityContext.modelWriter.resumeWrites(null)
-            return
-        }
-
+        batch++
+        isWaiting = false
         val deletesToCommit = pendingDeletes.toList()
         pendingDeletes.clear()
+        val actions = pendingCommits.toList()
+        pendingCommits.clear()
 
         activityContext.modelWriter.resumeWrites(
-            Consumer { context -> deletesToCommit.forEach { it.accept(context) } }
+            if (deletesToCommit.isEmpty()) {
+                null
+            } else {
+                Consumer { context -> deletesToCommit.forEach { it.accept(context) } }
+            }
         )
+        actions.forEach { it.run() }
     }
 
     /**
@@ -77,7 +122,10 @@ constructor(
      * before the optimistic deletions.
      */
     fun abort() {
+        batch++
+        isWaiting = false
         pendingDeletes.clear()
+        pendingCommits.clear()
         activityContext.modelWriter.resumeWrites(null, discardPending = true)
         modelReloader.reloadIfActive()
     }

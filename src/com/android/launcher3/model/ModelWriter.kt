@@ -227,8 +227,9 @@ open class ModelWriter(
                 model.modelDbController.newTransaction().use { t ->
                     result = block(createTransactionContext(outChangeLog))
                     t.commit()
-                    success = true
                 }
+                // Not before the transaction is closed, which can still fail.
+                success = true
             } catch (e: Exception) {
                 Log.e(TAG, "Transaction failed", e)
             }

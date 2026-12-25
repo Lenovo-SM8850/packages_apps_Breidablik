@@ -343,6 +343,8 @@ internal constructor(
         if (isStandInStore()) return
         val extraValid =
             WorkspaceFreeMode.widgetIdsInStore(context, WorkspaceFreeMode.otherDbName(openHelper.databaseName))
+                // An id that the other store holds would look unused.
+                ?: return
         openHelper.removeGhostWidgets(openHelper.writableDatabase, extraValid)
     }
 

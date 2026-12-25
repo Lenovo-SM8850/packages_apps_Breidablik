@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 
 @RunWith(AndroidJUnit4::class)
@@ -203,5 +204,66 @@ class UndoDeleteControllerTest : AbstractWorkspaceModelTest() {
         undoDeleteController.abort()
 
         assertThat(modelWriter.actions).isEmpty()
+    }
+
+    @Test
+    fun begin_writesTheWaitingBatch() {
+        val first = WorkspaceItemInfo().apply { id = 1 }
+        val second = WorkspaceItemInfo().apply { id = 2 }
+        val firstToken = undoDeleteController.begin()
+        undoDeleteController.deleteItem(first, "r1")
+
+        val secondToken = undoDeleteController.begin()
+        undoDeleteController.deleteItem(second, "r2")
+
+        assertThat(secondToken).isNotEqualTo(firstToken)
+        assertThat(modelWriter.actions).containsExactly(WriterAction.DeleteItem(first))
+    }
+
+    @Test
+    fun oldToken_doesNothing() {
+        val item = WorkspaceItemInfo().apply { id = 1 }
+        val oldToken = undoDeleteController.begin()
+        val token = undoDeleteController.begin()
+        undoDeleteController.deleteItem(item, "r")
+
+        undoDeleteController.commit(oldToken)
+        undoDeleteController.abort(oldToken)
+
+        assertThat(undoDeleteController.isCurrent(oldToken)).isFalse()
+        assertThat(undoDeleteController.isCurrent(token)).isTrue()
+        assertThat(modelWriter.actions).isEmpty()
+        verifyNoInteractions(mockAbortAction)
+
+        undoDeleteController.commit(token)
+
+        assertThat(modelWriter.actions).containsExactly(WriterAction.DeleteItem(item))
+    }
+
+    @Test
+    fun forcedCommitAndPrepare_endTheToken() {
+        val committed = undoDeleteController.begin()
+        undoDeleteController.commit()
+        assertThat(undoDeleteController.isCurrent(committed)).isFalse()
+
+        val replaced = undoDeleteController.begin()
+        undoDeleteController.prepareToUndoDelete()
+        assertThat(undoDeleteController.isCurrent(replaced)).isFalse()
+    }
+
+    @Test
+    fun onCommit_runsOnCommitAndNotOnAbort() {
+        var runs = 0
+        val aborted = undoDeleteController.begin()
+        undoDeleteController.onCommit { runs++ }
+        undoDeleteController.abort(aborted)
+        undoDeleteController.commit()
+        assertThat(runs).isEqualTo(0)
+
+        val token = undoDeleteController.begin()
+        undoDeleteController.onCommit { runs++ }
+        undoDeleteController.commit(token)
+        undoDeleteController.commit(token)
+        assertThat(runs).isEqualTo(1)
     }
 }

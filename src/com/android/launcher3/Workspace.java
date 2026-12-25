@@ -1256,6 +1256,30 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return getScreenWithId(getScreenPair(screenId));
     }
 
+    /**
+     * Removes the pages of {@code screenIds}, whose items the caller has removed, and keeps the
+     * shown page as {@link #stripEmptyScreens()} does.
+     */
+    void removePage(IntSet screenIds) {
+        int currentPage = getNextPage();
+        int pageShift = 0;
+        ArrayList<CellLayout> pages = new ArrayList<>();
+        for (int id : screenIds) {
+            CellLayout page = mWorkspaceScreens.get(id);
+            if (page == null) continue;
+            // Read every index before a page is removed.
+            if (indexOfChild(page) < currentPage) pageShift++;
+            pages.add(page);
+            mWorkspaceScreens.remove(id);
+            mScreenOrder.removeValue(id);
+        }
+        for (CellLayout page : pages) {
+            removeView(page);
+        }
+        setCurrentPage(currentPage - pageShift);
+        updateAccessibilityViewPageDescription();
+    }
+
     public void stripEmptyScreens() {
         if (mLauncher.isWorkspaceLoading()) {
             // Don't strip empty screens if the workspace is still loading.

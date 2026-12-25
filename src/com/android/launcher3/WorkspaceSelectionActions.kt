@@ -284,14 +284,16 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         if (views.isEmpty()) return
         val pages = workspace.currentPageScreenIds
         val undo = launcher.undoDeleteController
-        prepareRemoval(undo, views.map { it.tag as ItemInfo })
+        val token = prepareRemoval(undo, views.map { it.tag as ItemInfo })
         views.forEach { launcher.removeItem(it, it.tag as ItemInfo, false) }
         workspace.stripEmptyScreens()
         close()
-        Snackbar.show(launcher, R.string.item_removed, R.string.undo, undo::commit) {
-            launcher.setPagesToBindSynchronously(pages)
-            undo.abort()
-            launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+        Snackbar.show(launcher, R.string.item_removed, R.string.undo, { undo.commit(token) }) {
+            if (undo.isCurrent(token)) {
+                launcher.setPagesToBindSynchronously(pages)
+                undo.abort(token)
+                launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+            }
         }
     }
 
@@ -302,13 +304,14 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
             items.size >= 2 &&
                 items.all { it is WorkspaceItemInfo && FolderInfo.willAcceptItemType(it.itemType) }
 
-        fun prepareRemoval(undo: UndoDeleteController, items: List<ItemInfo>) {
-            undo.prepareToUndoDelete()
+        fun prepareRemoval(undo: UndoDeleteController, items: List<ItemInfo>): Int {
+            val token = undo.begin()
             undo.deleteItems(removalBatch(items), "Workspace selection")
+            return token
         }
 
         // A folder can itself contain an app pair. Include every descendant in the same undo.
-        private fun removalBatch(items: List<ItemInfo>): List<ItemInfo> = buildList {
+        fun removalBatch(items: List<ItemInfo>): List<ItemInfo> = buildList {
             for (item in items) {
                 if (item is CollectionInfo) addAll(removalBatch(item.getContents()))
                 add(item)

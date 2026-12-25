@@ -31,6 +31,9 @@ class DropTargetHandler(
     private val homeScreenFilesProvider: HomeScreenFilesProvider,
     private val mainExecutor: Executor,
 ) {
+    // The batch that prepareToUndoDelete() opened for the next onDeleteComplete().
+    private var undoToken: Int? = null
+
     fun onDropAnimationComplete() {
         launcher.stateManager.goToState(LauncherState.NORMAL)
     }
@@ -73,7 +76,7 @@ class DropTargetHandler(
             // to manually call `mLauncher.modelWriter` from here.
             return
         }
-        undoDeleteController.prepareToUndoDelete()
+        undoToken = undoDeleteController.begin()
     }
 
     fun onDeleteComplete(item: ItemInfo, view: View?) {
@@ -82,7 +85,17 @@ class DropTargetHandler(
             return
         }
 
-        removeItemAndStripEmptyScreens(view, item)
+        // A configuration change during the animation of the drop has ended the batch.
+        if (undoToken?.let(undoDeleteController::isCurrent) == false) {
+            undoToken = undoDeleteController.begin()
+        }
+        // It has also put a new view of the item on its page.
+        val shown =
+            view
+                ?: item
+                    .takeIf { it.container < 0 }
+                    ?.let { launcher.workspace.getViewByItemId(it.id) }
+        removeItemAndStripEmptyScreens(shown, item)
         AbstractFloatingView.closeOpenViews(
             launcher,
             false,
@@ -98,6 +111,9 @@ class DropTargetHandler(
             if (pageItem.container == LauncherSettings.Favorites.CONTAINER_DESKTOP)
                 IntSet.wrap(pageItem.screenId)
             else launcher.workspace.currentPageScreenIds
+        // Null if no batch was opened here; then whatever waits is written or dropped.
+        val token = undoToken
+        undoToken = null
         val onDismissed = Runnable {
             if (item.isFileSystemItem()) {
                 // The old "Delete permanently" action is delayed until `onDismissed`, otherwise
@@ -106,12 +122,20 @@ class DropTargetHandler(
                     requireNotNull(requireNotNull(item.intent).data)
                 )
             }
-            undoDeleteController.commit()
+            if (token == null) undoDeleteController.commit() else undoDeleteController.commit(token)
+        }
+        if (!launcher.isStarted) {
+            // Nobody sees the offer to undo.
+            onDismissed.run()
+            return
         }
         val onUndoClicked = Runnable {
-            launcher.setPagesToBindSynchronously(pageIds)
-            undoDeleteController.abort()
-            launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+            if (token == null || undoDeleteController.isCurrent(token)) {
+                launcher.setPagesToBindSynchronously(pageIds)
+                if (token == null) undoDeleteController.abort()
+                else undoDeleteController.abort(token)
+                launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+            }
         }
 
         Snackbar.show(launcher, R.string.item_removed, R.string.undo, onDismissed, onUndoClicked)
