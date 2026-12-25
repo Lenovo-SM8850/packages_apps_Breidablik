@@ -98,6 +98,10 @@ class VoiceInteractionWindowController(val context: TaskbarActivityContext) :
             }
         separateWindowForTaskbarBackground?.recreateControllers()
         separateWindowForTaskbarBackground?.setWillNotDraw(false)
+        context.dragLayer.setBackgroundOpacityConsumer { opacity ->
+            taskbarBackgroundRenderer.opacity = opacity
+            separateWindowForTaskbarBackground?.invalidate()
+        }
 
         separateWindowLayoutParams =
             context.createDefaultWindowLayoutParams(
@@ -108,6 +112,7 @@ class VoiceInteractionWindowController(val context: TaskbarActivityContext) :
     }
 
     fun onDestroy() {
+        context.dragLayer.setBackgroundOpacityConsumer(null)
         setIsVoiceInteractionWindowVisible(visible = false, skipAnim = true)
         separateWindowForTaskbarBackground?.removeOnAttachStateChangeListener(
             pendingAttachedToWindowListener

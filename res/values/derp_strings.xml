@@ -101,7 +101,6 @@
 
     <!-- Dock background -->
     <string name="hotseat_bg_title">Dock background</string>
-    <string name="hotseat_bg_summary">Show a translucent background behind the dock</string>
 
     <!-- Wallpaper scrolling -->
     <string name="allow_wallpaper_scrolling">Wallpaper scrolling</string>

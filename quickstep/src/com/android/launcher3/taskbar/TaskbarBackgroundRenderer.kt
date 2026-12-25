@@ -55,6 +55,8 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
     var isAnimatingTransientTaskbar = false
 
     val paint = Paint()
+    /** Opacity chosen by the user, on top of the alpha that animations set on [paint]. */
+    var opacity = 1f
     private val strokePaint = Paint()
     val lastDrawnTransientRect = RectF()
     var backgroundHeight = context.deviceProfile.taskbarProfile.height.toFloat()
@@ -149,6 +151,8 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
     fun draw(canvas: Canvas) {
         if (isInSetup) return
         val isTransientTaskbar = context.isTransientTaskbar
+        val paintAlpha = paint.alpha
+        paint.alpha = Math.round(paintAlpha * opacity)
         canvas.save()
         if (!isTransientTaskbar || transientBackgroundBounds.isEmpty || isAnimatingPinning) {
             drawPersistentBackground(canvas)
@@ -159,6 +163,7 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
             drawTransientBackground(canvas)
         }
         canvas.restore()
+        paint.alpha = paintAlpha
     }
 
     private fun drawPersistentBackground(canvas: Canvas) {

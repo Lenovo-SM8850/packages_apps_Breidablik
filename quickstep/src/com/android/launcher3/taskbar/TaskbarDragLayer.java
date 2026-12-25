@@ -18,6 +18,8 @@ package com.android.launcher3.taskbar;
 import static android.view.KeyEvent.ACTION_UP;
 import static android.view.KeyEvent.KEYCODE_BACK;
 
+import static com.android.launcher3.LauncherPrefs.DOCK_BG_OPACITY;
+
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -37,11 +39,15 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
+import com.android.launcher3.LauncherPrefChangeListener;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 import com.android.launcher3.views.BaseDragLayer;
+
+import java.util.function.Consumer;
 
 /**
  * Top-level ViewGroup that hosts the TaskbarView as well as Views created by it such as Folder.
@@ -70,6 +76,12 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
     private final TaskbarBackgroundRenderer mBackgroundRenderer;
     private final ViewTreeObserver.OnComputeInternalInsetsListener mTaskbarInsetsComputer =
             this::onComputeTaskbarInsets;
+
+    // SharedPreferences holds its listeners weakly.
+    private final LauncherPrefChangeListener mOpacityListener = key ->
+            post(this::updateBackgroundOpacity);
+
+    private @Nullable Consumer<Float> mOpacityConsumer;
 
     // Initialized in init.
     private TaskbarDragLayerController.TaskbarDragLayerCallbacks mControllerCallbacks;
@@ -150,13 +162,34 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         getViewTreeObserver().addOnComputeInternalInsetsListener(mTaskbarInsetsComputer);
         mViewCaptureCloseable = ViewCaptureFactory.getInstance(getContext())
                 .startCapture(getRootView(), ".Taskbar");
+        LauncherPrefs.get(getContext()).addListener(mOpacityListener, DOCK_BG_OPACITY);
+        updateBackgroundOpacity();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        LauncherPrefs.get(getContext()).removeListener(mOpacityListener, DOCK_BG_OPACITY);
         mViewCaptureCloseable.close();
         onDestroy(true);
+    }
+
+    /**
+     * Passes the background opacity chosen by the user to {@code consumer}, now and on every
+     * change, for a background drawn outside this view.
+     */
+    void setBackgroundOpacityConsumer(@Nullable Consumer<Float> consumer) {
+        mOpacityConsumer = consumer;
+        updateBackgroundOpacity();
+    }
+
+    private void updateBackgroundOpacity() {
+        float opacity = DOCK_BG_OPACITY.get(getContext()) / 100f;
+        mBackgroundRenderer.setOpacity(opacity);
+        invalidate();
+        if (mOpacityConsumer != null) {
+            mOpacityConsumer.accept(opacity);
+        }
     }
 
     @Override

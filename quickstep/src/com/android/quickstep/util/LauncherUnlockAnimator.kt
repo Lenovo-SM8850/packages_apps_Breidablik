@@ -18,6 +18,7 @@ import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.AbstractFloatingView.TYPE_ALL
 import com.android.launcher3.AbstractFloatingView.TYPE_LISTENER
 import com.android.launcher3.CellLayout
+import com.android.launcher3.HotseatBackground
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.NORMAL
 import com.android.launcher3.Reorderable
@@ -44,6 +45,7 @@ class LauncherUnlockAnimator(launcher: QuickstepLauncher) :
     // Not empty from prepareForUnlock until the end values are set.
     private val items = ArrayList<Item>()
     private var maxRing = 0
+    private var dockBackground: HotseatBackground? = null
     private var progress = 1f
     private var animator: ValueAnimator? = null
 
@@ -154,6 +156,7 @@ class LauncherUnlockAnimator(launcher: QuickstepLauncher) :
         progress = 1f
         applyProgress(force = true)
         items.clear()
+        dockBackground = null
         launcher?.let {
             it.stateManager.removeStateListener(stateListener)
             it.dragLayer.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
@@ -214,6 +217,7 @@ class LauncherUnlockAnimator(launcher: QuickstepLauncher) :
         }
 
         val hotseat = launcher.hotseat
+        dockBackground = hotseat.background as? HotseatBackground
         (pages + hotseat).forEach {
             val container = it.shortcutsAndWidgets
             launcher.dragLayer.getDescendantRectRelativeToSelf(container, bounds)
@@ -226,10 +230,15 @@ class LauncherUnlockAnimator(launcher: QuickstepLauncher) :
     private fun applyProgress(force: Boolean) {
         val ringDelay = if (maxRing == 0) 0f else min(RING_DELAY, MAX_TOTAL_DELAY / maxRing)
         val run = 1f - ringDelay * maxRing
-        items.forEach {
-            val itemProgress = ((progress - it.ring * ringDelay) / run).coerceIn(0f, 1f)
+
+        fun ringProgress(ring: Int) =
             // The last ring can miss 1 by a rounding error.
-            val value = if (progress >= 1f) 1f else itemProgress
+            if (progress >= 1f) 1f else ((progress - ring * ringDelay) / run).coerceIn(0f, 1f)
+
+        // It is behind the dock icons, which are in the outer rings.
+        dockBackground?.visibility = min(1f, ringProgress(maxRing) / FADE_FRACTION)
+        items.forEach {
+            val value = ringProgress(it.ring)
             if (!force && value == it.progress) return@forEach
             it.progress = value
 

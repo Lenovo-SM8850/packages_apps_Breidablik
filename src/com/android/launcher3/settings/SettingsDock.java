@@ -9,7 +9,6 @@ import android.content.SharedPreferences;
 import androidx.preference.Preference;
 
 import com.android.launcher3.InvariantDeviceProfile;
-import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 
@@ -38,7 +37,20 @@ public class SettingsDock extends SettingsCategoryActivity {
                         InvariantDeviceProfile.INSTANCE.get(pref.getContext()).numShownHotseatIcons));
                 return true;
             }
+            if (LauncherPrefs.DOCK_BG_OPACITY.getSharedPrefKey().equals(preference.getKey())
+                    && !isTaskbarPresent()) {
+                // Only the dock on the home screen has a background then.
+                preference.setDependency(LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey());
+            }
             return super.initPreference(preference);
+        }
+
+        private boolean isTaskbarPresent() {
+            return InvariantDeviceProfile.INSTANCE.get(getContext())
+                    .getDeviceProfile(getContext())
+                    .getDeviceProperties()
+                    .getTaskbarConfiguration()
+                    .isTaskbarPresent();
         }
 
         @Override
@@ -57,10 +69,6 @@ public class SettingsDock extends SettingsCategoryActivity {
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
             if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(key)) {
                 InvariantDeviceProfile.INSTANCE.get(getContext()).onHotseatIconsChanged();
-                return;
-            }
-            if (LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey().equals(key)) {
-                LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();
             }
         }
     }

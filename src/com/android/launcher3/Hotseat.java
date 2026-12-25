@@ -25,6 +25,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.Gravity;
@@ -98,6 +99,14 @@ public class Hotseat extends CellLayout implements Insettable {
     private final MultiPropertyFactory mIconsTranslationXFactory;
 
     private final View mQsb;
+    @Nullable
+    private HotseatBackground mBackground;
+    private final OnSharedPreferenceChangeListener mBackgroundPrefListener = (prefs, key) -> {
+        if (LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey().equals(key)
+                || LauncherPrefs.DOCK_BG_OPACITY.getSharedPrefKey().equals(key)) {
+            updateBackground();
+        }
+    };
 
     public Hotseat(Context context) {
         this(context, null);
@@ -124,6 +133,48 @@ public class Hotseat extends CellLayout implements Insettable {
                 VIEW_TRANSLATE_X, ICONS_TRANSLATION_X_CHANNELS_COUNT, Float::sum);
         mQsbAlphaChannels = new MultiValueAlpha(mQsb, ALPHA_CHANNEL_CHANNELS_COUNT);
         mQsbAlphaChannels.setUpdateVisibility(true);
+    }
+
+    /** Shows the background as set by the user, and keeps it up to date from then on. */
+    void updateBackground() {
+        LauncherPrefs prefs = LauncherPrefs.get(getContext());
+        if (!prefs.get(LauncherPrefs.SHOW_HOTSEAT_BG)) {
+            mBackground = null;
+        } else {
+            if (mBackground == null) {
+                mBackground = new HotseatBackground(getContext());
+                updateBackgroundTop();
+            }
+            mBackground.setOpacity(prefs.get(LauncherPrefs.DOCK_BG_OPACITY));
+        }
+        if (getBackground() != mBackground) {
+            setBackground(mBackground);
+        }
+    }
+
+    /** Keeps some background above the search bar, which can be at the top of this view. */
+    private void updateBackgroundTop() {
+        if (mBackground == null) {
+            return;
+        }
+        boolean isQsbAbove = !mActivity.getDeviceProfile().isVerticalBarLayout()
+                && LauncherPrefs.get(getContext()).get(LauncherPrefs.SHOW_SEARCH_BAR);
+        int margin = getResources().getDimensionPixelSize(R.dimen.hotseat_bg_qsb_margin);
+        mBackground.setTopExtension(isQsbAbove ? Math.max(0, margin - mQsb.getTop()) : 0);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        LauncherPrefs.getPrefs(getContext())
+                .registerOnSharedPreferenceChangeListener(mBackgroundPrefListener);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        LauncherPrefs.getPrefs(getContext())
+                .unregisterOnSharedPreferenceChangeListener(mBackgroundPrefListener);
+        super.onDetachedFromWindow();
     }
 
     /** Provides translation X for hotseat icons for the channel. */
@@ -371,6 +422,7 @@ public class Hotseat extends CellLayout implements Insettable {
         int bottom = b - t - dp.getQsbOffsetY();
         int top = bottom - dp.getHotseatProfile().getQsbHeight();
         mQsb.layout(left, top, right, bottom);
+        updateBackgroundTop();
     }
 
     /**
