@@ -99,6 +99,9 @@
     <string name="dock_ai_music_search_summary">Start music search on pressing AI mode button</string>
     <string name="qsb_outer_opacity_title">Search bar outer opacity</string>
 
+    <!-- App drawer button in the dock -->
+    <string name="dock_all_apps_button_title">App drawer button</string>
+
     <!-- Dock background -->
     <string name="hotseat_bg_title">Dock background</string>
 

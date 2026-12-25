@@ -141,6 +141,11 @@ public class StaggeredWorkspaceAnim {
                     addStaggeredAnimationForView(child, lp.getCellY() + 1,
                             totalRows, duration);
                 }
+                View allAppsButton = hotseat.getAllAppsButton();
+                if (allAppsButton != null) {
+                    addStaggeredAnimationForView(allAppsButton,
+                            grid.getHotseatProfile().getNumShownIcons() + 1, totalRows, duration);
+                }
             } else {
                 final int hotseatRow, qsbRow;
                 if (grid.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent()) {
@@ -162,6 +167,11 @@ public class StaggeredWorkspaceAnim {
                     for (int i = hotseatIcons.getChildCount() - 1; i >= 0; i--) {
                         View child = hotseatIcons.getChildAt(i);
                         addStaggeredAnimationForView(child, hotseatRow, totalRows, duration);
+                    }
+                    View allAppsButton = hotseat.getAllAppsButton();
+                    if (allAppsButton != null) {
+                        addStaggeredAnimationForView(
+                                allAppsButton, hotseatRow, totalRows, duration);
                     }
                 }
                 if (staggerQsb) {

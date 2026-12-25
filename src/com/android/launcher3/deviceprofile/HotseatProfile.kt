@@ -16,12 +16,14 @@
 
 package com.android.launcher3.deviceprofile
 
+import android.graphics.Rect
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Utilities.getIconVisibleSizePx
 import com.android.launcher3.deviceprofile.HotseatProfileInitialValues.Factory.calculateHotseatBarSizePx
 import com.android.launcher3.folder.ClippedFolderIconLayoutRule.ICON_OVERLAP_FACTOR
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 
 data class HotseatBorderAndSpace(var widthPx: Int, var columnSpan: Int, var borderSpace: Int)
@@ -58,7 +60,14 @@ data class HotseatProfile(
     val qsbWidth: Int, // only used when isQsbInline
     val borderSpace: Int,
     val isQsbInline: Boolean,
+    /** [borderSpace] the icons would have without the all apps button. */
+    val iconsBorderSpace: Int,
+    /** Whether a slot before the first icon holds the all apps button. */
+    val hasAllAppsButton: Boolean,
 ) {
+
+    /** For grids that are not scalable, where leaving the button out changes nothing else. */
+    fun withoutAllAppsButton(): HotseatProfile = copy(hasAllAppsButton = false)
 
     fun recalculateHotseatWidthAndBorderSpace(
         inv: InvariantDeviceProfile,
@@ -105,6 +114,7 @@ data class HotseatProfile(
             columnSpan = hotseatWithBorderAndSpace.columnSpan,
             qsbWidth = hotseatWithBorderAndSpace.qsbWidth,
             borderSpace = hotseatWithBorderAndSpace.borderSpace,
+            iconsBorderSpace = hotseatWithBorderAndSpace.borderSpace,
         )
     }
 
@@ -351,6 +361,46 @@ data class HotseatProfile(
             )
         }
 
+        /**
+         * Whether each of [slots] cells along the dock axis (the height for a vertical bar) is at
+         * least as large as an icon and a touch target.
+         */
+        fun fitsHotseatSlots(
+            isVerticalBarLayout: Boolean,
+            widthPx: Int,
+            heightPx: Int,
+            padding: Rect,
+            slots: Int,
+            iconSizePx: Int,
+            minTouchSizePx: Int,
+        ): Boolean {
+            // A negative padding does not make the screen any longer.
+            val axisPx =
+                if (isVerticalBarLayout) {
+                    heightPx - max(0, padding.top) - max(0, padding.bottom)
+                } else {
+                    widthPx - max(0, padding.left) - max(0, padding.right)
+                }
+            return axisPx >= slots * max(iconSizePx, minTouchSizePx)
+        }
+
+        /**
+         * Returns the slot, counted from the left, of the icon cell [cellX]. The all apps button
+         * has the cell -1 and stands before the icons, which is the right end in RTL.
+         */
+        fun getHotseatSlot(
+            cellX: Int,
+            numShownIcons: Int,
+            hasAllAppsButton: Boolean,
+            isRtl: Boolean,
+        ): Int =
+            when {
+                !hasAllAppsButton -> cellX
+                !isRtl -> cellX + 1
+                cellX < 0 -> numShownIcons
+                else -> cellX
+            }
+
         /** This method calculates the space between the icons to achieve a certain width. */
         fun calculateHotseatBorderSpace(
             hotseatWidthPx: Int,
@@ -375,9 +425,10 @@ data class HotseatProfile(
             deviceProperties: DeviceProperties,
             panelCount: Int,
             mIsScalableGrid: Boolean,
+            showAllAppsButton: Boolean,
         ): HotseatProfile {
 
-            val hotseatWithBorderAndSpace =
+            fun computeForSlots(slots: Int) =
                 recalculateHotseatWidthAndBorderSpace(
                     inv = inv,
                     hotseatProfileInitialValues = hotseatProfileInitialValues,
@@ -386,8 +437,19 @@ data class HotseatProfile(
                     panelCount = panelCount,
                     isScalableGrid = mIsScalableGrid,
                     isVerticalBarLayout = isVerticalBarLayout,
-                    numShownHotseatIconsParam = displayOptionSpec.numShownHotseatIcons,
+                    numShownHotseatIconsParam = slots,
                 )
+
+            val icons = computeForSlots(displayOptionSpec.numShownHotseatIcons)
+            // The button never costs an icon: without room for one more slot it is left out.
+            val withButton =
+                if (showAllAppsButton && icons.numShownIcons > 0) {
+                    computeForSlots(displayOptionSpec.numShownHotseatIcons + 1).takeIf {
+                        it.numShownIcons == icons.numShownIcons + 1 && it.borderSpace >= 0
+                    }
+                } else {
+                    null
+                }
 
             return HotseatProfile(
                 areNavButtonsInline = hotseatProfileInitialValues.areNavButtonsInline,
@@ -419,12 +481,20 @@ data class HotseatProfile(
                         qsbSpace = hotseatProfileInitialValues.qsbSpace,
                         isQsbInline = hotseatProfileInitialValues.isQsbInline,
                     ),
-                widthPx = hotseatWithBorderAndSpace.widthPx,
-                numShownIcons = hotseatWithBorderAndSpace.numShownIcons,
-                columnSpan = hotseatWithBorderAndSpace.columnSpan,
-                qsbWidth = hotseatWithBorderAndSpace.qsbWidth,
-                borderSpace = hotseatWithBorderAndSpace.borderSpace,
+                widthPx = icons.widthPx,
+                numShownIcons = icons.numShownIcons,
+                columnSpan = icons.columnSpan,
+                // Only an inline search bar shares the row with the button.
+                qsbWidth =
+                    if (withButton != null && hotseatProfileInitialValues.isQsbInline) {
+                        withButton.qsbWidth
+                    } else {
+                        icons.qsbWidth
+                    },
+                borderSpace = (withButton ?: icons).borderSpace,
                 isQsbInline = hotseatProfileInitialValues.isQsbInline,
+                iconsBorderSpace = icons.borderSpace,
+                hasAllAppsButton = withButton != null,
             )
         }
     }

@@ -83,6 +83,10 @@ class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInte
 
     @AnyThread fun isPostbootDialogVisible() = launcher.isShowingPostBootLoaderDialog
 
+    /** The color that the app drawer button has in the hotseat. */
+    val hotseatAllAppsButtonColor: Int
+        get() = launcher.hotseat.allAppsButtonColor
+
     /** Used to translate hotseat and QSB to make room for bubbles. */
     @MainThread
     private fun updateHotseatAndQsbTranslationXInternal(

@@ -60,6 +60,7 @@ import android.view.animation.Interpolator;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.OneShotPreDrawListener;
 
 import com.android.app.animation.Interpolators;
@@ -94,6 +95,7 @@ import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.MultiTranslateDelegate;
 import com.android.launcher3.util.MultiValueAlpha;
 import com.android.launcher3.util.SandboxContext;
+import com.android.launcher3.views.IconButtonView;
 import com.android.quickstep.util.GroupTask;
 import com.android.quickstep.util.SingleTask;
 import com.android.quickstep.util.SplitTask;
@@ -1186,6 +1188,7 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
                         - hotseatPadding.right,
                 borderSpacing,
                 launcherDp.getHotseatProfile().getNumShownIcons());
+        int allAppsSlot = launcherDp.getHotseatAllAppsSlotPx(mActivity);
 
         for (int i = 0; i < parent.getChildCount(); i++) {
             View child = parent.getChildAt(i);
@@ -1207,7 +1210,8 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
                 // plays iconAlignment to 1 really fast, therefore moving the fading towards the end
                 // to avoid icons disappearing rather than fading out visually.
                 setter.setViewAlpha(child, 0, Interpolators.clampToProgress(LINEAR, 0.8f, 1f));
-            } else if ((isAllAppsButton && !FeatureFlags.enableAllAppsButtonInHotseat())
+            } else if ((isAllAppsButton
+                    && !FeatureFlags.enableAllAppsButtonInHotseat(launcherDp))
                     || isTaskbarDividerView
                     || (isRecentTask && !isRecentsInHotseat)
                     || isTaskbarOverflowView) {
@@ -1224,13 +1228,25 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
                                     : Interpolators.clampToProgress(LINEAR, 0.93f, 1f));
                 }
             }
+            if (isAllAppsButton && mIsHotseatIconOnTopWhenAligned
+                    && FeatureFlags.enableAllAppsButtonInHotseat(launcherDp)) {
+                // The hotseat has the same button in the color for the wallpaper.
+                int taskbarColor = mActivity.getColor(R.color.all_apps_button_color);
+                int hotseatColor =
+                        mControllers.uiController.getHotseatAllAppsButtonColor(mActivity);
+                setter.addOnFrameListener(anim -> {
+                    ((IconButtonView) child).setForegroundTint(ColorUtils.blendARGB(
+                            taskbarColor, hotseatColor, anim.getAnimatedFraction()));
+                    child.invalidate();
+                });
+            }
             if (child == mTaskbarView.getQsb()) {
                 boolean isRtl = Utilities.isRtl(child.getResources());
                 float hotseatIconCenter = isRtl
                         ? launcherDp.getDeviceProperties().getWidthPx()
-                        - hotseatPadding.right + borderSpacing
+                        - hotseatPadding.right + allAppsSlot + borderSpacing
                         + launcherDp.getHotseatProfile().getQsbWidth() / 2f
-                        : hotseatPadding.left - borderSpacing
+                        : hotseatPadding.left - allAppsSlot - borderSpacing
                                 - launcherDp.getHotseatProfile().getQsbWidth() / 2f;
                 if (taskbarDp.getHotseatProfile().isQsbInline()) {
                     hotseatIconCenter += hotseatNavBarTranslationX;
@@ -1297,6 +1313,11 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
                 hotseatIconCenter = hotseatPadding.left + hotseatCellSize
                         + (hotseatCellSize + hotseatAdjustedBorderSpace) * positionInHotseat
                         + hotseatCellSize / 2f;
+                // In LTR the all apps button precedes the icons, which shifts them one slot in
+                // the shrunk row.
+                if (allAppsSlot > 0 && !mIsRtl) {
+                    hotseatIconCenter += hotseatAdjustedBorderSpace - borderSpacing;
+                }
             } else {
                 hotseatIconCenter = hotseatPadding.left
                         + (hotseatCellSize + borderSpacing) * positionInHotseat
@@ -1310,6 +1331,12 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
             childCenter += ((Reorderable) child).getTranslateDelegate().getTranslationX(
                     INDEX_TASKBAR_PINNING_ANIM).getValue();
             float toX = hotseatIconCenter - childCenter;
+            // The taskbar's own offset for its all apps button would end as a jump when the
+            // hotseat button takes over.
+            if (allAppsSlot > 0 && isAllAppsButton) {
+                toX -= mTaskbarView.getAllAppsButtonContainer()
+                        .getTranslationXForTaskbarAllAppsIcon();
+            }
             if (child instanceof Reorderable) {
                 MultiTranslateDelegate mtd = ((Reorderable) child).getTranslateDelegate();
                 setter.setFloat(mtd.getTranslationX(INDEX_TASKBAR_ALIGNMENT_ANIM),

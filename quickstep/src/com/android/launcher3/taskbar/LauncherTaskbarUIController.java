@@ -34,8 +34,10 @@ import static com.android.quickstep.interaction.AllSetActivity.ALL_SET_SWIPE_THR
 import android.animation.Animator;
 import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.os.SystemProperties;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.Nullable;
 
 import com.android.app.animation.Interpolators;
@@ -602,6 +604,11 @@ public class LauncherTaskbarUIController extends TaskbarUIController {
         return mTaskbarLauncherStateController.isInHotseatOnTopStates()
                 && mTaskbarInAppDisplayProgressMultiProp.get(MINUS_ONE_PAGE_PROGRESS_INDEX)
                     .getValue() == 0;
+    }
+
+    @Override
+    public @ColorInt int getHotseatAllAppsButtonColor(Context context) {
+        return mLauncher.getHotseatAllAppsButtonColor();
     }
 
     @Override

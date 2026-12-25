@@ -30,9 +30,11 @@ import android.util.AttributeSet;
 import android.view.accessibility.AccessibilityEvent;
 
 import androidx.annotation.ColorInt;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 
 import com.android.launcher3.BubbleTextView;
+import com.android.launcher3.R;
 import com.android.launcher3.icons.BitmapInfo;
 import com.android.launcher3.icons.FastBitmapDrawable;
 import com.android.launcher3.icons.FastBitmapDrawableDelegate;
@@ -84,6 +86,23 @@ public class IconButtonView extends BubbleTextView {
     public void onPopulateAccessibilityEvent(AccessibilityEvent event) {
         super.onPopulateAccessibilityEvent(event);
         event.getText().add(this.getContentDescription());
+    }
+
+    /** Returns the icon of the button that opens all apps. */
+    @DrawableRes
+    public static int getAllAppsButtonIcon(boolean isTransient, boolean isMinimalState) {
+        if (com.android.wm.shell.Flags.enableGsf()) {
+            return isMinimalState
+                    ? R.drawable.ic_taskbar_minimal_state_all_apps_search_button_expressive_theme
+                    : R.drawable.ic_taskbar_all_apps_search_button_expressive_theme;
+        }
+        return isTransient ? R.drawable.ic_transient_taskbar_all_apps_search_button
+                : R.drawable.ic_taskbar_all_apps_search_button;
+    }
+
+    /** Returns the translation set by {@link #setTranslationXForTaskbarAllAppsIcon}. */
+    public float getTranslationXForTaskbarAllAppsIcon() {
+        return getTranslateDelegate().getTranslationX(INDEX_TASKBAR_ALL_APPS_ICON).getValue();
     }
 
     /** Sets given Drawable as icon */

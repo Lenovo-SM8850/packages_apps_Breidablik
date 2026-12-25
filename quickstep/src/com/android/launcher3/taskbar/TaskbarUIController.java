@@ -22,6 +22,7 @@ import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import static com.android.launcher3.taskbar.TaskbarStashController.FLAG_IN_APP;
 import static com.android.quickstep.RecentsFilterState.EMPTY_FILTER;
 
+import android.content.Context;
 import android.content.Intent;
 import android.util.SparseArray;
 import android.view.MotionEvent;
@@ -30,10 +31,12 @@ import android.window.RemoteTransition;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.CallSuper;
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.LauncherState;
+import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
@@ -216,6 +219,11 @@ public class TaskbarUIController implements BubbleBarController.BubbleBarLocatio
      */
     public boolean isHotseatIconOnTopWhenAligned() {
         return true;
+    }
+
+    /** Returns the color that the app drawer button has in the hotseat. */
+    public @ColorInt int getHotseatAllAppsButtonColor(Context context) {
+        return context.getColor(R.color.all_apps_button_color);
     }
 
     public boolean isAnimatingToHotseat() {

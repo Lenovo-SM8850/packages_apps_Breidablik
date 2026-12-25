@@ -225,6 +225,7 @@ class LauncherUnlockAnimator(launcher: QuickstepLauncher) :
         }
         launcher.dragLayer.getDescendantRectRelativeToSelf(hotseat, bounds)
         addItem(hotseat.qsb)
+        addItem(hotseat.allAppsButtonContainer)
     }
 
     private fun applyProgress(force: Boolean) {

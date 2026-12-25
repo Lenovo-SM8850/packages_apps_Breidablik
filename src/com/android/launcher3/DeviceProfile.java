@@ -193,7 +193,7 @@ public class DeviceProfile {
                 0, "default", false
         );
         mHotseatProfile = new HotseatProfile(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, false);
+                0, 0, 0, 0, 0, false, 0, false);
         mTaskbarProfile = new TaskbarProfile(0, 0, 0, 0, 0, false, false, false);
         mFolderProfile = new FolderProfile(0, 0, 0, 0, 0, new Point(), 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 0);
@@ -308,8 +308,11 @@ public class DeviceProfile {
                             LauncherPrefs.FONT_SIZE.get(context) / 100f);
         }
 
-        boolean showSearchBar = context.getSystemService(UserManager.class).isUserUnlocked()
+        boolean isUserUnlocked = context.getSystemService(UserManager.class).isUserUnlocked();
+        boolean showSearchBar = isUserUnlocked
                 ? LauncherPrefs.get(context).get(LauncherPrefs.SHOW_SEARCH_BAR) : true;
+        boolean showDockAllAppsButton = isUserUnlocked
+                && LauncherPrefs.get(context).get(LauncherPrefs.DOCK_ALL_APPS_BUTTON);
         int qsbHeight = showSearchBar
                 ? res.getDimensionPixelSize(R.dimen.qsb_widget_height) : 0;
 
@@ -505,8 +508,14 @@ public class DeviceProfile {
                 /*displayOptionSpec*/ displayOptionSpec,
                 /*deviceProperties*/ mDeviceProperties,
                 /*panelCount*/ getPanelCount(),
-                /*mIsScalableGrid*/ mIsScalableGrid
+                /*mIsScalableGrid*/ mIsScalableGrid,
+                /*showAllAppsButton*/ showDockAllAppsButton
         );
+        // Scalable grids already leave the button out without room, others always accept it.
+        if (!mIsScalableGrid && mHotseatProfile.getHasAllAppsButton()
+                && !fitsAllAppsButton(context, res)) {
+            mHotseatProfile = mHotseatProfile.withoutAllAppsButton();
+        }
 
         mDropTargetProfile = DropTargetProfile
                 .Factory
@@ -778,7 +787,9 @@ public class DeviceProfile {
                 mHotseatProfile.getBorderSpace(),
                 mHotseatProfile.getNumShownIcons());
         int extraIconEndSpacing = (cellHeight - getWorkspaceProfile().getIconSizePx()) / 2;
-        return extraIconEndSpacing + hotseatBarPadding.bottom;
+        // The all apps button, when shown, is the last item.
+        return extraIconEndSpacing + hotseatBarPadding.bottom
+                - getHotseatAllAppsSlotPx(context);
     }
 
     /**
@@ -868,15 +879,14 @@ public class DeviceProfile {
             return 0;
         }
         // The adjustment is shrinking the hotseat's width by 1 icon on either side.
+        int slots = getHotseatSlotCount();
         int iconsWidth =
-                getWorkspaceProfile().getIconSizePx() * mHotseatProfile.getNumShownIcons()
-                        + mHotseatProfile.getBorderSpace() * (
-                        mHotseatProfile.getNumShownIcons() - 1);
+                getWorkspaceProfile().getIconSizePx() * slots
+                        + mHotseatProfile.getBorderSpace() * (slots - 1);
         int newWidth = iconsWidth - 2 * getWorkspaceProfile().getIconSizePx();
         // Evenly space the icons within the boundaries of the new width.
-        return (float) (newWidth - getWorkspaceProfile().getIconSizePx()
-                * mHotseatProfile.getNumShownIcons())
-                / (mHotseatProfile.getNumShownIcons() - 1);
+        return (float) (newWidth - getWorkspaceProfile().getIconSizePx() * slots)
+                / (slots - 1);
     }
 
     /**
@@ -885,7 +895,8 @@ public class DeviceProfile {
      * <p>Does not check for visible bubbles persistence, so caller should call
      * {@link #shouldAdjustHotseatOrQsbForBubbleBar} first.
      *
-     * <p>If there's no adjustment needed, this method returns {@code 0}.
+     * <p>If there's no adjustment needed, this method returns {@code 0}. The all apps button, when
+     * shown, has the index {@code -1}.
      *
      * @see #shouldAdjustHotseatOrQsbForBubbleBar(Context, boolean)
      */
@@ -893,7 +904,12 @@ public class DeviceProfile {
         float borderSpace = getHotseatAdjustedBorderSpaceForBubbleBar(context);
         if (borderSpace == 0) return borderSpace;
         float borderSpaceDelta = borderSpace - mHotseatProfile.getBorderSpace();
-        return getWorkspaceProfile().getIconSizePx() + cellX * borderSpaceDelta;
+        int slot = HotseatProfile.Factory.getHotseatSlot(
+                cellX,
+                mHotseatProfile.getNumShownIcons(),
+                mHotseatProfile.getHasAllAppsButton(),
+                Utilities.isRtl(context.getResources()));
+        return getWorkspaceProfile().getIconSizePx() + slot * borderSpaceDelta;
     }
 
     /** Returns whether hotseat or QSB should be adjusted for the bubble bar. */
@@ -912,15 +928,82 @@ public class DeviceProfile {
         // only need to adjust if QSB is on top of the hotseat and there's not enough space for the
         // bubble bar to either side of the hotseat.
         if (mHotseatProfile.isQsbInline()) return false;
-        Rect hotseatPadding = getHotseatLayoutPadding(context);
+        // Without the slot of the all apps button, which is no free space.
+        Rect hotseatPadding = getHotseatSlotsPadding(context, getHotseatSlotCount(),
+                mHotseatProfile.getBorderSpace());
         int hotseatMinHorizontalPadding = Math.min(hotseatPadding.left, hotseatPadding.right);
         return hotseatMinHorizontalPadding <= mSysuiProfile.mBubbleBarSpaceThresholdPx;
     }
 
     /**
-     * Returns the padding for hotseat view
+     * Returns the padding for hotseat view. With the all apps button shown, the start padding
+     * ({@code bottom} for a vertical bar) also covers the button's slot.
      */
     public Rect getHotseatLayoutPadding(Context context) {
+        Rect padding = getHotseatSlotsPadding(context, getHotseatSlotCount(),
+                mHotseatProfile.getBorderSpace());
+        if (mHotseatProfile.getHasAllAppsButton()) {
+            int slot = getHotseatSlotPx(padding);
+            if (isVerticalBarLayout()) {
+                padding.bottom += slot;
+            } else if (Utilities.isRtl(context.getResources())) {
+                padding.right += slot;
+            } else {
+                padding.left += slot;
+            }
+        }
+        return padding;
+    }
+
+    /** Returns the padding the hotseat would have without the all apps button. */
+    public Rect getHotseatIconsPadding(Context context) {
+        return getHotseatSlotsPadding(context, mHotseatProfile.getNumShownIcons(),
+                mHotseatProfile.getIconsBorderSpace());
+    }
+
+    /**
+     * Returns how much of the hotseat start padding belongs to the all apps button, including the
+     * space to the first icon.
+     */
+    public int getHotseatAllAppsSlotPx(Context context) {
+        return mHotseatProfile.getHasAllAppsButton()
+                ? getHotseatSlotPx(getHotseatSlotsPadding(context, getHotseatSlotCount(),
+                        mHotseatProfile.getBorderSpace()))
+                : 0;
+    }
+
+    /** Whether the dock cells stay large enough with one more slot for the all apps button. */
+    private boolean fitsAllAppsButton(Context context, Resources res) {
+        int slots = getHotseatSlotCount();
+        return HotseatProfile.Factory.fitsHotseatSlots(
+                isVerticalBarLayout(),
+                mDeviceProperties.getWidthPx(),
+                mDeviceProperties.getHeightPx(),
+                getHotseatSlotsPadding(context, slots, mHotseatProfile.getBorderSpace()),
+                slots,
+                getWorkspaceProfile().getIconSizePx(),
+                res.getDimensionPixelSize(R.dimen.dock_all_apps_button_min_touch_size));
+    }
+
+    private int getHotseatSlotCount() {
+        return mHotseatProfile.getNumShownIcons()
+                + (mHotseatProfile.getHasAllAppsButton() ? 1 : 0);
+    }
+
+    /** Size of one of the equal slots inside {@code padding}, plus the space following it. */
+    private int getHotseatSlotPx(Rect padding) {
+        int borderSpace = mHotseatProfile.getBorderSpace();
+        int slotPx = isVerticalBarLayout()
+                ? calculateCellHeight(
+                        mDeviceProperties.getHeightPx() - padding.top - padding.bottom,
+                        borderSpace, getHotseatSlotCount())
+                : calculateCellWidth(
+                        mDeviceProperties.getAvailableWidthPx() - padding.left - padding.right,
+                        borderSpace, getHotseatSlotCount());
+        return slotPx + borderSpace;
+    }
+
+    private Rect getHotseatSlotsPadding(Context context, int slots, int borderSpace) {
         boolean isTaskbarPresent = mDeviceProperties.getTaskbarConfiguration().isTaskbarPresent() &&
                 SettingsCache.INSTANCE.get(context).getValue(ENABLE_TASKBAR_URI);
         Rect hotseatBarPadding = new Rect();
@@ -957,7 +1040,7 @@ public class DeviceProfile {
             // This is needed because of b/235886078 since QSB needs to span to the icon borders
             int iconExtraSpacePx = getWorkspaceProfile().getIconSizePx() - getIconVisibleSizePx(
                     getWorkspaceProfile().getIconSizePx());
-            int qsbWidth = getAdditionalQsbSpace() + iconExtraSpacePx / 2;
+            int qsbWidth = getAdditionalQsbSpace(borderSpace) + iconExtraSpacePx / 2;
 
             int availableWidthPxForHotseat = mDeviceProperties.getAvailableWidthPx() - Math.abs(
                     mWorkspaceProfile.getWorkspacePadding().width())
@@ -989,19 +1072,19 @@ public class DeviceProfile {
                             - hotseatBarBottomPadding
                             - mHotseatProfile.getCellHeightPx();
 
-            int hotseatWidth = getHotseatRequiredWidth();
+            int hotseatWidth = getHotseatRequiredWidth(slots, borderSpace);
             int startSpacing;
             int endSpacing;
             // Hotseat aligns to the left with nav buttons
             if (getHotseatProfile().getBarEndOffset() > 0) {
                 startSpacing = getHotseatProfile().getInlineNavButtonsEndSpacingPx();
                 endSpacing = mDeviceProperties.getAvailableWidthPx() - hotseatWidth - startSpacing
-                        + mHotseatProfile.getBorderSpace();
+                        + borderSpace;
             } else {
                 startSpacing = (mDeviceProperties.getAvailableWidthPx() - hotseatWidth) / 2;
                 endSpacing = startSpacing;
             }
-            startSpacing += getAdditionalQsbSpace();
+            startSpacing += getAdditionalQsbSpace(borderSpace);
 
             hotseatBarPadding.top = hotseatBarTopPadding;
             hotseatBarPadding.bottom = hotseatBarBottomPadding;
@@ -1031,8 +1114,7 @@ public class DeviceProfile {
             // for this, we pad the left and right of the hotseat with half of the difference of a
             // workspace cell vs a hotseat cell.
             float workspaceCellWidth = (float) mDeviceProperties.getWidthPx() / inv.numColumns;
-            float hotseatCellWidth = (float) mDeviceProperties.getWidthPx()
-                    / mHotseatProfile.getNumShownIcons();
+            float hotseatCellWidth = (float) mDeviceProperties.getWidthPx() / slots;
             int hotseatAdjustment = Math.round((workspaceCellWidth - hotseatCellWidth) / 2);
             hotseatBarPadding.set(
                     hotseatAdjustment + mWorkspaceProfile.getWorkspacePadding().left
@@ -1084,19 +1166,17 @@ public class DeviceProfile {
         return Math.round(ICON_VISIBLE_AREA_FACTOR * iconSizePx);
     }
 
-    private int getAdditionalQsbSpace() {
-        return mHotseatProfile.isQsbInline() ? mHotseatProfile.getQsbWidth()
-                + mHotseatProfile.getBorderSpace() : 0;
+    private int getAdditionalQsbSpace(int borderSpace) {
+        return mHotseatProfile.isQsbInline() ? mHotseatProfile.getQsbWidth() + borderSpace : 0;
     }
 
     /**
      * Calculate how much space the hotseat needs to be shown completely
      */
-    private int getHotseatRequiredWidth() {
-        int additionalQsbSpace = getAdditionalQsbSpace();
-        return getWorkspaceProfile().getIconSizePx() * mHotseatProfile.getNumShownIcons()
-                + mHotseatProfile.getBorderSpace() * (
-                mHotseatProfile.getNumShownIcons()
+    private int getHotseatRequiredWidth(int slots, int borderSpace) {
+        int additionalQsbSpace = getAdditionalQsbSpace(borderSpace);
+        return getWorkspaceProfile().getIconSizePx() * slots
+                + borderSpace * (slots
                 - (getHotseatProfile().getAreNavButtonsInline() ? 0 : 1))
                 + additionalQsbSpace;
     }

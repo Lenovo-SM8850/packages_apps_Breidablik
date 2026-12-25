@@ -67,7 +67,8 @@ public class SettingsDock extends SettingsCategoryActivity {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(key)) {
+            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.DOCK_ALL_APPS_BUTTON.getSharedPrefKey().equals(key)) {
                 InvariantDeviceProfile.INSTANCE.get(getContext()).onHotseatIconsChanged();
             }
         }

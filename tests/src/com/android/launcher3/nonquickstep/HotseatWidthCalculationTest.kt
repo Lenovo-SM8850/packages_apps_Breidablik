@@ -15,12 +15,16 @@
  */
 package com.android.launcher3.nonquickstep
 
+import android.content.res.Configuration
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.FakeInvariantDeviceProfileTest
+import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.deviceprofile.HotseatProfile
 import com.android.launcher3.util.WindowBounds
 import com.google.common.truth.Truth.assertThat
+import java.util.Locale
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -188,6 +192,102 @@ class HotseatWidthCalculationTest : FakeInvariantDeviceProfileTest() {
             assertThat(dp.hotseatProfile.qsbWidth).isEqualTo(1435)
         }
     }
+
+    @Test
+    fun all_apps_button_adds_one_slot_to_start_padding_ltr() {
+        assertAllAppsButtonSlot(isRtl = false)
+    }
+
+    @Test
+    fun all_apps_button_adds_one_slot_to_start_padding_rtl() {
+        assertAllAppsButtonSlot(isRtl = true)
+    }
+
+    private fun assertAllAppsButtonSlot(isRtl: Boolean) {
+        initializeVarsForTablet(isGestureMode = false)
+        windowBounds = WindowBounds(Rect(0, 0, 1800, 2560), Rect(0, 104, 0, 0))
+        val config = Configuration(context.resources.configuration)
+        config.setLayoutDirection(Locale(if (isRtl) "he" else "en"))
+        val directedContext = context.createConfigurationContext(config)
+
+        LauncherPrefs.get(context).putSync(LauncherPrefs.DOCK_ALL_APPS_BUTTON.to(false))
+        val off = newDP()
+        off.updateIsTaskbarPresentInApps(true)
+        LauncherPrefs.get(context).putSync(LauncherPrefs.DOCK_ALL_APPS_BUTTON.to(true))
+        val on = newDP()
+        on.updateIsTaskbarPresentInApps(true)
+
+        assertThat(off.hotseatProfile.hasAllAppsButton).isFalse()
+        assertThat(off.getHotseatAllAppsSlotPx(directedContext)).isEqualTo(0)
+        assertThat(off.getHotseatLayoutPadding(directedContext))
+            .isEqualTo(off.getHotseatIconsPadding(directedContext))
+        assertThat(off.getHotseatLayoutPadding(directedContext).left).isEqualTo(177)
+        assertThat(off.getHotseatLayoutPadding(directedContext).right).isEqualTo(177)
+
+        assertThat(on.hotseatProfile.hasAllAppsButton).isTrue()
+        assertThat(on.hotseatProfile.numShownIcons).isEqualTo(off.hotseatProfile.numShownIcons)
+        assertThat(on.hotseatProfile.qsbWidth).isEqualTo(off.hotseatProfile.qsbWidth)
+        assertThat(on.getHotseatIconsPadding(directedContext))
+            .isEqualTo(off.getHotseatLayoutPadding(directedContext))
+        val padding = on.getHotseatLayoutPadding(directedContext)
+        val start = if (isRtl) padding.right else padding.left
+        val end = if (isRtl) padding.left else padding.right
+        val slot = on.getHotseatAllAppsSlotPx(directedContext)
+        assertThat(slot).isGreaterThan(on.workspaceProfile.iconSizePx)
+        assertThat(start - end).isEqualTo(slot)
+
+        LauncherPrefs.get(context).putSync(LauncherPrefs.DOCK_ALL_APPS_BUTTON.to(false))
+    }
+
+    @Test
+    fun all_apps_button_fits_wide_dock() {
+        val padding = Rect(100, 0, 100, 0)
+        assertThat(fits(isVerticalBar = false, width = 1800, height = 2560, padding)).isTrue()
+    }
+
+    @Test
+    fun all_apps_button_does_not_fit_narrow_dock() {
+        // 5 slots of 144px need 720px.
+        val padding = Rect(1, 0, 0, 0)
+        assertThat(fits(isVerticalBar = false, width = 720, height = 2560, padding)).isFalse()
+        assertThat(fits(isVerticalBar = false, width = 721, height = 2560, padding)).isTrue()
+    }
+
+    @Test
+    fun all_apps_button_fit_of_side_dock_uses_height() {
+        val padding = Rect(0, 74, 0, 0)
+        assertThat(fits(isVerticalBar = true, width = 2400, height = 793, padding)).isFalse()
+        assertThat(fits(isVerticalBar = true, width = 500, height = 794, padding)).isTrue()
+    }
+
+    private fun fits(isVerticalBar: Boolean, width: Int, height: Int, padding: Rect) =
+        HotseatProfile.fitsHotseatSlots(
+            isVerticalBarLayout = isVerticalBar,
+            widthPx = width,
+            heightPx = height,
+            padding = padding,
+            slots = 5,
+            iconSizePx = 120,
+            minTouchSizePx = 144,
+        )
+
+    @Test
+    fun hotseat_slot_of_all_apps_button_and_icons() {
+        // [A][HHHH]
+        assertThat(slot(-1, hasButton = true, isRtl = false)).isEqualTo(0)
+        assertThat(slot(0, hasButton = true, isRtl = false)).isEqualTo(1)
+        assertThat(slot(3, hasButton = true, isRtl = false)).isEqualTo(4)
+        // [HHHH][A]
+        assertThat(slot(-1, hasButton = true, isRtl = true)).isEqualTo(4)
+        assertThat(slot(0, hasButton = true, isRtl = true)).isEqualTo(0)
+        assertThat(slot(3, hasButton = true, isRtl = true)).isEqualTo(3)
+        // Without the button the cell is the slot.
+        assertThat(slot(2, hasButton = false, isRtl = false)).isEqualTo(2)
+        assertThat(slot(2, hasButton = false, isRtl = true)).isEqualTo(2)
+    }
+
+    private fun slot(cellX: Int, hasButton: Boolean, isRtl: Boolean) =
+        HotseatProfile.getHotseatSlot(cellX, numShownIcons = 4, hasButton, isRtl)
 
     @Test
     fun increase_span_when_space_between_icons_is_less_than_minimum() {

@@ -22,6 +22,7 @@ import static com.android.launcher3.config.FeatureFlags.BooleanFlag.ENABLED;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.BuildConfig;
+import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 
 /**
@@ -122,6 +123,11 @@ public final class FeatureFlags {
 
     public static boolean enableAllAppsButtonInHotseat() {
         return ENABLE_ALL_APPS_BUTTON_IN_HOTSEAT.get() || Flags.enableAllAppsButtonInHotseat();
+    }
+
+    /** Also true when the hotseat of {@code dp} shows the all apps button chosen in settings. */
+    public static boolean enableAllAppsButtonInHotseat(DeviceProfile dp) {
+        return enableAllAppsButtonInHotseat() || dp.getHotseatProfile().getHasAllAppsButton();
     }
 
     // TODO(Block 30): Clean up flags

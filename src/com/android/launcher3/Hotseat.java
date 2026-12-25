@@ -19,6 +19,9 @@ package com.android.launcher3;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
 
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
+import static com.android.launcher3.LauncherState.ALL_APPS;
+import static com.android.launcher3.LauncherState.NORMAL;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASKBAR_ALLAPPS_BUTTON_TAP;
 import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_BUBBLE_ADJUSTMENT_ANIM;
 
 import android.animation.AnimatorSet;
@@ -26,6 +29,9 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
+import android.content.res.ColorStateList;
+import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.Gravity;
@@ -35,10 +41,12 @@ import android.view.ViewDebug;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.ShortcutAndWidgetContainer.TranslationProvider;
+import com.android.launcher3.anim.AlphaUpdateListener;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.dragndrop.SystemDragItemInfo;
@@ -51,7 +59,9 @@ import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 import com.android.launcher3.util.MultiTranslateDelegate;
 import com.android.launcher3.util.MultiValueAlpha;
+import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
+import com.android.launcher3.views.IconButtonView;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 
 import java.io.PrintWriter;
@@ -87,6 +97,9 @@ public class Hotseat extends CellLayout implements Insettable {
     public static final float QSB_CENTER_FACTOR = .325f;
     private static final int BUBBLE_BAR_ADJUSTMENT_ANIMATION_DURATION_MS = 250;
 
+    /** Below this the wallpaper decides whether something is readable on the background. */
+    private static final int MIN_OPACITY_FOR_BACKGROUND_COLORS = 50;
+
     @ViewDebug.ExportedProperty(category = "launcher")
     private boolean mHasVerticalHotseat;
     private Workspace<?> mWorkspace;
@@ -108,6 +121,11 @@ public class Hotseat extends CellLayout implements Insettable {
         }
     };
 
+    // Stands beside the icons as their container does, so it can carry the same alpha and
+    // translation while the button inside keeps its own animations.
+    private final FrameLayout mAllAppsButtonContainer;
+    private @Nullable IconButtonView mAllAppsButton;
+
     public Hotseat(Context context) {
         this(context, null);
     }
@@ -122,15 +140,31 @@ public class Hotseat extends CellLayout implements Insettable {
         mQsb.setVisibility(LauncherPrefs.get(context).get(LauncherPrefs.SHOW_SEARCH_BAR)
                 ? VISIBLE : GONE);
         addView(mQsb);
+        mAllAppsButtonContainer = new FrameLayout(context);
+        mAllAppsButtonContainer.setClipChildren(false);
+        mAllAppsButtonContainer.setVisibility(GONE);
+        addView(mAllAppsButtonContainer);
         mIconsAlphaChannels = new MultiValueAlpha(getShortcutsAndWidgets(),
-                ALPHA_CHANNEL_CHANNELS_COUNT);
+                ALPHA_CHANNEL_CHANNELS_COUNT) {
+            @Override
+            protected void apply(float value) {
+                super.apply(value);
+                syncAllAppsButtonAlpha();
+            }
+        };
         mIconsAlphaChannels.setUpdateVisibility(true);
         if (mQsb instanceof Reorderable qsbReorderable) {
             mQsbTranslationX = qsbReorderable.getTranslateDelegate()
                     .getTranslationX(MultiTranslateDelegate.INDEX_NAV_BAR_ANIM);
         }
-        mIconsTranslationXFactory = new MultiPropertyFactory<>(getShortcutsAndWidgets(),
-                VIEW_TRANSLATE_X, ICONS_TRANSLATION_X_CHANNELS_COUNT, Float::sum);
+        mIconsTranslationXFactory = new MultiPropertyFactory<View>(getShortcutsAndWidgets(),
+                VIEW_TRANSLATE_X, ICONS_TRANSLATION_X_CHANNELS_COUNT, Float::sum) {
+            @Override
+            protected void apply(float value) {
+                super.apply(value);
+                mAllAppsButtonContainer.setTranslationX(value);
+            }
+        };
         mQsbAlphaChannels = new MultiValueAlpha(mQsb, ALPHA_CHANNEL_CHANNELS_COUNT);
         mQsbAlphaChannels.setUpdateVisibility(true);
     }
@@ -150,6 +184,25 @@ public class Hotseat extends CellLayout implements Insettable {
         if (getBackground() != mBackground) {
             setBackground(mBackground);
         }
+        updateAllAppsButtonColor();
+    }
+
+    private void updateAllAppsButtonColor() {
+        if (mAllAppsButton == null) {
+            return;
+        }
+        mAllAppsButton.setForegroundTint(getAllAppsButtonColor());
+        mAllAppsButton.invalidate();
+    }
+
+    /** The button has no background of its own, so it stands on the wallpaper or our background. */
+    public @ColorInt int getAllAppsButtonColor() {
+        boolean isOnBackground = mBackground != null
+                && LauncherPrefs.get(getContext()).get(LauncherPrefs.DOCK_BG_OPACITY)
+                        >= MIN_OPACITY_FOR_BACKGROUND_COLORS;
+        return isOnBackground
+                ? getContext().getColor(R.color.all_apps_button_color)
+                : Themes.getAttrColor(getContext(), R.attr.workspaceTextColor);
     }
 
     /** Keeps some background above the search bar, which can be at the top of this view. */
@@ -249,6 +302,75 @@ public class Hotseat extends CellLayout implements Insettable {
         } else {
             setGridSize(dp.getHotseatProfile().getNumShownIcons(), 1);
         }
+        resetAllAppsButton(dp);
+    }
+
+    /** Recreates the all apps button, as its size and icon follow the device profile. */
+    private void resetAllAppsButton(DeviceProfile dp) {
+        mAllAppsButtonContainer.removeAllViews();
+        mAllAppsButton = null;
+        if (!dp.getHotseatProfile().getHasAllAppsButton()) {
+            mAllAppsButtonContainer.setVisibility(GONE);
+            return;
+        }
+        mAllAppsButton = createAllAppsButton(dp);
+        updateAllAppsButtonColor();
+        TranslationProvider translationProvider = getShortcutsAndWidgets().getTranslationProvider();
+        if (translationProvider != null) {
+            mAllAppsButton.getTranslateDelegate().getTranslationX(INDEX_BUBBLE_ADJUSTMENT_ANIM)
+                    .setValue(translationProvider.getTranslationX(-1));
+        }
+        mAllAppsButtonContainer.addView(mAllAppsButton);
+        mAllAppsButtonContainer.setVisibility(VISIBLE);
+        syncAllAppsButtonAlpha();
+    }
+
+    private IconButtonView createAllAppsButton(DeviceProfile dp) {
+        Context context = getContext();
+        IconButtonView button = new IconButtonView(context);
+        // Read by IconButtonView as the icon's background color.
+        button.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+        boolean isTransient = dp.getTaskbarProfile().isTransientTaskbar()
+                || dp.getDeviceProperties().getDeviceConfiguration().isGestureMode();
+        button.setIconDrawable(context.getDrawable(
+                IconButtonView.getAllAppsButtonIcon(isTransient, false)).mutate());
+        button.setContainerTextVisibility(false);
+        // The label is only hidden, and would count for the centering.
+        button.setCenterVertically(false);
+        button.setCompoundDrawablePadding(0);
+        String label = context.getString(R.string.all_apps_button_label);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        TypedArray a = context.obtainStyledAttributes(
+                new int[] {android.R.attr.selectableItemBackgroundBorderless});
+        button.setForeground(a.getDrawable(0));
+        a.recycle();
+        button.setFocusable(true);
+        button.setOnClickListener(v -> onAllAppsButtonClick());
+        return button;
+    }
+
+    private void onAllAppsButtonClick() {
+        if (mActivity instanceof Launcher launcher
+                && launcher.isInState(NORMAL)
+                && !launcher.getDragController().isDragging()
+                && !launcher.isSplitSelectionActive()) {
+            launcher.getStatsLogManager().logger().log(LAUNCHER_TASKBAR_ALLAPPS_BUTTON_TAP);
+            launcher.getStateManager().goToState(ALL_APPS);
+        }
+    }
+
+    private void syncAllAppsButtonAlpha() {
+        // GONE means the button is off, which the visibility update would undo.
+        if (mAllAppsButtonContainer.getVisibility() == GONE) return;
+        mAllAppsButtonContainer.setAlpha(getShortcutsAndWidgets().getAlpha());
+        AlphaUpdateListener.updateVisibility(mAllAppsButtonContainer);
+    }
+
+    /** Returns the all apps button, or {@code null} if the hotseat does not show one. */
+    @Nullable
+    public View getAllAppsButton() {
+        return mAllAppsButton;
     }
 
     /**
@@ -288,6 +410,12 @@ public class Hotseat extends CellLayout implements Insettable {
                     animatorSet.play(ObjectAnimator.ofFloat(child, VIEW_TRANSLATE_X, tx));
                 }
             }
+        }
+        if (mAllAppsButton != null) {
+            float tx = shouldAdjustHotseat
+                    ? dp.getHotseatAdjustedTranslation(getContext(), -1) : 0;
+            animatorSet.play(mAllAppsButton.getTranslateDelegate()
+                    .getTranslationX(INDEX_BUBBLE_ADJUSTMENT_ANIM).animateToValue(tx));
         }
         //TODO(b/381109832) refactor & simplify adjustment logic
         boolean shouldAdjustQsb =
@@ -391,7 +519,13 @@ public class Hotseat extends CellLayout implements Insettable {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
         DeviceProfile dp = mActivity.getDeviceProfile();
-        int availableWidth = Math.max(0, getMeasuredWidth() - getPaddingLeft() - getPaddingRight());
+        int horizontalPadding = getPaddingLeft() + getPaddingRight();
+        if (dp.getHotseatProfile().getHasAllAppsButton()) {
+            // The button must not change the width of the search bar.
+            Rect iconsPadding = dp.getHotseatIconsPadding(getContext());
+            horizontalPadding = iconsPadding.left + iconsPadding.right;
+        }
+        int availableWidth = Math.max(0, getMeasuredWidth() - horizontalPadding);
         int qsbEdgeMargin = getResources().getDimensionPixelSize(R.dimen.hotseat_qsb_edge_margin);
         int maxQsbWidth = Math.max(0, availableWidth - 2 * qsbEdgeMargin);
         int qsbWidth = dp.getHotseatProfile().getQsbWidth() > 0
@@ -401,6 +535,43 @@ public class Hotseat extends CellLayout implements Insettable {
         }
         mQsb.measure(makeMeasureSpec(qsbWidth, MeasureSpec.EXACTLY),
                 makeMeasureSpec(dp.getHotseatProfile().getQsbHeight(), MeasureSpec.EXACTLY));
+        measureAllAppsButton(dp);
+    }
+
+    private void measureAllAppsButton(DeviceProfile dp) {
+        if (mAllAppsButton == null) return;
+        int iconSize = dp.getWorkspaceProfile().getIconSizePx();
+        int minTouchSize = getResources()
+                .getDimensionPixelSize(R.dimen.dock_all_apps_button_min_touch_size);
+        int width = Math.max(getCellWidth(), minTouchSize);
+        // BubbleTextView ignores touches above the icon, so the touch target starts there.
+        int height = Math.max(getCellHeight(), 2 * minTouchSize - iconSize);
+        mAllAppsButton.setPadding(0, Math.max(0, (height - iconSize) / 2), 0, 0);
+        mAllAppsButtonContainer.measure(makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                makeMeasureSpec(height, MeasureSpec.EXACTLY));
+    }
+
+    /** Places the button where one more cell before the first icon would be. */
+    private void layoutAllAppsButton(DeviceProfile dp) {
+        if (mAllAppsButton == null) return;
+        View icons = getShortcutsAndWidgets();
+        int borderSpace = dp.getHotseatProfile().getBorderSpace();
+        int centerX;
+        int centerY;
+        if (mHasVerticalHotseat) {
+            centerX = (icons.getLeft() + icons.getRight()) / 2;
+            centerY = icons.getBottom() + borderSpace + getCellHeight() / 2;
+        } else {
+            centerX = Utilities.isRtl(getResources())
+                    ? icons.getRight() + borderSpace + getCellWidth() / 2
+                    : icons.getLeft() - borderSpace - getCellWidth() / 2;
+            centerY = (icons.getTop() + icons.getBottom()) / 2;
+        }
+        int width = mAllAppsButtonContainer.getMeasuredWidth();
+        int height = mAllAppsButtonContainer.getMeasuredHeight();
+        int left = centerX - width / 2;
+        int top = centerY - height / 2;
+        mAllAppsButtonContainer.layout(left, top, left + width, top + height);
     }
 
     @Override
@@ -412,8 +583,11 @@ public class Hotseat extends CellLayout implements Insettable {
         DeviceProfile dp = mActivity.getDeviceProfile();
         if (dp.getHotseatProfile().isQsbInline()) {
             int qsbSpace = dp.getHotseatProfile().getBorderSpace();
-            left = Utilities.isRtl(getResources()) ? r - getPaddingRight() + qsbSpace
-                    : l + getPaddingLeft() - qsbMeasuredWidth - qsbSpace;
+            // The all apps button stays between the search bar and the icons.
+            int buttonSlot = dp.getHotseatAllAppsSlotPx(getContext());
+            left = Utilities.isRtl(getResources())
+                    ? r - getPaddingRight() + buttonSlot + qsbSpace
+                    : l + getPaddingLeft() - buttonSlot - qsbMeasuredWidth - qsbSpace;
         } else {
             left = (r - l - qsbMeasuredWidth) / 2;
         }
@@ -423,6 +597,7 @@ public class Hotseat extends CellLayout implements Insettable {
         int top = bottom - dp.getHotseatProfile().getQsbHeight();
         mQsb.layout(left, top, right, bottom);
         updateBackgroundTop();
+        layoutAllAppsButton(dp);
     }
 
     /**
@@ -454,6 +629,11 @@ public class Hotseat extends CellLayout implements Insettable {
      */
     public View getQsb() {
         return mQsb;
+    }
+
+    /** Returns the view around the button that opens the app list, gone while there is none. */
+    public View getAllAppsButtonContainer() {
+        return mAllAppsButtonContainer;
     }
 
     @Nullable

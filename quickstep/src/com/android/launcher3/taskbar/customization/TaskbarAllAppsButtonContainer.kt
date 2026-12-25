@@ -34,6 +34,7 @@ import com.android.launcher3.taskbar.TaskbarViewCallbacks
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.IconButtonView
+import com.android.launcher3.views.IconButtonView.getAllAppsButtonIcon
 import com.android.quickstep.DeviceConfigWrapper
 import com.android.quickstep.util.ContextualSearchStateManager
 import com.android.wm.shell.Flags
@@ -103,25 +104,12 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     @DrawableRes
-    private fun getAllAppsButton(isTransientTaskbar: Boolean): Int {
-        if (Flags.enableGsf()) {
-            return getAllAppsButtonForExpressiveTheme()
-        }
-        val shouldSelectTransientIcon =
+    private fun getAllAppsButton(isTransientTaskbar: Boolean): Int =
+        getAllAppsButtonIcon(
             isTransientTaskbar ||
-                activityContext.taskbarFeatureEvaluator.supportsTransitionToTransientTaskbar
-        return if (shouldSelectTransientIcon) R.drawable.ic_transient_taskbar_all_apps_search_button
-        else R.drawable.ic_taskbar_all_apps_search_button
-    }
-
-    @DrawableRes
-    private fun getAllAppsButtonForExpressiveTheme(): Int {
-        return if (isTaskbarInMinimalState) {
-            R.drawable.ic_taskbar_minimal_state_all_apps_search_button_expressive_theme
-        } else {
-            R.drawable.ic_taskbar_all_apps_search_button_expressive_theme
-        }
-    }
+                activityContext.taskbarFeatureEvaluator.supportsTransitionToTransientTaskbar,
+            isTaskbarInMinimalState,
+        )
 
     @DimenRes
     fun getAllAppsButtonTranslationXOffset(isTransientTaskbar: Boolean): Int {

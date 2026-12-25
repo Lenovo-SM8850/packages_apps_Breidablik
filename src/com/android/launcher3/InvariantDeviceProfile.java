@@ -606,11 +606,11 @@ public class InvariantDeviceProfile {
         var properties = dp.getDeviceProperties();
         if (!dp.isVerticalBarLayout() && isScalable
                 && !properties.getDeviceConfiguration().isExternalDisplay()) {
-            return hotseat.getBorderSpace() < hotseat.getMinIconSpacePx()
+            return hotseat.getIconsBorderSpace() < hotseat.getMinIconSpacePx()
                     ? Math.max(1, count - 1) : count;
         }
         // Non-scalable layouts distribute space through the cells, with zero border.
-        Rect padding = dp.getHotseatLayoutPadding(context);
+        Rect padding = dp.getHotseatIconsPadding(context);
         int span = dp.isVerticalBarLayout()
                 ? properties.getHeightPx() - padding.top - padding.bottom
                 : properties.getWidthPx() - padding.left - padding.right;
