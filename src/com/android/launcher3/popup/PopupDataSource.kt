@@ -41,6 +41,7 @@ import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
 import com.android.launcher3.allapps.PrivateProfileManager
 import com.android.launcher3.allapps.folders.DrawerFolderShortcuts
 import com.android.launcher3.apppairs.AppPairIcon
+import com.android.launcher3.folder.FolderAppsShortcut
 import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.homescreenfiles.HomeScreenFilesRenameDialogFactory
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
@@ -92,6 +93,7 @@ object FolderSystemShortcuts : PopupDataMapper {
             else ->
                 listOfNotNull(
                     PopupDataSource.removePopupData,
+                    FolderAppsShortcut.getPopupData(itemInfo),
                     FolderColorShortcut.getPopupData(itemInfo),
                 )
         }

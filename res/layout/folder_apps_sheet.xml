@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<com.android.launcher3.folder.FolderAppsSheet
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:launcher="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="?attr/widgetsTheme"
+    launcher:layout_ignoreInsets="true">
+
+    <LinearLayout
+        android:id="@+id/folder_apps_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_rounded_corner_bottom_sheet"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/bottom_sheet_handle"
+            android:layout_width="@dimen/bottom_sheet_handle_width"
+            android:layout_height="@dimen/bottom_sheet_handle_height"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginVertical="@dimen/bottom_sheet_handle_margin"
+            android:background="@drawable/bg_rounded_corner_bottom_sheet_handle"
+            android:importantForAccessibility="no" />
+
+        <FrameLayout
+            android:id="@+id/folder_apps_body"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/folder_apps_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scrollbars="vertical" />
+
+            <TextView
+                android:id="@+id/folder_apps_no_results"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center_horizontal"
+                android:paddingHorizontal="24dp"
+                android:paddingVertical="16dp"
+                android:textColor="@color/materialColorOnSurfaceVariant"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/folder_apps_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/folder_apps_title"
+                    style="@style/PrimaryHeadline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:paddingHorizontal="24dp"
+                    android:paddingBottom="16dp"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorOnSurface"
+                    android:textSize="22sp" />
+
+                <EditText
+                    android:id="@+id/folder_apps_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_icon_picker_search"
+                    android:drawablePadding="12dp"
+                    android:drawableStart="@drawable/ic_allapps_search"
+                    android:drawableTint="@color/materialColorOnSurfaceVariant"
+                    android:hint="@string/all_apps_search_bar_hint"
+                    android:imeOptions="actionSearch|flagNoExtractUi"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="@dimen/icon_picker_search_min_height"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
+                    android:singleLine="true"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorOnSurface"
+                    android:textColorHint="@color/materialColorOnSurfaceVariant"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/folder_apps_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
+
+            <LinearLayout
+                android:id="@+id/folder_apps_selection"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp">
+
+                <TextView
+                    android:id="@+id/folder_apps_count"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorOnSurface"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/folder_apps_none_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/folder_apps_none_note"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorOnSurfaceVariant"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folder_apps_buttons"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/folder_apps_cancel"
+                    style="@android:style/Widget.DeviceDefault.Button.Borderless"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="64dp"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="@android:string/cancel"
+                    android:textAllCaps="false"
+                    android:textColor="@color/materialColorPrimary"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/folder_apps_save"
+                    style="@android:style/Widget.DeviceDefault.Button.Borderless"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_folder_apps_save"
+                    android:minWidth="64dp"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="24dp"
+                    android:text="@string/folder_apps_save"
+                    android:textAllCaps="false"
+                    android:textColor="@color/folder_apps_save_text"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</com.android.launcher3.folder.FolderAppsSheet>

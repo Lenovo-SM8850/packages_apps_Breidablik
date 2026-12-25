@@ -2230,7 +2230,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     dragOptions.preDragEndScale = (float) mAllAppsIconSize / btv.getIconSize();
                 }
             } else if (((child instanceof Poppable
-                            && (Flags.homeScreenEditImprovements() || isDesktopFolderIcon(child)
+                            && (Flags.homeScreenEditImprovements() || isHomeFolderIcon(child)
                                     || isListFolderIcon(child)))
                     || HomeScreenFilesUtilsKt.isFileSystemItem(item))
                     && !dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag) {
@@ -3265,10 +3265,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return item instanceof FolderInfo && mLauncher.isHotseatLayout(target);
     }
 
-    private static boolean isDesktopFolderIcon(View view) {
+    /** Whether the view is a folder on a home page or in the dock. */
+    private static boolean isHomeFolderIcon(View view) {
         return view instanceof FolderIcon folderIcon
                 && folderIcon.mInfo != null
-                && folderIcon.mInfo.container == CONTAINER_DESKTOP;
+                && (folderIcon.mInfo.container == CONTAINER_DESKTOP
+                        || folderIcon.mInfo.container == CONTAINER_HOTSEAT);
     }
 
     /** Whether the view is a user folder of the app list. */

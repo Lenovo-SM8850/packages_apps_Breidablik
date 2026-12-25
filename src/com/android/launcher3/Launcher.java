@@ -182,6 +182,7 @@ import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.dragndrop.LauncherDragController;
 import com.android.launcher3.folder.Folder;
+import com.android.launcher3.folder.FolderAppsRestore;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.logger.LauncherAtom;
@@ -420,7 +421,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     };
 
     private static final String SELECTED_ITEM_IDS = "launcher.selected_item_ids";
-    private final WorkspaceSelectionActions mWorkspaceSelection = new WorkspaceSelectionActions(this);
+    private final WorkspaceSelectionActions mWorkspaceSelection =
+            new WorkspaceSelectionActions(this);
+    private final FolderAppsRestore mFolderAppsRestore = new FolderAppsRestore(this);
 
     public WorkspaceSelectionActions getWorkspaceSelection() {
         return mWorkspaceSelection;
@@ -494,6 +497,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 appWidgetId -> getWorkspace().removeWidget(appWidgetId));
 
         setupViews();
+        mAppsView.getAppsStore().addUpdateListener(mFolderAppsRestore::onAppsUpdated);
         updateDisallowBack();
 
         mAppWidgetHolder.startListening();
@@ -632,6 +636,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
             @Override
             public void onBackInvoked() {
+                mFolderAppsRestore.clear();
                 onStateBack();
             }
 
@@ -700,6 +705,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (!initDeviceProfile(mDeviceProfile.inv)) {
                 return;
             }
+            // The changes below close the sheet of folder apps, open it again after the rebind.
+            Bundle folderApps = new Bundle();
+            mFolderAppsRestore.save(folderApps);
             dispatchDeviceProfileChanged();
             reapplyUi();
             mDragLayer.recreateControllers();
@@ -707,6 +715,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
             onSaveInstanceState(new Bundle());
+            mFolderAppsRestore.restore(folderApps);
             if (useModelRepositoryBinding()) {
                 modelCallbacks.rebindOnConfigChange();
             } else {
@@ -1277,6 +1286,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 RUNTIME_STATE_PENDING_REQUEST_CODE, mPendingActivityRequestCode);
 
         mPendingActivityResult = savedState.getParcelable(RUNTIME_STATE_PENDING_ACTIVITY_RESULT);
+        mFolderAppsRestore.restore(savedState);
     }
 
     /**
@@ -1556,6 +1566,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 internalStateHandled);
 
         if (isActionMain) {
+            mFolderAppsRestore.clear();
             if (!internalStateHandled) {
                 // In all these cases, only animate if we're already on home
                 int excludedViews = AbstractFloatingView.TYPE_LISTENER;
@@ -1681,6 +1692,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         if (mWorkspaceSelection.isActive()) {
             outState.putIntArray(SELECTED_ITEM_IDS, mWorkspaceSelection.getSelectedIds());
         }
+        // Before the sheet is closed below.
+        mFolderAppsRestore.save(outState);
 
         // We close any open folders and shortcut containers that are not safe for rebind,
         // and we need to make sure this state is reflected.
@@ -2352,6 +2365,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     public void finishBindingItems(IntSet pagesBoundFirst) {
         mWorkspaceSelection.refresh();
         mWorkspace.compactAllPages();
+        mFolderAppsRestore.onWorkspaceBound();
     }
 
     private boolean canAnimatePageChange() {

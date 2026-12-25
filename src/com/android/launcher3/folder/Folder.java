@@ -1751,6 +1751,46 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
     }
 
+    /**
+     * Shows a change of the contents that is already in the database: {@code added} at the end,
+     * then {@code removed} gone. With one item or none left, that item, which is stored at the
+     * place of the folder by then, replaces the folder. Writes nothing.
+     */
+    void applyContentBatch(List<ItemInfo> added, List<ItemInfo> removed) {
+        // A closing animation would otherwise end on the new contents and write them again.
+        if (mIsOpen || mState != STATE_CLOSED) {
+            close(false);
+        }
+        int previousItemCount = getItemCount();
+        mInfo.getContents().addAll(added);
+        mInfo.getContents().removeAll(removed);
+        mContent.unbindItems();
+        mItemsInvalidated = true;
+        mActivityContext.getModelWriter().getNotifier()
+                .notifyItemModifiedOptimistically(mInfo);
+
+        if (getItemCount() > 1) {
+            mFolderIcon.onItemsChanged(false);
+            if (!removed.isEmpty()) {
+                requestAutoShrink(previousItemCount);
+            }
+            return;
+        }
+        Launcher launcher = mLauncherDelegate.getLauncher();
+        ItemInfo last = getItemCount() == 1 ? mInfo.getContents().remove(0) : null;
+        launcher.removeItem(mFolderIcon, mInfo, false /* deleteFromDb */, null);
+        mDestroyed = true;
+        // Added after removing the folder, so that both are never in the CellLayout.
+        if (last != null) {
+            CellLayout page = launcher.getCellLayout(mInfo.container,
+                    launcher.getCellPosMapper().mapModelToPresenter(mInfo).screenId);
+            launcher.getWorkspace().addInScreenFromBind(
+                    launcher.getItemInflater().inflateItem(last, page), last);
+        } else {
+            launcher.getWorkspace().stripEmptyScreens();
+        }
+    }
+
     private void requestAutoShrink(int previousItemCount) {
         mAutoShrinkPreviousItemCount =
                 Math.max(mAutoShrinkPreviousItemCount, previousItemCount);

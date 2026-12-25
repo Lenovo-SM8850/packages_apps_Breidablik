@@ -49,6 +49,7 @@ class DrawerFolderShortcutsTest {
         assertThat(labels(userFolder))
             .containsExactly(
                 R.string.action_add_to_workspace,
+                R.string.folder_add_apps,
                 R.string.folder_color,
                 R.string.remove_system_shortcut_label,
             )
@@ -59,7 +60,11 @@ class DrawerFolderShortcutsTest {
     fun userFolderWithLockedLayout() {
         setLocked(true)
         assertThat(labels(userFolder))
-            .containsExactly(R.string.folder_color, R.string.remove_system_shortcut_label)
+            .containsExactly(
+                R.string.folder_add_apps,
+                R.string.folder_color,
+                R.string.remove_system_shortcut_label,
+            )
             .inOrder()
     }
 
@@ -76,7 +81,11 @@ class DrawerFolderShortcutsTest {
         setLocked(false)
         for (container in intArrayOf(CONTAINER_DESKTOP, CONTAINER_HOTSEAT)) {
             assertThat(labels(homeFolder(container)))
-                .containsExactly(R.string.remove_system_shortcut_label, R.string.folder_color)
+                .containsExactly(
+                    R.string.remove_system_shortcut_label,
+                    R.string.folder_add_apps,
+                    R.string.folder_color,
+                )
                 .inOrder()
         }
     }

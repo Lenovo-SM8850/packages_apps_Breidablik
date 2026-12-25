@@ -11,6 +11,7 @@ import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.folder.FolderAppsShortcut
 import com.android.launcher3.folder.FolderColorShortcut
 import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -53,6 +54,7 @@ object DrawerFolderShortcuts {
             addToHome.takeIf {
                 Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())
             },
+            FolderAppsShortcut.getPopupData(info),
             FolderColorShortcut.getPopupData(info),
             remove,
         )

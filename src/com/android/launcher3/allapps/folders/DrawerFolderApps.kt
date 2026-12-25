@@ -1,0 +1,94 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.launcher3.allapps.folders
+
+import android.os.UserHandle
+import com.android.launcher3.Launcher
+import com.android.launcher3.Utilities
+import com.android.launcher3.allapps.AppInfoComparator
+import com.android.launcher3.folder.FolderApps
+import com.android.launcher3.folder.folderRows
+import com.android.launcher3.folder.isPaused
+import com.android.launcher3.folder.key
+import com.android.launcher3.folder.toggles
+import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.pm.UserCache
+import com.android.launcher3.util.ComponentKey
+import com.android.launcher3.util.UserIconInfo
+import java.util.function.Consumer
+
+/** The apps of an app list folder. */
+class DrawerFolderApps(
+    private val folderId: String,
+    private val store: DrawerFolderStore,
+    private val apps: () -> Array<AppInfo>,
+    private val userInfo: (UserHandle) -> UserIconInfo,
+    private val order: Comparator<AppInfo>,
+    private val canEdit: () -> Boolean,
+) : FolderApps {
+
+    constructor(
+        launcher: Launcher,
+        folderId: String,
+    ) : this(
+        folderId,
+        DrawerFolderStore.INSTANCE.get(launcher),
+        { launcher.appsView.appsStore.apps },
+        { UserCache.INSTANCE.get(launcher).getUserInfo(it) },
+        AppInfoComparator(launcher),
+        { Utilities.isWorkspaceEditAllowed(launcher) },
+    )
+
+    private fun folder() = store.folders.find { it.id == folderId }
+
+    override val title: CharSequence?
+        get() = folder()?.title
+
+    override fun rows(): List<FolderApps.Row> {
+        val folder = folder() ?: return emptyList()
+        val all = apps().filterNot { userInfo(it.user).isPrivate }
+        val resolved = store.resolve(all).folders
+        val inFolder = resolved.find { it.folder.id == folderId }?.apps?.map { it.key }.orEmpty()
+        val others =
+            resolved
+                .filter { it.folder.id != folderId }
+                .flatMap { other -> other.apps.map { it.key to other.folder.title } }
+                .toMap()
+        val ofKind = all.filter { userInfo(it.user).isWork == folder.work }
+        return folderRows(ofKind, inFolder, order) { app, ticked ->
+            FolderApps.Row(app, ticked, others[app.key], isPaused(app, userInfo))
+        }
+    }
+
+    override fun apply(
+        atOpen: Set<ComponentKey>,
+        ticked: List<ComponentKey>,
+        done: Consumer<FolderApps.Result>,
+    ) {
+        if (folder() == null || !canEdit()) {
+            done.accept(FolderApps.Result.Failed)
+            return
+        }
+        val toggles = toggles(atOpen, ticked, apps(), userInfo)
+        if (toggles.added.isEmpty() && toggles.removed.isEmpty()) {
+            done.accept(FolderApps.Result.Updated)
+            return
+        }
+        // The store keeps every app that is not passed as shown, so pass the toggled ones only.
+        // [done] of the store runs after its commit, when this is already set.
+        var gone: Removed? = null
+        gone =
+            store.setApps(folderId, toggles.removed, toggles.added.map { it.key }) { success ->
+                val snapshot = gone
+                done.accept(
+                    when {
+                        !success -> FolderApps.Result.Failed
+                        snapshot != null -> FolderApps.Result.Removed(snapshot)
+                        else -> FolderApps.Result.Updated
+                    }
+                )
+            }
+    }
+}

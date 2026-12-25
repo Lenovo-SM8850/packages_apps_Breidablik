@@ -444,4 +444,9 @@
     <string name="drawer_remove_from_folder">Remove from folder</string>
     <string name="drawer_added_to_folder">Added to %1$s</string>
     <string name="drawer_folder_removed">Folder removed</string>
+    <string name="folder_add_apps">Add apps</string>
+    <string name="folder_apps_save">Save</string>
+    <string name="folder_apps_selected">{count, plural, =0{No apps selected} =1{# app selected} other{# apps selected}}</string>
+    <string name="folder_apps_in_folder">In %1$s</string>
+    <string name="folder_apps_none_note">The folder will be removed</string>
 </resources>
