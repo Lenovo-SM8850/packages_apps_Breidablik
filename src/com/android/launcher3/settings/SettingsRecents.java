@@ -23,8 +23,6 @@ import androidx.preference.Preference;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
-import com.android.launcher3.display.DisplayController;
-import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.util.window.WindowManagerProxy;
 
 /**
@@ -40,8 +38,6 @@ public class SettingsRecents extends SettingsCategoryActivity {
     public static class RecentsSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
 
-        private static final String RECENTS_STYLE_PREF = "pref_recents_style";
-
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_recents_preferences;
@@ -50,17 +46,9 @@ public class SettingsRecents extends SettingsCategoryActivity {
         @Override
         protected boolean initPreference(Preference preference) {
             String key = preference.getKey();
-            boolean largeStyle = "pref_recents_style_large".equals(key);
-            if (RECENTS_STYLE_PREF.equals(key) || largeStyle) {
-                LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
-                return largeStyle == info.isLargeScreen(info.realBounds);
-            }
             if (LauncherPrefs.RECENTS_ADD_DESK.getSharedPrefKey().equals(key)) {
-                int label = WindowManagerProxy.INSTANCE.get(getContext()).getAddDeskLabel();
-                if (label == 0) {
-                    return false;
-                }
-                preference.setTitle(label);
+                preference.setTitle(
+                        WindowManagerProxy.INSTANCE.get(getContext()).getAddDeskLabel());
                 return true;
             }
             return super.initPreference(preference);

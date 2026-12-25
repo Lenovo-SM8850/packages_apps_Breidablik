@@ -14,11 +14,14 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<androidx.preference.PreferenceScreen
+<PreferenceScreen
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    xmlns:launcher="http://schemas.android.com/apk/res-auto"
+    android:key="page_gestures"
+    android:title="@string/gestures_category_title">
 
     <PreferenceCategory
+        android:key="double_tap_category"
         android:title="@string/pref_homescreen_dt_gestures_title">
 
         <ListPreference
@@ -41,6 +44,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        android:key="swipe_down_category"
         android:title="@string/pref_homescreen_swipe_down_gestures_title">
 
         <ListPreference
@@ -71,4 +75,4 @@
 
     </PreferenceCategory>
 
-</androidx.preference.PreferenceScreen>
+</PreferenceScreen>

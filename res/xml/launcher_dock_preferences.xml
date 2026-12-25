@@ -2,10 +2,12 @@
 <!--
      SPDX-License-Identifier: Apache-2.0
 -->
-<androidx.preference.PreferenceScreen
+<PreferenceScreen
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:launcher="http://schemas.android.com/apk/res-auto"
-    xmlns:settings="http://schemas.android.com/apk/res-auto">
+    xmlns:settings="http://schemas.android.com/apk/res-auto"
+    android:key="page_dock"
+    android:title="@string/dock_category_title">
 
     <PreferenceCategory
         android:title="@string/dock_category_title">
@@ -73,4 +75,4 @@
 
     </PreferenceCategory>
 
-</androidx.preference.PreferenceScreen>
+</PreferenceScreen>

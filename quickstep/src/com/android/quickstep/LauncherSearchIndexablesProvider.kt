@@ -16,6 +16,7 @@
 package com.android.quickstep
 
 import android.annotation.TargetApi
+import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.database.Cursor
@@ -23,10 +24,16 @@ import android.database.MatrixCursor
 import android.os.Build
 import android.provider.SearchIndexablesContract
 import android.provider.SearchIndexablesProvider
-import com.android.launcher3.InvariantDeviceProfile
-import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
+import com.android.launcher3.WorkspaceFreeMode
+import com.android.launcher3.settings.SettingsAppDrawer
+import com.android.launcher3.settings.SettingsDock
+import com.android.launcher3.settings.SettingsEntries
+import com.android.launcher3.settings.SettingsGestures
 import com.android.launcher3.settings.SettingsHomescreen
+import com.android.launcher3.settings.SettingsRecents
+import com.android.launcher3.settings.SettingsWallpaper
 import com.android.launcher3.util.XmlElement.Companion.getRootElement
 
 @TargetApi(Build.VERSION_CODES.O)
@@ -37,30 +44,21 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
     override fun queryXmlResources(strings: Array<String>?): Cursor {
         val cursor = MatrixCursor(SearchIndexablesContract.INDEXABLES_XML_RES_COLUMNS)
         val context = context ?: return cursor
-        cursor.newRow().apply {
-            add(
-                SearchIndexablesContract.XmlResource.COLUMN_XML_RESID,
-                R.xml.indexable_launcher_prefs,
-            )
-            add(
-                SearchIndexablesContract.XmlResource.COLUMN_INTENT_ACTION,
-                Intent.ACTION_APPLICATION_PREFERENCES,
-            )
-            add(
-                SearchIndexablesContract.XmlResource.COLUMN_INTENT_TARGET_PACKAGE,
-                context.packageName,
-            )
-            add(
-                SearchIndexablesContract.XmlResource.COLUMN_INTENT_TARGET_CLASS,
-                SettingsHomescreen::class.java.name,
-            )
+        PAGES.forEach { (xml, page) ->
+            cursor.newRow().apply {
+                add(SearchIndexablesContract.XmlResource.COLUMN_XML_RESID, xml)
+                add(
+                    SearchIndexablesContract.XmlResource.COLUMN_INTENT_ACTION,
+                    Intent.ACTION_APPLICATION_PREFERENCES,
+                )
+                add(
+                    SearchIndexablesContract.XmlResource.COLUMN_INTENT_TARGET_PACKAGE,
+                    context.packageName,
+                )
+                add(SearchIndexablesContract.XmlResource.COLUMN_INTENT_TARGET_CLASS, page.name)
+            }
         }
-
         return cursor
-    }
-
-    fun isDeviceTablet(): Boolean {
-        return InvariantDeviceProfile.INSTANCE.get(context).deviceType == TYPE_TABLET
     }
 
     override fun queryRawData(projection: Array<String>?) =
@@ -68,25 +66,50 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
 
     override fun queryNonIndexableKeys(projection: Array<String>?): Cursor {
         val cursor = MatrixCursor(SearchIndexablesContract.NON_INDEXABLES_KEYS_COLUMNS)
-        if (isDeviceTablet()) {
-            cursor.addRow(arrayOf(FIXED_LANDSCAPE_KEY))
-        }
-        val ctx = context!!
-        if (!ctx.getSystemService(LauncherApps::class.java)!!.hasShortcutHostPermission()) {
-            // We are not the current launcher. Hide all preferences
-            ctx.resources.getXml(R.xml.indexable_launcher_prefs).use { parser ->
-                val attrs = intArrayOf(android.R.attr.key)
-                parser.getRootElement().children().forEach {
-                    it.obtainAttrs(ctx, attrs)
-                        .apply { cursor.addRow(arrayOf(getString(0))) }
-                        .recycle()
-                }
+        val context = context ?: return cursor
+        // Hide all entries while another app is the launcher.
+        val isLauncher =
+            context.getSystemService(LauncherApps::class.java)!!.hasShortcutHostPermission()
+        PAGES.keys
+            .flatMap { context.keysOf(it) }
+            .filter {
+                !isLauncher || it in NOT_SEARCHABLE || !SettingsEntries.isAvailable(context, it)
             }
-        }
+            .forEach { cursor.addRow(arrayOf(it)) }
         return cursor
     }
 
+    private fun Context.keysOf(xml: Int): List<String> =
+        resources.getXml(xml).use { parser ->
+            val attrs = intArrayOf(android.R.attr.key)
+            val root = parser.getRootElement()
+            (sequenceOf(root) + root.children())
+                .mapNotNull {
+                    val values = it.obtainAttrs(this, attrs)
+                    values.getString(0).also { values.recycle() }
+                }
+                .toList()
+        }
+
     companion object {
-        private const val FIXED_LANDSCAPE_KEY = "pref_fixed_landscape_mode"
+        private val PAGES =
+            mapOf(
+                R.xml.launcher_home_screen_preferences to SettingsHomescreen::class.java,
+                R.xml.launcher_dock_preferences to SettingsDock::class.java,
+                R.xml.launcher_app_drawer_preferences to SettingsAppDrawer::class.java,
+                R.xml.launcher_recents_preferences to SettingsRecents::class.java,
+                R.xml.launcher_wallpaper_preferences to SettingsWallpaper::class.java,
+                R.xml.launcher_gesture_preferences to SettingsGestures::class.java,
+            )
+
+        /** Entries that delete something, open another app or say nothing without their page. */
+        private val NOT_SEARCHABLE =
+            setOf(
+                WorkspaceFreeMode.PREF_CLEAR_KEY,
+                "wallpaper_style_app",
+                LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey,
+                LauncherPrefs.HOMESCREEN_DT_GESTURES.sharedPrefKey,
+                LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.sharedPrefKey,
+            )
     }
 }

@@ -159,6 +159,11 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
             return true;
         }
 
+        private boolean isShown(Preference preference) {
+            return SettingsEntries.isAvailable(getContext(), preference.getKey())
+                    && initPreference(preference);
+        }
+
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             final Bundle args = getArguments();
@@ -183,7 +188,7 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
                     PreferenceCategory category = (PreferenceCategory) preference;
                     for (int j = category.getPreferenceCount() - 1; j >= 0; j--) {
                         Preference innerPref = category.getPreference(j);
-                        if (!initPreference(innerPref)) {
+                        if (!isShown(innerPref)) {
                             category.removePreference(innerPref);
                         }
                     }
@@ -192,7 +197,7 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
                     }
                     continue;
                 }
-                if (!initPreference(preference)) {
+                if (!isShown(preference)) {
                     screen.removePreference(preference);
                 }
             }

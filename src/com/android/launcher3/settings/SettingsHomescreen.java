@@ -16,9 +16,6 @@
 
 package com.android.launcher3.settings;
 
-import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
-import static com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY;
-import static com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET;
 import static com.android.launcher3.settings.SettingsActivity.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
@@ -38,17 +35,13 @@ import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.WorkspaceFreeMode;
-import com.android.launcher3.derpfest.DerpFestUtils;
-import com.android.launcher3.display.DisplayController;
-import com.android.launcher3.display.LauncherDisplayInfo;
-import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants;
 
 /**
  * Settings activity for home screen preferences.
  */
 public class SettingsHomescreen extends SettingsCategoryActivity {
 
-    private static final String GRID_SIZE_KEY = "pref_grid_size";
+    static final String GRID_SIZE_KEY = "pref_grid_size";
     private static final String LAYOUT_BACKUP_KEY = "layout_backup";
 
     @Override
@@ -71,13 +64,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
         @Override
         protected boolean initPreference(Preference preference) {
             if (FIXED_LANDSCAPE_MODE.equals(preference.getKey())) {
-                LauncherDisplayInfo info = DisplayController.INSTANCE.get(getContext()).getInfo();
-                if ((InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType
-                                == TYPE_MULTI_DISPLAY)
-                        || (InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType
-                                == TYPE_TABLET)) {
-                    return false;
-                }
                 preference.setOnPreferenceChangeListener(
                         (pref, newValue) -> {
                             getActivity().setRequestedOrientation(
@@ -88,27 +74,16 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                             return true;
                         }
                 );
-                return !info.isLargeScreen(info.realBounds);
+                return true;
             }
             if (LAYOUT_BACKUP_KEY.equals(preference.getKey())) {
                 preference.setIntent(new Intent(getContext(), SettingsLayoutBackup.class));
                 return true;
             }
             if (GRID_SIZE_KEY.equals(preference.getKey())) {
-                if (InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType
-                        == TYPE_DESKTOP) {
-                    return false;
-                }
                 preference.setFragment(GridSizeDialog.class.getName());
                 updateGridSize(preference);
                 return true;
-            }
-            if (LauncherPrefs.HOME_ROTATION.getSharedPrefKey().equals(preference.getKey())) {
-                return InvariantDeviceProfile.INSTANCE.get(getContext()).deviceType == TYPE_TABLET;
-            }
-            if (LauncherPrefs.SMARTSPACER_ENABLED.getSharedPrefKey().equals(preference.getKey())) {
-                return DerpFestUtils.isPackageEnabled(getContext(),
-                        SmartspacerConstants.SMARTSPACER_PACKAGE_NAME);
             }
             if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(preference.getKey())) {
                 updateFillEmptyCells(preference, WorkspaceFreeMode.isEnabled(getContext()));

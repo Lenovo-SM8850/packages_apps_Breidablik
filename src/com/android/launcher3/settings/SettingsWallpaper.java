@@ -12,7 +12,6 @@ import android.content.SharedPreferences;
 
 import androidx.preference.Preference;
 
-import com.android.launcher3.BuildConfig;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
@@ -20,7 +19,6 @@ import com.android.launcher3.Utilities;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
-import com.android.systemui.shared.system.BlurUtils;
 
 import kotlin.Unit;
 
@@ -31,7 +29,6 @@ import org.derpfest.support.preferences.ProperSeekBarPreference;
  */
 public class SettingsWallpaper extends SettingsCategoryActivity {
 
-    private static final String NOTIFICATION_DOTS_PREFERENCE_KEY = "pref_icon_badging";
     private static final String KEY_NOTIFICATION_BADGE_COUNTS = "pref_notification_badge_counts";
     private static final String KEY_WALLPAPER_STYLE_APP = "wallpaper_style_app";
 
@@ -53,14 +50,11 @@ public class SettingsWallpaper extends SettingsCategoryActivity {
 
         @Override
         protected boolean initPreference(Preference preference) {
-            if (NOTIFICATION_DOTS_PREFERENCE_KEY.equals(preference.getKey())) {
-                return BuildConfig.NOTIFICATION_DOTS_ENABLED;
-            }
             if (KEY_NOTIFICATION_BADGE_COUNTS.equals(preference.getKey())) {
                 mBadgeCountsPref = preference;
                 updateBadgeCountsPref(SettingsCache.INSTANCE.get(getContext())
                         .getValue(NOTIFICATION_BADGING_URI));
-                return BuildConfig.NOTIFICATION_DOTS_ENABLED;
+                return true;
             }
             if (KEY_WALLPAPER_STYLE_APP.equals(preference.getKey())) {
                 Intent intent = WorkspaceLongPressOptions.getWallpaperPickerIntent(getContext());
@@ -68,16 +62,13 @@ public class SettingsWallpaper extends SettingsCategoryActivity {
                 preference.setEnabled(Utilities.isWallpaperAllowed(getContext()));
                 return intent.resolveActivity(getContext().getPackageManager()) != null;
             }
-            if (LauncherPrefs.BLUR_DEPTH.getSharedPrefKey().equals(preference.getKey())
-                    || LauncherPrefs.ANIMATION_BLUR.getSharedPrefKey().equals(
-                            preference.getKey())) {
-                if (preference instanceof ProperSeekBarPreference blurDepth) {
-                    int defaultDepth = getResources().getDimensionPixelSize(
-                            R.dimen.max_depth_blur_radius_enhanced);
-                    blurDepth.setDefaultValue(defaultDepth, false /* update */);
-                    blurDepth.setValue(Utilities.getBlurRadius(getContext()), false /* update */);
-                }
-                return BlurUtils.supportsBlursOnWindows();
+            if (LauncherPrefs.BLUR_DEPTH.getSharedPrefKey().equals(preference.getKey())) {
+                ProperSeekBarPreference blurDepth = (ProperSeekBarPreference) preference;
+                int defaultDepth = getResources().getDimensionPixelSize(
+                        R.dimen.max_depth_blur_radius_enhanced);
+                blurDepth.setDefaultValue(defaultDepth, false /* update */);
+                blurDepth.setValue(Utilities.getBlurRadius(getContext()), false /* update */);
+                return true;
             }
             return super.initPreference(preference);
         }

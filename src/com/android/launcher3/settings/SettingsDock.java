@@ -38,19 +38,11 @@ public class SettingsDock extends SettingsCategoryActivity {
                 return true;
             }
             if (LauncherPrefs.DOCK_BG_OPACITY.getSharedPrefKey().equals(preference.getKey())
-                    && !isTaskbarPresent()) {
+                    && !SettingsEntries.isTaskbarPresent(getContext())) {
                 // Only the dock on the home screen has a background then.
                 preference.setDependency(LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey());
             }
             return super.initPreference(preference);
-        }
-
-        private boolean isTaskbarPresent() {
-            return InvariantDeviceProfile.INSTANCE.get(getContext())
-                    .getDeviceProfile(getContext())
-                    .getDeviceProperties()
-                    .getTaskbarConfiguration()
-                    .isTaskbarPresent();
         }
 
         @Override
