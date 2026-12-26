@@ -15,7 +15,9 @@ import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.folder.FolderGridOrganizer
 import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.homeedit.GroupDropPlanner
 import com.android.launcher3.homeedit.HomeEditController.Mode
+import com.android.launcher3.homeedit.SelectionDrag
 import com.android.launcher3.homeedit.SelectionMark
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.HomeIconSpan
@@ -266,47 +268,205 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
                 )
                 .forEach { (id, cell) -> moves[id] = target to cell }
         }
-        if (
-            moves.isNotEmpty() &&
-                WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS.contains(
-                    workspace.getCellLayoutId(page)
-                )
-        ) {
-            workspace.commitExtraEmptyScreens()
-        }
-        val screen = workspace.getCellLayoutId(page)
-        if (screen < 0) return
-        val moved = mutableListOf<ItemInfo>()
-        views.forEachIndexed { index, view ->
-            val item = items[index]
-            val (target, cell) = moves[item.id] ?: return@forEachIndexed
-            workspace.detachWorkspaceItem(view)
-            val pos =
-                launcher.cellPosMapper.mapPresenterToModel(
-                    cell.x,
-                    cell.y,
-                    workspace.getCellLayoutId(target),
-                    CONTAINER_DESKTOP,
-                )
-            item.container = CONTAINER_DESKTOP
-            item.screenId = pos.screenId
-            item.cellX = pos.cellX
-            item.cellY = pos.cellY
+        moveTo(views, moves.mapValues { it.value.first }, loadId) { item, _ ->
             item.clearFreePosition()
-            ids.remove(item.id)
-            bind(view)
-            workspace.addInScreen(view, item)
-            moved.add(item)
+            moves.getValue(item.id).second
         }
-        if (moved.isNotEmpty()) {
-            // Coordinates are already mapped, including the second panel.
-            writeBatch(loadId) { it.moveItemsInDatabase(moved, CONTAINER_DESKTOP, screen) }
-            workspace.stripEmptyScreens()
-        }
+        finishMove()
+    }
+
+    /** Leaves the selecting mode if everything found a place. */
+    private fun finishMove() {
         if (ids.isNotEmpty()) {
             Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
         }
         if (ids.isEmpty()) close() else onChanged?.invoke()
+    }
+
+    /**
+     * Moves those of [views] that have a page in [pages]. [place] sets a free position, if any, and
+     * returns the cell.
+     */
+    private fun moveTo(
+        views: List<View>,
+        pages: Map<Int, CellLayout>,
+        loadId: Int,
+        place: (ItemInfo, CellLayout) -> Point,
+    ) {
+        if (pages.isEmpty()) return
+        if (
+            pages.values.any {
+                WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS.contains(
+                    workspace.getCellLayoutId(it)
+                )
+            }
+        ) {
+            workspace.commitExtraEmptyScreens()
+        }
+        val moving = views.filter { (it.tag as ItemInfo).id in pages }
+        // An item can go to the cells of another one that moves too.
+        moving.forEach(workspace::detachWorkspaceItem)
+        val moved =
+            moving.map { view ->
+                val item = view.tag as ItemInfo
+                val page = pages.getValue(item.id)
+                val cell = place(item, page)
+                val pos =
+                    launcher.cellPosMapper.mapPresenterToModel(
+                        cell.x,
+                        cell.y,
+                        workspace.getCellLayoutId(page),
+                        CONTAINER_DESKTOP,
+                    )
+                item.container = CONTAINER_DESKTOP
+                item.screenId = pos.screenId
+                item.cellX = pos.cellX
+                item.cellY = pos.cellY
+                ids.remove(item.id)
+                bind(view)
+                workspace.addInScreen(view, item)
+                item
+            }
+        // Coordinates are already mapped, including the second panel.
+        writeBatch(loadId) {
+            it.moveItemsInDatabase(moved, CONTAINER_DESKTOP, moved.first().screenId)
+        }
+        workspace.stripEmptyScreens()
+    }
+
+    /** Where the items that are held go when they are let go. */
+    sealed interface Drop {
+        /** To [places] on [panels], by the id of the item. Those without room are missing. */
+        class Cells(val panels: List<CellLayout>, val places: Map<Int, GroupDropPlanner.Place>) :
+            Drop {
+            fun placeOf(view: View): Pair<CellLayout, GroupDropPlanner.Place>? =
+                places[(view.tag as ItemInfo).id]?.let { panels[it.panel] to it }
+        }
+
+        /** To any point of [page]: the top left corners of the views on it. */
+        class Free(val page: CellLayout, val corners: List<Point>) : Drop
+    }
+
+    val drag = SelectionDrag(launcher)
+
+    /** Picks up the selected items by [view], which is selected as well if it was not. */
+    fun startDrag(view: View): Boolean {
+        val item = selectable(view) ?: return false
+        if (!ready() || !drag.canStart || workspace.getParentCellLayoutForView(view) == null) {
+            return false
+        }
+        if (ids.add(item.id)) {
+            bind(view)
+            onChanged?.invoke()
+        }
+        return drag.start(listOf(view) + selectedViews().filter { it !== view })
+    }
+
+    fun canContinueDrag() =
+        isSelecting &&
+            !launcher.isWorkspaceLoading &&
+            Utilities.isWorkspaceEditAllowed(launcher) &&
+            launcher.stateManager.isInStableState(LauncherState.EDIT_MODE)
+
+    /** The page in sight, or both that are beside each other, from left to right. */
+    fun currentPanels(): List<CellLayout> = panelsOf(workspace.getPageAt(workspace.nextPage))
+
+    private fun panelsOf(view: View?): List<CellLayout> {
+        val page = view as? CellLayout ?: return emptyList()
+        return listOfNotNull(page, workspace.getScreenPair(page)).sortedBy { it.left }
+    }
+
+    /** Finds places for [views] with the first of them at a cell of [page]. */
+    fun planDrop(views: List<View>, page: CellLayout, cellX: Int, cellY: Int): Drop.Cells {
+        val panels = panelsOf(page)
+        val columns = page.countX
+        val column = panels.indexOf(page) * columns + cellX
+        val cells =
+            views.map { view ->
+                val lp = view.layoutParams as CellLayoutLayoutParams
+                val parent = workspace.getParentCellLayoutForView(view)
+                Point(panelsOf(parent).indexOf(parent) * columns + lp.cellX, lp.cellY)
+            }
+        val items =
+            views.mapIndexed { i, view ->
+                val item = view.tag as ItemInfo
+                GroupDropPlanner.Item(
+                    item.id,
+                    cells[i].x - cells[0].x,
+                    cells[i].y - cells[0].y,
+                    item.spanX,
+                    item.spanY,
+                )
+            }
+        val staying = mutableSetOf<Int>()
+        while (true) {
+            val occupied =
+                panels.map { panel ->
+                    GridOccupancy(panel.countX, panel.countY).also { panel.occupied.copyTo(it) }
+                }
+            // The cells of the items that move are free for the others.
+            val fromHere = mutableSetOf<Int>()
+            views.forEach { view ->
+                val item = view.tag as ItemInfo
+                val index = panels.indexOf(workspace.getParentCellLayoutForView(view))
+                if (index < 0 || item.id in staying) return@forEach
+                val lp = view.layoutParams as CellLayoutLayoutParams
+                occupied[index].markCells(lp.cellX, lp.cellY, item.spanX, item.spanY, false)
+                fromHere.add(item.id)
+            }
+            val moving = items.filter { it.id !in staying }
+            val places =
+                GroupDropPlanner.plan(moving, column, cellY, occupied, columns, page.countY)
+            // One without a new place keeps its cells, which can be the place of another one.
+            if (!staying.addAll(fromHere - places.keys)) return Drop.Cells(panels, places)
+        }
+    }
+
+    /** Puts [views] down. What finds no place stays where it was, and stays selected. */
+    fun dropSelection(views: List<View>, drop: Drop) {
+        val loadId = launcher.model.lastLoadId
+        if (!ready()) return
+        when (drop) {
+            is Drop.Cells -> {
+                val stays =
+                    views.all { view ->
+                        val lp = view.layoutParams as CellLayoutLayoutParams
+                        val (page, place) = drop.placeOf(view) ?: return@all false
+                        page === workspace.getParentCellLayoutForView(view) &&
+                            place.x == lp.cellX &&
+                            place.y == lp.cellY
+                    }
+                if (stays) return
+                // Undo of an earlier removal drops every write that waits behind it.
+                launcher.undoDeleteController.commit()
+                moveTo(views, drop.places.mapValues { drop.panels[it.value.panel] }, loadId) {
+                    item,
+                    _ ->
+                    val place = drop.places.getValue(item.id)
+                    item.clearFreePosition()
+                    Point(place.x, place.y)
+                }
+            }
+            is Drop.Free -> {
+                launcher.undoDeleteController.commit()
+                val corners =
+                    views.indices.associate { (views[it].tag as ItemInfo).id to drop.corners[it] }
+                moveTo(views, corners.mapValues { drop.page }, loadId) { item, page ->
+                    val corner = corners.getValue(item.id)
+                    WorkspaceFreeMode.setFromTopLeft(
+                        item,
+                        page,
+                        corner.x - page.shortcutsAndWidgets.left,
+                        corner.y - page.shortcutsAndWidgets.top,
+                        item.spanX,
+                        item.spanY,
+                    )
+                    item.rank = WorkspaceFreeMode.nextDesktopRank(page)
+                    Point(item.cellX, item.cellY)
+                }
+            }
+        }
+        finishMove()
     }
 
     fun createFolder() {

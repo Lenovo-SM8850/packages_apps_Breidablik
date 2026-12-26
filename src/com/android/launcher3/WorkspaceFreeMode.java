@@ -160,10 +160,18 @@ public final class WorkspaceFreeMode {
                 centerY += blurHalf;
             }
         }
+        setFromTopLeft(info, layout, Math.round(centerX - container.getLeft() - offsetX),
+                Math.round(centerY - container.getTop() - offsetY), spanX, spanY);
+    }
+
+    /** Same as above, from the place of the view in the container of the items. */
+    public static void setFromTopLeft(ItemInfo info, CellLayout layout, int x, int y, int spanX,
+            int spanY) {
+        ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
+        int itemW = spanWidth(layout, spanX);
+        int itemH = spanHeight(layout, spanY);
         int layoutW = Math.max(1, container.getMeasuredWidth());
         int layoutH = Math.max(1, container.getMeasuredHeight());
-        int x = Math.round(centerX - container.getLeft() - offsetX);
-        int y = Math.round(centerY - container.getTop() - offsetY);
         x = Utilities.boundToRange(x, 0, Math.max(0, layoutW - itemW));
         y = Utilities.boundToRange(y, 0, Math.max(0, layoutH - itemH));
         info.freeX = toNorm(x, layoutW);

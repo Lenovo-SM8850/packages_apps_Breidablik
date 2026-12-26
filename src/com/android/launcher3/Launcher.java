@@ -2811,7 +2811,8 @@ public class Launcher extends StatefulActivity<LauncherState>
     public TouchController[] createTouchControllers() {
         HomePinchController pinch = new HomePinchController(this);
         return new TouchController[] {
-                getDragController(), pinch, pinch.hold(new AllAppsSwipeController(this))};
+                getDragController(), mWorkspaceSelection.getDrag(), pinch,
+                pinch.hold(new AllAppsSwipeController(this))};
     }
 
     public void onDragLayerHierarchyChanged() {
