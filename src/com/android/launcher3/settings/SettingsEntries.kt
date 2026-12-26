@@ -14,6 +14,9 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.Utilities
 import com.android.launcher3.derpfest.DerpFestUtils
 import com.android.launcher3.display.DisplayController
+import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
+import com.android.launcher3.util.NavigationMode
+import com.android.launcher3.util.SettingsCache
 import com.android.launcher3.util.window.WindowManagerProxy
 import com.android.systemui.shared.system.BlurUtils
 import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
@@ -37,6 +40,9 @@ object SettingsEntries {
             LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey -> isSmartspacerInstalled(context)
             SettingsHomescreen.INSTALL_SMARTSPACER_KEY -> !isSmartspacerInstalled(context)
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
+            LauncherPrefs.TASKBAR_START_ALIGN.sharedPrefKey ->
+                isTaskbarPresent(context) &&
+                    DisplayController.getNavigationMode(context) == NavigationMode.THREE_BUTTONS
             "pref_recents_style" -> !isLargeScreen(context)
             "pref_recents_style_large" -> isLargeScreen(context)
             LauncherPrefs.RECENTS_LENS.sharedPrefKey -> Utilities.isGSAEnabled(context)
@@ -60,7 +66,8 @@ object SettingsEntries {
             .getDeviceProfile(context)
             .deviceProperties
             .taskbarConfiguration
-            .isTaskbarPresent
+            .isTaskbarPresent &&
+            SettingsCache.INSTANCE.get(context).getValue(ENABLE_TASKBAR_URI)
 
     private fun isLargeScreen(context: Context): Boolean =
         DisplayController.INSTANCE.get(context).info.let { it.isLargeScreen(it.realBounds) }

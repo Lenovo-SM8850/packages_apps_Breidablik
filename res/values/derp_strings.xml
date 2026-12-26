@@ -34,6 +34,7 @@
     <string name="home_content_category_title">Shown on home screen</string>
     <string name="status_bar_category_title">Status bar</string>
     <string name="search_bar_category_title">Search bar</string>
+    <string name="taskbar_category_title">Taskbar</string>
     <string name="search_category_title">Search</string>
     <string name="appearance_category_title">Appearance</string>
     <string name="wallpaper_category_title">Wallpaper</string>
@@ -419,6 +420,9 @@
     <!-- Dock icon count -->
     <string name="hotseat_icons_title">Dock icons</string>
     <string name="hotseat_icons_default">Same as grid</string>
+
+    <!-- Taskbar -->
+    <string name="taskbar_start_align_title">Left-align icons in landscape</string>
 
     <!-- Home screen layout backup -->
     <string name="layout_backup_title">Back up and restore</string>

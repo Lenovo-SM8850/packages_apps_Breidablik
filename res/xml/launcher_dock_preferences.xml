@@ -75,4 +75,15 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory
+        android:title="@string/taskbar_category_title">
+
+        <SwitchPreferenceCompat
+            android:key="pref_taskbar_start_align"
+            android:title="@string/taskbar_start_align_title"
+            android:defaultValue="false"
+            launcher:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
 </PreferenceScreen>

@@ -1017,7 +1017,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
 
     /** Returns whether taskbar should start align. */
     public boolean shouldStartAlignTaskbar() {
-        return isThreeButtonNav() && mDeviceProfile.getTaskbarProfile().isStartAlignTaskbar();
+        return isThreeButtonNav() && (mDeviceProfile.getTaskbarProfile().isStartAlignTaskbar()
+                || LauncherPrefs.TASKBAR_START_ALIGN.get(this));
     }
 
     public boolean isGestureNav() {

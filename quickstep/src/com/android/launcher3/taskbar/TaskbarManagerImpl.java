@@ -24,6 +24,7 @@ import static com.android.launcher3.Flags.enableGrowthNudge;
 import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING;
 import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE;
 import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_KEY;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_START_ALIGN;
 import static com.android.launcher3.display.LauncherDisplayInfo.getChangeFlagsString;
 import static com.android.launcher3.statehandlers.DesktopVisibilityController.INACTIVE_DESK_ID;
 import static com.android.launcher3.taskbar.growth.GrowthConstants.BROADCAST_SHOW_NUDGE;
@@ -246,6 +247,7 @@ public class TaskbarManagerImpl {
     /** Not {@code null} if direct boot support is enabled and not {@link #mUserUnlocked} yet. */
     private @Nullable TaskbarBootAppContext mBootAppContext;
 
+    private final Runnable mRegisterPrefListener;
     private boolean mUserUnlocked;
     private boolean mDeviceUnlocked;
 
@@ -335,18 +337,21 @@ public class TaskbarManagerImpl {
         cleanupTasks.addCloseable(getTaskbarUiThread(), mResources);
 
         LauncherPrefChangeListener prefChangeListener = key -> {
-            if (TASKBAR_PINNING_KEY.equals(key)) {
+            if (TASKBAR_PINNING_KEY.equals(key)
+                    || TASKBAR_START_ALIGN.getSharedPrefKey().equals(key)) {
                 getTaskbarUiThread().execute(this::recreateTaskbars);
             }
         };
-        launcherPrefs.addListener(
+        mRegisterPrefListener = () -> launcherPrefs.addListener(
                 prefChangeListener,
                 TASKBAR_PINNING,
-                TASKBAR_PINNING_IN_DESKTOP_MODE);
+                TASKBAR_PINNING_IN_DESKTOP_MODE,
+                TASKBAR_START_ALIGN);
+        mRegisterPrefListener.run();
 
         cleanupTasks.addCloseable(getTaskbarUiThread(), () -> launcherPrefs.removeListener(
                 prefChangeListener,
-                TASKBAR_PINNING, TASKBAR_PINNING_IN_DESKTOP_MODE));
+                TASKBAR_PINNING, TASKBAR_PINNING_IN_DESKTOP_MODE, TASKBAR_START_ALIGN));
 
         desktopVisibilityController.registerDesktopVisibilityListener(mDesktopVisibilityListener);
         cleanupTasks.addTask(getTaskbarUiThread(), () -> desktopVisibilityController
@@ -636,6 +641,8 @@ public class TaskbarManagerImpl {
             mBootAppContext.onDestroy();
         }
         mBootAppContext = null;
+        // The preferences move from device to credential protected storage on unlock.
+        mRegisterPrefListener.run();
 
         // Create DPs for all connected displays if required.
         mResources.forEach(resource -> {
