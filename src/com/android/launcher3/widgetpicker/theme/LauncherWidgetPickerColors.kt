@@ -20,8 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerColors
 
 /**
@@ -38,11 +40,11 @@ fun darkWidgetPickerColors(
             supportsBlurTokens && isBlurEnabled -> {
                 val layerFg = colorResource(R.color.widget_picker_blur_fg_dark)
                 val layerBg = colorResource(R.color.widget_picker_blur_bg_dark)
-                layerFg.compositeOver(layerBg)
+                layerFg.compositeOver(layerBg).withAppListOpacity()
             }
 
             supportsBlurTokens && !isBlurEnabled ->
-                colorResource(R.color.widget_picker_blur_fallback_dark)
+                colorResource(R.color.widget_picker_blur_fallback_dark).withAppListOpacity()
 
             else -> Color.Transparent
         }
@@ -52,8 +54,14 @@ fun darkWidgetPickerColors(
         sheetBackground = colorResource(R.color.widget_picker_primary_surface_color_dark),
         sheetBackgroundBottomLayer = sheetBackgroundBottomLayer,
         sheetBackgroundScrim =
-            colorResource(R.color.widget_picker_sheet_background_bottom_layer_dark),
-        dragHandle = colorResource(R.color.widget_picker_collapse_handle_color_dark),
+            colorResource(R.color.widget_picker_sheet_background_bottom_layer_dark).let {
+                if (supportsBlurTokens) it.withAppListOpacity() else it
+            },
+        dragHandle =
+            colorResource(
+                if (supportsBlurTokens && isBlurEnabled) R.color.system_on_surface_dark
+                else R.color.widget_picker_collapse_handle_color_dark
+            ),
         sheetTitle = colorResource(R.color.widget_picker_title_color_dark),
         sheetDescription = colorResource(R.color.widget_picker_description_color_dark),
 
@@ -145,11 +153,11 @@ fun lightWidgetPickerColors(
             supportsBlurTokens && isBlurEnabled -> {
                 val layerFg = colorResource(R.color.widget_picker_blur_fg_light)
                 val layerBg = colorResource(R.color.widget_picker_blur_bg_light)
-                layerFg.compositeOver(layerBg)
+                layerFg.compositeOver(layerBg).withAppListOpacity()
             }
 
             supportsBlurTokens && !isBlurEnabled ->
-                colorResource(R.color.widget_picker_blur_fallback_light)
+                colorResource(R.color.widget_picker_blur_fallback_light).withAppListOpacity()
 
             else -> Color.Transparent
         }
@@ -159,8 +167,14 @@ fun lightWidgetPickerColors(
         sheetBackground = colorResource(R.color.widget_picker_primary_surface_color_light),
         sheetBackgroundBottomLayer = sheetBackgroundBottomLayer,
         sheetBackgroundScrim =
-            colorResource(R.color.widget_picker_sheet_background_bottom_layer_light),
-        dragHandle = colorResource(R.color.widget_picker_collapse_handle_color_light),
+            colorResource(R.color.widget_picker_sheet_background_bottom_layer_light).let {
+                if (supportsBlurTokens) it.withAppListOpacity() else it
+            },
+        dragHandle =
+            colorResource(
+                if (supportsBlurTokens && isBlurEnabled) R.color.system_on_surface_light
+                else R.color.widget_picker_collapse_handle_color_light
+            ),
         sheetTitle = colorResource(R.color.widget_picker_title_color_light),
         sheetDescription = colorResource(R.color.widget_picker_description_color_light),
 
@@ -240,3 +254,8 @@ fun lightWidgetPickerColors(
         focusOutline = colorResource(R.color.widget_picker_focus_outline_color_light),
     )
 }
+
+/** Both lists open over the home screen, and share the background opacity setting. */
+@Composable
+private fun Color.withAppListOpacity() =
+    copy(alpha = Utilities.getAllAppsAlpha(LocalContext.current) / 255f)
