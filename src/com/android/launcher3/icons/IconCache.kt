@@ -619,7 +619,7 @@ constructor(
                     com.android.launcher3.R.string.files_folder_name,
                     entry.contentDescription,
                 )
-            else entry.contentDescription
+            else customTitle?.let { getUserBadgedLabel(it, info.user) } ?: entry.contentDescription
         info.bitmap = entry.bitmap
         // Clear any previously set appTitle, if the packageOverride is no longer valid
         info.appTitle = null
@@ -642,7 +642,9 @@ constructor(
         if (customTitle != null) {
             info.title = customTitle
         }
-        info.contentDescription = packageEntry.contentDescription
+        info.contentDescription =
+            customTitle?.let { getUserBadgedLabel(it, info.user) }
+                ?: packageEntry.contentDescription
         info.bitmap = packageEntry.bitmap
     }
 

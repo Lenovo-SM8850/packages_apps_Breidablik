@@ -279,6 +279,7 @@ public class AllAppsList {
             String customTitle = CustomAppNameStore.getCustomName(context, info);
             if (customTitle != null) {
                 info.title = customTitle;
+                info.contentDescription = iconCache.getUserBadgedLabel(customTitle, info.user);
             } else {
                 iconCache.updateTitleAndIcon(info);
             }
