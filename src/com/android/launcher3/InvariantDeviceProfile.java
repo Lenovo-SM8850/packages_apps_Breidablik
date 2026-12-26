@@ -26,7 +26,6 @@ import static com.android.launcher3.LauncherPrefs.GRID_NAME;
 import static com.android.launcher3.LauncherPrefs.GRID_ROWS;
 import static com.android.launcher3.LauncherPrefs.ICON_SIZE;
 import static com.android.launcher3.LauncherPrefs.NON_FIXED_LANDSCAPE_GRID_NAME;
-import static com.android.launcher3.LauncherPrefs.ALLAPPS_THEMED_ICONS;
 import static com.android.launcher3.LauncherPrefs.DRAWER_OPEN_KEYBOARD;
 import static com.android.launcher3.LauncherPrefs.SHOW_ALL_APPS_ITEM_LABELS;
 import static com.android.launcher3.LauncherPrefs.WORKSPACE_ITEMS_LABEL_HIDDEN;
@@ -336,8 +335,7 @@ public class InvariantDeviceProfile {
                 onConfigChanged();
             } else if (SHOW_ALL_APPS_ITEM_LABELS.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
-            } else if (ALLAPPS_THEMED_ICONS.getSharedPrefKey().equals(key)
-                    || DRAWER_OPEN_KEYBOARD.getSharedPrefKey().equals(key)
+            } else if (DRAWER_OPEN_KEYBOARD.getSharedPrefKey().equals(key)
                     || ICON_SIZE.getSharedPrefKey().equals(key)
                     || RECENTS_STYLE_LARGE.getSharedPrefKey().equals(key)
                     || FONT_SIZE.getSharedPrefKey().equals(key)) {
@@ -346,12 +344,12 @@ public class InvariantDeviceProfile {
         };
         prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
-                ALLAPPS_THEMED_ICONS, DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
+                DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
                 RECENTS_STYLE_LARGE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
-                ALLAPPS_THEMED_ICONS, DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
+                DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
                 RECENTS_STYLE_LARGE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,

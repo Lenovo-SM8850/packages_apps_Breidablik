@@ -25,9 +25,6 @@
     <string name="notification_badge_counts_title">Contador de notificaciones</string>
     <string name="notification_badge_counts_summary">Muestra el número de notificaciones sin leer en los iconos en lugar de puntos</string>
     <string name="notification_badge_counts_disabled_summary">Activa primero los puntos de notificación</string>
-    <string name="pref_themed_icons_title">Usar iconos temáticos en el cajón</string>
-    <string name="pref_themed_icons_summary">Utiliza los iconos temáticos de la pantalla de inicio</string>
-    <string name="themed_icons_disabled_summary">Los iconos temáticos están desactivados en Fondo de pantalla y estilo</string>
     <string name="drawer_open_keyboard_title">Deslizar para iniciar la búsqueda</string>
     <string name="drawer_open_keyboard_summary">Abre el teclado al mostrar el cajón de aplicaciones</string>
     <string name="msg_minus_one_on_left">Al deslizar hacia la derecha desde la pantalla de inicio principal</string>

@@ -97,14 +97,6 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
-        <SwitchPreferenceCompat
-            android:key="pref_allapps_themed_icons"
-            android:title="@string/pref_themed_icons_title"
-            android:summary="@string/pref_themed_icons_summary"
-            android:defaultValue="false"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
         <ListPreference
             android:key="pref_all_apps_label_color"
             android:title="@string/all_apps_label_color_title"

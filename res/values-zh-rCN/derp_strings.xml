@@ -50,9 +50,6 @@
     <string name="msg_minus_one_on_right">当您从主屏幕左滑时</string>
 
     <!-- All apps themed icons -->
-    <string name="pref_themed_icons_title">主题图标</string>
-    <string name="pref_themed_icons_summary">跟随主屏幕上使用的主题图标</string>
-    <string name="themed_icons_disabled_summary">主题图标已在“壁纸与风格”中禁用</string>
 
     <!-- Open keyboard -->
     <string name="drawer_open_keyboard_title">滑动即搜</string>

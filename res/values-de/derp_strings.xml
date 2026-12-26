@@ -49,9 +49,6 @@
     <string name="notification_badge_counts_disabled_summary">Benachrichtigungspunkte zuerst aktivieren</string>
 
     <!-- All apps themed icons -->
-    <string name="pref_themed_icons_title">Themen-Symbole in der App-Übersicht</string>
-    <string name="pref_themed_icons_summary">Themen-Symbole vom Startbildschirm übernehmen</string>
-    <string name="themed_icons_disabled_summary">Themen-Symbole sind in „Hintergrund &amp; Stil“ deaktiviert</string>
 
     <!-- Open keyboard -->
     <string name="drawer_open_keyboard_title">Zum Suchen wischen</string>

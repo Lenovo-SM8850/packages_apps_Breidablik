@@ -149,9 +149,7 @@
     <string name="pref_swipe_down_side_summary">Виберіть, яка сторона (сторони) екрана реагуватиме на жести свайпу вниз</string>
     <!-- Swipe down side control -->
     <string name="pref_swipe_down_side_title">Сторона свайпу вниз</string>
-    <string name="pref_themed_icons_summary">Слідувати тематичним іконкам, що використовуються на головному екрані</string>
     <!-- All apps themed icons -->
-    <string name="pref_themed_icons_title">Іконки з темою</string>
     <string name="qsb_outer_opacity_summary">Налаштувати непрозорість зовнішньої форми рядка пошуку</string>
     <string name="qsb_outer_opacity_title">Зовнішня непрозорість рядка пошуку</string>
     <!-- QuickSpace: QuickEvent: Ambient Play -->
@@ -343,7 +341,6 @@
     <string name="task_menu_item_lock">Закріпити застосунок</string>
     <!-- App pinning -->
     <string name="task_menu_item_unlock">Відкріпити застосунок</string>
-    <string name="themed_icons_disabled_summary">Тематичні значки вимкнено в розділі \"Шпалери та стиль\"</string>
     <!-- Settings title to show Google Now at -1 screen on launcher. [CHAR LIMIT=50] -->
     <!-- Trust apps -->
     <string-array name="welcome_message_variants">

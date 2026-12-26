@@ -227,14 +227,12 @@ constructor(
     }
 
     /**
-     * Returns the lookup flag to use when loading icons for the app drawer, respecting the themed
-     * icons user preference. Preloading with this flag ensures icons display correctly when the app
-     * drawer opens, avoiding a visible load of themed icons over non-themed ones.
+     * Returns the lookup flag to use when loading icons for the app drawer, which has themed icons
+     * whenever the home screen does. Preloading with this flag ensures icons display correctly when
+     * the app drawer opens, avoiding a visible load of themed icons over non-themed ones.
      */
     fun getAllAppsIconLookupFlag(): CacheLookupFlag =
-        CacheLookupFlag.DEFAULT_LOOKUP_FLAG.withThemeIcon(
-            LauncherPrefs.get(context).get(LauncherPrefs.ALLAPPS_THEMED_ICONS)
-        )
+        CacheLookupFlag.DEFAULT_LOOKUP_FLAG.withThemeIcon(true)
 
     /** Fill in `info` with the icon and label for `activityInfo` */
     @Synchronized
