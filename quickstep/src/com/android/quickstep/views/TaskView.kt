@@ -1307,7 +1307,7 @@ constructor(
             if (icon != null) {
                 setDrawable(icon)
                 setOnClickListener {
-                    if (!confirmSecondSplitSelectApp()) {
+                    if (!confirmSecondSplitSelectApp() && !pickToSelectFrom()) {
                         showTaskMenu(this)
                     }
                 }
@@ -1332,6 +1332,7 @@ constructor(
             )
             return
         }
+        if (pickToSelectFrom()) return
         if (recentsView?.stateManager?.state?.isTaskViewInteractive != true) {
             Log.d(
                 TAG,
@@ -1607,6 +1608,13 @@ constructor(
         }
         Log.w(TAG, sb.toString())
         Toast.makeText(context, R.string.activity_not_available, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Returns `true` if this tap was to choose the task to select text and images from. */
+    protected fun pickToSelectFrom(): Boolean {
+        val pickView = recentsView?.taskPickView ?: return false
+        taskContainers.getOrNull(getLastSelectedChildTaskIndex())?.let(pickView::onTaskTapped)
+        return true
     }
 
     /**

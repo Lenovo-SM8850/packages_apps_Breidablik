@@ -11,6 +11,7 @@ import com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP
 import com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
 import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.Utilities
 import com.android.launcher3.derpfest.DerpFestUtils
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.util.window.WindowManagerProxy
@@ -41,6 +42,8 @@ object SettingsEntries {
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
             "pref_recents_style" -> !isLargeScreen(context)
             "pref_recents_style_large" -> isLargeScreen(context)
+            LauncherPrefs.RECENTS_SELECT.sharedPrefKey ->
+                Utilities.isContentSuggestionsEnabled(context)
             LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey ->
                 WindowManagerProxy.INSTANCE.get(context).addDeskLabel != 0
             NOTIFICATION_DOTS_KEY,

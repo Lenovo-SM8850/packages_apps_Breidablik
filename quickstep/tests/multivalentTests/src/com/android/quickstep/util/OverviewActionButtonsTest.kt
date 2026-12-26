@@ -46,6 +46,14 @@ class OverviewActionButtonsTest {
     }
 
     @Test
+    fun textButtons_phone_selectGoesLast() {
+        assertThat(create(select = true).select).isFalse()
+        assertThat(create(clearAll = false, select = true).select).isTrue()
+        assertThat(create(clearAll = false, lens = true, select = true).select).isFalse()
+        assertThat(create(useChips = true, lens = true, select = true).select).isTrue()
+    }
+
+    @Test
     fun hasTasklessButton_onlyForButtonsThatAreShown() {
         assertThat(create().hasTasklessButton).isTrue()
         assertThat(create(clearAll = false).hasTasklessButton).isFalse()
@@ -62,5 +70,16 @@ class OverviewActionButtonsTest {
         split: Boolean = false,
         lens: Boolean = false,
         addDesk: Boolean = false,
-    ) = OverviewActionButtons(useChips, isLargeScreen, screenshot, clearAll, split, lens, addDesk)
+        select: Boolean = false,
+    ) =
+        OverviewActionButtons(
+            useChips,
+            isLargeScreen,
+            screenshot,
+            clearAll,
+            split,
+            lens,
+            addDesk,
+            select,
+        )
 }

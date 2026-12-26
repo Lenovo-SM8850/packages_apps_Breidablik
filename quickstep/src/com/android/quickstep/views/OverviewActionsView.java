@@ -102,7 +102,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             HIDDEN_SPLIT_SCREEN,
             HIDDEN_SPLIT_SELECT_ACTIVE,
             HIDDEN_ACTIONS_IN_MENU,
-            HIDDEN_DESKTOP
+            HIDDEN_DESKTOP,
+            HIDDEN_TASK_PICK
     })
     @Retention(RetentionPolicy.SOURCE)
     public @interface ActionsHiddenFlags { }
@@ -114,6 +115,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     public static final int HIDDEN_SPLIT_SELECT_ACTIVE = 1 << 4;
     public static final int HIDDEN_ACTIONS_IN_MENU = 1 << 5;
     public static final int HIDDEN_DESKTOP = 1 << 6;
+    public static final int HIDDEN_TASK_PICK = 1 << 7;
 
     @IntDef(flag = true, value = {
             DISABLED_SCROLLING,
@@ -202,6 +204,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     private boolean mScreenshot;
     private boolean mClearAll;
     private boolean mLens;
+    private boolean mSelect;
     private boolean mSplitScreenEnabled;
     private boolean mAddDesk;
     private boolean mShakeClearAll;
@@ -235,6 +238,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         mScreenshot = LauncherPrefs.RECENTS_SCREENSHOT.get(context);
         mClearAll = LauncherPrefs.RECENTS_CLEAR_ALL.get(context);
         mLens = LauncherPrefs.RECENTS_LENS.get(context);
+        mSelect = LauncherPrefs.RECENTS_SELECT.get(context);
         mSplitScreenEnabled = LauncherPrefs.RECENTS_SPLIT_SCREEN.get(context);
         mAddDesk = LauncherPrefs.RECENTS_ADD_DESK.get(context);
         mShakeClearAll = LauncherPrefs.RECENTS_SHAKE_CLEAR_ALL.get(context);
@@ -328,6 +332,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         if ((v = findViewById(R.id.action2_clear_all)) != null) v.setOnClickListener(null);
         if ((v = findViewById(R.id.action_lens)) != null) v.setOnClickListener(null);
         if ((v = findViewById(R.id.action2_lens)) != null) v.setOnClickListener(null);
+        if ((v = findViewById(R.id.action_select)) != null) v.setOnClickListener(null);
+        if ((v = findViewById(R.id.action2_select)) != null) v.setOnClickListener(null);
         if ((v = findViewById(R.id.action_add_desk)) != null) v.setOnClickListener(null);
         if ((v = findViewById(R.id.action2_add_desk)) != null) v.setOnClickListener(null);
     }
@@ -372,7 +378,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
         mButtons = new OverviewActionButtons(mUseChips, isLargeScreen, mScreenshot, mClearAll,
                 mSplitScreenEnabled, mLens && Utilities.isGSAEnabled(getContext()),
-                mAddDesk && mCanAddDesk);
+                mAddDesk && mCanAddDesk,
+                mSelect && Utilities.isContentSuggestionsEnabled(getContext()));
 
         findViewById(R.id.end_space).setVisibility(mUseChips ? VISIBLE : GONE);
         findViewById(!mUseChips ? R.id.action2_screenshot : R.id.action_screenshot)
@@ -380,6 +387,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         findViewById(!mUseChips ? R.id.action2_clear_all : R.id.action_clear_all)
                 .setVisibility(GONE);
         findViewById(!mUseChips ? R.id.action2_lens : R.id.action_lens).setVisibility(GONE);
+        findViewById(!mUseChips ? R.id.action2_select : R.id.action_select).setVisibility(GONE);
         findViewById(!mUseChips ? R.id.action2_split : R.id.action_split).setVisibility(GONE);
         findViewById(!mUseChips ? R.id.action2_add_desk : R.id.action_add_desk)
                 .setVisibility(GONE);
@@ -410,6 +418,13 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         lens.setVisibility(actualLensVisibility ? VISIBLE : GONE);
         findViewById(R.id.lens_space).setVisibility(
                 actualLensVisibility && mUseChips ? VISIBLE : GONE);
+
+        View select = findViewById(mUseChips ? R.id.action2_select : R.id.action_select);
+        select.setOnClickListener(this);
+        boolean showSelect = mButtons.select && mShowTaskActions;
+        select.setVisibility(showSelect ? VISIBLE : GONE);
+        findViewById(R.id.select_space).setVisibility(
+                showSelect && mUseChips ? VISIBLE : GONE);
 
         mSplitButton = findViewById(mUseChips ? R.id.action2_split : R.id.action_split);
         mSplitButton.setOnClickListener(this);
@@ -484,6 +499,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             mCallbacks.onSaveAppPair();
         } else if (id == R.id.action_lens || id == R.id.action2_lens) {
             mCallbacks.onLens();
+        } else if (id == R.id.action_select || id == R.id.action2_select) {
+            mCallbacks.onSelect();
         }
     }
 
@@ -510,6 +527,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             mClearAll = prefs.getBoolean(key, true);
         } else if (LauncherPrefs.RECENTS_LENS.getSharedPrefKey().equals(key)) {
             mLens = prefs.getBoolean(key, false);
+        } else if (LauncherPrefs.RECENTS_SELECT.getSharedPrefKey().equals(key)) {
+            mSelect = LauncherPrefs.RECENTS_SELECT.get(getContext());
         } else if (LauncherPrefs.RECENTS_SPLIT_SCREEN.getSharedPrefKey().equals(key)) {
             mSplitScreenEnabled = LauncherPrefs.RECENTS_SPLIT_SCREEN.get(getContext());
         } else if (LauncherPrefs.RECENTS_ADD_DESK.getSharedPrefKey().equals(key)) {

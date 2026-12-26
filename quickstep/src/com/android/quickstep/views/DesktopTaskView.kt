@@ -365,6 +365,7 @@ class DesktopTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
                 contentView.addView(taskContentView, backgroundViewIndex + 1)
                 val snapshotView = findViewById<TaskThumbnailView>(R.id.snapshot)
                 taskContentView.setOnClickListener {
+                    if (pickToSelectFrom()) return@setOnClickListener
                     launchTaskWithDesktopController(animated = true, task.key.id)
                 }
                 // Desktop tasks should have their own accessibility nodes so specific

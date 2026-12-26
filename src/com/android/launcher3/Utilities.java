@@ -187,6 +187,15 @@ public final class Utilities {
         return isPackageEnabled(GSA_PACKAGE, context);
     }
 
+    /** Returns whether the system has a service that finds the text and images on a screen. */
+    public static boolean isContentSuggestionsEnabled(Context context) {
+        Resources res = Resources.getSystem();
+        int id = res.getIdentifier("config_defaultContentSuggestionsService", "string", "android");
+        ComponentName service = id == 0 ? null
+                : ComponentName.unflattenFromString(res.getString(id));
+        return service != null && isPackageEnabled(service.getPackageName(), context);
+    }
+
     public static boolean isGSAEnabled(Context context) {
         if (!isPackageEnabled(GSA_PACKAGE, context)) {
             return false;

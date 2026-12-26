@@ -17,6 +17,7 @@ class OverviewActionButtons(
     @JvmField val split: Boolean,
     lens: Boolean,
     addDesk: Boolean,
+    select: Boolean,
 ) {
     // Phones only have the room for two text buttons.
     private val fitsAll = useChips || isLargeScreen
@@ -26,6 +27,12 @@ class OverviewActionButtons(
 
     @JvmField
     val lens = lens && (fitsAll || count(screenshot, clearAll, this.addDesk) < MAX_TEXT_BUTTONS)
+
+    @JvmField
+    val select =
+        select &&
+            (fitsAll ||
+                count(screenshot, clearAll, split, this.addDesk, this.lens) < MAX_TEXT_BUTTONS)
 
     /** Whether there is a button to show while the actions of a task are not available. */
     @JvmField val hasTasklessButton = clearAll || this.addDesk

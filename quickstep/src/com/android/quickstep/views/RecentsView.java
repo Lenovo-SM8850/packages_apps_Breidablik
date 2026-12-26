@@ -597,6 +597,8 @@ public abstract class RecentsView<
     private boolean mOverviewGridEnabled;
     private boolean mOverviewFullscreenEnabled;
     private boolean mOverviewSelectEnabled;
+    @Nullable
+    private TaskPickView mTaskPickView;
 
     private boolean mShouldClampScrollOffset;
     private final int mClampedScrollOffsetBound;
@@ -889,6 +891,11 @@ public abstract class RecentsView<
         }
 
         @Override
+        public void onSelect() {
+            pickTaskToSelectFrom();
+        }
+
+        @Override
         public void onClearAllTasksRequested() {
             dismissAllTasks();
         }
@@ -903,6 +910,42 @@ public abstract class RecentsView<
             }
         }
     };
+
+    /** Lets the user choose the task to select text and images from, unless there is only one. */
+    public void pickTaskToSelectFrom() {
+        TaskView taskView = getTaskViewCount() == 1 ? getFirstTaskView() : null;
+        if (taskView == null || taskView.getTaskContainers().size() != 1) {
+            mTaskPickView = TaskPickView.show(mContainer);
+            return;
+        }
+        TaskContainer taskContainer = taskView.getFirstTaskContainer();
+        if (TaskPickView.canPick(taskContainer)) {
+            taskContainer.getOverlay().selectContent();
+        } else {
+            TaskPickView.showBlocked(mContainer);
+        }
+    }
+
+    /** Returns the open request to choose a task, if any. */
+    @Nullable
+    public TaskPickView getTaskPickView() {
+        return mTaskPickView;
+    }
+
+    void onTaskPickClosed() {
+        mTaskPickView = null;
+        // The recents styles tint tasks too.
+        refreshScrollStyle();
+    }
+
+    @Override
+    protected boolean canScroll(float absVScroll, float absHScroll) {
+        if (isModal()) {
+            return false;
+        }
+        return AbstractFloatingView.getTopOpenView(mContainer) == mTaskPickView
+                || super.canScroll(absVScroll, absHScroll);
+    }
 
     public void saveCurrentAppPair() {
         if (!mIs3PLauncher
@@ -1108,14 +1151,6 @@ public abstract class RecentsView<
         if (mEnableDrawingLiveTile && mRemoteTargetHandles != null) {
             redrawLiveTile();
         }
-    }
-
-    @Override
-    protected boolean canScroll(float absVScroll, float absHScroll) {
-        if (isModal()) {
-            return false;
-        }
-        return super.canScroll(absVScroll, absHScroll);
     }
 
     private float getUndampedOverScrollShift() {
@@ -6446,6 +6481,7 @@ public abstract class RecentsView<
                 }
             }
         }
+        if (mTaskPickView != null) mTaskPickView.onTasksTinted();
     }
 
     private void applyKamiStyle(TaskView taskView, View child, float dist, float absDist,

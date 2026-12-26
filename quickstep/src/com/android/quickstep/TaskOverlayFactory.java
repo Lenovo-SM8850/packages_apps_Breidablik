@@ -46,6 +46,7 @@ import com.android.quickstep.views.OverviewActionsView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskContainer;
+import com.android.quickstep.views.TaskSelectionView;
 import com.android.quickstep.views.TaskView;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.recents.model.ThumbnailData;
@@ -267,6 +268,23 @@ public class TaskOverlayFactory {
             }
         }
 
+        /** Whether text and images can be selected, as far as is known before the task loads. */
+        public boolean canSelectContent() {
+            Task task = mTaskContainer.getTask();
+            return !task.isLocked && !task.isAppLockEnabled
+                    && (mThumbnailData == null || isRealSnapshot());
+        }
+
+        /** Lets the user select text and images on the snapshot of this task. */
+        public void selectContent() {
+            Task task = mTaskContainer.getTask();
+            endLiveTileMode(() -> {
+                // Task has already been dismissed
+                if (mTaskContainer.getTaskView().getRecentsView() == null) return;
+                TaskSelectionView.show(mTaskContainer, task);
+            });
+        }
+
         /**
          * Called when the overlay is no longer used.
          */
@@ -446,6 +464,12 @@ public class TaskOverlayFactory {
             }
 
             @Override
+            public void onSelect() {
+                RecentsView recentsView = mTaskContainer.getTaskView().getRecentsView();
+                if (recentsView != null) recentsView.pickTaskToSelectFrom();
+            }
+
+            @Override
             public void onClearAllTasksRequested() {
                 endLiveTileMode(TaskOverlay.this::clearAllTasks);
             }
@@ -468,6 +492,9 @@ public class TaskOverlayFactory {
 
         /** User wants to launch Google Lens with the current task snapshot. */
         void onLens();
+
+        /** User wants to select text or images on the snapshot of a task. */
+        void onSelect();
 
         /** User wants to dismiss all tasks in overview. */
         void onClearAllTasksRequested();

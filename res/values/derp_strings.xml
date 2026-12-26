@@ -192,6 +192,12 @@
     <string name="recents_clear_all_summary">Show the Clear all button in recents</string>
     <string name="recents_lens_title">Lens</string>
     <string name="recents_lens_summary">Show the Google Lens button in recents</string>
+    <string name="recents_select_title">Select</string>
+    <string name="recents_select_summary">Show the Select button in recents</string>
+    <string name="recents_select_pick">Tap an app to select from</string>
+    <string name="recents_select_blocked">Can\'t select from this app</string>
+    <string name="recents_select_empty">No text or images to select</string>
+    <string name="recents_select_image_description">Image</string>
     <string name="recents_add_desk_summary">Show the Add new desk button in recents</string>
     <string name="recents_split_screen_title">Split screen</string>
     <string name="recents_split_screen_summary">Show the Split screen button in recents</string>
