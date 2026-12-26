@@ -199,6 +199,7 @@ class AspectRatioSystemShortcutTest {
                 ComponentName("", ""),
                 /* userId */ 0,
                 /* lastActiveTime */ 2000,
+                /* lastFocusedTime= */ 2000,
                 DEFAULT_DISPLAY,
                 ComponentName("", ""),
                 /* numActivities */ 1,
@@ -206,6 +207,8 @@ class AspectRatioSystemShortcutTest {
                 /* isActivityStackTransparent */ false,
                 /* topActivityType */ ACTIVITY_TYPE_STANDARD,
                 /* isTopActivityTransparent */ false,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
 

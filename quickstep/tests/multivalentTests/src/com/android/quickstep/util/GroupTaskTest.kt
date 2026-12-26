@@ -287,6 +287,7 @@ class GroupTaskTest {
                 finalComponentName,
                 userId,
                 0, /* realActivity */
+                /* lastFocusedTime= */ 0,
                 displayId,
                 null, /* lastActiveTime */
                 0, /* colorPrimary */
@@ -294,6 +295,8 @@ class GroupTaskTest {
                 false, /* isLocked */
                 ACTIVITY_TYPE_STANDARD,
                 false, /* topIsHome */
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
     }

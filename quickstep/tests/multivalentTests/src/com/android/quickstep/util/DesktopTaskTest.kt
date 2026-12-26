@@ -70,6 +70,20 @@ class DesktopTaskTest {
     }
 
     private fun createTasks(vararg ids: Int): List<Task> {
-        return ids.map { Task(Task.TaskKey(it, 0, Intent(), ComponentName("", ""), 0, 0)) }
+        return ids.map {
+            Task(
+                Task.TaskKey(
+                    it,
+                    0,
+                    Intent(),
+                    ComponentName("", ""),
+                    0,
+                    0,
+                    /* lastFocusedTime= */ 0,
+                    /* taskDescriptionIcon= */ null,
+                    /* taskDescriptionLabel= */ null,
+                )
+            )
+        }
     }
 }

@@ -137,7 +137,10 @@ object TaskbarViewTestUtil {
                     testIntent(id),
                     testComponent(id),
                     Process.myUserHandle().identifier,
-                    System.currentTimeMillis(),
+                    now,
+                    /* lastFocusedTime= */ now,
+                    /* taskDescriptionIcon= */ null,
+                    /* taskDescriptionLabel= */ null,
                 )
         }
     }

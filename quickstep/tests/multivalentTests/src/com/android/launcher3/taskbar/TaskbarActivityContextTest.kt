@@ -244,6 +244,7 @@ class TaskbarActivityContextTest {
                 ComponentName("", ""),
                 context.base.userId,
                 /* lastActiveTime */ 2000,
+                /* lastFocusedTime= */ 2000,
                 context.base.displayId,
                 ComponentName(packageName, ""),
                 /* numActivities= */ 1,
@@ -251,6 +252,8 @@ class TaskbarActivityContextTest {
                 /* isActivityStackTransparent= */ false,
                 /* topActivityType= */ ACTIVITY_TYPE_STANDARD,
                 /* isTopActivityTransparent= */ false,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
 }

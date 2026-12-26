@@ -167,6 +167,7 @@ class ExternalDisplayShortcutTest {
                 ComponentName("", ""),
                 context.userId,
                 /* lastActiveTime */ 2000,
+                /* lastFocusedTime= */ 2000,
                 DEFAULT_DISPLAY,
                 ComponentName("", ""),
                 /* numActivities */ 1,
@@ -174,6 +175,8 @@ class ExternalDisplayShortcutTest {
                 /* isActivityStackTransparent */ false,
                 /* topActivityType */ ACTIVITY_TYPE_STANDARD,
                 /* isTopActivityTransparent */ false,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
 

@@ -422,6 +422,9 @@ class KeyboardQuickSwitchControllerTest {
                 ComponentName("Fake${taskId}", ""),
                 Process.myUserHandle().identifier,
                 2000L + taskId,
+                /* lastFocusedTime= */ 2000L + taskId,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
     }

@@ -890,6 +890,9 @@ class TaskbarOverflowTest {
                             ComponentName(p, ""),
                             Process.myUserHandle().identifier,
                             2000,
+                            /* lastFocusedTime= */ 2000,
+                            /* taskDescriptionIcon= */ null,
+                            /* taskDescriptionLabel= */ null,
                         )
                     )
                 )
@@ -905,6 +908,9 @@ class TaskbarOverflowTest {
                         ComponentName(p, ""),
                         Process.myUserHandle().identifier,
                         2000,
+                        /* lastFocusedTime= */ 2000,
+                        /* taskDescriptionIcon= */ null,
+                        /* taskDescriptionLabel= */ null,
                     )
                 )
             })

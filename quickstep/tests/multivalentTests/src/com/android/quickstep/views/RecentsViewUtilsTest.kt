@@ -293,7 +293,19 @@ class RecentsViewUtilsTest {
     private fun createTask(id: Int, packageName: String, @UserIdInt userId: Int): Task {
         val intent = Intent()
         intent.setComponent(ComponentName(packageName, CLASS_NAME))
-        return Task(TaskKey(id, 0, intent, ComponentName(packageName, CLASS_NAME), userId, 2000))
+        return Task(
+            TaskKey(
+                id,
+                0,
+                intent,
+                ComponentName(packageName, CLASS_NAME),
+                userId,
+                2000,
+                /* lastFocusedTime= */ 2000,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
+        )
     }
 
     private fun createTaskContainer(taskView: TaskView, task: Task): TaskContainer =

@@ -228,6 +228,9 @@ class GetTaskUseCaseTest {
                         /* sourceComponent = */ ComponentName("", ""),
                         /* userId = */ USER_1,
                         /* lastActiveTime = */ 2000,
+                        /* lastFocusedTime= */ 2000,
+                        /* taskDescriptionIcon= */ null,
+                        /* taskDescriptionLabel= */ null,
                     )
                 )
                 .apply {
@@ -250,6 +253,9 @@ class GetTaskUseCaseTest {
                         /* sourceComponent = */ ComponentName("", ""),
                         /* userId = */ USER_1,
                         /* lastActiveTime = */ 2000,
+                        /* lastFocusedTime= */ 2000,
+                        /* taskDescriptionIcon= */ null,
+                        /* taskDescriptionLabel= */ null,
                     )
                 )
                 .apply {

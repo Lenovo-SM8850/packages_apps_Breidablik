@@ -141,5 +141,17 @@ class PreloadThumbnailUseCaseTest {
         )
 
     private fun createTaskWithId(taskId: Int) =
-        Task(Task.TaskKey(taskId, 0, Intent(), ComponentName("", ""), 0, 2000))
+        Task(
+            Task.TaskKey(
+                taskId,
+                0,
+                Intent(),
+                ComponentName("", ""),
+                0,
+                2000,
+                /* lastFocusedTime= */ 2000,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
+        )
 }

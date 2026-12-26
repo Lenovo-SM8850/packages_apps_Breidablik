@@ -82,11 +82,11 @@ fun Chip(action: ActionViewModel, modifier: Modifier = Modifier) {
                     onClickLabel = autofillActionLabel,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        action.onClick()
+                        action.onPerformAction()
                     },
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        action.onLongClick()
+                        action.onPerformSecondaryAction()
                     },
                 )
                 .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),

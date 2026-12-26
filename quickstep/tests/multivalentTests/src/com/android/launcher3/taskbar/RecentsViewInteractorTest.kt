@@ -57,10 +57,32 @@ class RecentsViewInteractorTest : TaskbarBaseTestCase() {
 
     @Test
     fun launchSplitTask_callsSplitController() {
-        val taskKey1 = Task.TaskKey(1, 0, Intent(), null, 0, 0)
+        val taskKey1 =
+            Task.TaskKey(
+                1,
+                0,
+                Intent(),
+                null,
+                0,
+                0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task1 = Task(taskKey1)
 
-        val taskKey2 = Task.TaskKey(2, 0, Intent(), null, 0, 0)
+        val taskKey2 =
+            Task.TaskKey(
+                2,
+                0,
+                Intent(),
+                null,
+                0,
+                0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task2 = Task(taskKey2)
 
         val splitTask = SplitTask(task1, task2, null)
@@ -86,10 +108,32 @@ class RecentsViewInteractorTest : TaskbarBaseTestCase() {
     @Test
     fun launchSplitTask_withNullRemoteTransition_callsSplitControllerWithNull() {
         // Arrange
-        val taskKey1 = Task.TaskKey(1, 0, Intent(), null, 0, 0)
+        val taskKey1 =
+            Task.TaskKey(
+                1,
+                0,
+                Intent(),
+                null,
+                0,
+                0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task1 = Task(taskKey1)
 
-        val taskKey2 = Task.TaskKey(2, 0, Intent(), null, 0, 0)
+        val taskKey2 =
+            Task.TaskKey(
+                2,
+                0,
+                Intent(),
+                null,
+                0,
+                0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task2 = Task(taskKey2)
 
         val splitTask = SplitTask(task1, task2, null)
@@ -115,9 +159,31 @@ class RecentsViewInteractorTest : TaskbarBaseTestCase() {
     fun launchSplitTask_whenSplitControllerIsNull_doesNothing() {
         whenever(recentsView.splitSelectController).thenReturn(null)
 
-        val taskKey1 = Task.TaskKey(1, 0, Intent(), null, 0, 0)
+        val taskKey1 =
+            Task.TaskKey(
+                1,
+                0,
+                Intent(),
+                null,
+                0,
+                0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task1 = Task(taskKey1)
-        val taskKey2 = Task.TaskKey(2, 0, Intent(), null, 0, 0)
+        val taskKey2 =
+            Task.TaskKey(
+                2,
+                0,
+                Intent(),
+                null,
+                0,
+                0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task2 = Task(taskKey2)
         val splitTask = SplitTask(task1, task2, null)
         val remoteTransition: RemoteTransition = mock()

@@ -240,6 +240,8 @@ constructor(
                 /* userId= */ 0,
                 /* lastActiveTime= */ 0,
                 /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         thumbnailCache.remove(stubKey)
         iconCache.onTaskRemoved(stubKey)

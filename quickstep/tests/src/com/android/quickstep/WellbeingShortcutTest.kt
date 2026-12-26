@@ -185,6 +185,7 @@ class WellbeingShortcutTest {
                 /* sourceComponent = */ componentName,
                 /* userId = */ 0,
                 /* lastActiveTime = */ 2000,
+                /* lastFocusedTime= */ 2000,
                 /* displayId = */ 0,
                 /* baseActivity = */ componentName,
                 /* numActivities = */ 1,
@@ -192,6 +193,8 @@ class WellbeingShortcutTest {
                 /* isActivityStackTransparent = */ false,
                 /* topActivityType = */ ACTIVITY_TYPE_STANDARD,
                 /* isTopActivityTransparent = */ false,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
 

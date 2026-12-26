@@ -212,7 +212,17 @@ class TaskVisualsChangedDelegateTest {
     }
 
     private fun createTaskKey(id: Int = 1, pkg: String = PACKAGE_NAME, userId: Int = 1) =
-        TaskKey(id, 0, Intent().setPackage(pkg), ComponentName("", ""), userId, 0)
+        TaskKey(
+            id,
+            0,
+            Intent().setPackage(pkg),
+            ComponentName("", ""),
+            userId,
+            0,
+            /* lastFocusedTime= */ 0,
+            /* taskDescriptionIcon= */ null,
+            /* taskDescriptionLabel= */ null,
+        )
 
     private companion object {
         const val PACKAGE_NAME = "com.test.test"

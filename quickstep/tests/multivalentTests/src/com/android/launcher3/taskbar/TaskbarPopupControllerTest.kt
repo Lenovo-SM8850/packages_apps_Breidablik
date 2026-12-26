@@ -177,6 +177,8 @@ class TaskbarPopupControllerTest {
                         originalTask.key.userId,
                         originalTask.key.lastActiveTime,
                         originalTask.key.lastFocusedTime,
+                        /* taskDescriptionIcon= */ null,
+                        /* taskDescriptionLabel= */ null,
                     )
             }
         val mismatchedSingleTask = SingleTask(mismatchedTask)

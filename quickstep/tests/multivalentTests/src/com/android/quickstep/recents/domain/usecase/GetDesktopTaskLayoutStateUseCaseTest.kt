@@ -475,6 +475,9 @@ class GetDesktopTaskLayoutStateUseCaseTest {
                     ComponentName("", ""),
                     /* userId */ 0,
                     /* lastActiveTime */ 0,
+                    /* lastFocusedTime= */ 0,
+                    /* taskDescriptionIcon= */ null,
+                    /* taskDescriptionLabel= */ null,
                 )
             this.appBounds = appBounds
             this.key.numActivities = 1

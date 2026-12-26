@@ -2006,6 +2006,9 @@ class TaskbarRecentAppsControllerTest : TaskbarBaseTestCase() {
                     ComponentName(packageName, "TestActivity"),
                     localUserHandle?.identifier ?: myUserHandle.identifier,
                     0,
+                    /* lastFocusedTime= */ 0,
+                    /* taskDescriptionIcon= */ null,
+                    /* taskDescriptionLabel= */ null,
                 )
             )
             .apply {

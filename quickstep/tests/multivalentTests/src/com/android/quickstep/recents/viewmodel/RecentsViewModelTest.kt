@@ -161,9 +161,20 @@ class RecentsViewModelTest {
     }
 
     private fun createTaskWithId(taskId: Int) =
-        Task(Task.TaskKey(taskId, 0, Intent(), ComponentName("", ""), 0, 2000)).apply {
-            colorBackground = Color.argb(taskId, taskId, taskId, taskId)
-        }
+        Task(
+                Task.TaskKey(
+                    taskId,
+                    0,
+                    Intent(),
+                    ComponentName("", ""),
+                    0,
+                    2000,
+                    /* lastFocusedTime= */ 2000,
+                    /* taskDescriptionIcon= */ null,
+                    /* taskDescriptionLabel= */ null,
+                )
+            )
+            .apply { colorBackground = Color.argb(taskId, taskId, taskId, taskId) }
 
     private fun createThumbnailData(rotation: Int = Surface.ROTATION_0): ThumbnailData {
         val bitmap = mock<Bitmap>()

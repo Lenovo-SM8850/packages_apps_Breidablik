@@ -104,7 +104,18 @@ class SplitScreenAppResolverTest {
 
     @Test
     fun isTaskAppSingleInstance_taskIsInitialTask_returnsFalse() {
-        val taskKey = Task.TaskKey(initialTaskId, 0, Intent(), null, 0, 0L)
+        val taskKey =
+            Task.TaskKey(
+                initialTaskId,
+                0,
+                Intent(),
+                null,
+                0,
+                0L,
+                /* lastFocusedTime= */ 0L,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task = Task(taskKey)
 
         val result =
@@ -121,7 +132,18 @@ class SplitScreenAppResolverTest {
     @Test
     fun isTaskAppSingleInstance_differentUserId_returnsFalse() {
         val differentUserId = 10
-        val taskKey = Task.TaskKey(2, 0, Intent(), null, differentUserId, 0L)
+        val taskKey =
+            Task.TaskKey(
+                2,
+                0,
+                Intent(),
+                null,
+                differentUserId,
+                0L,
+                /* lastFocusedTime= */ 0L,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task = Task(taskKey)
 
         val result =
@@ -139,7 +161,18 @@ class SplitScreenAppResolverTest {
     fun isTaskAppSingleInstance_differentPackageName_returnsFalse() {
         val intent = Intent()
         intent.component = ComponentName("com.another.package", ".AnotherActivity")
-        val taskKey = Task.TaskKey(2, 0, intent, null, 0, 0L)
+        val taskKey =
+            Task.TaskKey(
+                2,
+                0,
+                intent,
+                null,
+                0,
+                0L,
+                /* lastFocusedTime= */ 0L,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task = Task(taskKey)
 
         val result =
@@ -157,7 +190,18 @@ class SplitScreenAppResolverTest {
     fun isTaskAppSingleInstance_appInfoNotResolved_returnsFalse() {
         val intent = Intent()
         intent.component = ComponentName(destinationPackageName, ".AnotherActivity")
-        val taskKey = Task.TaskKey(2, 0, intent, null, testUserId, 0L)
+        val taskKey =
+            Task.TaskKey(
+                2,
+                0,
+                intent,
+                null,
+                testUserId,
+                0L,
+                /* lastFocusedTime= */ 0L,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task = Task(taskKey)
 
         val result =
@@ -177,7 +221,18 @@ class SplitScreenAppResolverTest {
         val component = ComponentName(destinationPackageName, ".MainActivity")
         val intent = Intent()
         intent.component = component
-        val taskKey = Task.TaskKey(2, 0, intent, null, testUserId, 0L)
+        val taskKey =
+            Task.TaskKey(
+                2,
+                0,
+                intent,
+                null,
+                testUserId,
+                0L,
+                /* lastFocusedTime= */ 0L,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task = Task(taskKey)
 
         whenever(mockAppInfo.supportsMultiInstance()).thenReturn(true)
@@ -199,7 +254,18 @@ class SplitScreenAppResolverTest {
         val component = ComponentName(destinationPackageName, ".MainActivity")
         val intent = Intent()
         intent.component = component
-        val taskKey = Task.TaskKey(2, 0, intent, null, testUserId, 0L)
+        val taskKey =
+            Task.TaskKey(
+                2,
+                0,
+                intent,
+                null,
+                testUserId,
+                0L,
+                /* lastFocusedTime= */ 0L,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
         val task = Task(taskKey)
 
         whenever(mockAppInfo.supportsMultiInstance()).thenReturn(false)

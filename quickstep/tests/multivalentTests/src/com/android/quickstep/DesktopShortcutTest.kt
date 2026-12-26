@@ -233,6 +233,7 @@ class DesktopShortcutTest {
                     ComponentName("", ""),
                     context.userId,
                     /* lastActiveTime */ 2000,
+                    /* lastFocusedTime= */ 2000,
                     displayId,
                     ComponentName("", ""),
                     /* numActivities */ 1,
@@ -240,6 +241,8 @@ class DesktopShortcutTest {
                     /* isActivityStackTransparent */ false,
                     /* topActivityType */ ACTIVITY_TYPE_STANDARD,
                     /* isTopActivityTransparent */ false,
+                    /* taskDescriptionIcon= */ null,
+                    /* taskDescriptionLabel= */ null,
                 )
             )
             .apply {

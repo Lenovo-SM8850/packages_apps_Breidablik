@@ -424,7 +424,17 @@ class TaskThumbnailCacheTest {
         }
 
     private fun createTaskKey(id: Int = 1) =
-        TaskKey(id, 0, Intent().setPackage(""), ComponentName("", ""), 0, 0)
+        TaskKey(
+            id,
+            0,
+            Intent().setPackage(""),
+            ComponentName("", ""),
+            0,
+            0,
+            /* lastFocusedTime= */ 0,
+            /* taskDescriptionIcon= */ null,
+            /* taskDescriptionLabel= */ null,
+        )
 
     private fun setLowResUnsupported() {
         whenever(resource.getIdentifier("config_lowResTaskSnapshotScale", "dimen", "android"))

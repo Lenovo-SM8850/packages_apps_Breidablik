@@ -798,7 +798,19 @@ class TasksRepositoryTest {
     }
 
     private fun createTaskWithId(taskId: Int) =
-        Task(Task.TaskKey(taskId, 0, Intent(), ComponentName("", ""), 0, 2000))
+        Task(
+            Task.TaskKey(
+                taskId,
+                0,
+                Intent(),
+                ComponentName("", ""),
+                0,
+                2000,
+                /* lastFocusedTime= */ 2000,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
+        )
 
     private fun createTaskWithIdForSecondaryDisplay(taskId: Int) =
         Task(
@@ -809,6 +821,7 @@ class TasksRepositoryTest {
                 ComponentName("", ""),
                 0,
                 2000,
+                /* lastFocusedTime= */ 2000,
                 SECONDARY_DISPLAY,
                 null,
                 0,
@@ -816,6 +829,8 @@ class TasksRepositoryTest {
                 false,
                 ACTIVITY_TYPE_STANDARD,
                 false,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         )
 
