@@ -22,6 +22,15 @@
     <string name="recents_category_summary">Revamp the overview screen</string>
     <string name="dock_category_title">Dock</string>
     <string name="layout_category_title">Layout</string>
+    <!-- What the pages of the launcher settings contain, below their names. -->
+    <string name="settings_home_screen_summary">Layout, grid, At a Glance</string>
+    <string name="settings_dock_summary">Icons, background, search bar</string>
+    <string name="settings_app_drawer_summary">Style, search, hidden apps</string>
+    <string name="settings_recents_summary">Layout style, quick actions</string>
+    <string name="settings_wallpaper_summary">Icon size, wallpaper, blur</string>
+    <string name="settings_gestures_summary">Double tap, swipe down</string>
+    <string name="settings_suggestions_summary">Apps and content</string>
+    <string name="settings_about_summary">Credits</string>
     <string name="home_content_category_title">Shown on home screen</string>
     <string name="status_bar_category_title">Status bar</string>
     <string name="search_bar_category_title">Search bar</string>

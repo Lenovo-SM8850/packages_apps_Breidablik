@@ -41,6 +41,7 @@ import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartFragmentCallback;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartScreenCallback;
+import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceGroup.PreferencePositionCallback;
 import androidx.preference.PreferenceScreen;
 import androidx.recyclerview.widget.RecyclerView;
@@ -53,6 +54,7 @@ import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
 
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
+import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 
 /**
  * Settings activity for Launcher.
@@ -156,7 +158,7 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
     /**
      * This fragment shows the launcher preferences.
      */
-    public static class LauncherSettingsFragment extends PreferenceFragmentCompat {
+    public static class LauncherSettingsFragment extends SettingsBasePreferenceFragment {
 
         private static final String RESOURCE_PACKAGE = "com.android.launcher3";
         private static final String KEY_SUGGESTIONS = "pref_suggestions";
@@ -211,12 +213,16 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
         }
 
         /** The resource cannot name the package, which differs between the launcher builds. */
-        private void setIntentPackages(PreferenceScreen screen) {
-            for (int i = 0; i < screen.getPreferenceCount(); i++) {
-                Intent intent = screen.getPreference(i).getIntent();
+        private void setIntentPackages(PreferenceGroup group) {
+            for (int i = 0; i < group.getPreferenceCount(); i++) {
+                Preference preference = group.getPreference(i);
+                Intent intent = preference.getIntent();
                 if (intent != null && intent.getComponent() != null
                         && RESOURCE_PACKAGE.equals(intent.getComponent().getPackageName())) {
                     intent.setClassName(requireContext(), intent.getComponent().getClassName());
+                }
+                if (preference instanceof PreferenceGroup) {
+                    setIntentPackages((PreferenceGroup) preference);
                 }
             }
         }
@@ -256,7 +262,6 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
         @Override
         public void onResume() {
             super.onResume();
-            updateHeaderWallpaper(true);
 
             if (isAdded() && !mPreferenceHighlighted) {
                 PreferenceHighlighter highlighter = createHighlighter();
@@ -272,14 +277,7 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
         }
 
         @Override
-        public void onPause() {
-            updateHeaderWallpaper(false);
-            super.onPause();
-        }
-
-        @Override
         public void onDestroy() {
-            updateHeaderWallpaper(false);
             super.onDestroy();
             if (mSettingCacheSafeCloseable != null) {
                 mSettingCacheSafeCloseable.close();
@@ -302,22 +300,6 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
             Activity activity = getActivity();
             if (activity != null) {
                 activity.recreate();
-            }
-        }
-
-        private void updateHeaderWallpaper(boolean active) {
-            if (getPreferenceScreen() == null) {
-                return;
-            }
-            Preference preference = findPreference(SettingsHeaderPreference.KEY);
-            if (!(preference instanceof SettingsHeaderPreference)) {
-                return;
-            }
-            SettingsHeaderPreference header = (SettingsHeaderPreference) preference;
-            if (active) {
-                header.onHostResume();
-            } else {
-                header.onHostPause();
             }
         }
 

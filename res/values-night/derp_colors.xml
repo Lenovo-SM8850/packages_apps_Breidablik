@@ -6,11 +6,16 @@
 <resources>
 
     <color name="user_crd_bg">@*android:color/system_neutral1_800</color>
-    <color name="op_control_text_color_primary">#ffffffff</color>
-    <color name="op_control_text_color_secondary">#89ffffff</color>
 
-    <color name="derp_base_bg">@*android:color/system_accent1_100</color>
 
     <!-- Appseat -->
     <color name="appseat_color">#FF181c1f</color>
+
+    <!-- Same as the icons of the system settings. -->
+    <color name="settings_icon_blue_variant_bg">#67D4FF</color>
+    <color name="settings_icon_blue_bg">#A1C9FF</color>
+    <color name="settings_icon_pink_bg">#FFAEE4</color>
+    <color name="settings_icon_orange_bg">#FFB683</color>
+    <color name="settings_icon_green_bg">#80DA88</color>
+    <color name="settings_icon_grey_bg">#C7C7C7</color>
 </resources>

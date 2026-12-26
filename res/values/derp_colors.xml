@@ -14,10 +14,6 @@
     <color name="appseat_color">#FFD9DADB</color>
 
     <color name="user_crd_bg">@*android:color/system_neutral1_0</color>
-    <color name="op_control_text_color_primary">#d8000000</color>
-    <color name="op_control_text_color_secondary">#66000000</color>
-
-    <color name="derp_base_bg">@*android:color/system_accent1_600</color>
 
     <!-- Wallpaper carousel -->
     <color name="accent_primary_device_default">#ffd3e3fd</color>
@@ -26,9 +22,17 @@
     <color name="all_apps_label_color_dark_forced">#FF212121</color>
     <color name="all_apps_label_color_light_forced">#FFFFFFFF</color>
 
-    <!-- Light mark on a darkened wallpaper in both themes. -->
-    <color name="settings_header_mark">#FFFFFFFF</color>
-    <color name="settings_header_scrim_start">#33000000</color>
-    <color name="settings_header_scrim_center">#14000000</color>
-    <color name="settings_header_scrim_end">#24000000</color>
+    <!-- Same as the icons of the system settings. -->
+    <color name="settings_icon_blue_variant_fg">#004D68</color>
+    <color name="settings_icon_blue_variant_bg">#BDE9FF</color>
+    <color name="settings_icon_blue_fg">#04409F</color>
+    <color name="settings_icon_blue_bg">#D0E4FF</color>
+    <color name="settings_icon_pink_fg">#8D0053</color>
+    <color name="settings_icon_pink_bg">#FFD8EF</color>
+    <color name="settings_icon_orange_fg">#753403</color>
+    <color name="settings_icon_orange_bg">#FFDCC3</color>
+    <color name="settings_icon_green_fg">#00522C</color>
+    <color name="settings_icon_green_bg">#BEEFBB</color>
+    <color name="settings_icon_grey_fg">#474747</color>
+    <color name="settings_icon_grey_bg">#E3E3E3</color>
 </resources>
