@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">여러개의 화면을 위한 배경화면 스크롤링 효과</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">잠금화면에 적용</string>
-    <string name="wallpaper_carousel_lockscreen_summary">잠금 화면에 동일한 배경화면 설정</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">배경화면 줌</string>

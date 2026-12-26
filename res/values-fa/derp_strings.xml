@@ -58,8 +58,6 @@
     <string name="allow_wallpaper_scrolling_summary">جلوه چرخش کاغذ دیواری برای چندین صفحه</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">اعمال روی صفحه قفل</string>
-    <string name="wallpaper_carousel_lockscreen_summary">تنظیم تصویر زمینه یکسان روی صفحه قفل</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">بزرگنمایی شدن کاغذ دیواری</string>

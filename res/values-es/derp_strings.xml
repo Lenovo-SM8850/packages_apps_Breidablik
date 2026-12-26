@@ -58,8 +58,6 @@
     <string name="allow_wallpaper_scrolling_summary">Efecto de desplazamiento de fondo de pantalla para múltiples pantallas</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Aplicar a la pantalla de bloqueo</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Establecer el mismo fondo de pantalla en la pantalla de bloqueo</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom del fondo de pantalla</string>

@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">Hiệu ứng cuộn hình nền cho nhiều màn hình</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Áp dụng cho màn hình khóa</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Đặt cùng một hình nền cho màn hình khóa</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Thu phóng hình nền</string>

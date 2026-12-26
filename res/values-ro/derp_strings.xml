@@ -58,8 +58,6 @@
     <string name="allow_wallpaper_scrolling_summary">Efect de derulare fundal pentru mai multe ecrane</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Aplică pentru ecranul de blocare</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Setează aceeași imagine de fundal pe ecranul de blocare</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zooming wallpaper</string>

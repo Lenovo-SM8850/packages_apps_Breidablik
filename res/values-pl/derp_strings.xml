@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">Efekt przewijania tapety dla wielu ekranów</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Zastosuj do ekranu blokady</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Ustaw tę samą tapetę na ekranie blokady</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Powiększanie tapety</string>

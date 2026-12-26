@@ -52,8 +52,6 @@
     <string name="hotseat_bg_summary">Añade un fondo translúcido al dock de aplicaciones</string>
     <string name="allow_wallpaper_scrolling">Desplazamiento del fondo de pantalla</string>
     <string name="allow_wallpaper_scrolling_summary">Permite el desplazamiento del fondo de pantalla entre varias pantallas</string>
-    <string name="wallpaper_carousel_lockscreen_title">Aplicar a la pantalla de bloqueo</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Aplica también el fondo de pantalla seleccionado a la pantalla de bloqueo</string>
     <string name="allow_wallpaper_zooming">Ampliación del fondo de pantalla</string>
     <string name="allow_wallpaper_zooming_summary">Amplía o reduce el fondo de pantalla al abrir el cajón o las aplicaciones recientes</string>
     <string name="show_statusbar_title">Mostrar barra de estado</string>

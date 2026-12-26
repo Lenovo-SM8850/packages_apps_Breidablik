@@ -59,8 +59,6 @@
     <string name="allow_wallpaper_scrolling_summary">Efekt posunu tapety pro více obrazovek</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Použít na zamykací obrazovku</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Nastavit stejnou tapetu na zamykací obrazovce</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Přiblížení tapety</string>

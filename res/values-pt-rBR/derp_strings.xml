@@ -58,8 +58,6 @@
     <string name="allow_wallpaper_scrolling_summary">Rolar papel de parede ao alternar entre as telas</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Aplicar a tela de bloqueio</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Usar o mesmo papel de parede na tela de bloqueio</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom do papel de parede</string>

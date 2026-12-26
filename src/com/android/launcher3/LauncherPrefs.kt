@@ -423,10 +423,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val WORKSPACE_FREE_MODE = backedUpItem(WORKSPACE_FREE_MODE_KEY, false)
 
         @JvmField
-        val WALLPAPER_CAROUSEL_BOTH_SCREENS =
-            backedUpItem("pref_wallpaper_carousel_both_screens", true)
-
-        @JvmField
         val SMARTSPACER_ENABLED =
             backedUpItem(SettingsActivity.SMARTSPACER_PREFERENCE_KEY, false)
 

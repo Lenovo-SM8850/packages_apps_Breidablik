@@ -57,8 +57,6 @@
     <string name="allow_wallpaper_scrolling_summary">Effet de défilement du fond d\'écran pour plusieurs écrans</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Appliquer à l\'écran de verrouillage</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Définir le même fond d\'écran sur l\'écran de verrouillage</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom sur le fond d\'écran</string>

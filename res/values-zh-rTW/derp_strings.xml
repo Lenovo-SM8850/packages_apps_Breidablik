@@ -116,8 +116,6 @@
     <string name="allow_wallpaper_scrolling">桌布捲動</string>
     <string name="allow_wallpaper_scrolling_summary">多頁面時的桌布捲動效果</string>
 
-    <string name="wallpaper_carousel_lockscreen_title">套用至鎖定畫面</string>
-    <string name="wallpaper_carousel_lockscreen_summary">同時將所選桌布套用至鎖定畫面</string>
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">桌布縮放</string>
     <string name="allow_wallpaper_zooming_summary">在使用抽屜或最近應用程式時放大或縮小桌布</string>

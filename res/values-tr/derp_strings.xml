@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">Birden çok ekran için duvar kağıdı kaydırma efekti</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Kilit ekranına uygula</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Aynı duvar kağıdını kilit ekranına uygula</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Duvar kağıdı yakınlaştırma</string>

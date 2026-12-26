@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">複数ページでの壁紙のスクロール効果</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">ロック画面にも適用</string>
-    <string name="wallpaper_carousel_lockscreen_summary">ロック画面にも同じ壁紙を適用します</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">壁紙の拡大</string>

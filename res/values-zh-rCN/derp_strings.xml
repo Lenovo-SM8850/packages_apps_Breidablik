@@ -448,8 +448,6 @@
     <string name="recents_shake_clear_all_title">摇动手机清理全部任务</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">应用到锁屏</string>
-    <string name="wallpaper_carousel_lockscreen_summary">在锁屏界面设置相同的壁纸</string>
 
     <!-- Recents layout -->
     <string name="recents_style_title">最近任务样式</string>

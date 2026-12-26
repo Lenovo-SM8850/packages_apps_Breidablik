@@ -59,8 +59,6 @@
     <string name="allow_wallpaper_scrolling_summary">Háttérképgörgetési effekt több képernyőre</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Alkalmazás a záróképernyőre</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Ugyanazt a háttérképet állítsa be a zárolási képernyőre</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Háttérkép-zoomolás</string>

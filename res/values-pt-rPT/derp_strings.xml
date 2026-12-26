@@ -59,8 +59,6 @@
     <string name="allow_wallpaper_scrolling_summary">Efeito de rolagem do papel de parede para vários ecrãs</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Aplicar ao ecrã de bloqueio</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Aplicar o mesmo papel de parede ao ecrã de bloqueio</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom do papel de parede</string>

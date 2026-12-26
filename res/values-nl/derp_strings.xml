@@ -58,8 +58,6 @@
     <string name="allow_wallpaper_scrolling_summary">Wallpaper scrolleffect voor meerdere schermen</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Toepassen op vergrendelingsscherm</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Stel dezelfde achtergrond in op het vergrendelingsscherm</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Achtergrond zoomen</string>

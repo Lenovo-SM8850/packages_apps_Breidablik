@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">تأثير تمرير خلفية الشاشة للشاشات المتعددة</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">تطبيق على شاشة القفل</string>
-    <string name="wallpaper_carousel_lockscreen_summary">تعيين نفس الخلفية على شاشة القفل</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">تكبير خلفية الشاشة</string>

@@ -60,8 +60,6 @@
     <string name="allow_wallpaper_scrolling_summary">Эффект прокрутки обоев для нескольких экранов</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Применять к экрану блокировки</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Устанавливать те же обои на экран блокировки</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Масштабирование обоев</string>

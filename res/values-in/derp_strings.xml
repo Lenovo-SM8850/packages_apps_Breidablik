@@ -59,8 +59,6 @@
     <string name="allow_wallpaper_scrolling_summary">Efek pengguliran wallpaper untuk beberapa tampilan</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Terapkan ke layar kunci</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Atur wallpaper yang sama di layar kunci</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Pembesaran wallpaper</string>

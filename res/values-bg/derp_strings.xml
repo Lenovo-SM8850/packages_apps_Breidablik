@@ -57,8 +57,6 @@
     <string name="allow_wallpaper_scrolling_summary">Ефект на превъртане на тапета за няколко екрана</string>
 
     <!-- Wallpaper carousel -->
-    <string name="wallpaper_carousel_lockscreen_title">Приложи на закл. екран</string>
-    <string name="wallpaper_carousel_lockscreen_summary">Приложи същия тапет на закл. екран</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Увеличаване на тапет</string>
