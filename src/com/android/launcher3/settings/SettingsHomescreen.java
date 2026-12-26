@@ -42,6 +42,7 @@ import com.android.launcher3.WorkspaceFreeMode;
 public class SettingsHomescreen extends SettingsCategoryActivity {
 
     static final String GRID_SIZE_KEY = "pref_grid_size";
+    static final String INSTALL_SMARTSPACER_KEY = "pref_install_smartspacer";
     private static final String LAYOUT_BACKUP_KEY = "layout_backup";
 
     @Override
@@ -186,6 +187,16 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
             InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mGridListener);
             updateGridSize(findPreference(GRID_SIZE_KEY));
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            // Smartspacer may have been installed or removed since the page was made.
+            if ((findPreference(INSTALL_SMARTSPACER_KEY) != null)
+                    != SettingsEntries.isAvailable(getContext(), INSTALL_SMARTSPACER_KEY)) {
+                getActivity().recreate();
+            }
         }
 
         @Override

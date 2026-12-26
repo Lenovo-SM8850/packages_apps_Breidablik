@@ -34,11 +34,8 @@ object SettingsEntries {
                     !isLargeScreen(context)
             LauncherPrefs.HOME_ROTATION.sharedPrefKey -> idp.deviceType == TYPE_TABLET
             SettingsHomescreen.GRID_SIZE_KEY -> idp.deviceType != TYPE_DESKTOP
-            LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey ->
-                DerpFestUtils.isPackageEnabled(
-                    context,
-                    SmartspacerConstants.SMARTSPACER_PACKAGE_NAME,
-                )
+            LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey -> isSmartspacerInstalled(context)
+            SettingsHomescreen.INSTALL_SMARTSPACER_KEY -> !isSmartspacerInstalled(context)
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
             "pref_recents_style" -> !isLargeScreen(context)
             "pref_recents_style_large" -> isLargeScreen(context)
@@ -54,6 +51,9 @@ object SettingsEntries {
             else -> true
         }
     }
+
+    private fun isSmartspacerInstalled(context: Context): Boolean =
+        DerpFestUtils.isPackageEnabled(context, SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
 
     @JvmStatic
     fun isTaskbarPresent(context: Context): Boolean =

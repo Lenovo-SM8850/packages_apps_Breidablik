@@ -95,6 +95,7 @@
     <!-- Smartspacer -->
     <string name="pref_enable_smartspacer_title">Use Smartspacer</string>
     <string name="pref_enable_smartspacer_summary">Show Smartspacer in place of At a Glance</string>
+    <string name="pref_install_smartspacer_summary">To use this feature, install Smartspacer.</string>
 
     <!-- At a Glance / search bar -->
     <string name="pref_show_at_a_glance_title">Show At a Glance</string>

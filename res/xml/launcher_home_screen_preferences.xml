@@ -116,6 +116,17 @@
             android:defaultValue="false"
             android:persistent="true" />
 
+        <!-- Takes the place of the switch until Smartspacer is installed. -->
+        <Preference
+            android:key="pref_install_smartspacer"
+            android:title="@string/pref_enable_smartspacer_title"
+            android:summary="@string/pref_install_smartspacer_summary"
+            android:persistent="false">
+            <intent
+                android:action="android.intent.action.VIEW"
+                android:data="https://github.com/KieronQuinn/Smartspacer" />
+        </Preference>
+
         <SwitchPreferenceCompat
             android:key="pref_auto_hide_dots"
             android:title="@string/auto_hide_dots"
