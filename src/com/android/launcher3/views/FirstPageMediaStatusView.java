@@ -153,6 +153,9 @@ public class FirstPageMediaStatusView extends FrameLayout {
         if (intent == null) {
             intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC);
         }
-        Launcher.getLauncher(getContext()).startActivitySafely(this, intent, null);
+        Launcher launcher = Launcher.getLauncher(getContext());
+        // It cannot take part in a split screen.
+        if (launcher.handleIncorrectSplitTargetSelection()) return;
+        launcher.startActivitySafely(this, intent, null);
     }
 }

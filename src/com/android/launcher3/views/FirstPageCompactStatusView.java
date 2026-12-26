@@ -295,6 +295,9 @@ public class FirstPageCompactStatusView extends FrameLayout {
     }
 
     private void launchIntent(View source, Intent intent) {
-        Launcher.getLauncher(getContext()).startActivitySafely(source, intent, null);
+        Launcher launcher = Launcher.getLauncher(getContext());
+        // It cannot take part in a split screen.
+        if (launcher.handleIncorrectSplitTargetSelection()) return;
+        launcher.startActivitySafely(source, intent, null);
     }
 }
