@@ -139,6 +139,13 @@ flag {
 }
 
 flag {
+    name: "enable_desktop_four_finger_quick_switch"
+    namespace: "launcher_overview"
+    description: "Enables 4-finger quick switch gesture on desktop touchpad."
+    bug: "538469191"
+}
+
+flag {
     name: "reparent_overview_overlay_on_home_task_overlay"
     namespace: "launcher_overview"
     description: "Reparent OverviewOverlayContaienr on HomeTaskOverlay"

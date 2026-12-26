@@ -384,6 +384,11 @@ object StatsLogCompatManager {
                 atomInfo.userType, /* user_type */
                 displayRotation, /* display_rotation */
                 getRecentsOrientationHandler(atomInfo), /* recents_orientation_handler */
+                null, /* topic_id */
+                false, /* folder_creator_remove_duplicates */
+                0, /* topic_apps_count */
+                0, /* topic_widgets_count */
+                SysUiStatsLog.LAUNCHER_UICHANGED__LAYOUT_ARCHETYPE__LAYOUT_ARCHETYPE_UNSPECIFIED,
             )
         }
 

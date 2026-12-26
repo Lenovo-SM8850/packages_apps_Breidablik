@@ -777,3 +777,13 @@ flag {
   description: "Enables consistent usage of non-highlight focus indicators"
   bug: "503057428"
 }
+
+flag {
+  name: "show_task_description_icon_in_taskbar"
+  namespace: "launcher"
+  description: "Enables showing task description icon in taskbar."
+  bug: "463448974"
+  metadata {
+    purpose: PURPOSE_BUGFIX
+  }
+}
