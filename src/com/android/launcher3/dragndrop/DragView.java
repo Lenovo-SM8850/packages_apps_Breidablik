@@ -89,7 +89,7 @@ public class DragView extends FrameLayout {
     private final int mHeight;
 
     private final int mBlurSizeOutline;
-    protected final int mRegistrationX;
+    protected int mRegistrationX;
     protected final int mRegistrationY;
     private final float mInitialScale;
     private final float mEndScale;
@@ -547,6 +547,12 @@ public class DragView extends FrameLayout {
             }
         });
         mShiftAnim.start();
+    }
+
+    /** Lets the touch hold the view {@code shiftX} further to its left, and moves it there. */
+    public void shiftRegistrationX(int shiftX) {
+        mRegistrationX -= shiftX;
+        animateShift(-shiftX, 0);
     }
 
     private void applyTranslation() {

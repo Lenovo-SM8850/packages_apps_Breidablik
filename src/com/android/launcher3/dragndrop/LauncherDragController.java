@@ -30,12 +30,14 @@ import android.view.ViewConfiguration;
 
 import androidx.annotation.Nullable;
 
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.DropTarget;
 import com.android.launcher3.FreeModeTransformFrame;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.WorkspaceFreeMode;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.widget.util.WidgetDragScaleUtils;
@@ -147,6 +149,7 @@ public class LauncherDragController extends DragController {
 
     @Override
     protected void callOnDragStart() {
+        bringIconToTouch();
         FreeModeTransformFrame.dismiss(mLauncher);
         super.callOnDragStart();
     }
@@ -186,6 +189,21 @@ public class LauncherDragController extends DragController {
                 && mOptions.simulatedDndStartPoint == null)) {
             // If it is an internal drag and the touch is already complete, cancel immediately
             MAIN_EXECUTOR.post(this::cancelDrag);
+        }
+    }
+
+    /** Rows of the app list can be held far from their icon, which has to come to the finger. */
+    private void bringIconToTouch() {
+        DraggableView source = mDragObject.originalView;
+        if (mOptions.isAccessibleDrag || mOptions.simulatedDndStartPoint != null
+                || !(source instanceof BubbleTextView || source instanceof FolderIcon)) {
+            return;
+        }
+        int width = mDragObject.dragView.getDragRegionWidth();
+        int shiftX = mDragObject.xOffset - width / 2;
+        if (Math.abs(shiftX) > width) {
+            mDragObject.xOffset -= shiftX;
+            mDragObject.dragView.shiftRegistrationX(shiftX);
         }
     }
 

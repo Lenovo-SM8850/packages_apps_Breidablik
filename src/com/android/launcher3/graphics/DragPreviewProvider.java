@@ -32,6 +32,7 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.R;
 import com.android.launcher3.dragndrop.DraggableView;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.icons.BitmapRenderer;
 import com.android.launcher3.icons.FastBitmapDrawable;
 import com.android.launcher3.util.SafeCloseable;
@@ -160,8 +161,14 @@ public class DragPreviewProvider {
             scale /= ((LauncherAppWidgetHostView) mView).getScaleToFit();
         }
 
-        outPos[0] = Math.round(outPos[0] -
-                (preview.getIntrinsicWidth() - scale * mView.getWidth() * mView.getScaleX()) / 2);
+        float centerX = mView.getWidth() / 2f;
+        if (mView instanceof BubbleTextView || mView instanceof FolderIcon) {
+            // Rows of the app list have the icon at their start.
+            ((DraggableView) mView).getSourceVisualDragBounds(mTempRect);
+            centerX = mTempRect.exactCenterX();
+        }
+        outPos[0] = Math.round(outPos[0] + scale * centerX * mView.getScaleX()
+                - preview.getIntrinsicWidth() / 2f);
         outPos[1] = Math.round(outPos[1] - (1 - scale) * preview.getIntrinsicHeight() / 2
                 - previewPadding / 2);
         return scale;
