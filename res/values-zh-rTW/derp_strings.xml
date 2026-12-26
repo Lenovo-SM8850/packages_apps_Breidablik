@@ -136,13 +136,7 @@
     <string name="about">關於</string>
     <string name="about_summary">關於 DerpLauncher 的資訊</string>
 
-    <!-- Haptics on DT2S -->
-    <string name="pref_haptics_on_dt_gestures_title">輕點兩下手勢的觸覺回饋</string>
-    <string name="pref_haptics_on_dt_gestures_summary">執行任何輕點兩下手勢時是否進行觸覺回饋</string>
 
-    <!-- Haptics on swipe down gestures -->
-    <string name="pref_haptics_on_swipe_down_gestures_title">下滑手勢的觸覺回饋</string>
-    <string name="pref_haptics_on_swipe_down_gestures_summary">執行任何下滑手勢時是否進行觸覺回饋</string>
 
     <!-- Swipe down side control -->
     <string name="pref_swipe_down_side_title">下滑手勢側邊</string>
@@ -209,10 +203,6 @@
     <string name="work_apps_enable_btn_text_custom">開啟工作應用程式</string>
     <string name="work_apps_paused_info_body_custom">您的工作應用程式無法向您傳送通知、耗用電池電力或存取您的位置</string>
     <string name="work_apps_paused_telephony_unavailable_body_custom">您的工作應用程式無法接收電話或簡訊、向您傳送通知、耗用電池電力或存取您的位置</string>
-
-    <!-- Scroll Vibration -->
-    <string name="pref_scroll_vibration_title">捲動震動</string>
-    <string name="pref_scroll_vibration_summary">在捲動瀏覽最近使用的應用程式時提供觸覺回饋（若支援）</string>
 
     <!-- App pinning -->
     <string name="task_menu_item_unlock">取消釘選</string>

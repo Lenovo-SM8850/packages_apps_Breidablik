@@ -537,8 +537,6 @@ public abstract class RecentsView<
     // separately for task bounds, which start from the grid task rect.
     private int mGridCenteringOffset;
 
-    private static final String KEY_SCROLL_VIBRATION = "pref_scroll_vibration";
-
     @Nullable
     protected RemoteTargetHandle[] mRemoteTargetHandles;
     protected final Rect mLastComputedTaskSize = new Rect();
@@ -2011,9 +2009,6 @@ public abstract class RecentsView<
     }
 
     private void vibrateForScroll() {
-        if (!LauncherPrefs.getPrefs(mContext).getBoolean(KEY_SCROLL_VIBRATION, true)) {
-            return;
-        }
         long now = SystemClock.uptimeMillis();
         if (now - mScrollLastHapticTimestamp > mScrollHapticMinGapMillis) {
             mScrollLastHapticTimestamp = now;

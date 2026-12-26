@@ -39,7 +39,6 @@
     <string name="wallpaper_category_title">Wallpaper</string>
     <string name="effects_category_title">Effects</string>
     <string name="actions_category_title">Quick actions</string>
-    <string name="recents_feedback_category_title">Feedback and gestures</string>
 
     <!-- Developer options -->
     <string name="dev_options_title">Developer options</string>
@@ -161,8 +160,6 @@
     <string name="gesture_action_title">Action</string>
     <string name="pref_homescreen_dt_gestures_title">Double tap</string>
     <string name="pref_homescreen_swipe_down_gestures_title">Swipe down</string>
-    <string name="pref_haptics_on_dt_gestures_title">Haptic feedback</string>
-    <string name="pref_haptics_on_swipe_down_gestures_title">Haptic feedback</string>
     <string name="pref_swipe_down_side_title">Swipe down side</string>
     <string name="pref_swipe_down_side_both">Both sides</string>
     <string name="pref_swipe_down_side_left">Left side only</string>
@@ -266,10 +263,6 @@
     <string name="content_color_auto">Automatic</string>
     <string name="content_color_dark">Dark</string>
     <string name="content_color_light">Light</string>
-
-    <!-- Scroll Vibration -->
-    <string name="pref_scroll_vibration_title">Scroll vibration</string>
-    <string name="pref_scroll_vibration_summary">Haptic feedback while scrolling through recent apps, if supported</string>
 
     <!-- A widget category label for grouping widgets related to battery. [CHAR_LIMIT=30] -->
     <string name="widget_category_battery">Battery</string>

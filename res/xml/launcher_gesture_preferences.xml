@@ -34,13 +34,6 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
-        <SwitchPreferenceCompat
-            android:key="pref_haptics_on_dt_gestures"
-            android:title="@string/pref_haptics_on_dt_gestures_title"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -63,13 +56,6 @@
             android:entries="@array/pref_swipe_down_side_names"
             android:entryValues="@array/pref_swipe_down_side_values"
             android:defaultValue="0"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-        <SwitchPreferenceCompat
-            android:key="pref_haptics_on_swipe_down_gestures"
-            android:title="@string/pref_haptics_on_swipe_down_gestures_title"
-            android:defaultValue="true"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 

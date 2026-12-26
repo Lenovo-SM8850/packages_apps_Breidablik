@@ -89,23 +89,11 @@ public class SettingsGestures extends SettingsCategoryActivity {
         }
 
         private void updateDependentPreferences() {
-            Preference dtHaptics = findPreference(
-                    LauncherPrefs.HAPTICS_ON_DT_GESTURES.getSharedPrefKey());
-            Preference swipeHaptics = findPreference(
-                    LauncherPrefs.HAPTICS_ON_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             Preference swipeSide = findPreference(
                     LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey());
 
-            boolean dtEnabled = !"0".equals(
-                    LauncherPrefs.HOMESCREEN_DT_GESTURES.get(getContext()));
             boolean swipeEnabled = !"0".equals(
                     LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.get(getContext()));
-            if (dtHaptics != null) {
-                dtHaptics.setEnabled(dtEnabled);
-            }
-            if (swipeHaptics != null) {
-                swipeHaptics.setEnabled(swipeEnabled);
-            }
             if (swipeSide != null) {
                 swipeSide.setEnabled(swipeEnabled);
             }

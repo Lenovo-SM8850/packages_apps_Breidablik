@@ -107,6 +107,13 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
+        <SwitchPreferenceCompat
+            android:key="pref_recents_shake_clear_all"
+            android:title="@string/recents_shake_clear_all_title"
+            android:defaultValue="false"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
         <!-- The title is set in code, as it is the label of the button -->
         <SwitchPreferenceCompat
             android:key="pref_recents_add_desk"
@@ -119,26 +126,6 @@
             android:key="pref_recents_split_screen"
             android:title="@string/recents_split_screen_title"
             android:summary="@string/recents_split_screen_summary"
-            android:defaultValue="false"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        android:title="@string/recents_feedback_category_title">
-
-        <SwitchPreferenceCompat
-            android:key="pref_scroll_vibration"
-            android:title="@string/pref_scroll_vibration_title"
-            android:summary="@string/pref_scroll_vibration_summary"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-        <SwitchPreferenceCompat
-            android:key="pref_recents_shake_clear_all"
-            android:title="@string/recents_shake_clear_all_title"
             android:defaultValue="false"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />

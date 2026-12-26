@@ -139,8 +139,7 @@ public class StatusBarTouchController implements TouchController {
                 GestureActions.execute(
                         mLauncher.asContext(),
                         mLauncher instanceof Launcher launcher ? launcher : null,
-                        mSwipeDownGestureMode,
-                        /* isSwipeDown= */ true);
+                        mSwipeDownGestureMode);
             }
             if (action == ACTION_UP || action == ACTION_CANCEL) {
                 mCustomGestureActive = false;

@@ -67,16 +67,11 @@ public final class GestureActions {
     }
 
     public static void execute(
-            Context context, @Nullable Launcher launcher, int gestureType, boolean isSwipeDown) {
+            Context context, @Nullable Launcher launcher, int gestureType) {
         if (gestureType == 0) {
             return;
         }
-        boolean haptics = isSwipeDown
-                ? LauncherPrefs.HAPTICS_ON_SWIPE_DOWN_GESTURES.get(context)
-                : LauncherPrefs.HAPTICS_ON_DT_GESTURES.get(context);
-        if (haptics) {
-            VibratorWrapper.INSTANCE.get(context).vibrate(VibratorWrapper.EFFECT_CLICK);
-        }
+        VibratorWrapper.INSTANCE.get(context).vibrate(VibratorWrapper.EFFECT_CLICK);
         switch (gestureType) {
             case 1:
                 Utils.switchScreenOff(context);

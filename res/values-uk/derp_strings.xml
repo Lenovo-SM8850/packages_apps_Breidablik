@@ -126,12 +126,6 @@
     <string name="perf_dark_status_bar_summary">Використання темного рядка стану на головному екрані</string>
     <!-- Dark Status Bar -->
     <string name="perf_dark_status_bar_title">Темний рядок стану</string>
-    <string name="pref_haptics_on_dt_gestures_summary">Чи виконувати тактильну реакцію під час виконання будь-якого жесту подвійного дотику</string>
-    <!-- Haptics on DT2S -->
-    <string name="pref_haptics_on_dt_gestures_title">Тактильна чутливість при жестах подвійного дотику</string>
-    <string name="pref_haptics_on_swipe_down_gestures_summary">Чи виконувати тактильну реакцію під час виконання будь-якого жесту пальцем униз?</string>
-    <!-- Haptics on swipe down gestures -->
-    <string name="pref_haptics_on_swipe_down_gestures_title">Тактильна реакція на жести свайпу вниз</string>
     <string name="pref_homescreen_dt_gestures_summary">Обрати дію жесту подвійного дотику на головному екрані</string>
     <string name="pref_homescreen_dt_gestures_title">Подвійний дотик</string>
     <string name="pref_homescreen_gestures_clear_all_apps">Очистити всі програми</string>
@@ -148,9 +142,6 @@
     <string name="pref_homescreen_swipe_down_gestures_summary">Налаштування жесту свайпу вниз на головному екрані</string>
     <!-- Swipe down gestures -->
     <string name="pref_homescreen_swipe_down_gestures_title">Свайп вниз</string>
-    <string name="pref_scroll_vibration_summary">Тактильний зворотний зв\'язок під час прокручування нещодавно використаних програм, якщо підтримується</string>
-    <!-- Scroll Vibration -->
-    <string name="pref_scroll_vibration_title">Вібрація прокручування</string>
     <string name="pref_swipe_down_side_both">З обох сторін</string>
     <string name="pref_swipe_down_side_disabled">Вимкнено</string>
     <string name="pref_swipe_down_side_left">Тільки зліва</string>

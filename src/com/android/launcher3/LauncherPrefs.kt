@@ -317,10 +317,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField
         val HOMESCREEN_SWIPE_DOWN_GESTURES = backedUpItem("pref_homescreen_swipe_down_gestures", "0")
         @JvmField val SWIPE_DOWN_SIDE = backedUpItem("pref_swipe_down_side", "0")
-        @JvmField val HAPTICS_ON_DT_GESTURES = backedUpItem("pref_haptics_on_dt_gestures", true)
-        @JvmField
-        val HAPTICS_ON_SWIPE_DOWN_GESTURES =
-            backedUpItem("pref_haptics_on_swipe_down_gestures", true)
         @JvmField val RECENTS_SHAKE_CLEAR_ALL = backedUpItem("pref_recents_shake_clear_all", false)
         @JvmField val SHORT_PARALLAX = backedUpItem("pref_short_parallax", false)
         @JvmField val SHOW_HOTSEAT_BG = backedUpItem("pref_show_hotseat_bg", false)

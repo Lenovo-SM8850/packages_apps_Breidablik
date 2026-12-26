@@ -73,10 +73,6 @@
     <string name="pref_homescreen_dt_gestures_summary">Selecciona la acción del gesto de doble toque en la pantalla de inicio</string>
     <string name="pref_homescreen_swipe_down_gestures_title">Deslizar hacia abajo</string>
     <string name="pref_homescreen_swipe_down_gestures_summary">Configura el gesto de deslizar hacia abajo en la pantalla de inicio</string>
-    <string name="pref_haptics_on_dt_gestures_title">Respuesta háptica al hacer doble toque</string>
-    <string name="pref_haptics_on_dt_gestures_summary">Activa o desactiva la respuesta háptica al realizar un gesto de doble toque</string>
-    <string name="pref_haptics_on_swipe_down_gestures_title">Respuesta háptica al deslizar hacia abajo</string>
-    <string name="pref_haptics_on_swipe_down_gestures_summary">Activa o desactiva la respuesta háptica al deslizar hacia abajo</string>
     <string name="pref_swipe_down_side_title">Lado de deslizamiento</string>
     <string name="pref_swipe_down_side_summary">Elige qué lado de la pantalla responde al gesto de deslizar hacia abajo</string>
     <string name="pref_swipe_down_side_both">Ambos lados</string>
@@ -130,8 +126,6 @@
     <string name="single_page_center_summary">Centra el fondo de pantalla cuando solo se utiliza una página</string>
     <string name="perf_dark_status_bar_title">Barra de estado oscura</string>
     <string name="perf_dark_status_bar_summary">Utiliza una barra de estado oscura en la pantalla de inicio</string>
-    <string name="pref_scroll_vibration_title">Vibración al desplazarse</string>
-    <string name="pref_scroll_vibration_summary">Respuesta háptica al desplazarse por las aplicaciones recientes, si es compatible</string>
     <string name="widget_category_battery">Batería</string>
     <string name="widget_category_bubbles">Burbujas</string>
     <string name="widget_category_snapshot">Instantánea</string>
