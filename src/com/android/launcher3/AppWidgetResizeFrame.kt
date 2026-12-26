@@ -398,8 +398,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private var deltaX = 0
     private var deltaY = 0
     // The way of the finger, also past the smallest frame that can be shown.
-    private var iconDeltaX = 0
-    private var iconDeltaY = 0
+    private var fingerDeltaX = 0
+    private var fingerDeltaY = 0
     private var deltaXAddOn = 0
     private var deltaYAddOn = 0
 
@@ -881,8 +881,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private fun visualizeResizeForDelta(deltaX: Int, deltaY: Int) {
         this.deltaX = deltaXRange.clamp(deltaX)
         this.deltaY = deltaYRange.clamp(deltaY)
-        iconDeltaX = if (isLeftBorderActive || isRightBorderActive) deltaX else 0
-        iconDeltaY = if (isTopBorderActive || isBottomBorderActive) deltaY else 0
+        fingerDeltaX = if (isLeftBorderActive || isRightBorderActive) deltaX else 0
+        fingerDeltaY = if (isTopBorderActive || isBottomBorderActive) deltaY else 0
         val lp = layoutParams as BaseDragLayer.LayoutParams
 
         baselineXRange.applyDelta(
@@ -977,8 +977,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val border = launcher.deviceProfile.workspaceProfile.cellLayoutBorderSpacePx
         val change =
             strongest(
-                iconDeltaX / (cellLayout.cellWidth + border.x).toFloat(),
-                iconDeltaY / (cellLayout.cellHeight + border.y).toFloat(),
+                fingerDeltaX / (cellLayout.cellWidth + border.x).toFloat(),
+                fingerDeltaY / (cellLayout.cellHeight + border.y).toFloat(),
             )
         val current = target.size
         val increment = getSpanIncrement(iconSizeAtTouchDown + change - current)
@@ -1006,11 +1006,17 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val yThreshold =
             (cellLayout.cellHeight + dp.workspaceProfile.cellLayoutBorderSpacePx.y).toFloat()
 
+        // The frame of a folder can be much smaller than its cells. How far it can shrink would
+        // then be too short to reach the next size.
+        val isFolder = resizeTarget is FolderResizeTarget
+        val dragX = if (isFolder) fingerDeltaX else deltaX
+        val dragY = if (isFolder) fingerDeltaY else deltaY
+
         // Commit the last accepted geometry, even if the last pointer position was invalid.
         val hSpanInc = if (onDismiss) 0 else
-            getSpanIncrement((deltaX + deltaXAddOn) / xThreshold - runningHInc)
+            getSpanIncrement((dragX + deltaXAddOn) / xThreshold - runningHInc)
         val vSpanInc = if (onDismiss) 0 else
-            getSpanIncrement((deltaY + deltaYAddOn) / yThreshold - runningVInc)
+            getSpanIncrement((dragY + deltaYAddOn) / yThreshold - runningVInc)
 
         if (!onDismiss && (hSpanInc == 0 && vSpanInc == 0)) return
 
