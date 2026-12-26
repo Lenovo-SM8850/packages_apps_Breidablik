@@ -186,6 +186,16 @@
     <!-- Recents icons -->
     <string name="recents_chips_title">Use compact action design</string>
     <string name="recents_chips_summary">May be required for large numbers of actions to display</string>
+    <!-- Shown instead of turning on one more action button in recents -->
+    <plurals name="recents_max_actions">
+        <item quantity="one">You can turn on only <xliff:g id="count" example="1">%1$d</xliff:g> action</item>
+        <item quantity="other">You can turn on up to <xliff:g id="count" example="4">%1$d</xliff:g> actions</item>
+    </plurals>
+    <!-- Shown instead of turning off the compact action design in recents -->
+    <plurals name="recents_chips_needed">
+        <item quantity="one">Without the compact design, only <xliff:g id="count" example="1">%1$d</xliff:g> action fits. Turn off the others first.</item>
+        <item quantity="other">Without the compact design, only <xliff:g id="count" example="2">%1$d</xliff:g> actions fit. Turn off some first.</item>
+    </plurals>
     <string name="recents_screenshot_title">Screenshot</string>
     <string name="recents_screenshot_summary">Show the Screenshot button in recents</string>
     <string name="recents_clear_all_title">Clear all</string>

@@ -42,6 +42,7 @@ object SettingsEntries {
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
             "pref_recents_style" -> !isLargeScreen(context)
             "pref_recents_style_large" -> isLargeScreen(context)
+            LauncherPrefs.RECENTS_LENS.sharedPrefKey -> Utilities.isGSAEnabled(context)
             LauncherPrefs.RECENTS_SELECT.sharedPrefKey ->
                 Utilities.isContentSuggestionsEnabled(context)
             LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey ->

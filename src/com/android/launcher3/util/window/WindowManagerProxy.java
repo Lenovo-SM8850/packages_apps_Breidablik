@@ -127,6 +127,13 @@ public class WindowManagerProxy {
     }
 
     /**
+     * Returns how many action buttons fit below the tasks in recents.
+     */
+    public int getMaxOverviewActions(Context context, boolean useChips) {
+        return Integer.MAX_VALUE;
+    }
+
+    /**
      * Returns whether the display is a freeform display for which taskbar should be pinned
      * and showing desktop tasks.
      */

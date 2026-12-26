@@ -77,6 +77,11 @@ public class SystemWindowManagerProxy extends WindowManagerProxy {
     }
 
     @Override
+    public int getMaxOverviewActions(Context context, boolean useChips) {
+        return OverviewActionButtons.getMaxCount(context, useChips);
+    }
+
+    @Override
     public boolean isExternalDisplay(Context displayInfoContext) {
         // Built-in secondary displays (e.g. on dual screen devices) behave like the default one
         return super.isExternalDisplay(displayInfoContext)

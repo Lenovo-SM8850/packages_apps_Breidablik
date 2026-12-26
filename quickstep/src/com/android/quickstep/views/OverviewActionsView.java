@@ -376,9 +376,10 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
                 ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
         mActionButtons.setLayoutParams(lp);
 
-        mButtons = new OverviewActionButtons(mUseChips, isLargeScreen, mScreenshot, mClearAll,
-                mSplitScreenEnabled, mLens && Utilities.isGSAEnabled(getContext()),
-                mAddDesk && mCanAddDesk,
+        mButtons = new OverviewActionButtons(
+                OverviewActionButtons.getMaxCount(getContext(), mUseChips),
+                mScreenshot, mClearAll, mSplitScreenEnabled, mAddDesk && mCanAddDesk,
+                mLens && Utilities.isGSAEnabled(getContext()),
                 mSelect && Utilities.isContentSuggestionsEnabled(getContext()));
 
         findViewById(R.id.end_space).setVisibility(mUseChips ? VISIBLE : GONE);
@@ -436,6 +437,16 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
         getActionsAlphas().get(INDEX_GROUPED_ALPHA).setValue(
                 mShowTaskActions || mButtons.hasTasklessButton ? 1 : 0);
+        requestButtonsLayout();
+    }
+
+    /** Measures the row again, also when the buttons change in the middle of a layout pass. */
+    private void requestButtonsLayout() {
+        mActionButtons.requestLayout();
+        if (isInLayout()) {
+            // The running pass drops the request.
+            mActionButtons.post(mActionButtons::requestLayout);
+        }
     }
 
     /**
@@ -660,14 +671,14 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         } else {
             mSplitButtonHiddenFlags &= ~flag;
         }
-        int desiredVisibility = (mSplitButtonHiddenFlags == 0 && mSplitScreenEnabled
+        int desiredVisibility = (mSplitButtonHiddenFlags == 0 && mButtons.split
                 && mShowTaskActions)
                 ? VISIBLE : GONE;
         if (splitButton.getVisibility() != desiredVisibility) {
             splitButton.setVisibility(desiredVisibility);
             findViewById(R.id.action_split_space).setVisibility(
                     desiredVisibility == VISIBLE && mUseChips ? VISIBLE : GONE);
-            mActionButtons.requestLayout();
+            requestButtonsLayout();
         }
         // Update mSplitButton reference to keep it in sync
         mSplitButton = splitButton;
