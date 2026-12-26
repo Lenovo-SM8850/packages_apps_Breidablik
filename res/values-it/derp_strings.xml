@@ -99,7 +99,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Sfocatura sfondo</string>
-    <string name="background_blur_summary">Imposta il livello di profondità della sfocatura per i recenti e il drawer delle app</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Opacità dello sfondo</string>

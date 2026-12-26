@@ -131,7 +131,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Замъгленост на тапета</string>
-    <string name="background_blur_summary">Задаване на ниво на замъгляване за скорошни приложения и чекмедже с приложения</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Прозрачност на фона</string>

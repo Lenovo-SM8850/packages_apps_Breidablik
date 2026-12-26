@@ -52,10 +52,12 @@ open class QuickstepWidgetPickerActivity : WidgetPickerActivity(), WidgetPickerP
 
     override fun onCreate(savedInstanceState: Bundle?) {
         wallpaperManager = getSystemService(WallpaperManager::class.java)
+        blurRadius = Utilities.getBlurRadius(this)
         isBlurEnabled =
-            !shouldReduceWorkspaceBlurUsage(this) && WindowBlurState.getInstance(this).value
+            !shouldReduceWorkspaceBlurUsage(this) &&
+                blurRadius > 0 &&
+                WindowBlurState.getInstance(this).value
         isWallpaperZoomEnabled = !shouldReduceWorkspaceBlurUsage(this)
-        blurRadius = resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced)
 
         widgetPickerConfig = parseIntentExtras()
         super.onCreate(savedInstanceState)

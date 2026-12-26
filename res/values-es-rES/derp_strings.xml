@@ -128,7 +128,6 @@
     <string name="widget_category_snapshot">Instantánea</string>
     <string name="widget_category_weather">Tiempo</string>
     <string name="background_blur_title">Intensidad del desenfoque del fondo</string>
-    <string name="background_blur_summary">Establece el nivel de desenfoque para las aplicaciones recientes y el cajón de aplicaciones</string>
     <string name="background_opacity_title">Opacidad del fondo</string>
     <string name="ios_rounded_square_shape_title">Cuadrado redondeado de iOS</string>
     <string name="meow_shape_title">Maullido</string>

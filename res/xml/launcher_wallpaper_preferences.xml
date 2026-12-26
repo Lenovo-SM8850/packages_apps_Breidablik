@@ -88,19 +88,11 @@
         <org.derpfest.support.preferences.ProperSeekBarPreference
             android:key="pref_blur_depth"
             android:title="@string/background_blur_title"
-            android:summary="@string/background_blur_summary"
             android:persistent="true"
             android:max="175"
             android:min="0"
             settings:units="px"
             android:defaultValue="34" />
-
-        <SwitchPreferenceCompat
-            android:key="pref_blur_background_at_app_launch"
-            android:title="@string/pref_blur_background_at_app_launch_title"
-            android:summary="@string/pref_blur_background_at_app_launch_summary"
-            android:defaultValue="true"
-            android:persistent="true" />
 
     </PreferenceCategory>
 

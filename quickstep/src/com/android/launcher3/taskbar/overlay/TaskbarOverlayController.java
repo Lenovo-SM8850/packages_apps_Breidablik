@@ -53,7 +53,6 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
-import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarBootAppContext;
@@ -85,7 +84,6 @@ public final class TaskbarOverlayController
     private final Context mWindowContext;
     private final TaskbarOverlayProxyView mProxyView;
     private final LayoutParams mLayoutParams;
-    private final int mMaxBlurRadius;
     private final BubbleActivityStarter mBubbleBarActivityStarter;
     private String mDebugTouchableReason = "";
     private final Rect mDebugTouchableBounds = new Rect();
@@ -155,8 +153,6 @@ public final class TaskbarOverlayController
         mProxyView = new TaskbarOverlayProxyView();
         mLayoutParams = createLayoutParams();
         mLauncherDeviceProfile = launcherDeviceProfile;
-        mMaxBlurRadius = mTaskbarContext.getResources().getDimensionPixelSize(
-                R.dimen.max_depth_blur_radius_enhanced);
         mEarlyWakeupInfo.token = new Binder();
         mEarlyWakeupInfo.trace = TaskbarOverlayController.class.getName();
         mBubbleBarActivityStarter = BubbleActivityStarter.INSTANCE.get(taskbarContext);
@@ -369,7 +365,8 @@ public final class TaskbarOverlayController
         try (transaction) {
             // Set early wake-up flags when we know we're executing an expensive operation, this way
             // SurfaceFlinger will adjust its internal offsets to avoid jank.
-            boolean wantsEarlyWakeUp = radius > 0 && radius < mMaxBlurRadius;
+            boolean wantsEarlyWakeUp = radius > 0
+                    && radius < Utilities.getBlurRadius(mTaskbarContext);
             if (wantsEarlyWakeUp && !mInEarlyWakeUp) {
                Log.d(TAG, "setBackgroundBlurRadius: setting early wakeup with token "
                                                     + mEarlyWakeupInfo);

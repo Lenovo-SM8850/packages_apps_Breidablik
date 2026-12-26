@@ -102,7 +102,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Sila rozmazania pozadia</string>
-    <string name="background_blur_summary">Nastaviť úroveň hĺbky rozmazania pre nedávne aplikácie a ponuku aplikácií</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Priehľadnosť pozadia</string>

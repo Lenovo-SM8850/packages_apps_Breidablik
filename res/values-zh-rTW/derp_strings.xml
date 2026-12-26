@@ -230,7 +230,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">背景模糊深度</string>
-    <string name="background_blur_summary">設定最近應用程式與應用程式抽屜的模糊深度等級</string>
 
     <!-- QuickSpace: QuickEvent: Device Intro Event -->
     <string name="quick_event_rom_intro_welcome">歡迎來到 DerpFest！</string>

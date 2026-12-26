@@ -133,7 +133,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Adâncime blur de fundal</string>
-    <string name="background_blur_summary">Setaţi nivelul de adâncime încețoșare pentru aplicaţiile recente şi lista aplicaţiilor</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Opacitate fundal</string>

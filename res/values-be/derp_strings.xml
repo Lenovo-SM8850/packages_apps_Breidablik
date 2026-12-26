@@ -93,7 +93,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Глыбіня размыцця фону</string>
-    <string name="background_blur_summary">Усталюйце ўзровень глыбіні размыцця для апошніх і меню праграм</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Фон непразрыстасці</string>

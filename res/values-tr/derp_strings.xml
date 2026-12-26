@@ -134,7 +134,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Arka plan bulanıklık derinliği</string>
-    <string name="background_blur_summary">Son uygulamalar ve uygulama çekmecesi için bulanıklık derinliği seviyesini ayarlayın</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Arka plan şeffaflığı</string>

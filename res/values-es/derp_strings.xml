@@ -132,7 +132,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Desenfoque de fondo</string>
-    <string name="background_blur_summary">Establecer nivel de profundidad de desenfoque para recientes y cajón de aplicaciones</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Opacidad del fondo</string>

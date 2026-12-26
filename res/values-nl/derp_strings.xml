@@ -132,7 +132,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Achtergrond vervagen diepte</string>
-    <string name="background_blur_summary">Stel vervaging diepte in voor recente apps en app drawer</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Achtergrond transparantie</string>

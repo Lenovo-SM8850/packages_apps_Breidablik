@@ -133,7 +133,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Nível de desfoque do fundo</string>
-    <string name="background_blur_summary">Definir o nível de desfoque para a gaveta de apps e ecrã de recentes</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Opacidade do fundo</string>

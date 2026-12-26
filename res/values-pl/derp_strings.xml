@@ -135,7 +135,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Głębia rozmycia tła</string>
-    <string name="background_blur_summary">Ustawienie poziomu głębi rozmycia dla przypomnień i szuflady aplikacji</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Nieprzezroczystość tła</string>

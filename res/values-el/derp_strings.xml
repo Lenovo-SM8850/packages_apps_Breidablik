@@ -100,7 +100,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Βάθος θολώματος φόντου</string>
-    <string name="background_blur_summary">Ορισμός επιπέδου βάθους θαμπώματος για πρόσφατα και συρτάρι εφαρμογών</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Αδιαφάνεια φόντου</string>

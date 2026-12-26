@@ -134,7 +134,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">배경 흐림</string>
-    <string name="background_blur_summary">최근 앱과 앱 서랍에서 블러 깊이 레벨 설정</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">배경 불투명도</string>

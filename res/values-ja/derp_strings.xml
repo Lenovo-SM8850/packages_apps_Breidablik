@@ -134,7 +134,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">背景のぼかし度合い</string>
-    <string name="background_blur_summary">アプリ履歴とアプリドロワーのぼかし度合いを設定する</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">背景の透明度</string>

@@ -1009,7 +1009,7 @@ public final class Utilities {
     }
 
     public static boolean blurBackgroundAtAppLaunch(Context context) {
-        return LauncherPrefs.ANIMATION_BLUR.get(context);
+        return getBlurRadius(context) > 0;
     }
 
     public static int getBlurRadius(Context context) {

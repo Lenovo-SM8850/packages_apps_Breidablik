@@ -96,7 +96,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">עומק טשטוש הרקע</string>
-    <string name="background_blur_summary">הגדרת עומק הטשטוש למגירת היישומים וליישומים האחרונים</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">שקיפות הרקע</string>

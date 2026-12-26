@@ -21,7 +21,6 @@
     <!-- Auto-hide page indicator dots -->
     <string name="auto_hide_dots">Автоматичне приховування індикатора сторінки</string>
     <string name="auto_hide_dots_summary">Автоматично приховує індикатор сторінки (крапочки)</string>
-    <string name="background_blur_summary">Встановлення рівня розмиття для нещодавніх і панелі програм</string>
     <!-- Background blur -->
     <string name="background_blur_title">Рівень розмиття шпалер</string>
     <!-- Background opacity -->

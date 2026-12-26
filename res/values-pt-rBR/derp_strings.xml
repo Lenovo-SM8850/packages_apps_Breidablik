@@ -132,7 +132,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Desfoque de fundo</string>
-    <string name="background_blur_summary">Definir a intensidade do desfoque para os aplicativos recentes e gaveta de aplicativos</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Opacidade do fundo</string>

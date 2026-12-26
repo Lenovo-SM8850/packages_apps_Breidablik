@@ -135,7 +135,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">مستوي ضبابية الخلفية</string>
-    <string name="background_blur_summary">تعيين مستوى الضباب للتطبيقات الحديثة ودرج التطبيقات</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">تعتيم الخلفية</string>

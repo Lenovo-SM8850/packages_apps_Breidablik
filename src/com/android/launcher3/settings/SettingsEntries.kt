@@ -46,8 +46,7 @@ object SettingsEntries {
                 WindowManagerProxy.INSTANCE.get(context).addDeskLabel != 0
             NOTIFICATION_DOTS_KEY,
             NOTIFICATION_BADGE_COUNTS_KEY -> BuildConfig.NOTIFICATION_DOTS_ENABLED
-            LauncherPrefs.BLUR_DEPTH.sharedPrefKey,
-            LauncherPrefs.ANIMATION_BLUR.sharedPrefKey -> BlurUtils.supportsBlursOnWindows()
+            LauncherPrefs.BLUR_DEPTH.sharedPrefKey -> BlurUtils.supportsBlursOnWindows()
             else -> true
         }
     }

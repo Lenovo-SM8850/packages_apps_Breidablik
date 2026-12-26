@@ -439,7 +439,8 @@ public class LauncherBackAnimationController {
             // Scrim hasn't been attached yet. Let's attach it.
             addScrimLayer();
         } else {
-            mLastBlurRadius = (int) lerp(mMaxBlurRadius, MIN_BLUR_RADIUS_PRE_COMMIT, progress);
+            mLastBlurRadius = (int) lerp(mMaxBlurRadius,
+                    Math.min(mMaxBlurRadius, MIN_BLUR_RADIUS_PRE_COMMIT), progress);
             setBlur(mLastBlurRadius);
         }
         float screenWidth = mStartRect.width();
@@ -625,8 +626,7 @@ public class LauncherBackAnimationController {
                 : 0;
         mWindowScaleStartCornerRadius = QuickStepContract.getWindowCornerRadius(mLauncher);
         mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mLauncher);
-        mMaxBlurRadius = mLauncher.getResources().getDimensionPixelSize(
-            R.dimen.max_depth_blur_radius_enhanced);
+        mMaxBlurRadius = Utilities.getBlurRadius(mLauncher);
     }
 
     /**

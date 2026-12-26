@@ -134,7 +134,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Kedalaman blur latar belakang</string>
-    <string name="background_blur_summary">Setel tingkat kedalaman blur untuk baru-baru ini dan laci aplikasi</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Transparansi latar Belakang</string>

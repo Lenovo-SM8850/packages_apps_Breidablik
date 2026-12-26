@@ -72,7 +72,6 @@
 
     <!-- Background blur -->
     <string name="background_blur_title">Kûrahiya paşîn</string>
-    <string name="background_blur_summary">Ji bo dawîn û berkêşana sepanê asta kûrahiya şengiyê bicîh bikin</string>
 
     <!-- Background opacity -->
     <string name="background_opacity_title">Nerazîbûna paşperdeyê</string>
