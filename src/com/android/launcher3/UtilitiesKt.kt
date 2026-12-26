@@ -176,9 +176,15 @@ object UtilitiesKt {
      *
      * @param canvas The canvas to draw on.
      * @param view The workspace item view to highlight.
+     * @param backgroundRect The part of the view to highlight.
      */
     @JvmStatic
-    fun drawWorkspaceItemSelectionHighlight(canvas: Canvas, view: View) {
+    @JvmOverloads
+    fun drawWorkspaceItemSelectionHighlight(
+        canvas: Canvas,
+        view: View,
+        backgroundRect: RectF = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
+    ) {
         val primaryFixedColor = view.context.getColor(R.color.materialColorPrimaryFixed)
 
         val backgroundPaint =
@@ -188,7 +194,6 @@ object UtilitiesKt {
                 isAntiAlias = true
             }
 
-        val backgroundRect = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
         canvas.drawRoundRect(backgroundRect, 20f, 20f, backgroundPaint)
 
         val outlinePaint =

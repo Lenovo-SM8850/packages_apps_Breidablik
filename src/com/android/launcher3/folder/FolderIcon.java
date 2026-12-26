@@ -1145,7 +1145,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         // Draw selection highlight before super.dispatchDraw() so that it appears behind the title
         // text.
         if (isSelected()) {
-            drawWorkspaceItemSelectionHighlight(canvas, this);
+            if (isMultiSpanFolder()) {
+                drawWorkspaceItemSelectionHighlight(canvas, this, getContentBounds());
+            } else {
+                drawWorkspaceItemSelectionHighlight(canvas, this);
+            }
         }
         super.dispatchDraw(canvas);
 
@@ -1170,6 +1174,27 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
         drawDot(canvas);
         drawSelectionMark(canvas);
+    }
+
+    /** Bounds of the background and the name, which can be much smaller than the cells. */
+    private RectF getContentBounds() {
+        Rect bounds = new Rect();
+        mBackground.getBounds(bounds);
+        if (shouldShowFolderName()) {
+            bounds.union(mFolderName.getLeft(), mFolderName.getTop(),
+                    mFolderName.getRight(), mFolderName.getBottom());
+        }
+        int padding = getNameGap();
+        bounds.inset(-padding, -padding);
+        RectF result = new RectF(bounds);
+        result.intersect(0, 0, getWidth(), getHeight());
+        return result;
+    }
+
+    /** Space between the background and the name of a folder that is larger than one cell. */
+    private int getNameGap() {
+        float density = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx() / 60.f;
+        return Math.round(6f * density);
     }
 
     @Nullable
@@ -1279,8 +1304,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             return;
         }
 
-        float density = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx() / 60.f;
-        int gap = Math.round(6f * density);
+        int gap = getNameGap();
 
         // The name is measured against the whole folder during the parent measure pass.
         // TextView keeps that layout, so shrinking the view here leaves the glyphs offset
