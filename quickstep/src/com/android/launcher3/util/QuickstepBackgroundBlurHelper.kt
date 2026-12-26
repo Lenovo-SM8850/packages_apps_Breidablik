@@ -67,15 +67,7 @@ constructor(
     private val workspaceBlurRenderNode = RenderNode("workspaceBlur")
     private val workspaceBlurRenderNodeOutline = Outline()
     private val bounds = Rect()
-    private val folderBlurDrawable: BackgroundBlurDrawable? by lazy {
-        if (!isBlurEnabled()) null
-        else
-            activityContext.dragLayer.getViewRootImpl()
-                .createBackgroundBlurDrawable()?.apply {
-                    setBlurRadius(folderBlurRadius.toInt())
-                    setVisible(false, false)
-                }
-    }
+    private var folderBlurDrawable: BackgroundBlurDrawable? = null
     private var blurOwnerFolder: Folder? = null
 
     override fun prepareToOpenFolder(folder: Folder) {
@@ -160,7 +152,7 @@ constructor(
     }
 
     private fun drawCrossWindowBlur(canvas: Canvas, pathWrapper: PathWrapper?, view: View) {
-        val d = folderBlurDrawable ?: return
+        val d = folderBlurDrawable ?: createFolderBlurDrawable() ?: return
 
         d.setVisible(true, false)
         if (pathWrapper != null) {
@@ -172,6 +164,16 @@ constructor(
             d.setCornerRadius(cornerRadius)
         }
         d.draw(canvas)
+    }
+
+    /** Made when it is needed, as blur can be off when the first folder is opened. */
+    private fun createFolderBlurDrawable(): BackgroundBlurDrawable? {
+        if (!isBlurEnabled()) return null
+        val viewRoot = activityContext.dragLayer.viewRootImpl ?: return null
+        return viewRoot.createBackgroundBlurDrawable()?.also {
+            it.setBlurRadius(folderBlurRadius.toInt())
+            folderBlurDrawable = it
+        }
     }
 
     override fun folderCloseComplete(folder: Folder) {
