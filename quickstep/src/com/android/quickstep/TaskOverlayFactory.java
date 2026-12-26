@@ -149,11 +149,13 @@ public class TaskOverlayFactory {
         /**
          * Returns whether the snapshot is real. If the device is locked for the user of the task,
          * the snapshot used will be an app-theme generated snapshot instead of a real snapshot.
+         * The snapshot of an app that App Lock hides does not count as real either.
          */
         protected boolean isRealSnapshot() {
             if (mThumbnailData == null) return false;
 
-            return mThumbnailData.isRealSnapshot && !mTaskContainer.getTask().isLocked;
+            Task task = mTaskContainer.getTask();
+            return mThumbnailData.isRealSnapshot && !task.isLocked && !task.isAppLockEnabled;
         }
 
         /**
