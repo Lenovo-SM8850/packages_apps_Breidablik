@@ -77,7 +77,8 @@
 
     <!--  Taskbar 3 button spacing  -->
     <dimen name="taskbar_button_margin_split">88dp</dimen>
-    <dimen name="taskbar_button_margin_6_5">219.6dp</dimen>
+    <!-- About the edge of the outer icons of the home screen, with room for six dock icons -->
+    <dimen name="taskbar_button_margin_6_5">111dp</dimen>
     <dimen name="taskbar_contextual_button_suw_margin">48dp</dimen>
     <dimen name="taskbar_contextual_button_suw_height">48dp</dimen>
     <dimen name="taskbar_suw_frame">96dp</dimen>
