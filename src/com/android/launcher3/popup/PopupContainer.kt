@@ -38,6 +38,7 @@ import com.android.launcher3.Flags
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_VIEW
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.data.wallpaper.service.WallpaperService
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
@@ -121,7 +122,9 @@ open class PopupContainer<T : ActivityContext>(
             (originalView.tag as? ItemInfoWithIcon)?.let {
                 (it.runtimeStatusFlags and ItemInfoWithIcon.FLAG_NOT_PINNABLE) == 0
             } == true
-        return mActivityContext.canAddWorkspaceShortcut() && isPinnable
+        return isPinnable &&
+            mActivityContext.canAddWorkspaceShortcut() &&
+            Utilities.isWorkspaceEditAllowed(context)
     }
 
     fun showForSystemShortcuts(
