@@ -30,9 +30,11 @@ import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.settings.SettingsAppDrawer
 import com.android.launcher3.settings.SettingsDock
 import com.android.launcher3.settings.SettingsEntries
+import com.android.launcher3.settings.SettingsFolder
 import com.android.launcher3.settings.SettingsGestures
 import com.android.launcher3.settings.SettingsHomescreen
 import com.android.launcher3.settings.SettingsIcons
+import com.android.launcher3.settings.SettingsLayoutBackup
 import com.android.launcher3.settings.SettingsRecents
 import com.android.launcher3.settings.SettingsRecentsButtons
 import com.android.launcher3.settings.SettingsWallpaper
@@ -102,11 +104,13 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
                 R.xml.launcher_home_screen_preferences to SettingsHomescreen::class.java,
                 R.xml.launcher_dock_preferences to SettingsDock::class.java,
                 R.xml.launcher_app_drawer_preferences to SettingsAppDrawer::class.java,
+                R.xml.launcher_folder_preferences to SettingsFolder::class.java,
                 R.xml.launcher_recents_preferences to SettingsRecents::class.java,
                 R.xml.launcher_recents_buttons_preferences to SettingsRecentsButtons::class.java,
                 R.xml.launcher_icon_preferences to SettingsIcons::class.java,
                 R.xml.launcher_wallpaper_preferences to SettingsWallpaper::class.java,
                 R.xml.launcher_gesture_preferences to SettingsGestures::class.java,
+                R.xml.launcher_layout_backup_preferences to SettingsLayoutBackup::class.java,
             )
 
         /** Entries that delete something, open another page or say nothing without theirs. */
@@ -115,8 +119,6 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
                 WorkspaceFreeMode.PREF_CLEAR_KEY,
                 "recents_buttons",
                 LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey,
-                LauncherPrefs.HOMESCREEN_DT_GESTURES.sharedPrefKey,
-                LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.sharedPrefKey,
             )
     }
 }

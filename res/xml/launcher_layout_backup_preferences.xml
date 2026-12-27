@@ -2,7 +2,7 @@
 <!--
      SPDX-License-Identifier: Apache-2.0
 -->
-<androidx.preference.PreferenceScreen
+<PreferenceScreen
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:key="page_layout_backup"
@@ -27,4 +27,4 @@
         android:persistent="true"
         app:useSimpleSummaryProvider="true" />
 
-</androidx.preference.PreferenceScreen>
+</PreferenceScreen>

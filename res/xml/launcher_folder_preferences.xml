@@ -2,7 +2,7 @@
 <!--
      SPDX-License-Identifier: Apache-2.0
 -->
-<androidx.preference.PreferenceScreen
+<PreferenceScreen
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="page_folders"
     android:title="@string/folders_category_title">
@@ -21,4 +21,4 @@
         android:defaultValue="false"
         android:persistent="true" />
 
-</androidx.preference.PreferenceScreen>
+</PreferenceScreen>

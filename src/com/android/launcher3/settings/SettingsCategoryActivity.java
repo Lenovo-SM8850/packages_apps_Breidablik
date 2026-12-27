@@ -76,12 +76,14 @@ public abstract class SettingsCategoryActivity extends SettingsPaneActivity
 
         Intent intent = getIntent();
         if (savedInstanceState == null) {
-            Bundle args = intent.getBundleExtra(EXTRA_FRAGMENT_ARGS);
-            if (args == null) {
-                args = new Bundle();
-            }
+            // Other apps can open this, so only take what is known from the extras.
+            Bundle extraArgs = intent.getBundleExtra(EXTRA_FRAGMENT_ARGS);
+            Bundle args = new Bundle();
 
             String prefKey = intent.getStringExtra(SettingsActivity.EXTRA_FRAGMENT_HIGHLIGHT_KEY);
+            if (TextUtils.isEmpty(prefKey) && extraArgs != null) {
+                prefKey = extraArgs.getString(SettingsActivity.EXTRA_FRAGMENT_HIGHLIGHT_KEY);
+            }
             if (!TextUtils.isEmpty(prefKey)) {
                 args.putString(SettingsActivity.EXTRA_FRAGMENT_HIGHLIGHT_KEY, prefKey);
             }
