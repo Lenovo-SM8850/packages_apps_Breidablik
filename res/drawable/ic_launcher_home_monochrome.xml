@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M47.90 33.12A9.00 9.00 0 0 1 60.10 33.12L76.92 48.62A8.00 8.00 0 0 1 79.50 54.51L79.50 69.00A9.00 9.00 0 0 1 70.50 78.00L37.50 78.00A9.00 9.00 0 0 1 28.50 69.00L28.50 54.51A8.00 8.00 0 0 1 31.08 48.62ZM37 63.5A17 17 0 0 1 71 63.5V78H37ZM47.5 65.5A6.5 6.5 0 0 1 60.5 65.5V78H47.5Z" />
+</vector>
