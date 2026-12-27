@@ -24,6 +24,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Debug;
@@ -243,6 +244,15 @@ public class MemInfoView extends TextView implements Insettable {
             }
         }
         return totalBackgroundMemory;
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+        // Without the first text only an empty background would show. The view has to stay visible
+        // for that, as this is what starts the monitoring.
+        if (getText().length() > 0) {
+            super.draw(canvas);
+        }
     }
 
     private void startMemoryMonitoring() {
