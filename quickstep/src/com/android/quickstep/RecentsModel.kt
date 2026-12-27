@@ -262,9 +262,13 @@ constructor(
     }
 
     private fun onAppIconChanged(packageName: String, user: UserHandle) {
-        iconCache.invalidateCacheEntries(packageName, user)
-        thumbnailChangeListeners.forEach { listener ->
-            listener.onTaskIconChanged(packageName, user)
+        iconCache.invalidateCacheEntries(packageName, user) {
+            // Only now, because the listeners load the icons again.
+            uiExecutor.execute {
+                thumbnailChangeListeners.forEach { listener ->
+                    listener.onTaskIconChanged(packageName, user)
+                }
+            }
         }
     }
 

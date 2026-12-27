@@ -403,6 +403,19 @@
     <!-- Custom icon -->
     <string name="app_info_custom_icon_title">Custom icon</string>
     <string name="icon_picker_search_hint">Search icons</string>
+    <string name="icon_photo_choose">Choose from photos</string>
+    <string name="icon_photo_description">Photo</string>
+    <string name="icon_photo_zoom">Zoom</string>
+    <string name="icon_photo_zoom_in">Zoom in</string>
+    <string name="icon_photo_zoom_out">Zoom out</string>
+    <string name="icon_photo_move_left">Move left</string>
+    <string name="icon_photo_move_right">Move right</string>
+    <string name="icon_photo_move_up">Move up</string>
+    <string name="icon_photo_move_down">Move down</string>
+    <string name="icon_photo_rotate">Rotate right</string>
+    <string name="icon_photo_apply">Apply</string>
+    <string name="icon_photo_open_failed">Couldn\u2019t open the photo</string>
+    <string name="icon_photo_save_failed">Couldn\u2019t change the icon</string>
 
     <!-- Hidden apps -->
     <string name="hidden_apps_title">Hidden apps</string>

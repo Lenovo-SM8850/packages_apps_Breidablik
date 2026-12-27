@@ -220,6 +220,15 @@
             android:exported="true"
             android:autoRemoveFromRecents="true" />
 
+        <!-- App icon from a photo, only opened from the menu of an app -->
+        <activity
+            android:name="com.android.launcher3.customization.IconPhotoActivity"
+            android:label="@string/app_info_custom_icon_title"
+            android:theme="@style/IconPhotoTheme"
+            android:taskAffinity=""
+            android:exported="false"
+            android:autoRemoveFromRecents="true" />
+
         <!-- Folders, also opened from the menu of a folder -->
         <activity
             android:name="com.android.launcher3.settings.SettingsFolder"

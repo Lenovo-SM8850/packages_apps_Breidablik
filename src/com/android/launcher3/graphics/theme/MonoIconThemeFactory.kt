@@ -16,7 +16,13 @@
 
 package com.android.launcher3.graphics.theme
 
+import android.graphics.drawable.AdaptiveIconDrawable
+import com.android.launcher3.customization.IconPhotoDrawable
+import com.android.launcher3.icons.BaseIconFactory
+import com.android.launcher3.icons.BitmapInfo
 import com.android.launcher3.icons.IconThemeController
+import com.android.launcher3.icons.SourceHint
+import com.android.launcher3.icons.ThemedBitmap
 import com.android.launcher3.icons.mono.MonoIconThemeController
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_THEMED_ICON_ENABLED
 import com.android.launcher3.logging.StatsLogManager.StatsLogger
@@ -45,9 +51,24 @@ object MonoIconThemeFactory : IconThemeFactory {
     const val MONO_FACTORY_ID = "mono-icons"
 
     // Use a constant to allow equality check in verifyIconState
-    val MONO_THEME_CONTROLLER = MonoIconThemeController(shouldForceThemeIcon = true)
+    val MONO_THEME_CONTROLLER: IconThemeController =
+        PhotoThemeController(MonoIconThemeController(shouldForceThemeIcon = true))
 
     override fun logThemeEvent(themeId: String, logger: StatsLogger) {
         logger.log(LAUNCHER_THEMED_ICON_ENABLED)
+    }
+
+    /** Leaves photos as they are, like the artwork of icon packs. */
+    private class PhotoThemeController(private val base: IconThemeController) :
+        IconThemeController by base {
+
+        override fun createThemedBitmap(
+            icon: AdaptiveIconDrawable,
+            info: BitmapInfo,
+            factory: BaseIconFactory,
+            sourceHint: SourceHint?,
+        ): ThemedBitmap =
+            if (icon is IconPhotoDrawable) ThemedBitmap.NOT_SUPPORTED
+            else base.createThemedBitmap(icon, info, factory, sourceHint)
     }
 }

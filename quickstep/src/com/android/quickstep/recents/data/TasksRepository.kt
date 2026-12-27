@@ -195,7 +195,8 @@ constructor(
             object : TaskIconChangedCallback {
                 override fun onTaskIconChanged() {
                     recentsCoroutineScope.launch(lightweightBackgroundDispatcher) {
-                        updateIcon(task.key.id, getIconFromDataSource(task))
+                        // A copy has no icon yet, otherwise the data source returns the old one.
+                        updateIcon(task.key.id, getIconFromDataSource(Task(task)))
                     }
                 }
             },

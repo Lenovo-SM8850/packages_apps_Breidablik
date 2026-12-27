@@ -19,6 +19,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
+import android.os.UserHandle;
 import android.util.ArrayMap;
 import android.util.Log;
 
@@ -95,6 +96,13 @@ public class LauncherIconProvider extends ThirdPartyIconProvider {
         // so apps that gain an inbuilt monochrome icon must be named here too.
         if (info != null && getThemedIconMap().containsKey(info.packageName)) {
             state = state.withAdditionalValues(THEMED_ICON_MAP_STATE);
+        }
+        if (info != null) {
+            String photos = IconDatabase.getPhotoState(
+                    mContext, info.packageName, UserHandle.getUserHandleForUid(info.uid));
+            if (!photos.isEmpty()) {
+                state = state.withAdditionalValues(photos);
+            }
         }
         return state;
     }

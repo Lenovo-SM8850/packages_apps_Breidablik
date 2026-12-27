@@ -64,6 +64,7 @@ import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger;
+import com.android.launcher3.customization.IconPhotoStore;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.folder.FolderNameInfos;
 import com.android.launcher3.folder.FolderNameProvider;
@@ -441,6 +442,9 @@ public class LoaderTask implements Runnable {
             }
             if (mParams.getLoadNonWorkspaceItems()) {
                 mModelTaskController.getLinkedFolders().schedule();
+                if (Objects.equals(mIDP.dbFile, mDbName)) {
+                    IconPhotoStore.cleanUp(mContext);
+                }
             }
         } catch (CancellationException e) {
             // Loader stopped, ignore

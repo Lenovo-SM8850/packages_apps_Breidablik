@@ -44,7 +44,6 @@ import com.android.launcher3.views.AbstractSlideInView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
     private static final int DEFAULT_CLOSE_DURATION = 200;
@@ -60,6 +59,7 @@ public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
     private final IconPackManager mManager;
     private final BlurBackgroundHelper mBlurBackgroundHelper;
     private ComponentKey mKey;
+    private CharSequence mAppTitle;
     private OnIconChosen mCallback;
 
     private final Handler mDebounceHandler = new Handler(Looper.getMainLooper());
@@ -109,8 +109,9 @@ public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
                 getContext().getDrawable(R.drawable.bg_rounded_corner_bottom_sheet).mutate());
     }
 
-    public void show(ComponentKey key, OnIconChosen callback) {
+    public void show(ComponentKey key, CharSequence appTitle, OnIconChosen callback) {
         mKey = key;
+        mAppTitle = appTitle;
         mCallback = callback;
         mTitle.setText(R.string.app_info_custom_icon_title);
         // Draw the sheet through the navbar. Padding keeps the list above the nav buttons;
@@ -149,9 +150,31 @@ public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
     private void showPackList() {
         mSearchField.setVisibility(View.GONE);
         mSearchField.setText("");
-        Map<String, CharSequence> packs = mManager.getProviderNames();
+        List<SourceRow> rows = new ArrayList<>();
+        rows.add(new SourceRow(getContext().getText(R.string.icon_photo_choose),
+                this::choosePhoto));
+        if (IconDatabase.hasOverride(getContext(), mKey)) {
+            rows.add(new SourceRow(getContext().getText(R.string.icon_pack_default_label),
+                    this::resetIcon));
+        }
+        mManager.getProviderNames().forEach((packPackage, name) ->
+                rows.add(new SourceRow(name, () -> showIconGrid(packPackage))));
         mRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
-        mRecyclerView.setAdapter(new PackListAdapter(packs, this::showIconGrid));
+        mRecyclerView.setAdapter(new SourceListAdapter(rows));
+    }
+
+    private void choosePhoto() {
+        mActivityContext.startActivity(
+                IconPhotoActivity.createIntent(mActivityContext, mKey, mAppTitle));
+        close(true);
+    }
+
+    private void resetIcon() {
+        IconDatabase.resetForComponent(getContext(), mKey);
+        if (mCallback != null) {
+            mCallback.onIconChosen();
+        }
+        close(true);
     }
 
     private void showIconGrid(String packPackage) {
@@ -240,17 +263,14 @@ public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
         return Pair.create(mTitle, getContext().getString(R.string.app_info_custom_icon_title));
     }
 
-    private static class PackListAdapter extends RecyclerView.Adapter<PackListAdapter.VH> {
-        interface OnPackClick {
-            void onClick(String packPackage);
-        }
+    /** Something that the icon can come from, such as an icon pack. */
+    private record SourceRow(CharSequence label, Runnable action) {}
 
-        private final List<Map.Entry<String, CharSequence>> mItems;
-        private final OnPackClick mListener;
+    private static class SourceListAdapter extends RecyclerView.Adapter<SourceListAdapter.VH> {
+        private final List<SourceRow> mItems;
 
-        PackListAdapter(Map<String, CharSequence> packs, OnPackClick listener) {
-            mItems = new ArrayList<>(packs.entrySet());
-            mListener = listener;
+        SourceListAdapter(List<SourceRow> items) {
+            mItems = items;
         }
 
         @Override
@@ -262,9 +282,9 @@ public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
 
         @Override
         public void onBindViewHolder(VH holder, int position) {
-            Map.Entry<String, CharSequence> entry = mItems.get(position);
-            holder.text.setText(entry.getValue());
-            holder.itemView.setOnClickListener(v -> mListener.onClick(entry.getKey()));
+            SourceRow row = mItems.get(position);
+            holder.text.setText(row.label());
+            holder.itemView.setOnClickListener(v -> row.action().run());
         }
 
         @Override

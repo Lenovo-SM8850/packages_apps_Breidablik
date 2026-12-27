@@ -8,4 +8,7 @@
 
    <!-- Wallpaper carousel -->
    <dimen name="homescreen_options_popup_max_width">400dp</dimen>
+
+    <!-- Custom icon -->
+    <dimen name="icon_photo_side_panel_width">360dp</dimen>
 </resources>

@@ -37,9 +37,9 @@ import com.android.launcher3.R;
 import com.android.launcher3.SecondaryDropTarget;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.PrivateProfileManager;
+import com.android.launcher3.customization.IconDatabase;
 import com.android.launcher3.customization.IconPickerBottomSheet;
 import com.android.launcher3.dagger.LauncherComponentProvider;
-import com.android.launcher3.icons.pack.IconPackManager;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
@@ -47,7 +47,6 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.ActivityOptionsWrapper;
 import com.android.launcher3.util.ApiWrapper;
-import com.android.launcher3.util.AppReloader;
 import com.android.launcher3.util.ComponentKey;
 import com.android.launcher3.util.InstantAppResolver;
 import com.android.launcher3.util.PackageManagerHelper;
@@ -665,9 +664,6 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                         || itemInfo.getComponentKey() == null) {
                     return null;
                 }
-                if (IconPackManager.get(activity.asContext()).getProviderNames().isEmpty()) {
-                    return null;
-                }
                 return new CustomIcon<>(activity, itemInfo, originalView);
             };
 
@@ -686,7 +682,8 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
             }
             IconPickerBottomSheet picker = (IconPickerBottomSheet) mTarget.getLayoutInflater()
                     .inflate(R.layout.icon_picker_bottom_sheet, mTarget.getDragLayer(), false);
-            picker.show(key, () -> AppReloader.get(mTarget.asContext()).reload(key));
+            picker.show(key, mItemInfo.title,
+                    () -> IconDatabase.notifyIconChosen(mTarget.asContext(), key));
         }
     }
 }

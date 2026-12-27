@@ -7,6 +7,9 @@ package com.android.launcher3.model
 import android.content.ComponentName
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Bitmap
+import android.graphics.Color.BLUE
+import android.graphics.Color.RED
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.android.launcher3.InvariantDeviceProfile
@@ -17,6 +20,8 @@ import com.android.launcher3.allapps.folders.DrawerFolder
 import com.android.launcher3.allapps.folders.FolderApp
 import com.android.launcher3.allapps.folders.FolderJson
 import com.android.launcher3.allapps.folders.UserType
+import com.android.launcher3.customization.IconDatabase
+import com.android.launcher3.customization.IconPhotoStore
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.SandboxApplication
@@ -24,6 +29,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -57,6 +63,7 @@ class LayoutBackupTest {
     @Before
     fun setUp() {
         directory().deleteRecursively()
+        clearIcons()
         prefs = LauncherPrefs.get(context)
         prefs.backedUpPrefs.edit().clear().commit()
         prefs.putSync(
@@ -70,10 +77,41 @@ class LayoutBackupTest {
     @After
     fun tearDown() {
         directory().deleteRecursively()
+        clearIcons()
         prefs.backedUpPrefs.edit().clear().commit()
     }
 
     private fun directory() = File(context.filesDir, LayoutBackupManager.DIRECTORY)
+
+    private fun photoDirectory() = File(context.filesDir, "icon_photos")
+
+    private fun iconPrefs() = context.getSharedPreferences(IconDatabase.PREF_FILE_NAME, 0)!!
+
+    private fun clearIcons() {
+        photoDirectory().deleteRecursively()
+        iconPrefs().edit().clear().commit()
+        IconDatabase.onValuesChanged()
+    }
+
+    /** Stores a photo as the icon of [app] and returns its name. */
+    private fun setPhoto(app: String, color: Int): String {
+        val out = ByteArrayOutputStream()
+        val photo = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        photo.eraseColor(color)
+        photo.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 75, out)
+        val name = photoName(out.toByteArray())
+        val file = File(context.cacheDir, name)
+        file.writeBytes(out.toByteArray())
+        IconPhotoStore.add(context, file)
+        file.delete()
+        iconPrefs().edit().putString("$app/$app.Main#0", "#photo::$name").commit()
+        return name
+    }
+
+    private fun photoName(content: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(content).joinToString("", postfix = ".webp") {
+            "%02x".format(it)
+        }
 
     /** The model and the stores as the next start has them. */
     private fun newProcess() {
@@ -289,13 +327,90 @@ class LayoutBackupTest {
     }
 
     @Test
+    fun photosAreRestored() {
+        insert(11, "a")
+        val name = setPhoto("a", RED)
+        val icons = iconPrefs().all
+        val content = File(photoDirectory(), name).readBytes()
+        val backup = manager.create("")
+
+        clearIcons()
+        setPhoto("b", BLUE)
+        manager.restore(backup.id)
+        newProcess()
+        assertThat(titles()).containsExactly("a")
+        assertThat(iconPrefs().all).isEqualTo(icons)
+        assertThat(File(photoDirectory(), name).readBytes()).isEqualTo(content)
+    }
+
+    @Test
+    fun exportHasNoPhotosOfHiddenApps() {
+        insert(11, "a")
+        val name = setPhoto("a", RED)
+        val hiddenName = setPhoto("secret", BLUE)
+        val backup = manager.create("")
+        hidden = setOf("secret")
+        val out = ByteArrayOutputStream()
+        manager.export(backup.id, out)
+
+        val imported = importBytes(out.toByteArray())
+        rewrite(imported) {
+            assertThat(it.keys).contains(name)
+            assertThat(it.keys).doesNotContain(hiddenName)
+        }
+    }
+
+    @Test
+    fun noBackupWithoutItsPhotos() {
+        insert(11, "a")
+        val photo = File(photoDirectory(), setPhoto("a", RED))
+        val backup = manager.create("")
+        val content = photo.readBytes()
+
+        photo.writeBytes(content.copyOf(content.size - 1))
+        assertFails(BackupError.FAILED) { manager.create("") }
+        photo.delete()
+        assertFails(BackupError.FAILED) { manager.create("") }
+        // The safety copy would not be complete either.
+        assertFails(BackupError.FAILED) { manager.restore(backup.id) }
+        assertThat(restarts).isEqualTo(0)
+        assertThat(manager.list()).hasSize(1)
+    }
+
+    @Test
+    fun damagedPhotosAreRefused() {
+        insert(11, "a")
+        val name = setPhoto("a", RED)
+        val backup = manager.create("")
+
+        assertFails(BackupError.DAMAGED) {
+            importBytes(rewrite(backup) { it[name] = it.getValue(name) + 0.toByte() })
+        }
+        // A file whose hash is right, but that is only the start of an image.
+        val part = File(photoDirectory(), name).readBytes().let { it.copyOf(it.size / 2) }
+        val file = File(context.cacheDir, photoName(part))
+        file.writeBytes(part)
+        assertThat(IconPhotoStore.isValidFile(file)).isFalse()
+        file.delete()
+        assertFails(BackupError.DAMAGED) {
+            importBytes(
+                rewrite(backup) { entries ->
+                    entries.remove(name)
+                    entries.editManifest { it.getJSONObject("entries").remove(name) }
+                }
+            )
+        }
+        assertThat(manager.list()).hasSize(1)
+    }
+
+    @Test
     fun newerVersionIsRefused() {
         insert(11, "a")
         val backup = manager.create("")
         assertFails(BackupError.NEWER_VERSION) {
             importBytes(
                 rewrite(backup) { entries ->
-                    entries.editManifest { it.put("format", 2) }
+                    entries.editManifest { it.put("format", 3) }
                     entries["new.json"] = ByteArray(1)
                 }
             )

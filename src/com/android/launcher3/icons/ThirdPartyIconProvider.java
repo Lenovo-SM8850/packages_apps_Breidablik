@@ -13,6 +13,7 @@ import android.graphics.drawable.Drawable;
 import android.os.UserHandle;
 
 import com.android.launcher3.customization.IconDatabase;
+import com.android.launcher3.customization.IconPhotoStore;
 import com.android.launcher3.icons.mono.ColorList;
 import com.android.launcher3.icons.mono.ThemedIconDelegate;
 import com.android.launcher3.icons.pack.IconPackDrawable;
@@ -31,6 +32,10 @@ public class ThirdPartyIconProvider extends IconProvider {
     @Override
     public Drawable getIcon(PackageItemInfo info, ApplicationInfo appInfo, int iconDpi) {
         UserHandle user = UserHandle.getUserHandleForUid(appInfo.uid);
+        Drawable photo = IconPhotoStore.loadIcon(mContext, info, user, iconDpi);
+        if (photo != null) {
+            return photo;
+        }
         ComponentName component = getIconPackComponent(info, user);
         if (component != null) {
             ComponentKey key = new ComponentKey(component, user);

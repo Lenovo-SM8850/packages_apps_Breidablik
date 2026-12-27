@@ -46,6 +46,11 @@
     <dimen name="icon_picker_cell_size">56dp</dimen>
     <dimen name="icon_picker_cell_padding">8dp</dimen>
     <dimen name="icon_picker_search_min_height">52dp</dimen>
+    <dimen name="icon_photo_shape_margin">24dp</dimen>
+    <dimen name="icon_photo_shape_outline">2dp</dimen>
+    <dimen name="icon_photo_preview_width">160dp</dimen>
+    <dimen name="icon_photo_preview_radius">28dp</dimen>
+    <dimen name="icon_photo_side_panel_width">280dp</dimen>
 
     <!-- App drawer styles -->
     <dimen name="all_apps_page_indicator_bottom_margin">32dp</dimen>

@@ -31,6 +31,7 @@ import com.android.launcher3.allapps.folders.FolderApp
 import com.android.launcher3.allapps.folders.FolderJson
 import com.android.launcher3.allapps.folders.UserType
 import com.android.launcher3.customization.IconDatabase
+import com.android.launcher3.customization.IconPhotoStore
 import com.android.launcher3.deviceprofile.GridSizeRange
 import com.android.launcher3.deviceprofile.parser.GridOption
 import com.android.launcher3.logging.FileLog
@@ -150,7 +151,7 @@ constructor(
         requireRoom()
         inWorkDir { dir ->
             val manifest = LayoutBackupFile.read(input, dir)
-            readSettings(dir)
+            removeOtherPhotos(dir, readSettings(dir).icons)
             // The rotation must not delete it.
             val name = cleanName(manifest.name.ifBlank { defaultName })
             store(dir, manifest.copy(name = name, kind = BackupKind.MANUAL))
@@ -187,12 +188,9 @@ constructor(
             editGestureApps(launcher) { app ->
                 app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
             }
-            Settings(
-                    launcher,
-                    settings.taskbar,
-                    visible(settings.names, NAME_SEPARATOR),
-                    visible(settings.icons, ICON_SEPARATOR),
-                )
+            val icons = visible(settings.icons, ICON_SEPARATOR)
+            removeOtherPhotos(dir, icons)
+            Settings(launcher, settings.taskbar, visible(settings.names, NAME_SEPARATOR), icons)
                 .write(dir)
             LayoutBackupFile.write(dir, manifest.copy(leftOut = manifest.leftOut + count), out)
             count
@@ -291,12 +289,15 @@ constructor(
                 }
             return kept + mapped
         }
+        val icons = merged(IconDatabase.PREF_FILE_NAME, settings.icons, ICON_SEPARATOR)
+        removeOtherPhotos(dir, icons)
+        LayoutBackupFile.photos(dir).forEach { IconPhotoStore.add(context, it) }
         val appData =
             Settings(
                     emptyMap(),
                     settings.taskbar,
                     merged(CustomAppNameStore.CUSTOM_NAMES_PREFS, settings.names, NAME_SEPARATOR),
-                    merged(IconDatabase.PREF_FILE_NAME, settings.icons, ICON_SEPARATOR),
+                    icons,
                 )
                 .toJson()
         val files = storeFiles(dir).associateBy { storeName(it, manifest) }
@@ -376,7 +377,13 @@ constructor(
         val ids = saved.map { it.id }
         fun known(entries: Map<String, String>, separator: Char) =
             entries.filterKeys { userId(it, separator) in ids }
-        val icons = known(strings(IconDatabase.PREF_FILE_NAME), ICON_SEPARATOR)
+        val icons =
+            // Photos are only deleted with this lock, so all of these are still there.
+            synchronized(IconPhotoStore) {
+                known(strings(IconDatabase.PREF_FILE_NAME), ICON_SEPARATOR).also {
+                    copyPhotos(dir, it)
+                }
+            }
         val launcher =
             values
                 .filter { isSetting(it.key) }
@@ -545,7 +552,22 @@ constructor(
             val now = present[key] ?: continue
             if (!TypedValues.isSameType(now, value)) throw damaged("Wrong type of $key")
         }
+        if (IconDatabase.getPhotos(settings.icons).values.any { !File(dir, it).isFile }) {
+            throw damaged("Missing photo")
+        }
         return settings
+    }
+
+    /** Copies the photos of [icons] to [dir]. There is no backup if one is missing. */
+    private fun copyPhotos(dir: File, icons: Map<String, String>) =
+        IconDatabase.getPhotos(icons).values.toSet().forEach {
+            IconPhotoStore.copyTo(context, it, dir)
+        }
+
+    /** Deletes the photos in [dir] that are not of [icons]. */
+    private fun removeOtherPhotos(dir: File, icons: Map<String, String>) {
+        val names = IconDatabase.getPhotos(icons).values.toSet()
+        LayoutBackupFile.photos(dir).filter { it.name !in names }.forEach { it.delete() }
     }
 
     private fun pages(): JSONObject =
@@ -805,6 +827,7 @@ constructor(
                 // because a repetition skips both once the icons are written.
                 context.deleteDatabase(LauncherFiles.APP_ICONS_DB)
                 writeStrings(context, IconDatabase.PREF_FILE_NAME, data.icons)
+                IconDatabase.onValuesChanged()
             }
         }
 

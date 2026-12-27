@@ -19,6 +19,7 @@ package com.android.launcher3.model.tasks
 import android.os.UserHandle
 import android.util.Log
 import com.android.launcher3.LauncherModel.ModelUpdateTask
+import com.android.launcher3.customization.IconPhotoStore
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.ItemInstallQueue
 import com.android.launcher3.model.ModelTaskController
@@ -62,6 +63,7 @@ object PackageTaskFactory {
             )
             // Remove any queued items from the install queue
             ItemInstallQueue.INSTANCE[taskController.context].removeFromInstallQueue(packages, user)
+            IconPhotoStore.onAppsRemoved(taskController.context, packages, user)
         }
 
     /** Task to handle apps being temporarily unavailable */

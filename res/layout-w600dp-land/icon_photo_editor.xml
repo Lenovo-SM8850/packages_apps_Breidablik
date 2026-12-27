@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/icon_photo_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+        <com.android.launcher3.customization.IconPhotoView
+            android:id="@+id/icon_photo_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ProgressBar
+            android:id="@+id/icon_photo_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="@dimen/icon_photo_side_panel_width"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="64dp"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                style="@style/PrimaryHeadline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="@string/app_info_custom_icon_title"
+                android:textAlignment="viewStart"
+                android:textColor="@color/materialColorOnSurface"
+                android:textSize="22sp" />
+
+            <Button
+                android:id="@+id/icon_photo_reset"
+                style="@android:style/Widget.DeviceDefault.Button.Borderless"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="64dp"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/rename_app_reset"
+                android:textAllCaps="false"
+                android:textColor="@color/materialColorPrimary"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Shows the result, which the photo already tells. -->
+                <LinearLayout
+                    android:id="@+id/icon_photo_preview"
+                    android:layout_width="@dimen/icon_photo_preview_width"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center_horizontal"
+                    android:importantForAccessibility="noHideDescendants"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <ImageView
+                        android:id="@+id/icon_photo_preview_icon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/icon_photo_preview_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:ellipsize="end"
+                        android:singleLine="true" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:clipChildren="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp">
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/icon_photo_zoom"
+                        style="@style/SettingslibSliderStyle.Expressive"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:contentDescription="@string/icon_photo_zoom"
+                        android:saveEnabled="false"
+                        android:theme="@style/Theme.MaterialComponents.DayNight"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        app:labelBehavior="gone"
+                        app:thumbElevation="@dimen/settingslib_expressive_slider_thumb_elevation"
+                        app:thumbHeight="@dimen/settingslib_expressive_slider_thumb_height"
+                        app:thumbStrokeWidth="@dimen/settingslib_expressive_slider_thumb_stroke_width"
+                        app:thumbTrackGapSize="@dimen/settingslib_expressive_slider_thumb_track_gap_size"
+                        app:thumbWidth="@dimen/settingslib_expressive_slider_thumb_width"
+                        app:tickVisible="false"
+                        app:trackHeight="@dimen/settingslib_expressive_slider_track_height"
+                        app:trackInsideCornerSize="@dimen/settingslib_expressive_slider_track_inside_corner_size"
+                        app:trackStopIndicatorSize="@dimen/settingslib_expressive_slider_track_stop_indicator_size" />
+
+                    <ImageButton
+                        android:id="@+id/icon_photo_rotate"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/icon_photo_rotate"
+                        android:src="@drawable/ic_icon_photo_rotate"
+                        android:tooltipText="@string/icon_photo_rotate" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
+
+            <Button
+                android:id="@+id/icon_photo_cancel"
+                style="@android:style/Widget.DeviceDefault.Button.Borderless"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="64dp"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@android:string/cancel"
+                android:textAllCaps="false"
+                android:textColor="@color/materialColorPrimary"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/icon_photo_apply"
+                style="@android:style/Widget.DeviceDefault.Button.Borderless"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_folder_apps_save"
+                android:minWidth="64dp"
+                android:minHeight="48dp"
+                android:paddingHorizontal="24dp"
+                android:text="@string/icon_photo_apply"
+                android:textAllCaps="false"
+                android:textColor="@color/folder_apps_save_text"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

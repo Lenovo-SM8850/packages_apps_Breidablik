@@ -16,6 +16,7 @@
 package com.android.quickstep
 
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -29,6 +30,7 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.concurrent.annotations.Ui
+import com.android.launcher3.customization.IconDatabase
 import com.android.launcher3.customization.IconDatabase.KEY_ICON_PACK
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.display.DisplayController
@@ -40,6 +42,7 @@ import com.android.launcher3.icons.IconCache
 import com.android.launcher3.icons.cache.AppInfoCachingLogic
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.CancellableTask
+import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.SimpleThreadFactory
@@ -223,12 +226,14 @@ constructor(
         bitmapInfoCache.remove(taskKey)
     }
 
-    fun invalidateCacheEntries(pkg: String, handle: UserHandle) {
+    /** Calls [onDone] on a background thread when the old icons are gone. */
+    fun invalidateCacheEntries(pkg: String, handle: UserHandle, onDone: Runnable) {
         singleThreadedBgExecutor.execute {
             val keyCheck = { key: TaskKey ->
                 pkg == key.packageName && handle.identifier == key.userId
             }
             bitmapInfoCache.removeAll(keyCheck)
+            onDone.run()
         }
     }
 
@@ -262,6 +267,12 @@ constructor(
         desc.inMemoryIcon
             ?: ActivityManager.TaskDescription.loadTaskDescriptionIcon(desc.iconFilename, userId)
 
+    /** The component for which the user chose a photo. In the app list it can be an alias. */
+    private fun getPhotoComponent(key: TaskKey, user: UserHandle): ComponentName? =
+        listOfNotNull(key.sourceComponent, key.component).firstOrNull {
+            IconDatabase.getPhoto(context, ComponentKey(it, user)) != null
+        }
+
     @WorkerThread
     private fun getBitmapInfo(task: Task): BitmapInfo {
         val ic = launcherIconCache.getIfReady() ?: return BitmapInfo.LOW_RES_INFO
@@ -270,8 +281,9 @@ constructor(
 
         val user = UserHandle.of(key.userId)
 
-        // Load icon
-        val icon = getIcon(desc, key.userId)
+        // Load icon. A photo that the user chose replaces the one of the task too.
+        val photoComponent = getPhotoComponent(key, user)
+        val icon = if (photoComponent == null) getIcon(desc, key.userId) else null
         val userInfo = UserCache.INSTANCE.get(context).getUserInfo(user)
 
         if (icon != null) {
@@ -287,7 +299,8 @@ constructor(
         }
 
         val activityInfo =
-            PackageManagerWrapper.getInstance().getActivityInfo(key.component, key.userId)
+            PackageManagerWrapper.getInstance()
+                .getActivityInfo(photoComponent ?: key.component, key.userId)
                 ?: return ic.getDefaultIcon(user)
         val appInfo = activityInfo.applicationInfo
         val request = ic.getIconLoadRequest(appInfo, appInfoCachingLogic)

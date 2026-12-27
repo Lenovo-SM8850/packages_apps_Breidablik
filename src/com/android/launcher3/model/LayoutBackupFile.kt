@@ -18,6 +18,7 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.allapps.folders.DrawerFolder
 import com.android.launcher3.allapps.folders.UserType
+import com.android.launcher3.customization.IconPhotoStore
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.RestoreDbTask
@@ -117,9 +118,9 @@ data class LayoutManifest(
     val isFixedLandscape: Boolean
         get() = grid[LauncherPrefs.FIXED_LANDSCAPE_MODE.sharedPrefKey] == true
 
-    internal fun toJson(widgets: JSONArray, entries: JSONObject): JSONObject =
+    internal fun toJson(format: Int, widgets: JSONArray, entries: JSONObject): JSONObject =
         JSONObject()
-            .put("format", LayoutBackupFile.FORMAT)
+            .put("format", format)
             .put("schema", schema)
             .put("name", name)
             .put("time", time)
@@ -172,7 +173,7 @@ data class LayoutManifest(
                 ) {
                     throw BackupException(BackupError.NEWER_VERSION, "Made by a newer version")
                 }
-                require(json.getInt("format") == LayoutBackupFile.FORMAT)
+                require(json.getInt("format") >= LayoutBackupFile.FORMAT_WITHOUT_PHOTOS)
                 val grid = TypedValues.fromJson(json.getJSONObject("grid"))
                 for ((key, value) in grid) {
                     // These are read at every start, where a wrong type would crash.
@@ -255,25 +256,46 @@ internal object TypedValues {
         if (a is Set<*>) b is Set<*> else a.javaClass == b.javaClass
 }
 
-/** The backup file: a zip with a manifest, one or two stores and the settings. */
+/** The backup file: a zip with a manifest, one or two stores, the settings and icon photos. */
 internal object LayoutBackupFile {
-    const val FORMAT = 1
+    const val FORMAT = 2
+    /** Still written if there are no photos, so that older versions can read it. */
+    const val FORMAT_WITHOUT_PHOTOS = 1
     const val EXTENSION = ".homebackup"
     const val GRID_STORE = "layout.db"
     const val FREE_STORE = "layout_free.db"
     const val SETTINGS = "settings.json"
     private const val MANIFEST = "manifest.json"
     private const val MAX_ENTRY_BYTES = 20L * 1024 * 1024
+    /** For all photos together, which is more than 200 usual ones. */
+    private const val MAX_PHOTO_BYTES = 64L * 1024 * 1024
+    private const val MAX_PHOTOS = 500
     private val DATA = listOf(GRID_STORE, FREE_STORE, SETTINGS)
+
+    /** The photos of [IconPhotoStore] in [dir]. */
+    fun photos(dir: File): List<File> =
+        dir.listFiles().orEmpty().filter { IconPhotoStore.isValidName(it.name) }.sorted()
 
     /** Writes the entries that are in [dir]. Does not close [out]. */
     fun write(dir: File, manifest: LayoutManifest, out: OutputStream) {
-        val files = DATA.map { File(dir, it) }.filter { it.exists() }
+        val data = DATA.map { File(dir, it) }.filter { it.exists() }
+        val photos = photos(dir)
+        // Otherwise it could not be read again.
+        if (
+            photos.size > MAX_PHOTOS ||
+                photos.any { it.length() > IconPhotoStore.MAX_FILE_BYTES } ||
+                photos.sumOf { it.length() } > MAX_PHOTO_BYTES
+        ) {
+            throw IOException("The photos are too large")
+        }
+        val files = data + photos
         val entries = JSONObject()
         val widgets = JSONArray()
         for (file in files) {
             if (file.length() > MAX_ENTRY_BYTES) throw IOException("${file.name} is too large")
-            if (file.name != SETTINGS) StoreFile.widgets(file).forEach { widgets.put(it) }
+            if (file in data && file.name != SETTINGS) {
+                StoreFile.widgets(file).forEach { widgets.put(it) }
+            }
             entries.put(
                 file.name,
                 JSONObject().put("size", file.length()).put("sha256", hash(file)),
@@ -281,7 +303,8 @@ internal object LayoutBackupFile {
         }
         val zip = ZipOutputStream(out)
         zip.putNextEntry(ZipEntry(MANIFEST))
-        zip.write(manifest.toJson(widgets, entries).toString().toByteArray())
+        val format = if (photos.isEmpty()) FORMAT_WITHOUT_PHOTOS else FORMAT
+        zip.write(manifest.toJson(format, widgets, entries).toString().toByteArray())
         zip.closeEntry()
         for (file in files) {
             zip.putNextEntry(ZipEntry(file.name))
@@ -298,6 +321,8 @@ internal object LayoutBackupFile {
         var json: JSONObject? = null
         var manifest: LayoutManifest? = null
         val found = mutableSetOf<String>()
+        var photoCount = 0
+        var photoBytes = 0L
         try {
             val zip = ZipInputStream(input)
             while (true) {
@@ -308,9 +333,20 @@ internal object LayoutBackupFile {
                     manifest = LayoutManifest.fromJson(json)
                     continue
                 }
-                val known = DATA.find { it == name }
-                if (known == null || !found.add(known)) throw damaged("Unexpected entry")
-                File(dir, known).outputStream().use { copy(zip, it) }
+                // Neither kind of name can lead out of the directory.
+                val isPhoto = IconPhotoStore.isValidName(name)
+                if ((!isPhoto && name !in DATA) || !found.add(name)) {
+                    throw damaged("Unexpected entry")
+                }
+                if (isPhoto && ++photoCount > MAX_PHOTOS) throw damaged("Too many photos")
+                val file = File(dir, name)
+                val limit = if (isPhoto) IconPhotoStore.MAX_FILE_BYTES else MAX_ENTRY_BYTES
+                file.outputStream().use { copy(zip, it, limit) }
+                if (isPhoto) {
+                    photoBytes += file.length()
+                    if (photoBytes > MAX_PHOTO_BYTES) throw damaged("The photos are too large")
+                    if (!IconPhotoStore.isValidFile(file)) throw damaged("Unusable photo")
+                }
             }
         } catch (e: ZipException) {
             throw damaged("Not a complete zip file", e)
@@ -338,7 +374,7 @@ internal object LayoutBackupFile {
                 ) {
                     throw damaged("$name was changed")
                 }
-                if (name != SETTINGS) StoreFile.validate(file)
+                if (name == GRID_STORE || name == FREE_STORE) StoreFile.validate(file)
             }
         } catch (e: JSONException) {
             throw damaged("Unreadable list of entries", e)
@@ -393,14 +429,14 @@ internal object LayoutBackupFile {
             throw damaged("Unreadable JSON", e)
         }
 
-    private fun copy(input: InputStream, out: OutputStream) {
+    private fun copy(input: InputStream, out: OutputStream, limit: Long = MAX_ENTRY_BYTES) {
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var total = 0L
         while (true) {
             val count = input.read(buffer)
             if (count < 0) return
             total += count
-            if (total > MAX_ENTRY_BYTES) throw damaged("Entry is too large")
+            if (total > limit) throw damaged("Entry is too large")
             out.write(buffer, 0, count)
         }
     }
