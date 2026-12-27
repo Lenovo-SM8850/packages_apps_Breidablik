@@ -192,9 +192,11 @@
     <string name="recents_layout_overlap">Overlap</string>
 
     <!-- Recents icons -->
+    <string name="recents_buttons_title">Buttons</string>
+    <string name="recents_buttons_page_title">Recents buttons</string>
     <string name="recents_chips_title">Use compact action design</string>
     <string name="recents_chips_summary">May be required for large numbers of actions to display</string>
-    <!-- Shown instead of turning on one more action button in recents -->
+    <!-- Shown above the action buttons of recents -->
     <plurals name="recents_max_actions">
         <item quantity="one">You can turn on only <xliff:g id="count" example="1">%1$d</xliff:g> action</item>
         <item quantity="other">You can turn on up to <xliff:g id="count" example="4">%1$d</xliff:g> actions</item>
@@ -205,20 +207,14 @@
         <item quantity="other">Without the compact design, only <xliff:g id="count" example="2">%1$d</xliff:g> actions fit. Turn off some first.</item>
     </plurals>
     <string name="recents_screenshot_title">Screenshot</string>
-    <string name="recents_screenshot_summary">Show the Screenshot button in recents</string>
     <string name="recents_clear_all_title">Clear all</string>
-    <string name="recents_clear_all_summary">Show the Clear all button in recents</string>
     <string name="recents_lens_title">Lens</string>
-    <string name="recents_lens_summary">Show the Google Lens button in recents</string>
     <string name="recents_select_title">Select</string>
-    <string name="recents_select_summary">Show the Select button in recents</string>
     <string name="recents_select_pick">Tap an app to select from</string>
     <string name="recents_select_blocked">Can\'t select from this app</string>
     <string name="recents_select_empty">No text or images to select</string>
     <string name="recents_select_image_description">Image</string>
-    <string name="recents_add_desk_summary">Show the Add new desk button in recents</string>
     <string name="recents_split_screen_title">Split screen</string>
-    <string name="recents_split_screen_summary">Show the Split screen button in recents</string>
 
     <!-- Memory info -->
     <string name="meminfo_text">%1$s available | %2$s</string>

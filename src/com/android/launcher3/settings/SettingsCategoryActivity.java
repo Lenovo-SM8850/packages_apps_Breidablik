@@ -233,7 +233,7 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
         }
 
         /** Hides the entries without an effect, as another one is off. */
-        protected final void updateVisibility() {
+        protected void updateVisibility() {
             if (getContext() != null && getPreferenceScreen() != null) {
                 updateVisibility(getPreferenceScreen());
             }

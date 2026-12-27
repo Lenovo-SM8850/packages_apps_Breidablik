@@ -16,20 +16,14 @@
 
 package com.android.launcher3.settings;
 
-import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
-import android.widget.Toast;
 
-import androidx.annotation.PluralsRes;
 import androidx.preference.Preference;
 
-import com.android.launcher3.ConstantItem;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
-import com.android.launcher3.util.window.WindowManagerProxy;
-
-import java.util.List;
 
 /**
  * Settings activity for recents preferences.
@@ -44,63 +38,27 @@ public class SettingsRecents extends SettingsCategoryActivity {
     public static class RecentsSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
 
+        private static final String KEY_BUTTONS = "recents_buttons";
+
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_recents_preferences;
         }
 
-        // The buttons below the tasks, which only have limited room.
-        private static final List<ConstantItem<Boolean>> ACTIONS = List.of(
-                LauncherPrefs.RECENTS_SCREENSHOT,
-                LauncherPrefs.RECENTS_CLEAR_ALL,
-                LauncherPrefs.RECENTS_SPLIT_SCREEN,
-                LauncherPrefs.RECENTS_ADD_DESK,
-                LauncherPrefs.RECENTS_LENS,
-                LauncherPrefs.RECENTS_SELECT);
-
         @Override
         protected boolean initPreference(Preference preference) {
-            String key = preference.getKey();
-            if (LauncherPrefs.RECENTS_CHIPS.getSharedPrefKey().equals(key)) {
-                preference.setOnPreferenceChangeListener((p, value) -> (Boolean) value
-                        || checkRoom(countActions(), false, R.plurals.recents_chips_needed));
-            } else if (ACTIONS.stream().anyMatch(item -> item.getSharedPrefKey().equals(key))) {
-                preference.setOnPreferenceChangeListener((p, value) -> !(Boolean) value
-                        || checkRoom(countActions() + 1,
-                                LauncherPrefs.RECENTS_CHIPS.get(getContext()),
-                                R.plurals.recents_max_actions));
-            }
-            if (LauncherPrefs.RECENTS_ADD_DESK.getSharedPrefKey().equals(key)) {
-                preference.setTitle(
-                        WindowManagerProxy.INSTANCE.get(getContext()).getAddDeskLabel());
-                return true;
+            if (KEY_BUTTONS.equals(preference.getKey())) {
+                preference.setIntent(new Intent(getContext(), SettingsRecentsButtons.class));
             }
             return super.initPreference(preference);
-        }
-
-        private int countActions() {
-            Context context = getContext();
-            return (int) ACTIONS.stream().filter(item -> item.get(context)
-                    && SettingsEntries.isAvailable(context, item.getSharedPrefKey())).count();
-        }
-
-        /** Tells the user the limit and returns false if there is no room for the actions. */
-        private boolean checkRoom(int count, boolean useChips, @PluralsRes int message) {
-            Context context = getContext();
-            int max = WindowManagerProxy.INSTANCE.get(context)
-                    .getMaxOverviewActions(context, useChips);
-            if (count <= max) {
-                return true;
-            }
-            Toast.makeText(context, getResources().getQuantityString(message, max, max),
-                    Toast.LENGTH_SHORT).show();
-            return false;
         }
 
         @Override
         public void onStart() {
             super.onStart();
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
+            findPreference(KEY_BUTTONS).setSummary(
+                    SettingsRecentsButtons.getSummary(getContext()));
         }
 
         @Override
@@ -112,8 +70,7 @@ public class SettingsRecents extends SettingsCategoryActivity {
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
             if (LauncherPrefs.RECENTS_MEMINFO.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.RECENTS_OPACITY.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.RECENTS_CHIPS.getSharedPrefKey().equals(key)) {
+                    || LauncherPrefs.RECENTS_OPACITY.getSharedPrefKey().equals(key)) {
                 LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();
             }
         }

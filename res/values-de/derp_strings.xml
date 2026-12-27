@@ -189,13 +189,9 @@
     <string name="recents_chips_title">Kompaktes Aktionsdesign verwenden</string>
     <string name="recents_chips_summary">Kann bei vielen Aktionen erforderlich sein, damit alle angezeigt werden</string>
     <string name="recents_screenshot_title">Screenshot</string>
-    <string name="recents_screenshot_summary">Screenshot-Schaltfläche im App-Verlauf anzeigen</string>
     <string name="recents_clear_all_title">Alle Apps schließen</string>
-    <string name="recents_clear_all_summary">Schaltfläche zum Schließen aller Apps im App-Verlauf anzeigen</string>
     <string name="recents_lens_title">Lens</string>
-    <string name="recents_lens_summary">Google-Lens-Schaltfläche im App-Verlauf anzeigen</string>
     <string name="recents_split_screen_title">Geteilter Bildschirm</string>
-    <string name="recents_split_screen_summary">Schaltfläche für den geteilten Bildschirm im App-Verlauf anzeigen</string>
 
     <!-- A widget category label for grouping widgets related to battery. [CHAR_LIMIT=30] -->
     <string name="widget_category_battery">Akku</string>

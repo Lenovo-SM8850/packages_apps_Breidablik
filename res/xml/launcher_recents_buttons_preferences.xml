@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:launcher="http://schemas.android.com/apk/res-auto"
+    android:key="page_recents_buttons"
+    android:title="@string/recents_buttons_page_title">
+
+    <!-- How many buttons can be on, set in code. -->
+    <com.android.settingslib.widget.TopIntroPreference
+        android:key="recents_buttons_limit" />
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_screenshot"
+            android:title="@string/recents_screenshot_title"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_split_screen"
+            android:title="@string/recents_split_screen_title"
+            android:defaultValue="false"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_lens"
+            android:title="@string/recents_lens_title"
+            android:defaultValue="false"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_select"
+            android:title="@string/recents_select_title"
+            android:defaultValue="false"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_clear_all"
+            android:title="@string/recents_clear_all_title"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+        <!-- The title is set in code, as it is the label of the button -->
+        <SwitchPreferenceCompat
+            android:key="pref_recents_add_desk"
+            android:defaultValue="false"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
+        <SwitchPreferenceCompat
+            android:key="pref_recents_chips"
+            android:title="@string/recents_chips_title"
+            android:summary="@string/recents_chips_summary"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+</PreferenceScreen>
