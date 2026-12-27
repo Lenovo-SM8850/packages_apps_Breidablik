@@ -1865,6 +1865,11 @@ public class Launcher extends StatefulActivity<LauncherState>
             mStateManager.cancelAnimation();
             mHomeEditController.clear();
         }
+        // Let the sheet move the navigation buttons back while the taskbar still listens.
+        AbstractFloatingView.closeOpenViews(this, false /* animate */,
+                AbstractFloatingView.TYPE_ICON_PICKER_BOTTOM_SHEET);
+        // A sheet that is already closing is not closed again.
+        onWidgetsTransition(0f);
         super.onDestroy();
         ACTIVITY_TRACKER.onContextDestroyed(this);
 

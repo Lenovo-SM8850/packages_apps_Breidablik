@@ -44,7 +44,7 @@ import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.PluralMessageFormat
 import com.android.launcher3.util.ScreenOnTracker
-import com.android.launcher3.views.AbstractSlideInView
+import com.android.launcher3.views.LauncherBottomSheet
 import com.android.launcher3.views.Snackbar
 import kotlin.math.max
 
@@ -52,7 +52,7 @@ import kotlin.math.max
 class FolderAppsSheet
 @JvmOverloads
 constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
-    AbstractSlideInView<Launcher>(context, attrs, defStyleAttr) {
+    LauncherBottomSheet<Launcher>(context, attrs, defStyleAttr) {
 
     private lateinit var state: FolderAppsState
     private lateinit var folderApps: FolderApps
@@ -257,19 +257,15 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         val width = MeasureSpec.getSize(widthMeasureSpec) - insets.left - insets.right
         val side = max(0, (width - maxWidth) / 2)
         setPadding(insets.left + side, insets.top, insets.right + side, 0)
-        // The background of the sheet goes on behind the navigation bar and the keyboard. The
-        // insets of the device profile leave out the taskbar, those of the window have it.
-        val navigation = windowInset(WindowInsets.Type.navigationBars())
-        val keyboard = windowInset(WindowInsets.Type.ime())
-        mContent.setPadding(0, 0, 0, maxOf(insets.bottom, navigation, keyboard))
+        // The background of the sheet goes on behind the navigation bar and the keyboard.
+        val keyboard = rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+        mContent.setPadding(0, 0, 0, max(navigationInset, keyboard))
 
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val footerChanged = stackFooter(buttons.measuredWidth > mContent.measuredWidth * 0.6f)
         if (footerChanged) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (placeHeader(keyboard > 0)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
-
-    private fun windowInset(type: Int): Int = rootWindowInsets?.getInsets(type)?.bottom ?: 0
 
     /** Puts the buttons below the number of apps, for large fonts and long translations. */
     private fun stackFooter(stacked: Boolean): Boolean {

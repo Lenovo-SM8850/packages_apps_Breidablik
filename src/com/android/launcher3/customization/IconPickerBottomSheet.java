@@ -24,6 +24,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -39,13 +40,13 @@ import com.android.launcher3.icons.pack.IconPack;
 import com.android.launcher3.icons.pack.IconPackManager;
 import com.android.launcher3.util.BlurBackgroundHelper;
 import com.android.launcher3.util.ComponentKey;
-import com.android.launcher3.views.AbstractSlideInView;
+import com.android.launcher3.views.LauncherBottomSheet;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
+public class IconPickerBottomSheet extends LauncherBottomSheet<BaseActivity> {
     private static final int DEFAULT_CLOSE_DURATION = 200;
     private static final long SEARCH_DEBOUNCE_MS = 300;
 
@@ -114,16 +115,25 @@ public class IconPickerBottomSheet extends AbstractSlideInView<BaseActivity> {
         mAppTitle = appTitle;
         mCallback = callback;
         mTitle.setText(R.string.app_info_custom_icon_title);
-        // Draw the sheet through the navbar. Padding keeps the list above the nav buttons;
-        // the background still fills the padding.
-        int bottomInset = mActivityContext.getDeviceProfile().getInsets().bottom;
-        mContent.setPadding(mContent.getPaddingLeft(), mContent.getPaddingTop(),
-                mContent.getPaddingRight(), bottomInset);
         showPackList();
         attachToContainer();
+        updateBottomPadding();
         post(this::applySheetBlur);
         mIsOpen = false;
         animateOpenSelf();
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        updateBottomPadding();
+        return super.onApplyWindowInsets(insets);
+    }
+
+    private void updateBottomPadding() {
+        // Draw the sheet through the navbar. Padding keeps the list above the nav buttons;
+        // the background still fills the padding.
+        mContent.setPadding(mContent.getPaddingLeft(), mContent.getPaddingTop(),
+                mContent.getPaddingRight(), getNavigationInset());
     }
 
     private void applySheetBlur() {
