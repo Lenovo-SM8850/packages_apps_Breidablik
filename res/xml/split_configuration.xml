@@ -1,18 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources
     xmlns:window="http://schemas.android.com/apk/res-auto">
-    <!-- Automatically split the following activity pairs. -->
+
+    <!-- Each page of the settings opens beside the first one. -->
     <SplitPairRule
         window:splitRatio="@dimen/activity_split_ratio"
         window:splitLayoutDirection="locale"
         window:splitMinWidthDp="@integer/min_width_split"
         window:splitMaxAspectRatioInPortrait="alwaysAllow"
-        window:finishPrimaryWithSecondary="never"
+        window:finishPrimaryWithSecondary="adjacent"
         window:finishSecondaryWithPrimary="always"
-        window:clearTop="false">
+        window:clearTop="true">
         <SplitPairFilter
             window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
-            window:secondaryActivityName="com.android.launcher3.settings.SettingsActivity"/>
-
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsHomescreen" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsAppDrawer" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsDock" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsFolder" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsRecents" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsRecentsButtons" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsIcons" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsWallpaper" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsGestures" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsLayoutBackup" />
+        <SplitPairFilter
+            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
+            window:secondaryActivityName="com.android.launcher3.settings.SettingsAbout" />
     </SplitPairRule>
+
+    <!-- The page that is there before one is chosen. -->
+    <SplitPlaceholderRule
+        window:placeholderActivityName="com.android.launcher3.settings.SettingsHomescreen"
+        window:splitRatio="@dimen/activity_split_ratio"
+        window:splitLayoutDirection="locale"
+        window:splitMinWidthDp="@integer/min_width_split"
+        window:splitMaxAspectRatioInPortrait="alwaysAllow"
+        window:finishPrimaryWithPlaceholder="adjacent"
+        window:stickyPlaceholder="false">
+        <ActivityFilter window:activityName="com.android.launcher3.settings.SettingsActivity" />
+    </SplitPlaceholderRule>
 </resources>

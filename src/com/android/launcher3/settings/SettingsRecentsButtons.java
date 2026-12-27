@@ -38,6 +38,11 @@ public class SettingsRecentsButtons extends SettingsCategoryActivity {
         return getString(R.string.recents_buttons_settings_fragment_name);
     }
 
+    @Override
+    protected boolean isOpenedFromFirstPage() {
+        return false;
+    }
+
     /** Names the buttons that are on. */
     static String getSummary(Context context) {
         List<String> names = getButtons(context).stream()

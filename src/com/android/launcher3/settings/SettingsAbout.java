@@ -38,11 +38,10 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.R;
-import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 import com.android.settingslib.widget.SettingsThemeHelper;
 
-public class SettingsAbout extends CollapsingToolbarBaseActivity
+public class SettingsAbout extends SettingsPaneActivity
         implements OnPreferenceStartFragmentCallback, OnPreferenceStartScreenCallback {
 
     public static final String EXTRA_FRAGMENT_ARGS = ":settings:fragment_args";

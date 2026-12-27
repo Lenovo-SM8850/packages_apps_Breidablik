@@ -19,7 +19,7 @@
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="home_screen"
             android:title="@string/home_category_title"
             android:summary="@string/settings_home_screen_summary"
@@ -28,9 +28,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsHomescreen" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="app_drawer"
             android:title="@string/app_drawer_category_title"
             android:summary="@string/settings_app_drawer_summary"
@@ -39,9 +39,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsAppDrawer" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="dock"
             android:title="@string/dock_and_taskbar_title"
             android:summary="@string/settings_dock_summary"
@@ -50,9 +50,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsDock" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="folders"
             android:title="@string/folders_category_title"
             android:summary="@string/settings_folders_summary"
@@ -61,9 +61,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsFolder" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="recents"
             android:title="@string/recents_category_title"
             android:summary="@string/settings_recents_summary"
@@ -72,13 +72,13 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsRecents" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
     </com.android.settingslib.widget.UntitledPreferenceCategory>
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="icons"
             android:title="@string/icons_category_title"
             android:summary="@string/settings_icons_summary"
@@ -87,9 +87,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsIcons" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="wallpaper"
             android:title="@string/wallpaper_category_title"
             android:summary="@string/settings_wallpaper_page_summary"
@@ -98,9 +98,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsWallpaper" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="gestures"
             android:title="@string/gestures_category_title"
             android:summary="@string/settings_gestures_summary"
@@ -109,7 +109,7 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsGestures" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
         <!-- The app of the system, whose intent is set in code. -->
         <Preference
@@ -133,7 +133,7 @@
             <intent android:action="android.settings.ACTION_CONTENT_SUGGESTIONS_SETTINGS" />
         </androidx.preference.PreferenceScreen>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="layout_backup"
             android:title="@string/layout_backup_title"
             android:icon="@drawable/ic_derp_backup_bg">
@@ -141,9 +141,9 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsLayoutBackup" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
-        <Preference
+        <com.android.launcher3.settings.PagePreference
             android:key="about"
             android:title="@string/about"
             android:summary="@string/settings_about_summary"
@@ -152,7 +152,7 @@
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
                 android:targetClass="com.android.launcher3.settings.SettingsAbout" />
-        </Preference>
+        </com.android.launcher3.settings.PagePreference>
 
     </com.android.settingslib.widget.UntitledPreferenceCategory>
 

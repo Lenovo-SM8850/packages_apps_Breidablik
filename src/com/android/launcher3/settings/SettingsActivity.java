@@ -56,13 +56,14 @@ import com.android.launcher3.derpfest.DerpFestUtils;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
 
-import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
+
+import java.util.List;
 
 /**
  * Settings activity for Launcher.
  */
-public class SettingsActivity extends CollapsingToolbarBaseActivity
+public class SettingsActivity extends SettingsPaneActivity
         implements OnPreferenceStartFragmentCallback, OnPreferenceStartScreenCallback {
 
     @VisibleForTesting
@@ -86,6 +87,13 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState == null && isInPane()) {
+            // Another app opened this in one of its panes, which has no room for two of ours.
+            startActivity(new Intent(getIntent()).setFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            finish();
+            return;
+        }
         setContentView(R.layout.settings_activity);
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -115,6 +123,15 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
             fm.beginTransaction()
                     .replace(com.android.settingslib.collapsingtoolbar.R.id.content_frame, f)
                     .commit();
+        }
+    }
+
+    @Override
+    protected void onPagesBesideChanged(List<String> pages) {
+        if (getSupportFragmentManager().findFragmentById(
+                com.android.settingslib.collapsingtoolbar.R.id.content_frame)
+                instanceof LauncherSettingsFragment fragment) {
+            fragment.markOpenPages(fragment.getPreferenceScreen(), pages);
         }
     }
 
@@ -230,6 +247,18 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
                 }
                 if (preference instanceof PreferenceGroup) {
                     setIntentPackages((PreferenceGroup) preference);
+                }
+            }
+        }
+
+        private void markOpenPages(PreferenceGroup group, List<String> pages) {
+            for (int i = 0; i < group.getPreferenceCount(); i++) {
+                Preference preference = group.getPreference(i);
+                if (preference instanceof PagePreference page) {
+                    page.setPageOpen(pages.contains(
+                            page.getIntent().getComponent().getClassName()));
+                } else if (preference instanceof PreferenceGroup) {
+                    markOpenPages((PreferenceGroup) preference, pages);
                 }
             }
         }

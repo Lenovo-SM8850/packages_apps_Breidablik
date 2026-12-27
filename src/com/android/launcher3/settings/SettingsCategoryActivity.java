@@ -46,7 +46,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
-import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 import com.android.settingslib.widget.SettingsThemeHelper;
 
@@ -56,7 +55,7 @@ import java.util.Map;
 /**
  * Base settings activity for a launcher settings category.
  */
-public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActivity
+public abstract class SettingsCategoryActivity extends SettingsPaneActivity
         implements OnPreferenceStartFragmentCallback, OnPreferenceStartScreenCallback {
 
     private static final int DELAY_HIGHLIGHT_DURATION_MILLIS = 600;

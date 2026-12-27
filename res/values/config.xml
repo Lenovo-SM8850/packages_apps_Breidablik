@@ -191,7 +191,7 @@
     <dimen name="minimum_icon_label_size">8sp</dimen>
 
     <!-- Embed parameters -->
-    <dimen name="activity_split_ratio"  format="float">0.5</dimen>
+    <dimen name="activity_split_ratio"  format="float">0.3636</dimen>
     <integer name="min_width_split">720</integer>
 
     <!-- Skip "Install to private" long-press shortcut packages name -->
