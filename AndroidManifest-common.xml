@@ -164,6 +164,12 @@
             android:authorities="${applicationId}.grid_control"
             android:exported="true" />
 
+        <!-- Saves and restores the home screen for the app data backup of the system. -->
+        <provider
+            android:name="com.android.launcher3.model.LayoutBackupProvider"
+            android:authorities="${applicationId}.databackup"
+            android:exported="false" />
+
         <!--
         The settings activity. To extend point settings_fragment_name to appropriate fragment class
         -->

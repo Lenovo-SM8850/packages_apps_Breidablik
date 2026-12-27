@@ -56,6 +56,7 @@ class LayoutBackupTest {
     private var boundWidgets = setOf<Int>()
     private var hidden = setOf<String>()
     private var restarts = 0
+    private var onRestart = {}
     private lateinit var prefs: LauncherPrefs
     private lateinit var controller: ModelDbController
     private lateinit var manager: LayoutBackupManager
@@ -143,7 +144,10 @@ class LayoutBackupTest {
 
                     override fun hasSetup(provider: ComponentName, serial: Long) = true
                 },
-                { restarts++ },
+                {
+                    restarts++
+                    onRestart()
+                },
             )
     }
 
@@ -635,6 +639,92 @@ class LayoutBackupTest {
             assertThat(it.getValue("layout.db").toString(Charsets.ISO_8859_1))
                 .doesNotContain("secret")
         }
+    }
+
+    private fun exportCurrent(): ByteArray =
+        ByteArrayOutputStream().also { manager.exportCurrent(it) }.toByteArray()
+
+    @Test
+    fun currentLayoutIsExportedWithoutAnEntry() {
+        insert(11, "a")
+        insert(12, "secret")
+        repeat(LayoutBackupManager.MAX_MANUAL) { manager.create("") }
+        hidden = setOf("secret")
+        val out = ByteArrayOutputStream()
+        assertThat(manager.exportCurrent(out)).isEqualTo(1)
+        assertThat(directory().list()).hasLength(LayoutBackupManager.MAX_MANUAL)
+        assertThat(titles()).containsExactly("a", "secret")
+
+        manager.restoreFrom(ByteArrayInputStream(out.toByteArray())) {}
+        newProcess()
+        assertThat(titles()).containsExactly("a")
+    }
+
+    @Test
+    fun streamIsRestoredWithoutAnEntry() {
+        users = listOf(main, BackupUser(10, 10, UserType.CLONE))
+        insert(11, "a")
+        insert(12, "b", serial = 10)
+        val bytes = exportCurrent()
+        users = listOf(main)
+        clear()
+        insert(13, "c")
+
+        val results = mutableListOf<Int?>()
+        manager.restoreFrom(ByteArrayInputStream(bytes)) {
+            // The caller needs the result while the process still runs.
+            assertThat(restarts).isEqualTo(0)
+            results.add(it)
+        }
+        assertThat(results).containsExactly(1)
+        assertThat(restarts).isEqualTo(1)
+        newProcess()
+        assertThat(titles()).containsExactly("a")
+
+        // Only the layout from before the restore is in the list.
+        val safety = manager.list().single()
+        assertThat(safety.manifest!!.kind).isEqualTo(BackupKind.SAFETY)
+        manager.restore(safety.id)
+        newProcess()
+        assertThat(titles()).containsExactly("c")
+    }
+
+    @Test
+    fun secondRestoreIsRefusedUntilTheProcessEnds() {
+        insert(11, "a")
+        val backup = manager.create("")
+        val bytes = exportCurrent()
+        var refused = 0
+        onRestart = {
+            assertThat(LayoutBackupManager.isRestoring()).isTrue()
+            assertFails(BackupError.BUSY) {
+                manager.restoreFrom(ByteArrayInputStream(bytes)) { throw AssertionError() }
+            }
+            assertFails(BackupError.BUSY) { manager.restore(backup.id) }
+            refused++
+        }
+        manager.restoreFrom(ByteArrayInputStream(bytes)) {}
+        newProcess()
+        manager.restore(backup.id)
+        assertThat(refused).isEqualTo(2)
+        assertThat(restarts).isEqualTo(2)
+    }
+
+    @Test
+    fun damagedStreamLeavesTheLayoutAlone() {
+        insert(11, "a")
+        val bytes = exportCurrent()
+        clear()
+        insert(12, "b")
+        for (damaged in listOf(bytes.copyOf(bytes.size / 2), ByteArray(100), ByteArray(0))) {
+            assertFails(BackupError.DAMAGED) {
+                manager.restoreFrom(ByteArrayInputStream(damaged)) { throw AssertionError() }
+            }
+        }
+        assertThat(restarts).isEqualTo(0)
+        assertThat(LayoutBackupManager.isRestoring()).isFalse()
+        assertThat(titles()).containsExactly("b")
+        assertThat(directory().list()).isEmpty()
     }
 
     /** Replaces "old" by "new" and stops like a killed process, in or after the commit. */

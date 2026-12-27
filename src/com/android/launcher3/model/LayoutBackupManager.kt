@@ -166,35 +166,49 @@ constructor(
     fun export(id: String, out: OutputStream): Int = failing {
         inWorkDir { dir ->
             val manifest = file(id).inputStream().use { LayoutBackupFile.read(it, dir) }
-            val present = mapUsers(manifest)
-            val serials = present.entries.associate { it.key.serial to it.value.serial }
-            val ids = present.entries.associate { it.key.id to it.value.serial }
-            var count = 0
-            for (file in storeFiles(dir)) {
-                count +=
-                    StoreFile.remove(file) { row ->
-                        row.packageName?.let { isHidden(it, serials[row.serial]) } == true
-                    }
-            }
-            val settings = readSettings(dir)
-            fun visible(entries: Map<String, String>, separator: Char) =
-                entries.filterKeys { key ->
-                    !isHidden(key.substringBefore('/'), ids[userId(key, separator)])
-                }
-            val launcher = settings.launcher.toMutableMap()
-            editFolders(launcher) { app ->
-                app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
-            }
-            editGestureApps(launcher) { app ->
-                app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
-            }
-            val icons = visible(settings.icons, ICON_SEPARATOR)
-            removeOtherPhotos(dir, icons)
-            Settings(launcher, settings.taskbar, visible(settings.names, NAME_SEPARATOR), icons)
-                .write(dir)
-            LayoutBackupFile.write(dir, manifest.copy(leftOut = manifest.leftOut + count), out)
-            count
+            writeVisible(dir, manifest, out)
         }
+    }
+
+    /**
+     * Writes the layout as it is like [export], without adding a backup to the list. Call this on
+     * [MODEL_EXECUTOR].
+     */
+    @WorkerThread
+    fun exportCurrent(out: OutputStream): Int = failing {
+        inWorkDir { dir -> writeVisible(dir, capture(dir, BackupKind.MANUAL, ""), out) }
+    }
+
+    /** Removes the hidden apps from the backup in [dir] and writes it. Returns their number. */
+    private fun writeVisible(dir: File, manifest: LayoutManifest, out: OutputStream): Int {
+        val present = mapUsers(manifest)
+        val serials = present.entries.associate { it.key.serial to it.value.serial }
+        val ids = present.entries.associate { it.key.id to it.value.serial }
+        var count = 0
+        for (file in storeFiles(dir)) {
+            count +=
+                StoreFile.remove(file) { row ->
+                    row.packageName?.let { isHidden(it, serials[row.serial]) } == true
+                }
+        }
+        val settings = readSettings(dir)
+        fun visible(entries: Map<String, String>, separator: Char) =
+            entries.filterKeys { key ->
+                !isHidden(key.substringBefore('/'), ids[userId(key, separator)])
+            }
+        val launcher = settings.launcher.toMutableMap()
+        editFolders(launcher) { app ->
+            app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
+        }
+        editGestureApps(launcher) { app ->
+            app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
+        }
+        val icons = visible(settings.icons, ICON_SEPARATOR)
+        removeOtherPhotos(dir, icons)
+        Settings(launcher, settings.taskbar, visible(settings.names, NAME_SEPARATOR), icons)
+            .write(dir)
+        LayoutBackupFile.write(dir, manifest.copy(leftOut = manifest.leftOut + count), out)
+        return count
     }
 
     @WorkerThread
@@ -240,24 +254,42 @@ constructor(
      * the whole old or the whole new layout.
      */
     @WorkerThread
-    fun restore(id: String) {
+    fun restore(id: String) = replaceAndRestart(id, {}) { dir -> open(id, dir) }
+
+    /**
+     * Does what [restore] does with a backup that is not in the list, and does not add it. Does not
+     * close [input]. The process ends soon after [done], which gets the number of items that were
+     * left out, or null if the replacement failed and the next start decides.
+     */
+    @WorkerThread
+    fun restoreFrom(input: InputStream, done: (Int?) -> Unit) =
+        replaceAndRestart(null, done) { dir -> open(input, dir) }
+
+    private fun replaceAndRestart(
+        id: String?,
+        done: (Int?) -> Unit,
+        open: (File) -> LayoutManifest,
+    ) {
         if (!restoring.compareAndSet(false, true)) {
             throw BackupException(BackupError.BUSY, "A restore is running")
         }
         try {
-            try {
-                failing { inWorkDir { dir -> replace(id, dir) } }
-            } catch (e: ModelDbController.RestoreInterrupted) {
-                FileLog.e(TAG, "Restore interrupted, the next start decides", e)
-            }
+            val leftOut =
+                try {
+                    failing { inWorkDir { dir -> replace(id, dir, open(dir)) } }
+                } catch (e: ModelDbController.RestoreInterrupted) {
+                    FileLog.e(TAG, "Restore interrupted, the next start decides", e)
+                    null
+                }
+            done(leftOut)
             restart()
         } finally {
             restoring.set(false)
         }
     }
 
-    private fun replace(id: String, dir: File) {
-        val manifest = open(id, dir)
+    /** Returns how many items were left out, also of the layout that is not shown. */
+    private fun replace(id: String?, dir: File, manifest: LayoutManifest): Int {
         val stores = controller()
         // Opens the store.
         stores.databaseName
@@ -267,7 +299,7 @@ constructor(
         val safety = inWorkDir { copy -> store(copy, capture(copy, BackupKind.SAFETY, "")) }
         rotate(BackupKind.SAFETY, MAX_SAFETY, id, safety.id)
 
-        prepare(dir, manifest)
+        val leftOut = prepare(dir, manifest).values.sumOf { it.itemsLeftOut }
         val settings = readSettings(dir)
         val present = mapUsers(manifest)
         val serials = present.entries.associate { it.key.serial to it.value.serial }
@@ -319,6 +351,7 @@ constructor(
             }
             putString(HOME_PAGES.sharedPrefKey, pages.toString())
         }
+        return leftOut
     }
 
     /** Makes an automatic backup if the layout or a setting is not that of the newest one. */
@@ -462,9 +495,12 @@ constructor(
     }
 
     /** Extracts a backup that can be restored here. */
-    private fun open(id: String, dir: File): LayoutManifest {
+    private fun open(id: String, dir: File): LayoutManifest =
+        file(id).inputStream().use { open(it, dir) }
+
+    private fun open(input: InputStream, dir: File): LayoutManifest {
         requireUnlocked()
-        val manifest = file(id).inputStream().use { LayoutBackupFile.read(it, dir) }
+        val manifest = LayoutBackupFile.read(input, dir)
         readSettings(dir)
         val offered = grids.stores(manifest.isFixedLandscape)
         val name = manifest.gridName
@@ -599,7 +635,7 @@ constructor(
     }
 
     /** The [keptIds] stay. A new copy can look old, because the clock can have been set back. */
-    private fun rotate(kind: BackupKind, max: Int, vararg keptIds: String) {
+    private fun rotate(kind: BackupKind, max: Int, vararg keptIds: String?) {
         list()
             .filter { it.manifest?.kind == kind }
             .drop(max)
