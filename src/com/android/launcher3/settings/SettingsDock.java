@@ -46,11 +46,6 @@ public class SettingsDock extends SettingsCategoryActivity {
                         InvariantDeviceProfile.INSTANCE.get(pref.getContext()).numShownHotseatIcons));
                 return true;
             }
-            if (LauncherPrefs.DOCK_BG_OPACITY.getSharedPrefKey().equals(preference.getKey())
-                    && !SettingsEntries.isTaskbarPresent(getContext())) {
-                // Only the dock on the home screen has a background then.
-                preference.setDependency(LauncherPrefs.SHOW_HOTSEAT_BG.getSharedPrefKey());
-            }
             return super.initPreference(preference);
         }
 

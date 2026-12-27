@@ -46,7 +46,6 @@
     <!-- Notification badge counts -->
     <string name="notification_badge_counts_title">Benachrichtigungsanzahl</string>
     <string name="notification_badge_counts_summary">Ungelesene Anzahl auf App-Symbolen anstelle von Punkten anzeigen</string>
-    <string name="notification_badge_counts_disabled_summary">Benachrichtigungspunkte zuerst aktivieren</string>
 
     <!-- All apps themed icons -->
 

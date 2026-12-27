@@ -12,11 +12,14 @@ import com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
 import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.Utilities
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.derpfest.DerpFestUtils
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
+import com.android.launcher3.util.GestureActions
 import com.android.launcher3.util.NavigationMode
 import com.android.launcher3.util.SettingsCache
+import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
 import com.android.launcher3.util.window.WindowManagerProxy
 import com.android.systemui.shared.system.BlurUtils
 import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
@@ -56,6 +59,37 @@ object SettingsEntries {
             else -> true
         }
     }
+
+    /** Whether the entry does something with what is chosen in the others. Hidden otherwise. */
+    @JvmStatic
+    fun isRelevant(context: Context, key: String?): Boolean =
+        when (key) {
+            LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey,
+            SettingsHomescreen.INSTALL_SMARTSPACER_KEY ->
+                LauncherPrefs.SHOW_AT_A_GLANCE.get(context)
+            LauncherPrefs.STATUS_BAR_ICON_COLOR.sharedPrefKey ->
+                LauncherPrefs.SHOW_STATUS_BAR.get(context)
+            WorkspaceFreeMode.PREF_CLEAR_KEY -> WorkspaceFreeMode.hasFreeStore(context)
+            LauncherPrefs.DRAWER_OPEN_KEYBOARD.sharedPrefKey ->
+                LauncherPrefs.DRAWER_SEARCH.get(context)
+            LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT.sharedPrefKey,
+            LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_DARK.sharedPrefKey ->
+                LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.get(context)
+            // Also used by the taskbar.
+            LauncherPrefs.DOCK_BG_OPACITY.sharedPrefKey ->
+                LauncherPrefs.SHOW_HOTSEAT_BG.get(context) || isTaskbarPresent(context)
+            LauncherPrefs.DOCK_AI_MUSIC_SEARCH.sharedPrefKey,
+            LauncherPrefs.QSB_OUTER_OPACITY.sharedPrefKey ->
+                LauncherPrefs.SHOW_SEARCH_BAR.get(context)
+            LauncherPrefs.SWIPE_DOWN_SIDE.sharedPrefKey ->
+                GestureActions.getSwipeDownMode(context) != 0
+            LauncherPrefs.SHORT_PARALLAX.sharedPrefKey,
+            LauncherPrefs.SINGLE_PAGE_CENTER.sharedPrefKey ->
+                LauncherPrefs.WALLPAPER_SCROLLING.get(context)
+            NOTIFICATION_BADGE_COUNTS_KEY ->
+                SettingsCache.INSTANCE.get(context).getValue(NOTIFICATION_BADGING_URI)
+            else -> true
+        }
 
     private fun isSmartspacerInstalled(context: Context): Boolean =
         DerpFestUtils.isPackageEnabled(context, SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)

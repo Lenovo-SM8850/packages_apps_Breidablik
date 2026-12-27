@@ -75,7 +75,6 @@
     <!-- Notification badge counts -->
     <string name="notification_badge_counts_title">Notification count</string>
     <string name="notification_badge_counts_summary">Show unread count on app icons instead of dots</string>
-    <string name="notification_badge_counts_disabled_summary">Enable notification dots first</string>
 
     <!-- All apps themed icons -->
 

@@ -21,8 +21,10 @@ import static android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED;
 import static androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT;
 
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -49,6 +51,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.R;
+import com.android.launcher3.WorkspaceFreeMode;
 import com.android.launcher3.derpfest.DerpFestUtils;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
@@ -176,6 +179,9 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
 
         @Override
         public void onCreate(@Nullable Bundle savedInstanceState) {
+            // So that the page of the home screen has the result as soon as it opens.
+            Context app = getContext().getApplicationContext();
+            UI_HELPER_EXECUTOR.execute(() -> WorkspaceFreeMode.readHasFreeStore(app));
             if (BuildConfig.IS_DEBUG_DEVICE) {
                 // Query DEVELOPMENT_SETTINGS_ENABLED and recreate activity if such setting
                 // has changed.

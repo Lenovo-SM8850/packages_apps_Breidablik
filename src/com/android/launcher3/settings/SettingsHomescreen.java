@@ -19,11 +19,13 @@ package com.android.launcher3.settings;
 import static com.android.launcher3.settings.SettingsActivity.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
+import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.os.Bundle;
 
 import androidx.annotation.Nullable;
 import androidx.preference.Preference;
@@ -54,6 +56,22 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
         // Also reports a grid picked elsewhere and a failed change that was taken back.
         private final InvariantDeviceProfile.OnIDPChangeListener mGridListener =
                 modelPropertiesChanged -> updateGridSize(findPreference(GRID_SIZE_KEY));
+
+        @Override
+        public void onCreate(@Nullable Bundle savedInstanceState) {
+            // Before the page is made, so that the result is there when it is shown.
+            readHasFreeStore();
+            super.onCreate(savedInstanceState);
+        }
+
+        /** Updates whether there is a free layout to clear. */
+        private void readHasFreeStore() {
+            Context app = getContext().getApplicationContext();
+            UI_HELPER_EXECUTOR.execute(() -> {
+                WorkspaceFreeMode.readHasFreeStore(app);
+                MAIN_EXECUTOR.execute(this::updateVisibility);
+            });
+        }
 
         @Override
         protected int getPreferencesXmlResId() {
@@ -116,9 +134,12 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                     MODEL_EXECUTOR.execute(() -> {
                         LauncherAppState.getInstance(app).getModel()
                                 .getModelDbController().switchActiveStore();
-                        MAIN_EXECUTOR.execute(() ->
-                                LauncherAppState.getInstance(app).getModel()
-                                        .forceReload("workspace_free_mode"));
+                        WorkspaceFreeMode.readHasFreeStore(app);
+                        MAIN_EXECUTOR.execute(() -> {
+                            LauncherAppState.getInstance(app).getModel()
+                                    .forceReload("workspace_free_mode");
+                            updateVisibility();
+                        });
                     });
                     return true;
                 });
@@ -168,16 +189,21 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             MODEL_EXECUTOR.execute(() -> {
                 LauncherAppState.getInstance(app).getModel()
                         .getModelDbController().clearFreeStore();
-                if (WorkspaceFreeMode.isEnabled(app)) {
-                    MAIN_EXECUTOR.execute(() -> LauncherAppState.getInstance(app).getModel()
-                            .forceReload("workspace_free_mode_clear"));
-                }
+                WorkspaceFreeMode.readHasFreeStore(app);
+                MAIN_EXECUTOR.execute(() -> {
+                    if (WorkspaceFreeMode.isEnabled(app)) {
+                        LauncherAppState.getInstance(app).getModel()
+                                .forceReload("workspace_free_mode_clear");
+                    }
+                    updateVisibility();
+                });
             });
         }
 
         @Override
         public void onStart() {
             super.onStart();
+            readHasFreeStore();
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
             InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mGridListener);
             updateGridSize(findPreference(GRID_SIZE_KEY));

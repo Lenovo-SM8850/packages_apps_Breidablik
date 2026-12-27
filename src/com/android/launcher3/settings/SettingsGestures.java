@@ -19,7 +19,6 @@ package com.android.launcher3.settings;
 import android.content.SharedPreferences;
 
 import androidx.preference.ListPreference;
-import androidx.preference.Preference;
 
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
@@ -48,7 +47,6 @@ public class SettingsGestures extends SettingsCategoryActivity {
             bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
             bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             bindListPreference(LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey());
-            updateDependentPreferences();
         }
 
         @Override
@@ -69,7 +67,6 @@ public class SettingsGestures extends SettingsCategoryActivity {
                     || LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey().equals(key)
                     || LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey().equals(key)) {
                 bindListPreference(key);
-                updateDependentPreferences();
             }
         }
 
@@ -83,20 +80,8 @@ public class SettingsGestures extends SettingsCategoryActivity {
                 ListPreference listPref = (ListPreference) pref;
                 listPref.setValue((String) newValue);
                 listPref.setSummary(listPref.getEntry());
-                updateDependentPreferences();
                 return true;
             });
-        }
-
-        private void updateDependentPreferences() {
-            Preference swipeSide = findPreference(
-                    LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey());
-
-            boolean swipeEnabled = !"0".equals(
-                    LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.get(getContext()));
-            if (swipeSide != null) {
-                swipeSide.setEnabled(swipeEnabled);
-            }
         }
     }
 }

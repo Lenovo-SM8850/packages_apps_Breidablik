@@ -20,6 +20,7 @@ import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTIO
 import static androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -37,15 +38,20 @@ import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartFragmentCallback;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartScreenCallback;
+import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceGroup.PreferencePositionCallback;
 import androidx.preference.PreferenceScreen;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.LauncherFiles;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 import com.android.settingslib.widget.SettingsThemeHelper;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Base settings activity for a launcher settings category.
@@ -151,6 +157,13 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
         private String mHighLightKey;
         private boolean mPreferenceHighlighted = false;
 
+        // Whether each entry of the page was available when the page was made.
+        private final Map<String, Boolean> mAvailability = new HashMap<>();
+
+        // Kept here, as the preferences only have a weak reference to it.
+        private final SharedPreferences.OnSharedPreferenceChangeListener mVisibilityListener =
+                (prefs, key) -> updateVisibility();
+
         protected String getParentKeyForPref(String key) {
             return null;
         }
@@ -160,8 +173,18 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
         }
 
         private boolean isShown(Preference preference) {
-            return SettingsEntries.isAvailable(getContext(), preference.getKey())
-                    && initPreference(preference);
+            String key = preference.getKey();
+            boolean isAvailable = SettingsEntries.isAvailable(getContext(), key);
+            if (key != null) {
+                mAvailability.put(key, isAvailable);
+            }
+            return isAvailable && initPreference(preference);
+        }
+
+        /** Whether the device has other entries than when this page was made. */
+        private boolean isAvailabilityChanged() {
+            return mAvailability.entrySet().stream().anyMatch(entry ->
+                    SettingsEntries.isAvailable(getContext(), entry.getKey()) != entry.getValue());
         }
 
         @Override
@@ -202,9 +225,49 @@ public abstract class SettingsCategoryActivity extends CollapsingToolbarBaseActi
                 }
             }
 
+            updateVisibility();
+
             if (getActivity() != null && !TextUtils.isEmpty(getPreferenceScreen().getTitle())) {
                 getActivity().setTitle(getPreferenceScreen().getTitle());
             }
+        }
+
+        /** Hides the entries without an effect, as another one is off. */
+        protected final void updateVisibility() {
+            if (getContext() != null && getPreferenceScreen() != null) {
+                updateVisibility(getPreferenceScreen());
+            }
+        }
+
+        private void updateVisibility(PreferenceGroup group) {
+            for (int i = 0; i < group.getPreferenceCount(); i++) {
+                Preference preference = group.getPreference(i);
+                if (preference instanceof PreferenceGroup) {
+                    updateVisibility((PreferenceGroup) preference);
+                } else {
+                    preference.setVisible(
+                            SettingsEntries.isRelevant(getContext(), preference.getKey()));
+                }
+            }
+        }
+
+        @Override
+        public void onStart() {
+            super.onStart();
+            LauncherPrefs.getPrefs(getContext())
+                    .registerOnSharedPreferenceChangeListener(mVisibilityListener);
+            updateVisibility();
+            if (isAvailabilityChanged()) {
+                // Entries that are not available were removed, so make the page again.
+                requireActivity().recreate();
+            }
+        }
+
+        @Override
+        public void onStop() {
+            super.onStop();
+            LauncherPrefs.getPrefs(getContext())
+                    .unregisterOnSharedPreferenceChangeListener(mVisibilityListener);
         }
 
         @Override

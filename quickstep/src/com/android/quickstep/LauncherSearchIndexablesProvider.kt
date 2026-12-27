@@ -74,7 +74,10 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
         PAGES.keys
             .flatMap { context.keysOf(it) }
             .filter {
-                !isLauncher || it in NOT_SEARCHABLE || !SettingsEntries.isAvailable(context, it)
+                !isLauncher ||
+                    it in NOT_SEARCHABLE ||
+                    !SettingsEntries.isAvailable(context, it) ||
+                    !SettingsEntries.isRelevant(context, it)
             }
             .forEach { cursor.addRow(arrayOf(it)) }
         return cursor

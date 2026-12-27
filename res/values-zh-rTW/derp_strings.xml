@@ -59,7 +59,6 @@
     <string name="two_line_labels_summary">允許應用程式抽屜中的較長名稱換行顯示為兩行</string>
     <string name="notification_badge_counts_title">通知數量</string>
     <string name="notification_badge_counts_summary">在應用程式圖示上顯示未讀數量，而非通知圓點</string>
-    <string name="notification_badge_counts_disabled_summary">請先啟用通知圓點</string>
     <!-- All apps themed icons -->
 
     <!-- Open keyboard -->

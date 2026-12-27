@@ -25,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.WorkerThread;
 
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.views.ActivityContext;
@@ -65,6 +66,9 @@ public final class WorkspaceFreeMode {
     /** Center-to-center distance as a fraction of the icon's visual size. */
     private static final float FOLDER_OVERLAP = 0.2f;
     private static final String TAG = "WorkspaceFreeMode";
+
+    /** What {@link #readHasFreeStore} found the last time, or null before that. */
+    @Nullable private static volatile Boolean sHasFreeStore;
 
     /** The icon currently following the finger, hosted on the drag layer. */
     private static View sDragView;
@@ -653,6 +657,29 @@ public final class WorkspaceFreeMode {
         // A non-empty file is a store even if it cannot be opened right now. Returning false here
         // would copy the original DB over it and drop free-layout items.
         return file.exists() && file.length() > 0;
+    }
+
+    /**
+     * Whether free layout has been used on any grid, so there is something to clear. This is the
+     * result of the last {@link #readHasFreeStore}. Before that, it is only known for free layout
+     * that is on.
+     */
+    public static boolean hasFreeStore(Context context) {
+        Boolean hasFreeStore = sHasFreeStore;
+        return hasFreeStore != null ? hasFreeStore : isEnabled(context);
+    }
+
+    /** Looks for the stores of free layout, for {@link #hasFreeStore}. */
+    @WorkerThread
+    public static synchronized void readHasFreeStore(Context context) {
+        boolean hasFreeStore = false;
+        for (String name : context.databaseList()) {
+            if (isFreeDb(name) && storeExists(context, name)) {
+                hasFreeStore = true;
+                break;
+            }
+        }
+        sHasFreeStore = hasFreeStore;
     }
 
     /** Snapshot {@code sourceDb} into {@code destName} only when dest does not already exist. */
