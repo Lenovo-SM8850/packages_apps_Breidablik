@@ -119,6 +119,7 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
         StringMatcherUtility.StringMatcher matcher =
                 StringMatcherUtility.StringMatcher.getInstance();
 
+        ArrayList<AdapterItem> inner = new ArrayList<>();
         int total = apps.size();
         UserManager userManager = UserManager.get(context);
         for (int i = 0; i < total; i++) {
@@ -126,10 +127,16 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
             if (userManager.isQuietModeEnabled(info.user)) {
                 continue;
             }
-            if (StringMatcherUtility.matches(queryTextLower, info.title.toString(), matcher)) {
+            String title = info.title.toString();
+            int rank = HangulSearch.rank(query, title);
+            if (rank == HangulSearch.START
+                    || StringMatcherUtility.matches(queryTextLower, title, matcher)) {
                 result.add(AdapterItem.asApp(info));
+            } else if (rank == HangulSearch.INNER) {
+                inner.add(AdapterItem.asApp(info));
             }
         }
+        result.addAll(inner);
         return result;
     }
 }
