@@ -61,7 +61,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zooming wallpaper</string>
-    <string name="allow_wallpaper_zooming_summary">Măriți imaginea de fundal atunci când utilizați sertarul sau aplicațiile recente</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Bara de stare</string>

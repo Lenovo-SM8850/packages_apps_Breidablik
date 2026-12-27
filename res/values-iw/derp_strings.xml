@@ -53,7 +53,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">שינוי מרחק לטפט</string>
-    <string name="allow_wallpaper_zooming_summary">התקרבות או התרחקות הטפט בעת השימוש במגירת היישומים או היישומים האחרונים</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">שורת מצב</string>

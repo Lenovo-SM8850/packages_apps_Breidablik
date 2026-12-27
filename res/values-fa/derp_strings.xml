@@ -61,7 +61,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">بزرگنمایی شدن کاغذ دیواری</string>
-    <string name="allow_wallpaper_zooming_summary">هنگام استفاده از کشو یا برنامه های اخیر، کاغذ دیواری را بزرگ یا کوچک کنید</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">نوار وضعیت</string>

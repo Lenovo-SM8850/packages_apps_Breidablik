@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Thu phóng hình nền</string>
-    <string name="allow_wallpaper_zooming_summary">Thu to nhỏ hình nền khi dùng khay ứng dụng hoặc ứng dụng gần đây</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Thanh trạng thái</string>

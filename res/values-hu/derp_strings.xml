@@ -62,7 +62,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Háttérkép-zoomolás</string>
-    <string name="allow_wallpaper_zooming_summary">Nagyítsa vagy kicsinyítse a háttérképet az alkalmazásfiók vagy az előzmények használatakor</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Értesítési sáv</string>

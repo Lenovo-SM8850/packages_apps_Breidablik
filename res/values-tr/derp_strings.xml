@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Duvar kağıdı yakınlaştırma</string>
-    <string name="allow_wallpaper_zooming_summary">Çekmeceyi veya son uygulamaları kullanırken duvar kağıdını yakınlaştırın veya uzaklaştırın</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Durum çubuğu</string>

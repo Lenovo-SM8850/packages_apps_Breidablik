@@ -11,6 +11,19 @@
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>
 
+        <!-- The app of the system, whose intent is set in code. -->
+        <Preference
+            android:key="wallpaper_style_app"
+            android:title="@string/styles_wallpaper_button_text"
+            android:summary="@string/wallpaper_style_app_summary"
+            android:persistent="false"
+            android:widgetLayout="@layout/preference_widget_open_in_new"
+            launcher:iconSpaceReserved="false" />
+
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
         <SwitchPreferenceCompat
             android:key="pref_allow_wallpaper_scrolling"
             android:title="@string/allow_wallpaper_scrolling"
@@ -36,10 +49,10 @@
     <com.android.settingslib.widget.UntitledPreferenceCategory>
 
         <SwitchPreferenceCompat
-            android:key="pref_allow_wallpaper_zooming"
+            android:key="wallpaper_zoom_enabled"
             android:title="@string/allow_wallpaper_zooming"
-            android:summary="@string/allow_wallpaper_zooming_summary"
-            android:defaultValue="true"
+            android:summary="@string/wallpaper_zoom_summary"
+            android:persistent="false"
             launcher:iconSpaceReserved="false" />
 
         <org.derpfest.support.preferences.ProperSeekBarPreference
@@ -50,6 +63,28 @@
             android:min="0"
             settings:units="px"
             android:defaultValue="34" />
+
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
+        <Preference
+            android:key="wallpaper_effects"
+            android:title="@string/wallpaper_effects_title"
+            android:summary="@string/wallpaper_effects_summary"
+            android:persistent="false"
+            launcher:iconSpaceReserved="false">
+            <intent android:action="android.settings.WALLPAPER_EFFECTS_SETTINGS" />
+        </Preference>
+
+        <Preference
+            android:key="wallpaper_glymps"
+            android:title="@string/wallpaper_glymps_title"
+            android:summary="@string/wallpaper_glymps_summary"
+            android:persistent="false"
+            launcher:iconSpaceReserved="false">
+            <intent android:action="android.settings.WALLPAPER_GLYMPS_SETTINGS" />
+        </Preference>
 
     </com.android.settingslib.widget.UntitledPreferenceCategory>
 

@@ -58,7 +58,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Priblíženie tapety</string>
-    <string name="allow_wallpaper_zooming_summary">Priblížiť alebo oddialiť tapetu pri použití ponuky aplikácií alebo nedávnych aplikácií</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Stavový riadok</string>

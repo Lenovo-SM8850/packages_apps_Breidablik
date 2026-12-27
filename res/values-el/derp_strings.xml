@@ -57,7 +57,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Μεγέθυνση ταπετσαρίας</string>
-    <string name="allow_wallpaper_zooming_summary">Μεγέθυνση ή σμίκρυνση της ταπετσαρίας όταν χρησιμοποιείτε συρτάρι ή πρόσφατες εφαρμογές</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Γραμμή Κατάστασης</string>

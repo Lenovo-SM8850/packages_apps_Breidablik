@@ -111,15 +111,6 @@
                 android:targetClass="com.android.launcher3.settings.SettingsGestures" />
         </com.android.launcher3.settings.PagePreference>
 
-        <!-- The app of the system, whose intent is set in code. -->
-        <Preference
-            android:key="wallpaper_style_app"
-            android:title="@string/styles_wallpaper_button_text"
-            android:summary="@string/wallpaper_style_app_summary"
-            android:icon="@drawable/ic_derp_wallpaper_bg"
-            android:persistent="false"
-            android:widgetLayout="@layout/preference_widget_open_in_new" />
-
     </com.android.settingslib.widget.UntitledPreferenceCategory>
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>

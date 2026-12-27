@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Powiększanie tapety</string>
-    <string name="allow_wallpaper_zooming_summary">Powiększaj, pomniejszaj tapetę podczas używania szuflady aplikacji lub widoku ostatnio używanych aplikacji</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Pasek stanu</string>

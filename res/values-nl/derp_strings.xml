@@ -61,7 +61,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Achtergrond zoomen</string>
-    <string name="allow_wallpaper_zooming_summary">Zoom de achtergrond in of uit bij gebruik van drawer of recente apps</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Statusbalk</string>

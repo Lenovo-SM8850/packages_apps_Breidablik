@@ -47,7 +47,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom del fons de pantalla</string>
-    <string name="allow_wallpaper_zooming_summary">Fer zoom in o zoom out al fons de pantalla al utilitzar el caixó o les aplicacions recents</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Barra d\'estat</string>

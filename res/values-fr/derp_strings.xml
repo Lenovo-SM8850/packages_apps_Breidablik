@@ -60,7 +60,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom sur le fond d\'écran</string>
-    <string name="allow_wallpaper_zooming_summary">Zoomer ou dézoomer sur le fond d\'écran à l\'ouverture du tiroir ou des applications récentes</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Barre d\'état</string>

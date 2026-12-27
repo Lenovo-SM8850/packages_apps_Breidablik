@@ -16,10 +16,8 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.OnIDPChangeListener
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
-import com.android.launcher3.Utilities
 import com.android.launcher3.model.LayoutBackup
 import com.android.launcher3.model.LayoutBackupManager
-import com.android.launcher3.popup.WorkspaceLongPressOptions
 import com.android.launcher3.util.Executors.THREAD_POOL_EXECUTOR
 import com.android.launcher3.util.GestureActions
 import com.android.launcher3.util.GestureApp
@@ -33,12 +31,6 @@ class SettingsRows(private val fragment: PreferenceFragmentCompat) :
     private val gridListener = OnIDPChangeListener { updateSummaries() }
 
     init {
-        row(KEY_WALLPAPER_STYLE)?.apply {
-            val picker = WorkspaceLongPressOptions.getWallpaperPickerIntent(context)
-            intent = picker
-            isVisible = picker.resolveActivity(context.packageManager) != null
-            isEnabled = Utilities.isWallpaperAllowed(context)
-        }
         fragment.lifecycle.addObserver(this)
     }
 
@@ -152,7 +144,6 @@ class SettingsRows(private val fragment: PreferenceFragmentCompat) :
         private const val KEY_DOCK = "dock"
         private const val KEY_RECENTS = "recents"
         private const val KEY_GESTURES = "gestures"
-        private const val KEY_WALLPAPER_STYLE = "wallpaper_style_app"
         private const val KEY_BACKUP = "layout_backup"
 
         // Only used on the main thread.

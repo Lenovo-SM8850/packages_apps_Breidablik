@@ -57,7 +57,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Ingrandimento sfondo</string>
-    <string name="allow_wallpaper_zooming_summary">Ingrandisci o riduci lo sfondo quando si usa il cassetto app o le app recenti</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Barra di stato</string>

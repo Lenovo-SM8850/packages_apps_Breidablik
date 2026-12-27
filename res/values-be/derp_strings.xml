@@ -53,7 +53,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Маштабаванне шпалер</string>
-    <string name="allow_wallpaper_zooming_summary">Павелічэнне або памяншэнне шпалер у меню праграм і ў спісе нядаўніх праграм</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Радок стану</string>

@@ -121,7 +121,11 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Wallpaper zooming</string>
-    <string name="allow_wallpaper_zooming_summary">Zoom in or out the wallpaper when using drawer or recent apps</string>
+    <string name="wallpaper_zoom_summary">Turn off to show the wallpaper without extra zoom</string>
+    <string name="wallpaper_effects_title">Wallpaper effects</string>
+    <string name="wallpaper_effects_summary">Blur, visual effects, dimming</string>
+    <string name="wallpaper_glymps_title">Wallpaper Glymps</string>
+    <string name="wallpaper_glymps_summary">Change the wallpaper each time the screen turns on</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Show status bar</string>

@@ -288,7 +288,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val AUTO_LAYOUT_BACKUP = backedUpItem("pref_auto_layout_backup", "off")
         @JvmField val LAST_LAYOUT_BACKUP = nonRestorableItem("last_layout_backup", 0L)
         @JvmField val ENABLE_MINUS_ONE = backedUpItem("pref_enable_minus_one", true)
-        @JvmField val ALLOW_WALLPAPER_ZOOMING = backedUpItem("pref_allow_wallpaper_zooming", true)
         @JvmField val AUTO_HIDE_DOTS = backedUpItem("pref_auto_hide_dots", true)
         @JvmField val NOTIFICATION_BADGE_COUNTS =
             backedUpItem("pref_notification_badge_counts", true)

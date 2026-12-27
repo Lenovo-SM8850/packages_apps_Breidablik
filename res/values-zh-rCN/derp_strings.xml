@@ -93,7 +93,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">壁纸缩放</string>
-    <string name="allow_wallpaper_zooming_summary">在使用应用抽屉或最近任务时缩放壁纸</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">显示状态栏</string>

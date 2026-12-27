@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">배경화면 줌</string>
-    <string name="allow_wallpaper_zooming_summary">앱 서랍이나 최근 앱을 사용할 때 배경화면을 줌인하거나 줌아웃</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">상태 표시줄</string>

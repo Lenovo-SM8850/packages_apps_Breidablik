@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">壁紙の拡大</string>
-    <string name="allow_wallpaper_zooming_summary">ドロワーやアプリ履歴を使用時に壁紙をズームインやズームアウトをします</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">ステータスバー</string>

@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">تكبير خلفية الشاشة</string>
-    <string name="allow_wallpaper_zooming_summary">تكبير الخلفية أو تصغيرها عند استخدام درج التطبيقات أو التطبيقات الحديثة</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">شريط الحالة</string>

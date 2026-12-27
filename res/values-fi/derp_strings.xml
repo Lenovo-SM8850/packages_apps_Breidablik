@@ -51,7 +51,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Taustakuvan zoomaus</string>
-    <string name="allow_wallpaper_zooming_summary">Suurenna tai loitonna taustakuvaa käyttäessäsi sovellusvalikkoa tai viimeaikaisia sovelluksia</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Tilapalkki</string>

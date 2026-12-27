@@ -44,7 +44,6 @@
     <string name="allow_wallpaper_scrolling_summary">Ji bo gelek ekranan bandorek gerandina dîwaran</string>
 
     <!-- Wallpaper zooming -->
-    <string name="allow_wallpaper_zooming_summary">Dema ku kêşan an serîlêdanên dawîn bikar tînin dîwarê dîwarê mezin bikin an jê bikin</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Bara Rewşê</string>

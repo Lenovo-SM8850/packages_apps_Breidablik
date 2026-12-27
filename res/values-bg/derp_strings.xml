@@ -60,7 +60,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Увеличаване на тапет</string>
-    <string name="allow_wallpaper_zooming_summary">Увеличаване или намаляване на изображението по време на използване на менюто с приложения или скорошни приложения</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Лента на състоянието</string>

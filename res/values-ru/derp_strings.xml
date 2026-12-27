@@ -63,7 +63,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Масштабирование обоев</string>
-    <string name="allow_wallpaper_zooming_summary">Увеличение или уменьшение обоев в меню приложений или в списке недавних приложений</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Строка состояния</string>

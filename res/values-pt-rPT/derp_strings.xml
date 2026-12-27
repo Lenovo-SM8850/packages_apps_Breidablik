@@ -62,7 +62,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom do papel de parede</string>
-    <string name="allow_wallpaper_zooming_summary">Ampliar ou diminuir o papel de parede na gaveta de apps e no ecrã de recentes</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Barra de estado</string>

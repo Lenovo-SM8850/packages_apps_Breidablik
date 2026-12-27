@@ -112,7 +112,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">桌布縮放</string>
-    <string name="allow_wallpaper_zooming_summary">在使用抽屜或最近應用程式時放大或縮小桌布</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">顯示狀態列</string>

@@ -61,7 +61,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Zoom del fondo de pantalla</string>
-    <string name="allow_wallpaper_zooming_summary">Acercar o alejar el fondo de pantalla al usar el cajón o aplicaciones recientes</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Barra de Estado</string>

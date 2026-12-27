@@ -62,7 +62,6 @@
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Pembesaran wallpaper</string>
-    <string name="allow_wallpaper_zooming_summary">Perbesar atau perkecil wallpaper saat menggunakan laci atau aplikasi terbaru</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Bilah Status</string>
