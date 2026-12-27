@@ -106,10 +106,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">نمط درج التطبيقات</string>
-    <string name="drawer_style_normal">عادي (ورقة أسفل)</string>
-    <string name="drawer_style_legacy">ملء الشاشة القديمة</string>
-    <string name="drawer_style_list">نمط القائمة</string>
-    <string name="drawer_style_oneui">نمط OneUI (الصفحة)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">فرز درج التطبيقات</string>

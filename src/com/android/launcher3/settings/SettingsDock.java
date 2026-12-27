@@ -5,6 +5,7 @@
 package com.android.launcher3.settings;
 
 import android.content.SharedPreferences;
+import android.os.Bundle;
 
 import androidx.preference.Preference;
 
@@ -28,6 +29,14 @@ public class SettingsDock extends SettingsCategoryActivity {
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_dock_preferences;
+        }
+
+        @Override
+        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+            super.onCreatePreferences(savedInstanceState, rootKey);
+            if (!SettingsEntries.isTaskbarPresent(getContext())) {
+                getActivity().setTitle(R.string.dock_category_title);
+            }
         }
 
         @Override

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res-auto"
+    android:key="page_icons"
+    android:title="@string/icons_category_title">
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
+        <com.android.launcher3.settings.AppIconPackPreference
+            android:key="app_icon_pack"
+            android:title="@string/app_icon_pack_title"
+            android:persistent="false" />
+
+        <org.derpfest.support.preferences.ProperSeekBarPreference
+            android:key="pref_custom_icon_size"
+            android:title="@string/icon_size_title"
+            android:persistent="true"
+            android:max="150"
+            android:min="50"
+            settings:units="%"
+            android:defaultValue="100" />
+
+        <org.derpfest.support.preferences.ProperSeekBarPreference
+            android:key="pref_custom_font_size"
+            android:title="@string/font_size_title"
+            android:persistent="true"
+            android:max="150"
+            android:min="50"
+            settings:units="%"
+            android:defaultValue="100" />
+
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
+        <com.android.launcher3.settings.NotificationDotsPreference
+            android:key="pref_icon_badging"
+            android:title="@string/notification_dots_title"
+            android:persistent="false"
+            android:widgetLayout="@layout/notification_pref_warning" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_notification_badge_counts"
+            android:title="@string/notification_badge_counts_title"
+            android:summary="@string/notification_badge_counts_summary"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+</PreferenceScreen>

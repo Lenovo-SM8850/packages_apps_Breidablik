@@ -22,7 +22,6 @@ import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 
@@ -43,7 +42,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
 
     static final String GRID_SIZE_KEY = "pref_grid_size";
     static final String INSTALL_SMARTSPACER_KEY = "pref_install_smartspacer";
-    private static final String LAYOUT_BACKUP_KEY = "layout_backup";
 
     @Override
     protected String getSettingsFragmentName() {
@@ -75,10 +73,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                             return true;
                         }
                 );
-                return true;
-            }
-            if (LAYOUT_BACKUP_KEY.equals(preference.getKey())) {
-                preference.setIntent(new Intent(getContext(), SettingsLayoutBackup.class));
                 return true;
             }
             if (GRID_SIZE_KEY.equals(preference.getKey())) {

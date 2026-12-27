@@ -106,10 +106,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Kiểu khay ứng dụng</string>
-    <string name="drawer_style_normal">Bình thường</string>
-    <string name="drawer_style_legacy">Toàn màn hình kiểu cũ</string>
-    <string name="drawer_style_list">Kiểu danh sách</string>
-    <string name="drawer_style_oneui">Kiểu phân trang</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Sắp xếp ngăn kéo ứng dụng</string>

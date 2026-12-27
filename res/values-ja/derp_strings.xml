@@ -105,10 +105,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">アプリドロワーのスタイル</string>
-    <string name="drawer_style_normal">標準 (下部シート)</string>
-    <string name="drawer_style_legacy">従来の全画面</string>
-    <string name="drawer_style_list">リスト</string>
-    <string name="drawer_style_oneui">OneUIスタイル（ページに分ける）</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">アプリドロワーの並び替え</string>

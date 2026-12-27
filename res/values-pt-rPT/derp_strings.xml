@@ -104,10 +104,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Estilo da gaveta de aplicações</string>
-    <string name="drawer_style_normal">Normal (folha inferior)</string>
-    <string name="drawer_style_legacy">Tela cheia (antigo)</string>
-    <string name="drawer_style_list">Estilo de lista</string>
-    <string name="drawer_style_oneui">Estilo OneUI (paginado)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Ordenação da gaveta de aplicações</string>

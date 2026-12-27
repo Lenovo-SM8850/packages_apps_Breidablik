@@ -32,6 +32,7 @@ import com.android.launcher3.settings.SettingsDock
 import com.android.launcher3.settings.SettingsEntries
 import com.android.launcher3.settings.SettingsGestures
 import com.android.launcher3.settings.SettingsHomescreen
+import com.android.launcher3.settings.SettingsIcons
 import com.android.launcher3.settings.SettingsRecents
 import com.android.launcher3.settings.SettingsWallpaper
 import com.android.launcher3.util.XmlElement.Companion.getRootElement
@@ -98,15 +99,15 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
                 R.xml.launcher_dock_preferences to SettingsDock::class.java,
                 R.xml.launcher_app_drawer_preferences to SettingsAppDrawer::class.java,
                 R.xml.launcher_recents_preferences to SettingsRecents::class.java,
+                R.xml.launcher_icon_preferences to SettingsIcons::class.java,
                 R.xml.launcher_wallpaper_preferences to SettingsWallpaper::class.java,
                 R.xml.launcher_gesture_preferences to SettingsGestures::class.java,
             )
 
-        /** Entries that delete something, open another app or say nothing without their page. */
+        /** Entries that delete something or say nothing without their page. */
         private val NOT_SEARCHABLE =
             setOf(
                 WorkspaceFreeMode.PREF_CLEAR_KEY,
-                "wallpaper_style_app",
                 LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey,
                 LauncherPrefs.HOMESCREEN_DT_GESTURES.sharedPrefKey,
                 LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.sharedPrefKey,

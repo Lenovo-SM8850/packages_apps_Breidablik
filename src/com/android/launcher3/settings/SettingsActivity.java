@@ -206,6 +206,7 @@ public class SettingsActivity extends CollapsingToolbarBaseActivity
             setPreferencesFromResource(R.xml.launcher_preferences, rootKey);
             setIntentPackages(getPreferenceScreen());
             showIfPackageEnabled(KEY_SUGGESTIONS, SUGGESTIONS_PACKAGE);
+            new SettingsRows(this);
 
             if (getActivity() != null) {
                 getActivity().setTitle(getString(R.string.settings_button_text));

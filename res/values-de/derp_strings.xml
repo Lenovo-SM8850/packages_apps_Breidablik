@@ -164,10 +164,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Stil der App-Übersicht</string>
-    <string name="drawer_style_normal">Normal (Seiten unten)</string>
-    <string name="drawer_style_legacy">Vollbild (alt)</string>
-    <string name="drawer_style_list">Listenstil</string>
-    <string name="drawer_style_oneui">OneUI-Stil (Seiten)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Sortierung in der App-Übersicht</string>

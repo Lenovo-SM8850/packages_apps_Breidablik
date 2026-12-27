@@ -166,10 +166,6 @@
     <string name="all_apps_dark_text_title">深色應用程式標籤</string>
     <string name="all_apps_dark_text_summary">一律以深色文字顯示應用程式抽屜中的名稱</string>
     <string name="drawer_style_title">應用程式抽屜樣式</string>
-    <string name="drawer_style_normal">一般（底部面板）</string>
-    <string name="drawer_style_legacy">傳統全螢幕</string>
-    <string name="drawer_style_list">清單樣式</string>
-    <string name="drawer_style_oneui">OneUI 樣式（分頁）</string>
     <string name="app_drawer_sort_mode_title">應用程式抽屜排序</string>
     <string name="app_drawer_sort_alphabetical">依字母順序排序</string>
     <string name="app_drawer_sort_install_date">依安裝日期排序</string>

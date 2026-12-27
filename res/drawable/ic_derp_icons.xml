@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="@color/settings_icon_orange_fg"
+        android:pathData="M200,440Q167,440 143.5,416.5Q120,393 120,360V200Q120,167 143.5,143.5Q167,120 200,120H360Q393,120 416.5,143.5Q440,167 440,200V360Q440,393 416.5,416.5Q393,440 360,440ZM680,440A160,160 0 1,1 680,120A160,160 0 1,1 680,440ZM280,840A160,160 0 1,1 280,520A160,160 0 1,1 280,840ZM600,840Q567,840 543.5,816.5Q520,793 520,760V600Q520,567 543.5,543.5Q567,520 600,520H760Q793,520 816.5,543.5Q840,567 840,600V760Q840,793 816.5,816.5Q793,840 760,840Z" />
+</vector>

@@ -108,6 +108,7 @@ class SettingsLayoutBackup : SettingsCategoryActivity() {
         }
 
         private fun showList(backups: List<LayoutBackup>) {
+            SettingsRows.onBackupsListed(backups)
             list.removeAll()
             if (backups.isEmpty()) {
                 list.addPreference(

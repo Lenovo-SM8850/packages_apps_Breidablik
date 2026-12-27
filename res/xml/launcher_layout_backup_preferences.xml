@@ -4,7 +4,9 @@
 -->
 <androidx.preference.PreferenceScreen
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:key="page_layout_backup"
+    android:title="@string/layout_backup_title">
 
     <Preference
         android:key="layout_backup_create"

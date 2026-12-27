@@ -105,10 +105,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Uygulama çekmecesi stili</string>
-    <string name="drawer_style_normal">Normal (alttan sayfa)</string>
-    <string name="drawer_style_legacy">Eski tam ekran</string>
-    <string name="drawer_style_list">Liste stili</string>
-    <string name="drawer_style_oneui">OneUI stili (sayfalandırılmış)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Uygulama çekmecesi sıralaması</string>

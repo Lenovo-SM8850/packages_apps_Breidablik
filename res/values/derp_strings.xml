@@ -21,24 +21,33 @@
     <string name="recents_category_title">Recents</string>
     <string name="recents_category_summary">Revamp the overview screen</string>
     <string name="dock_category_title">Dock</string>
+    <string name="dock_and_taskbar_title">Dock and taskbar</string>
+    <string name="folders_category_title">Folders</string>
     <string name="layout_category_title">Layout</string>
     <!-- What the pages of the launcher settings contain, below their names. -->
     <string name="settings_home_screen_summary">Layout, grid, At a Glance</string>
     <string name="settings_dock_summary">Icons, background, search bar</string>
     <string name="settings_app_drawer_summary">Style, search, hidden apps</string>
     <string name="settings_recents_summary">Layout style, quick actions</string>
-    <string name="settings_wallpaper_summary">Icon size, wallpaper, blur</string>
     <string name="settings_gestures_summary">Double tap, swipe down</string>
     <string name="settings_suggestions_summary">Apps and content</string>
     <string name="settings_about_summary">Credits</string>
+    <string name="settings_folders_summary">Icon shape, pop-up folders</string>
+    <string name="settings_icons_summary">Icon pack, size, notification dots</string>
+    <string name="settings_wallpaper_page_summary">Scrolling, zoom, blur</string>
+    <!-- What is chosen on the pages of the launcher settings, below their names. -->
+    <string name="settings_grid_state">Grid: <xliff:g id="grid" example="5 × 5">%1$s</xliff:g></string>
+    <string name="settings_double_tap_state">Double tap: <xliff:g id="action" example="Screen off">%1$s</xliff:g></string>
+    <string name="settings_backup_state">Last backup: <xliff:g id="date" example="Dec 26">%1$s</xliff:g></string>
     <string name="home_content_category_title">Shown on home screen</string>
     <string name="status_bar_category_title">Status bar</string>
     <string name="search_bar_category_title">Search bar</string>
     <string name="taskbar_category_title">Taskbar</string>
     <string name="search_category_title">Search</string>
     <string name="appearance_category_title">Appearance</string>
+    <string name="home_new_apps_category_title">New apps and empty spaces</string>
+    <string name="organize_category_title">Organize</string>
     <string name="wallpaper_category_title">Wallpaper</string>
-    <string name="effects_category_title">Effects</string>
     <string name="actions_category_title">Quick actions</string>
 
     <!-- Developer options -->
@@ -139,7 +148,6 @@
     <string name="app_icon_pack_apply_failed">Unable to apply app icon pack</string>
 
     <!-- Wallpaper & style app -->
-    <string name="wallpaper_style_app_title">More settings</string>
     <string name="wallpaper_style_app_summary">Icon shape, colors, app grid</string>
 
     <!-- Icon size -->
@@ -229,10 +237,10 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">App drawer style</string>
-    <string name="drawer_style_normal">Normal (bottom sheet)</string>
-    <string name="drawer_style_legacy">Legacy fullscreen</string>
-    <string name="drawer_style_list">List style</string>
-    <string name="drawer_style_oneui">OneUI style (paged)</string>
+    <string name="drawer_shape_sheet">Bottom sheet</string>
+    <string name="drawer_shape_full_screen">Full screen</string>
+    <string name="drawer_shape_list">List</string>
+    <string name="drawer_shape_pages">Pages</string>
 
     <!-- App drawer handle menu -->
     <string name="app_drawer_menu">App drawer menu</string>

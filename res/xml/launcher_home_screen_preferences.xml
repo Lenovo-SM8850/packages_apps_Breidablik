@@ -23,24 +23,10 @@
     <PreferenceCategory
         android:title="@string/layout_category_title">
 
-        <SwitchPreferenceCompat
-            android:defaultValue="false"
-            android:key="pref_workspace_lock"
-            android:persistent="true"
-            android:title="@string/settings_lock_layout_title"
-            android:summaryOn="@string/settings_lock_layout_summary_on"
-            android:summaryOff="@string/settings_lock_layout_summary_off" />
-
         <Preference
             android:key="pref_grid_size"
             android:title="@string/grid_size_title"
             android:persistent="false" />
-
-        <SwitchPreferenceCompat
-            android:key="pref_fixed_landscape_mode"
-            android:title="@string/landscape_mode_title"
-            android:defaultValue="false"
-            android:persistent="true" />
 
         <ListPreference
             android:key="pref_home_rotation"
@@ -52,18 +38,36 @@
             android:persistent="true" />
 
         <SwitchPreferenceCompat
-            android:key="pref_fill_empty_cells"
-            android:title="@string/fill_empty_cells_title"
-            android:summary="@string/fill_empty_cells_summary"
+            android:key="pref_fixed_landscape_mode"
+            android:title="@string/landscape_mode_title"
             android:defaultValue="false"
             android:persistent="true" />
 
         <SwitchPreferenceCompat
-            android:key="pref_loop_pages"
-            android:title="@string/loop_pages_title"
-            android:summary="@string/loop_pages_summary"
             android:defaultValue="false"
-            android:persistent="true" />
+            android:key="pref_workspace_lock"
+            android:persistent="true"
+            android:title="@string/settings_lock_layout_title"
+            android:summaryOn="@string/settings_lock_layout_summary_on"
+            android:summaryOff="@string/settings_lock_layout_summary_off" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="pref_workspace_free_mode"
+            android:persistent="true"
+            android:title="@string/workspace_free_mode_title"
+            android:summary="@string/workspace_free_mode_description" />
+
+        <Preference
+            android:key="pref_clear_workspace_free_mode"
+            android:title="@string/workspace_free_mode_clear_title"
+            android:summary="@string/workspace_free_mode_clear_description"
+            android:persistent="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/home_new_apps_category_title">
 
         <!--
           LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_ENABLED(613)
@@ -79,22 +83,11 @@
             launcher:logIdOff="614" />
 
         <SwitchPreferenceCompat
+            android:key="pref_fill_empty_cells"
+            android:title="@string/fill_empty_cells_title"
+            android:summary="@string/fill_empty_cells_summary"
             android:defaultValue="false"
-            android:key="pref_workspace_free_mode"
-            android:persistent="true"
-            android:title="@string/workspace_free_mode_title"
-            android:summary="@string/workspace_free_mode_description" />
-
-        <Preference
-            android:key="pref_clear_workspace_free_mode"
-            android:title="@string/workspace_free_mode_clear_title"
-            android:summary="@string/workspace_free_mode_clear_description"
-            android:persistent="false" />
-
-        <Preference
-            android:key="layout_backup"
-            android:title="@string/layout_backup_title"
-            android:persistent="false" />
+            android:persistent="true" />
 
     </PreferenceCategory>
 
@@ -133,6 +126,13 @@
             android:defaultValue="true"
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_loop_pages"
+            android:title="@string/loop_pages_title"
+            android:summary="@string/loop_pages_summary"
+            android:defaultValue="false"
+            android:persistent="true" />
 
     </PreferenceCategory>
 

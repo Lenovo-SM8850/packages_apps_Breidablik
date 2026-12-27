@@ -106,10 +106,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Styl szuflady aplikacji</string>
-    <string name="drawer_style_normal">Normalny (dolny arkusz)</string>
-    <string name="drawer_style_legacy">Klasyczny tryb pełnoekranowy</string>
-    <string name="drawer_style_list">Styl listy</string>
-    <string name="drawer_style_oneui">Styl OneUI (stronicowy)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Sortowanie szuflady aplikacji</string>

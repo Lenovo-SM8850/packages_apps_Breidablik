@@ -103,10 +103,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Estilo del cajón de aplicaciones</string>
-    <string name="drawer_style_normal">Normal (panel inferior)</string>
-    <string name="drawer_style_legacy">Pantalla completa clásica</string>
-    <string name="drawer_style_list">Estilo de lista</string>
-    <string name="drawer_style_oneui">Estilo OneUI (paginado)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Orden del cajón de aplicaciones</string>

@@ -378,10 +378,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Стиль меню програм</string>
-    <string name="drawer_style_normal">Звичайний (нижній простил)</string>
-    <string name="drawer_style_legacy">Застарілий повноекранний режим</string>
-    <string name="drawer_style_list">Стиль списку</string>
-    <string name="drawer_style_oneui">Стиль OneUI (сторінково)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Сортування додатків</string>

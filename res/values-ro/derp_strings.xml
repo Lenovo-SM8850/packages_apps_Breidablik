@@ -104,10 +104,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Stil aplicație sertar</string>
-    <string name="drawer_style_normal">Normal (foi de bază)</string>
-    <string name="drawer_style_legacy">Ecran complet vechi</string>
-    <string name="drawer_style_list">Stil listă</string>
-    <string name="drawer_style_oneui">Stilul OneUI (pagină)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Sortare aplicaţie</string>

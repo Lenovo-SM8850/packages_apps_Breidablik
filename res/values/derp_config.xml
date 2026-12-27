@@ -30,7 +30,10 @@
     <string name="layout_backup_fragment_name" translatable="false">com.android.launcher3.settings.SettingsLayoutBackup$LayoutBackupFragment</string>
     <string name="folder_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsFolder$FolderSettingsFragment</string>
 
-    <!-- String representing the fragment class for wallpaper and style settings activity.-->
+    <!-- String representing the fragment class for icon settings activity.-->
+    <string name="icon_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsIcons$IconSettingsFragment</string>
+
+    <!-- String representing the fragment class for wallpaper settings activity.-->
     <string name="wallpaper_settings_fragment_name" translatable="false">com.android.launcher3.settings.SettingsWallpaper$WallpaperSettingsFragment</string>
 
     <!-- String representing the fragment class for recents view settings activity.-->

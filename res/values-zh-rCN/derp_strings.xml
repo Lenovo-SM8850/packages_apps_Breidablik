@@ -444,10 +444,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">应用抽屉样式</string>
-    <string name="drawer_style_normal">正常(底部)</string>
-    <string name="drawer_style_legacy">传统全屏</string>
-    <string name="drawer_style_list">列表样式</string>
-    <string name="drawer_style_oneui">OneUI 样式(页面)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">应用抽屉排序</string>

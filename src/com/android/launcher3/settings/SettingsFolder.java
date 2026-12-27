@@ -7,7 +7,7 @@ package com.android.launcher3.settings;
 import com.android.launcher3.R;
 
 /**
- * Settings activity for the preferences of all folders, opened from the menu of a folder.
+ * Settings activity for the preferences of all folders.
  */
 public class SettingsFolder extends SettingsCategoryActivity {
 

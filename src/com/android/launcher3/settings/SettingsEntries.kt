@@ -69,7 +69,7 @@ object SettingsEntries {
             .isTaskbarPresent &&
             SettingsCache.INSTANCE.get(context).getValue(ENABLE_TASKBAR_URI)
 
-    private fun isLargeScreen(context: Context): Boolean =
+    fun isLargeScreen(context: Context): Boolean =
         DisplayController.INSTANCE.get(context).info.let { it.isLargeScreen(it.realBounds) }
 
     private const val NOTIFICATION_DOTS_KEY = "pref_icon_badging"

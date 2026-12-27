@@ -103,10 +103,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">App drawer stijl</string>
-    <string name="drawer_style_normal">Normaal (ondervel)</string>
-    <string name="drawer_style_legacy">Legacy volledig scherm</string>
-    <string name="drawer_style_list">Lijst stijl</string>
-    <string name="drawer_style_oneui">OneUI stijl (paged)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">App lade sortering</string>

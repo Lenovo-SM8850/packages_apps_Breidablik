@@ -105,10 +105,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Gaya laci aplikasi</string>
-    <string name="drawer_style_normal">Normal (lembaran bawah)</string>
-    <string name="drawer_style_legacy">Layar penuh</string>
-    <string name="drawer_style_list">Gaya daftar</string>
-    <string name="drawer_style_oneui">Gaya OneUI (berhalaman)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Pengurutan laci aplikasi</string>

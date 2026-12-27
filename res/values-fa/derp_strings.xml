@@ -104,10 +104,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">سبک کشوی برنامه</string>
-    <string name="drawer_style_normal">عادی (پنجره پایینی)</string>
-    <string name="drawer_style_legacy">تمام‌صفحه قدیمی</string>
-    <string name="drawer_style_list">سبک لیستی</string>
-    <string name="drawer_style_oneui">سبک OneUI (صفحه‌بندی شده)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">مرتب‌سازی کشوی برنامه</string>

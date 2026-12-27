@@ -7,7 +7,7 @@
     xmlns:launcher="http://schemas.android.com/apk/res-auto"
     xmlns:settings="http://schemas.android.com/apk/res-auto"
     android:key="page_dock"
-    android:title="@string/dock_category_title">
+    android:title="@string/dock_and_taskbar_title">
 
     <PreferenceCategory
         android:title="@string/dock_category_title">

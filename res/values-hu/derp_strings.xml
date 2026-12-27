@@ -105,10 +105,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Az alkalmazásfiók stílusa</string>
-    <string name="drawer_style_normal">Megszokott (alsó lap)</string>
-    <string name="drawer_style_legacy">Örökölt fullképernyős</string>
-    <string name="drawer_style_list">Lista stílusú</string>
-    <string name="drawer_style_oneui">OneUI stílusú (oldalas)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Rendezés az alkalmazásfiókban</string>

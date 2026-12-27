@@ -105,10 +105,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">앱 서랍 스타일</string>
-    <string name="drawer_style_normal">일반 (하단 시트)</string>
-    <string name="drawer_style_legacy">레거시 전체 화면</string>
-    <string name="drawer_style_list">목록 스타일</string>
-    <string name="drawer_style_oneui">OneUI 스타일(페이지)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">앱 서랍 정렬</string>

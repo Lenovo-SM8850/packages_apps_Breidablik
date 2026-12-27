@@ -105,10 +105,6 @@
     <string name="all_apps_dark_text_title">Nombres de aplicaciones oscuros</string>
     <string name="all_apps_dark_text_summary">Utiliza siempre texto oscuro para los nombres de las aplicaciones en el cajón</string>
     <string name="drawer_style_title">Estilo del cajón de aplicaciones</string>
-    <string name="drawer_style_normal">Normal (panel inferior)</string>
-    <string name="drawer_style_legacy">Pantalla completa clásica</string>
-    <string name="drawer_style_list">Vista de lista</string>
-    <string name="drawer_style_oneui">Estilo One UI (por páginas)</string>
     <string name="app_drawer_sort_mode_title">Ordenar aplicaciones</string>
     <string name="app_drawer_sort_alphabetical">Orden alfabético</string>
     <string name="app_drawer_sort_install_date">Por fecha de instalación</string>

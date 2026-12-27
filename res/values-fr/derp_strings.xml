@@ -103,10 +103,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Style du tiroir d\'applications</string>
-    <string name="drawer_style_normal">Normal (feuille du bas)</string>
-    <string name="drawer_style_legacy">Plein écran d\'héritage</string>
-    <string name="drawer_style_list">Style de la liste</string>
-    <string name="drawer_style_oneui">Style OneUI (paginé)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Tri du tiroir d\'applications</string>

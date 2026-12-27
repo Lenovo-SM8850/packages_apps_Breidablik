@@ -7,51 +7,9 @@
     xmlns:launcher="http://schemas.android.com/apk/res-auto"
     xmlns:settings="http://schemas.android.com/apk/res-auto"
     android:key="page_wallpaper"
-    android:title="@string/styles_wallpaper_button_text">
+    android:title="@string/wallpaper_category_title">
 
-    <PreferenceCategory
-        android:title="@string/icons_category_title">
-
-        <com.android.launcher3.settings.NotificationDotsPreference
-            android:key="pref_icon_badging"
-            android:title="@string/notification_dots_title"
-            android:persistent="false"
-            android:widgetLayout="@layout/notification_pref_warning" />
-
-        <SwitchPreferenceCompat
-            android:key="pref_notification_badge_counts"
-            android:title="@string/notification_badge_counts_title"
-            android:summary="@string/notification_badge_counts_summary"
-            android:defaultValue="true"
-            android:persistent="true" />
-
-        <org.derpfest.support.preferences.ProperSeekBarPreference
-            android:key="pref_custom_icon_size"
-            android:title="@string/icon_size_title"
-            android:persistent="true"
-            android:max="150"
-            android:min="50"
-            settings:units="%"
-            android:defaultValue="100" />
-
-        <org.derpfest.support.preferences.ProperSeekBarPreference
-            android:key="pref_custom_font_size"
-            android:title="@string/font_size_title"
-            android:persistent="true"
-            android:max="150"
-            android:min="50"
-            settings:units="%"
-            android:defaultValue="100" />
-
-        <com.android.launcher3.settings.AppIconPackPreference
-            android:key="app_icon_pack"
-            android:title="@string/app_icon_pack_title"
-            android:persistent="false" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        android:title="@string/wallpaper_category_title">
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
 
         <SwitchPreferenceCompat
             android:key="pref_allow_wallpaper_scrolling"
@@ -73,17 +31,16 @@
             android:defaultValue="false"
             launcher:iconSpaceReserved="false" />
 
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+    <com.android.settingslib.widget.UntitledPreferenceCategory>
+
         <SwitchPreferenceCompat
             android:key="pref_allow_wallpaper_zooming"
             android:title="@string/allow_wallpaper_zooming"
             android:summary="@string/allow_wallpaper_zooming_summary"
             android:defaultValue="true"
             launcher:iconSpaceReserved="false" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        android:title="@string/effects_category_title">
 
         <org.derpfest.support.preferences.ProperSeekBarPreference
             android:key="pref_blur_depth"
@@ -94,17 +51,6 @@
             settings:units="px"
             android:defaultValue="34" />
 
-    </PreferenceCategory>
-
-    <PreferenceCategory>
-
-        <Preference
-            android:key="wallpaper_style_app"
-            android:title="@string/wallpaper_style_app_title"
-            android:summary="@string/wallpaper_style_app_summary"
-            android:persistent="false"
-            android:widgetLayout="@layout/preference_widget_open_in_new" />
-
-    </PreferenceCategory>
+    </com.android.settingslib.widget.UntitledPreferenceCategory>
 
 </PreferenceScreen>

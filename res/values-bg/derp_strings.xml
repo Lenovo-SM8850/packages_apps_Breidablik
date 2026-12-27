@@ -102,10 +102,6 @@
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">Стил на шкафчето на приложения</string>
-    <string name="drawer_style_normal">Нормално (долен лист)</string>
-    <string name="drawer_style_legacy">Стар вид на пълния екран</string>
-    <string name="drawer_style_list">Стил на списъка</string>
-    <string name="drawer_style_oneui">Стил по OneUI (страници)</string>
 
     <!-- App drawer sorting -->
     <string name="app_drawer_sort_mode_title">Подреждане на шкафчето с приложения</string>
