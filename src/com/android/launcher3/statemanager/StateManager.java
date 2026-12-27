@@ -250,6 +250,17 @@ public class StateManager<S extends BaseState<S>, T extends StatefulContainer<S>
         }
     }
 
+    /**
+     * Ends the change to the current state if it was cut off and nothing is left that would end it.
+     */
+    public void finishInterruptedTransition() {
+        if (mConfig.currentAnimation != null || mCurrentStableState == mState) return;
+        for (StateHandler<S> handler : getStateHandlers()) {
+            handler.setState(mState);
+        }
+        onStateTransitionEnd(mState);
+    }
+
     /** Handles back started in predictive back gesture by passing it to state handlers. */
     public void onBackStarted(S toState) {
         for (StateHandler<S> handler : getStateHandlers()) {

@@ -409,6 +409,8 @@ public abstract class AbstractStateChangeTouchController
             mLauncher.getStateManager().goToState(targetState, false /* animated */,
                     forEndCallback(() -> logReachedState(targetState)));
         } else {
+            // A swipe that turned back and was then caught again has no listener left to end it.
+            mLauncher.getStateManager().finishInterruptedTransition();
             logReachedState(targetState);
         }
         mLauncher.getRootView().getSysUiScrim().getSysUIMultiplier().animateToValue(1f)

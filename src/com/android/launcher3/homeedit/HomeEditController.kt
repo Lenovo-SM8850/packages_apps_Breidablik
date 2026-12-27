@@ -170,7 +170,9 @@ constructor(
      */
     fun enterWhenReady(onUnavailable: Runnable) {
         cancelPendingEnter()
-        if (isActive || enter()) return
+        if (isActive) return
+        if (launcher.isInState(NORMAL)) states.finishInterruptedTransition()
+        if (enter()) return
         val deadline = SystemClock.uptimeMillis() + ENTER_WAIT_MS
         pendingEnter =
             object : Runnable {
