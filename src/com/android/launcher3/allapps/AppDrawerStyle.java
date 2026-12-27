@@ -74,20 +74,64 @@ public final class AppDrawerStyle {
         return isFullscreen(get(context));
     }
 
-    /** Whether the user picked a custom drawer background color. */
+    /** Returns one of the {@code LauncherPrefs.DRAWER_BACKGROUND_*} values. */
+    public static String getBackgroundMode(Context context) {
+        if (!LauncherPrefs.get(context).has(LauncherPrefs.APP_DRAWER_BACKGROUND)
+                && LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.get(context)) {
+            return LauncherPrefs.DRAWER_BACKGROUND_CUSTOM;
+        }
+        return LauncherPrefs.APP_DRAWER_BACKGROUND.get(context);
+    }
+
+    /** Stores the choice of custom colors that was made with the former switch. */
+    public static void migrateBackgroundMode(Context context) {
+        String mode = getBackgroundMode(context);
+        if (!mode.equals(LauncherPrefs.APP_DRAWER_BACKGROUND.get(context))) {
+            LauncherPrefs.get(context).put(LauncherPrefs.APP_DRAWER_BACKGROUND, mode);
+        }
+    }
+
+    /** Whether the drawer background is not that of the theme. */
     public static boolean isCustomColorEnabled(Context context) {
-        return LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.get(context);
+        String mode = getBackgroundMode(context);
+        return LauncherPrefs.DRAWER_BACKGROUND_WALLPAPER.equals(mode)
+                || LauncherPrefs.DRAWER_BACKGROUND_CUSTOM.equals(mode);
     }
 
     /**
-     * Opaque custom background for the current theme. Translucency comes from the opacity setting.
+     * Opaque background for the current theme, if {@link #isCustomColorEnabled}. Translucency comes
+     * from the opacity setting.
      */
     @ColorInt
     public static int getCustomBackgroundColor(Context context) {
-        int color = Utilities.isDarkTheme(context)
+        return getCustomBackgroundColor(context, getBackgroundMode(context));
+    }
+
+    /** Opaque background for the current theme that a mode other than the default one gives. */
+    @ColorInt
+    public static int getCustomBackgroundColor(Context context, String mode) {
+        boolean isDark = Utilities.isDarkTheme(context);
+        if (LauncherPrefs.DRAWER_BACKGROUND_WALLPAPER.equals(mode)) {
+            return context.getColor(isDark
+                    ? android.R.color.system_accent1_800 : android.R.color.system_accent1_100);
+        }
+        int color = isDark
                 ? LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_DARK.get(context)
                 : LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT.get(context);
         return ColorUtils.setAlphaComponent(color, 255);
+    }
+
+    /**
+     * Whether what is on top of the drawer background has to be light. That is {@code fallback}
+     * for the background of the theme, and if mostly the wallpaper is visible.
+     */
+    public static boolean isBackgroundDark(Context context, boolean fallback) {
+        if (!isCustomColorEnabled(context)
+                || LauncherPrefs.APP_DRAWER_OPACITY.get(context) <= LOW_OPACITY_THRESHOLD) {
+            return fallback;
+        }
+        return getContrastingContentColor(context, getCustomBackgroundColor(context))
+                == Color.WHITE;
     }
 
     /** Applies the user-selected drawer opacity to {@code color}. */
@@ -110,12 +154,14 @@ public final class AppDrawerStyle {
     }
 
     /**
-     * Workspace scrim color. Custom colors replace the theme scrim; the opacity slider always
-     * supplies the alpha, including the default theme color.
+     * Workspace scrim color. Custom colors replace the theme scrim of fullscreen styles only, the
+     * other ones have them on the sheet. The opacity slider always supplies the alpha, including
+     * the default theme color.
      */
     @ColorInt
     public static int getWorkspaceScrimColor(Context context, @ColorInt int themeColor) {
-        int color = isCustomColorEnabled(context) ? getCustomBackgroundColor(context) : themeColor;
+        int color = isFullscreen(context) && isCustomColorEnabled(context)
+                ? getCustomBackgroundColor(context) : themeColor;
         return applyDrawerOpacity(context, color);
     }
 

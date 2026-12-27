@@ -18,6 +18,7 @@ package com.android.launcher3.settings;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Bundle;
 
 import androidx.annotation.Nullable;
 import androidx.preference.Preference;
@@ -26,6 +27,7 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.allapps.AppDrawerStyle;
 
 /**
  * Settings activity for app drawer preferences.
@@ -49,6 +51,12 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_app_drawer_preferences;
+        }
+
+        @Override
+        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+            AppDrawerStyle.migrateBackgroundMode(getContext());
+            super.onCreatePreferences(savedInstanceState, rootKey);
         }
 
         @Override
@@ -111,7 +119,7 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
             }
             if (LauncherPrefs.ALL_APPS_LABEL_COLOR.getSharedPrefKey().equals(key)
                     || LauncherPrefs.APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.APP_DRAWER_BACKGROUND.getSharedPrefKey().equals(key)
                     || LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT.getSharedPrefKey().equals(key)
                     || LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_DARK.getSharedPrefKey().equals(key)) {
                 LauncherAppState.INSTANCE.get(getContext()).setNeedsRestart();

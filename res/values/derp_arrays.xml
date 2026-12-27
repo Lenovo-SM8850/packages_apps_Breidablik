@@ -73,6 +73,19 @@
         <item>vertical</item>
     </string-array>
 
+    <!-- App drawer background color -->
+    <string-array name="drawer_background_entries">
+        <item>@string/drawer_background_default</item>
+        <item>@string/drawer_background_wallpaper</item>
+        <item>@string/drawer_background_custom</item>
+    </string-array>
+
+    <string-array name="drawer_background_values" translatable="false">
+        <item>default</item>
+        <item>wallpaper</item>
+        <item>custom</item>
+    </string-array>
+
     <!-- Color of status bar icons and app labels -->
     <string-array name="content_color_entries">
         <item>@string/content_color_auto</item>

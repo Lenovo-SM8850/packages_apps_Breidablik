@@ -267,7 +267,8 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
 
     @Override
     protected int getScrimColor(Context context) {
-        return AppDrawerStyle.getWorkspaceScrimColor(context,
+        // This drawer is a sheet in every style, and has custom colors on the sheet.
+        return AppDrawerStyle.applyDrawerOpacity(context,
                 Themes.getAttrColor(context, R.attr.allAppsScrimColor));
     }
 

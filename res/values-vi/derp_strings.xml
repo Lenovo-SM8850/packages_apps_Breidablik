@@ -114,7 +114,6 @@
     <string name="app_drawer_sort_usage">Sắp xếp theo mức sử dụng</string>
 
     <!-- App drawer background color -->
-    <string name="pref_app_drawer_custom_color_title">Màu nền tùy chỉnh</string>
     <string name="pref_app_drawer_custom_color_summary">Sử dụng màu tùy chỉnh cho nền ngăn kéo ứng dụng</string>
     <string name="pref_app_drawer_custom_color_light_title">Chế độ màu sáng</string>
     <string name="pref_app_drawer_custom_color_dark_title">Chế độ màu tối</string>

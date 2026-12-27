@@ -78,7 +78,7 @@ object SettingsEntries {
                 LauncherPrefs.DRAWER_SEARCH.get(context)
             LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT.sharedPrefKey,
             LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_DARK.sharedPrefKey ->
-                LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.get(context)
+                AppDrawerStyle.getBackgroundMode(context) == LauncherPrefs.DRAWER_BACKGROUND_CUSTOM
             // Also used by the taskbar.
             LauncherPrefs.DOCK_BG_OPACITY.sharedPrefKey ->
                 LauncherPrefs.SHOW_HOTSEAT_BG.get(context) || isTaskbarPresent(context)

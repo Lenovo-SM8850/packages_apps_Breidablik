@@ -418,6 +418,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (LauncherPrefs.APP_DRAWER_OPACITY.getSharedPrefKey().equals(key)) {
             updateAllAppsBackgroundColors();
             refreshCustomBackgroundColor();
+            if (mActivityContext instanceof Launcher launcher
+                    && launcher.getAllAppsController() != null) {
+                launcher.getAllAppsController().updateStatusScrimFlag();
+            }
             AllAppsRecyclerView activeRecyclerView = getActiveRecyclerView();
             updateHeaderScroll(activeRecyclerView == null
                     ? 0 : activeRecyclerView.computeVerticalScrollOffset());

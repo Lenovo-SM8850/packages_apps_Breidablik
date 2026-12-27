@@ -328,6 +328,15 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val DRAWER_OPEN_KEYBOARD = backedUpItem("pref_drawer_open_keyboard", false)
         @JvmField val BLUR_DEPTH = backedUpItem("pref_blur_depth", 34)
         @JvmField val APP_DRAWER_OPACITY = backedUpItem("pref_app_drawer_opacity", 80)
+        /** Values of the setting for the background color of the app drawer. */
+        const val DRAWER_BACKGROUND_DEFAULT = "default"
+        const val DRAWER_BACKGROUND_WALLPAPER = "wallpaper"
+        const val DRAWER_BACKGROUND_CUSTOM = "custom"
+        /** Not stored until it is chosen, see AppDrawerStyle.getBackgroundMode. */
+        @JvmField
+        val APP_DRAWER_BACKGROUND =
+            backedUpItem("pref_app_drawer_background", DRAWER_BACKGROUND_DEFAULT)
+        /** The former switch for custom colors. */
         @JvmField val APP_DRAWER_CUSTOM_COLOR_ENABLED =
             backedUpItem("pref_app_drawer_custom_color_enabled", false)
         @JvmField val APP_DRAWER_CUSTOM_COLOR_LIGHT =

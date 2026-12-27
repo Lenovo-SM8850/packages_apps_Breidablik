@@ -107,7 +107,6 @@
     <string name="app_drawer_sort_alphabetical">Orden alfabético</string>
     <string name="app_drawer_sort_install_date">Por fecha de instalación</string>
     <string name="app_drawer_sort_usage">Por frecuencia de uso</string>
-    <string name="pref_app_drawer_custom_color_title">Color de fondo personalizado</string>
     <string name="pref_app_drawer_custom_color_summary">Utiliza un color personalizado para el fondo del cajón de aplicaciones</string>
     <string name="pref_app_drawer_custom_color_light_title">Color del tema claro</string>
     <string name="pref_app_drawer_custom_color_dark_title">Color del tema oscuro</string>

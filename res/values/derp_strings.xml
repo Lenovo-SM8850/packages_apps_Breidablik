@@ -260,7 +260,10 @@
     <string name="app_drawer_sort_usage">Sort by usage</string>
 
     <!-- App drawer background color -->
-    <string name="pref_app_drawer_custom_color_title">Custom background color</string>
+    <string name="drawer_background_title">Background color</string>
+    <string name="drawer_background_default">Default</string>
+    <string name="drawer_background_wallpaper">System colors</string>
+    <string name="drawer_background_custom">Custom</string>
     <string name="pref_app_drawer_custom_color_light_title">Light theme color</string>
     <string name="pref_app_drawer_custom_color_dark_title">Dark theme color</string>
 

@@ -108,7 +108,8 @@ public class AllAppsTransitionController
 
     private final Launcher mLauncher;
     private final AnimatedFloat mAllAppScale = new AnimatedFloat(this::onScaleProgressChanged);
-    private final int mNavScrimFlag, mStatusScrimFlag;
+    private final int mNavScrimFlag;
+    private int mStatusScrimFlag;
 
     @Nullable private Animator.AnimatorListener mAllAppsSearchBackAnimationListener;
 
@@ -140,13 +141,24 @@ public class AllAppsTransitionController
         mIsVerticalLayout = dp.isVerticalBarLayout();
         mNavScrimFlag = Themes.getAttrBoolean(l, R.attr.isMainColorDark)
                 ? FLAG_DARK_NAV : FLAG_LIGHT_NAV;
-        mStatusScrimFlag = Themes.getAttrBoolean(l, R.attr.isMainColorDark)
-                ? FLAG_DARK_STATUS : FLAG_LIGHT_STATUS;
+        mStatusScrimFlag = getStatusScrimFlag();
 
         setShiftRange(dp.getAllAppsProfile().getShiftRange());
         mAllAppScale.value = 1;
         mLauncher.addOnDeviceProfileChangeListener(this);
         mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(mLauncher.getApplicationContext());
+    }
+
+    private int getStatusScrimFlag() {
+        return AppDrawerStyle.isBackgroundDark(
+                mLauncher, Themes.getAttrBoolean(mLauncher, R.attr.isMainColorDark))
+                ? FLAG_DARK_STATUS : FLAG_LIGHT_STATUS;
+    }
+
+    /** Reads the contrast of the status bar again, which follows the drawer background. */
+    public void updateStatusScrimFlag() {
+        mStatusScrimFlag = getStatusScrimFlag();
+        updateSystemUiState();
     }
 
     public float getShiftRange() {
