@@ -6,9 +6,11 @@
 package com.android.launcher3.allapps;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.util.AttributeSet;
+import android.util.Size;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -21,11 +23,16 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.BubbleTextView;
+import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.PagedView;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
+import com.android.launcher3.deviceprofile.AllAppsProfile;
+import com.android.launcher3.deviceprofile.GridSizeRange;
 import com.android.launcher3.pageindicators.PageIndicatorDots;
+import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.views.ActivityContext;
 
@@ -54,6 +61,10 @@ public class OneUiPagedAllAppsView extends PagedView<PageIndicatorDots> {
     }
 
     private static final int RECYCLED_VIEW_POOL_SIZE = 64;
+
+    // The room of a page at the last layout, for the settings.
+    private static Size sLastScreen;
+    private static int sLastPageHeight;
 
     private final ActivityContext mActivityContext;
     private final LayoutInflater mLayoutInflater;
@@ -478,14 +489,49 @@ public class OneUiPagedAllAppsView extends PagedView<PageIndicatorDots> {
     }
 
     private int getRowsPerPage() {
-        int rows = Math.max(1, mActivityContext.getDeviceProfile().inv.baseNumRows);
-        // Never squeeze cells below the regular all apps cell height (e.g. landscape).
+        DeviceProfile grid = mActivityContext.getDeviceProfile();
         int available = getMeasuredHeight() - mPagePadding.top - mPagePadding.bottom;
-        int minCell = mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx();
+        if (available > 0) {
+            sLastScreen = getScreen(grid);
+            sLastPageHeight = available;
+        }
+        return getRowsPerPage(grid, available, getResources());
+    }
+
+    /**
+     * Returns the rows a page has on the current screen, or 0 if the drawer has not been laid out
+     * on it yet.
+     */
+    public static int getShownRows(DeviceProfile grid, Resources res) {
+        return getScreen(grid).equals(sLastScreen)
+                ? getRowsPerPage(grid, sLastPageHeight, res) : 0;
+    }
+
+    private static Size getScreen(DeviceProfile grid) {
+        return new Size(grid.getDeviceProperties().getWidthPx(),
+                grid.getDeviceProperties().getHeightPx());
+    }
+
+    private static int getRowsPerPage(DeviceProfile grid, int available, Resources res) {
+        boolean isChosen = grid.inv.numDrawerRows != 0;
+        int rows = Math.max(1, isChosen ? grid.inv.numDrawerRows : grid.inv.baseNumRows);
+        // Never squeeze cells below the regular all apps cell height (e.g. landscape), or chosen
+        // rows below the icon and its label.
+        int minCell = isChosen ? getCellContentHeight(grid, res)
+                : grid.getAllAppsProfile().getCellHeightPx();
         if (available > 0 && minCell > 0) {
             rows = Math.max(1, Math.min(rows, available / minCell));
         }
         return rows;
+    }
+
+    private static int getCellContentHeight(DeviceProfile grid, Resources res) {
+        AllAppsProfile profile = grid.getAllAppsProfile();
+        int lines = grid.inv.enableTwoLinesInAllApps ? 2 : 1;
+        return profile.getIconSizePx() + profile.getIconDrawablePaddingPx()
+                + lines * Utilities.calculateTextHeight(profile.getIconTextSizePx())
+                + ResourceUtils.pxFromDp(
+                        GridSizeRange.LABEL_PADDING_DP, res.getDisplayMetrics());
     }
 
     private int getAdjustedCellHeight() {

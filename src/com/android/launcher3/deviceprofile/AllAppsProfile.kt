@@ -65,6 +65,40 @@ data class AllAppsProfile(
         return copy(cellHeightPx = newCellHeightPx)
     }
 
+    /**
+     * Returns a copy with the columns that are chosen for the app drawer. Fewer columns than now
+     * share the width of the list. More of them make it wider, up to the width of the screen, and
+     * get narrower after that.
+     */
+    fun copyWithColumns(
+        columns: Int,
+        deviceProperties: DeviceProperties,
+        metrics: DisplayMetrics,
+    ): AllAppsProfile {
+        if (columns == numShownAllAppsColumns) return this
+        val available = deviceProperties.availableWidthPx - padding.left - padding.right
+        val listWidth =
+            if (deviceProperties.isLargeScreen) {
+                // The smallest margin is one pixel, see calculateallAppsLeftRightMargin.
+                (cellWidthPx * columns + borderSpacePx.x * (columns - 1))
+                    .coerceAtLeast(available - 2 * leftRightMargin)
+                    .coerceAtMost(available - 2)
+            } else available
+        val sidePadding = pxFromDp(GridSizeRange.CELL_SIDE_PADDING_DP, metrics)
+        // The settings only offer what fits, but a restored value can be of another device.
+        val leastCell = GridSizeRange.getLeastIconSize(iconSizePx, metrics) + sidePadding
+        val shown = columns.coerceAtMost(max(1, listWidth / leastCell))
+        val cell = listWidth / shown
+        return copy(
+            numShownAllAppsColumns = shown,
+            cellWidthPx = min(cellWidthPx, cell),
+            iconSizePx = min(iconSizePx, max(1, cell - sidePadding)),
+            leftRightMargin =
+                if (deviceProperties.isLargeScreen) max(1, (available - listWidth) / 2)
+                else leftRightMargin,
+        )
+    }
+
     companion object Factory {
 
         private fun shouldUseDynamicPhoneAllAppsIconSize(

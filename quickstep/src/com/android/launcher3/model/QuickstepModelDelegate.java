@@ -116,7 +116,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
     public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {
         loadAndBindPredictedItems(
                 mIDP.numDatabaseHotseatIcons, mHotseatPredictionState, outLoadedItems);
-        loadAndBindPredictedItems(mIDP.numDatabaseAllAppsColumns, mAllPredictionAppsState,
+        loadAndBindPredictedItems(mIDP.numDrawerSuggestions, mAllPredictionAppsState,
                 outLoadedItems);
     }
 
@@ -299,7 +299,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
         mAllPredictionAppsState.registerPredictor(mContext,
                 new AppPredictionContext.Builder(mContext)
                     .setUiSurface("home")
-                    .setPredictedTargetCount(mIDP.numDatabaseAllAppsColumns + hiddenCount)
+                    .setPredictedTargetCount(mIDP.numDrawerSuggestions + hiddenCount)
                     .build(),
                 mModel,
                 PredictionUpdateTask::new);

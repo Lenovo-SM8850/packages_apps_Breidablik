@@ -33,6 +33,7 @@
             layout="@layout/grid_size_dialog_row" />
 
         <TextView
+            android:id="@+id/grid_size_message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"

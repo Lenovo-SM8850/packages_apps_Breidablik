@@ -235,6 +235,19 @@
     <string name="drawer_shape_list">List</string>
     <string name="drawer_shape_pages">Pages</string>
 
+    <!-- App drawer grid -->
+    <string name="drawer_grid_title">App drawer grid</string>
+    <string name="drawer_grid_follows_home_title">Follow home screen grid</string>
+    <plurals name="drawer_grid_columns">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> column</item>
+        <item quantity="other"><xliff:g id="count" example="6">%1$d</xliff:g> columns</item>
+    </plurals>
+    <!-- Size of a drawer page if fewer rows fit than were chosen -->
+    <plurals name="drawer_grid_rows_shown">
+        <item quantity="one"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (<xliff:g id="count" example="1">%2$d</xliff:g> row shown)</item>
+        <item quantity="other"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (<xliff:g id="count" example="4">%2$d</xliff:g> rows shown)</item>
+    </plurals>
+
     <!-- App drawer handle menu -->
     <string name="app_drawer_menu">App drawer menu</string>
     <string name="close_app_drawer">Close app drawer</string>

@@ -16,7 +16,11 @@
 
 package com.android.launcher3;
 
+import static com.android.launcher3.LauncherPrefs.APP_DRAWER_STYLE;
 import static com.android.launcher3.LauncherPrefs.DB_FILE;
+import static com.android.launcher3.LauncherPrefs.DRAWER_COLUMNS;
+import static com.android.launcher3.LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME;
+import static com.android.launcher3.LauncherPrefs.DRAWER_ROWS;
 import static com.android.launcher3.LauncherPrefs.RECENTS_STYLE_LARGE;
 import static com.android.launcher3.LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE;
 import static com.android.launcher3.LauncherPrefs.FIXED_LANDSCAPE_MODE;
@@ -61,6 +65,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StyleRes;
 import androidx.annotation.XmlRes;
 
+import com.android.launcher3.allapps.AppDrawerStyle;
 import com.android.launcher3.concurrent.annotations.Ui;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppComponent;
@@ -97,6 +102,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import javax.inject.Inject;
+import kotlin.ranges.IntRange;
 
 @LauncherAppSingleton
 public class InvariantDeviceProfile {
@@ -207,6 +213,12 @@ public class InvariantDeviceProfile {
     public int numAllAppsRowsForCellHeightCalculation;
     public int numDatabaseAllAppsColumns;
     public @StyleRes int allAppsStyle;
+
+    /** Columns and rows of the app drawer, or 0 for those that come with the grid. */
+    public int numDrawerColumns;
+    public int numDrawerRows;
+    /** Number of suggested apps to load for the app drawer. */
+    public int numDrawerSuggestions;
 
     /**
      * Do not query directly. see {@link DeviceProfile#isScalableGrid}.
@@ -340,17 +352,23 @@ public class InvariantDeviceProfile {
                     || RECENTS_STYLE_LARGE.getSharedPrefKey().equals(key)
                     || FONT_SIZE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
+            } else if (APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
+                    && (prefs.get(DRAWER_GRID_FOLLOWS_HOME) || prefs.get(DRAWER_COLUMNS) != 0)) {
+                // The list style does not use the chosen columns.
+                onConfigChanged();
+            } else if (DRAWER_GRID_FOLLOWS_HOME.getSharedPrefKey().equals(key)) {
+                onConfigChanged();
             }
         };
         prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
                 DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
-                RECENTS_STYLE_LARGE);
+                RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
                 DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
-                RECENTS_STYLE_LARGE));
+                RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -548,6 +566,17 @@ public class InvariantDeviceProfile {
         numDatabaseAllAppsColumns = deviceType == TYPE_MULTI_DISPLAY
                 ? closestProfile.numDatabaseAllAppsColumns : closestProfile.numAllAppsColumns;
 
+        boolean canChooseDrawerGrid = !closestProfile.isFixedLandscape
+                && deviceType != TYPE_DESKTOP
+                && !AppDrawerStyle.isHorizontalList(mPrefs.get(APP_DRAWER_STYLE));
+        boolean followsHome = mPrefs.get(DRAWER_GRID_FOLLOWS_HOME);
+        numDrawerColumns = canChooseDrawerGrid
+                ? validDrawerCount(followsHome ? numColumns : mPrefs.get(DRAWER_COLUMNS)) : 0;
+        numDrawerRows = canChooseDrawerGrid
+                ? validDrawerCount(followsHome ? numRows : mPrefs.get(DRAWER_ROWS)) : 0;
+        // The row shows as many of them as fit, so fewer columns need no new ones.
+        numDrawerSuggestions = Math.max(numDatabaseAllAppsColumns, numDrawerColumns);
+
         allAppsCellSize = displayOption.allAppsCellSize;
         allAppsBorderSpaces = displayOption.allAppsBorderSpaces;
         allAppsIconSize = displayOption.allAppsIconSizes;
@@ -567,6 +596,18 @@ public class InvariantDeviceProfile {
         applyPartnerDeviceProfileOverrides(context, metrics);
 
         List<DeviceProfile> profiles = buildSupportedProfiles(displayInfo);
+        // A restored drawer size can be one that is not offered on this device.
+        if (numDrawerColumns != 0 || numDrawerRows != 0) {
+            supportedProfiles = profiles;
+            GridSizeRange range = GridSizeRange.get(this);
+            numDrawerRows = boundDrawerCount(numDrawerRows, range.getRows());
+            int drawerColumns = boundDrawerCount(numDrawerColumns, range.getColumns());
+            if (drawerColumns != numDrawerColumns) {
+                numDrawerColumns = drawerColumns;
+                numDrawerSuggestions = Math.max(numDatabaseAllAppsColumns, numDrawerColumns);
+                profiles = buildSupportedProfiles(displayInfo);
+            }
+        }
         if (!mHasCustomHotseat) {
             int tabletCount = profiles.stream()
                     .filter(dp -> dp.getDeviceProperties().isLargeScreen())
@@ -599,6 +640,16 @@ public class InvariantDeviceProfile {
             }
         }
         supportedProfiles = Collections.unmodifiableList(profiles);
+    }
+
+    private static int validDrawerCount(int count) {
+        return count >= 2 && count <= 10 ? count : 0;
+    }
+
+    /** Moves a chosen count into the range. 0 stands for the default and stays. */
+    private static int boundDrawerCount(int count, IntRange range) {
+        return count == 0 ? 0
+                : Utilities.boundToRange(count, range.getFirst(), range.getLast());
     }
 
     private int fittingHotseatCount(Context context, DeviceProfile dp) {
@@ -715,10 +766,19 @@ public class InvariantDeviceProfile {
         return true;
     }
 
+    /** Sets the columns and rows of the app drawer, where 0 is the count of the grid. */
+    public void setDrawerGridSize(int columns, int rows) {
+        if (mPrefs.get(DRAWER_COLUMNS) == columns && mPrefs.get(DRAWER_ROWS) == rows) {
+            return;
+        }
+        mPrefs.put(DRAWER_COLUMNS.to(columns), DRAWER_ROWS.to(rows));
+        mMainExecutor.execute(this::onConfigChanged);
+    }
+
     private Object[] toModelState() {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
-                iconBitmapSize, fillResIconDpi, numDatabaseAllAppsColumns, dbFile,
+                iconBitmapSize, fillResIconDpi, numDrawerSuggestions, dbFile,
                 hasCustomGridSize, mLocale};
     }
 

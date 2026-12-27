@@ -13,6 +13,7 @@ import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceFreeMode
+import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.derpfest.DerpFestUtils
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
@@ -39,7 +40,8 @@ object SettingsEntries {
                     idp.deviceType != TYPE_TABLET &&
                     !isLargeScreen(context)
             LauncherPrefs.HOME_ROTATION.sharedPrefKey -> idp.deviceType == TYPE_TABLET
-            SettingsHomescreen.GRID_SIZE_KEY -> idp.deviceType != TYPE_DESKTOP
+            SettingsHomescreen.GRID_SIZE_KEY,
+            SettingsAppDrawer.DRAWER_GRID_KEY -> idp.deviceType != TYPE_DESKTOP
             LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey -> isSmartspacerInstalled(context)
             SettingsHomescreen.INSTALL_SMARTSPACER_KEY -> !isSmartspacerInstalled(context)
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
@@ -70,6 +72,8 @@ object SettingsEntries {
             LauncherPrefs.STATUS_BAR_ICON_COLOR.sharedPrefKey ->
                 LauncherPrefs.SHOW_STATUS_BAR.get(context)
             WorkspaceFreeMode.PREF_CLEAR_KEY -> WorkspaceFreeMode.hasFreeStore(context)
+            SettingsAppDrawer.DRAWER_GRID_KEY ->
+                !AppDrawerStyle.isHorizontalList(AppDrawerStyle.get(context))
             LauncherPrefs.DRAWER_OPEN_KEYBOARD.sharedPrefKey ->
                 LauncherPrefs.DRAWER_SEARCH.get(context)
             LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_LIGHT.sharedPrefKey,

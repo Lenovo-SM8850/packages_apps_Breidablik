@@ -12,12 +12,14 @@ import android.graphics.Paint
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.util.AttributeSet
+import android.util.Size
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
@@ -28,18 +30,42 @@ import kotlin.math.min
 import org.derpfest.support.util.VibrationUtils
 
 /** Picks the columns and rows of the home screen. */
-class GridSizeDialog : DialogFragment() {
+open class GridSizeDialog : DialogFragment() {
+
+    @get:StringRes protected open val title = R.string.grid_size_title
+    @get:StringRes protected open val message: Int? = R.string.grid_size_message
 
     private var columns = 0
     private var rows = 0
+
+    /** Whether a slider was moved, as the size in use can be one that it cannot show. */
+    protected var hasChangedColumns = false
+        private set
+
+    protected var hasChangedRows = false
+        private set
+
+    /** The size in use, with the columns as the width. */
+    protected open fun getSize(idp: InvariantDeviceProfile) = Size(idp.numColumns, idp.numRows)
+
+    protected open fun canPickRows(context: Context) = true
+
+    protected open fun hasPickedSize(idp: InvariantDeviceProfile) = idp.hasCustomGridSize
+
+    /** Saves a size, or that of the grid if it is null. Returns whether that was possible. */
+    protected open fun saveSize(idp: InvariantDeviceProfile, size: Size?) =
+        idp.setGridSize(size?.width ?: 0, size?.height ?: 0)
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val idp = InvariantDeviceProfile.INSTANCE[context]
         val range = GridSizeRange.get(idp)
+        val size = getSize(idp)
         columns =
-            (savedInstanceState?.getInt(STATE_COLUMNS) ?: idp.numColumns).coerceIn(range.columns)
-        rows = (savedInstanceState?.getInt(STATE_ROWS) ?: idp.numRows).coerceIn(range.rows)
+            (savedInstanceState?.getInt(STATE_COLUMNS) ?: size.width).coerceIn(range.columns)
+        rows = (savedInstanceState?.getInt(STATE_ROWS) ?: size.height).coerceIn(range.rows)
+        hasChangedColumns = savedInstanceState?.getBoolean(STATE_CHANGED_COLUMNS) == true
+        hasChangedRows = savedInstanceState?.getBoolean(STATE_CHANGED_ROWS) == true
 
         val builder = AlertDialog.Builder(context)
         val content = LayoutInflater.from(builder.context).inflate(R.layout.grid_size_dialog, null)
@@ -55,31 +81,37 @@ class GridSizeDialog : DialogFragment() {
             columns,
         ) {
             columns = it
+            hasChangedColumns = true
             preview.setGridSize(columns, rows)
         }
+        val rowsView = content.requireViewById<View>(R.id.grid_size_rows)
+        rowsView.isVisible = canPickRows(context)
         bindRow(
-            content.requireViewById(R.id.grid_size_rows),
+            rowsView,
             R.string.grid_size_rows,
             range.rows,
             rows,
         ) {
             rows = it
+            hasChangedRows = true
             preview.setGridSize(columns, rows)
         }
 
-        if (idp.hasCustomGridSize) {
+        val messageView = content.requireViewById<TextView>(R.id.grid_size_message)
+        message?.let { messageView.setText(it) } ?: run { messageView.isVisible = false }
+
+        if (hasPickedSize(idp)) {
             builder.setNeutralButton(R.string.grid_size_default) { _, _ ->
-                applySize(context, idp, 0, 0)
+                applySize(context, idp, null)
             }
         }
         return builder
-            .setTitle(R.string.grid_size_title)
+            .setTitle(title)
             .setView(content)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (columns != idp.numColumns || rows != idp.numRows) {
-                    applySize(context, idp, columns, rows)
-                }
+                val picked = Size(columns, rows)
+                if (picked != getSize(idp)) applySize(context, idp, picked)
             }
             .create()
     }
@@ -88,10 +120,12 @@ class GridSizeDialog : DialogFragment() {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_COLUMNS, columns)
         outState.putInt(STATE_ROWS, rows)
+        outState.putBoolean(STATE_CHANGED_COLUMNS, hasChangedColumns)
+        outState.putBoolean(STATE_CHANGED_ROWS, hasChangedRows)
     }
 
-    private fun applySize(context: Context, idp: InvariantDeviceProfile, columns: Int, rows: Int) {
-        if (!idp.setGridSize(columns, rows)) {
+    private fun applySize(context: Context, idp: InvariantDeviceProfile, size: Size?) {
+        if (!saveSize(idp, size)) {
             Toast.makeText(context, R.string.grid_size_failed, Toast.LENGTH_SHORT).show()
         }
     }
@@ -143,6 +177,8 @@ class GridSizeDialog : DialogFragment() {
     private companion object {
         const val STATE_COLUMNS = "columns"
         const val STATE_ROWS = "rows"
+        const val STATE_CHANGED_COLUMNS = "changed_columns"
+        const val STATE_CHANGED_ROWS = "changed_rows"
     }
 }
 

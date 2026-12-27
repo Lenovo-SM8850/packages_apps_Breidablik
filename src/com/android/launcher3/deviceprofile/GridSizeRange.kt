@@ -4,13 +4,14 @@
 
 package com.android.launcher3.deviceprofile
 
+import android.util.DisplayMetrics
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Utilities.calculateTextHeight
 import com.android.launcher3.testing.shared.ResourceUtils.pxFromDp
 import kotlin.math.max
 import kotlin.math.min
 
-/** Columns and rows that can be picked for the home screen. */
+/** Columns and rows that can be picked for the home screen and the app drawer. */
 data class GridSizeRange(val columns: IntRange, val rows: IntRange) {
     companion object {
         const val CELL_SIDE_PADDING_DP = 8f
@@ -33,6 +34,10 @@ data class GridSizeRange(val columns: IntRange, val rows: IntRange) {
             )
         }
 
+        /** The size down to which a cell may shrink an icon. */
+        fun getLeastIconSize(icon: Int, metrics: DisplayMetrics): Int =
+            min(icon, max(pxFromDp(MIN_ICON_DP, metrics), (icon * MIN_ICON_SCALE).toInt()))
+
         /** Sizes with large enough cells on every display and in every orientation. */
         @JvmStatic
         fun getFitting(idp: InvariantDeviceProfile): GridSizeRange {
@@ -50,8 +55,7 @@ data class GridSizeRange(val columns: IntRange, val rows: IntRange) {
                         .build()
                 val metrics = profile.metrics
                 val icon = profile.customGridIconSizePx
-                val least =
-                    min(icon, max(pxFromDp(MIN_ICON_DP, metrics), (icon * MIN_ICON_SCALE).toInt()))
+                val least = getLeastIconSize(icon, metrics)
                 val isLabelHidden =
                     profile.deviceProperties.deviceConfiguration.isWorkspaceItemsLabelHidden ||
                         profile.isVerticalBarLayout

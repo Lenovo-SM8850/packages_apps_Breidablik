@@ -34,6 +34,19 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
+        <Preference
+            android:key="pref_drawer_grid"
+            android:title="@string/drawer_grid_title"
+            android:persistent="false"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_drawer_grid_follows_home"
+            android:title="@string/drawer_grid_follows_home_title"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

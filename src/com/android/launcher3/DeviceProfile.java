@@ -481,6 +481,13 @@ public class DeviceProfile {
             );
         }
 
+        // External displays keep their own layout.
+        if (inv.numDrawerColumns != 0
+                && !mDeviceProperties.getDeviceConfiguration().isExternalDisplay()) {
+            mAllAppsProfile = getAllAppsProfile().copyWithColumns(
+                    inv.numDrawerColumns, mDeviceProperties, mMetrics);
+        }
+
         if (mBaseGridProfile != null) {
             mAllAppsProfile = mBaseGridProfile.mAllAppsProfile;
             mResponsiveAllAppsWidthSpec = mBaseGridProfile.mResponsiveAllAppsWidthSpec;

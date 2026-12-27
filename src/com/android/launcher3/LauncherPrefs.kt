@@ -355,6 +355,12 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val ALL_APPS_LABEL_COLOR = backedUpItem("pref_all_apps_label_color", CONTENT_COLOR_AUTO)
         @JvmField val APP_DRAWER_SORT_MODE = backedUpItem("pref_app_drawer_sorting_mode", "alphabetical")
         @JvmField val APP_DRAWER_STYLE = backedUpItem("pref_app_drawer_style", "normal")
+        /** Columns and rows of the app drawer, 0 for those of the grid. */
+        @JvmField val DRAWER_COLUMNS = backedUpItem("pref_drawer_columns", 0)
+        @JvmField val DRAWER_ROWS = backedUpItem("pref_drawer_rows", 0)
+        /** Whether the app drawer has the columns and rows of the home screen instead. */
+        @JvmField
+        val DRAWER_GRID_FOLLOWS_HOME = backedUpItem("pref_drawer_grid_follows_home", true)
         @JvmField val DRAWER_FOLDERS = backedUpItem("pref_drawer_folders", "")
         @JvmField
         val DRAWER_CATEGORY_FOLDERS = backedUpItem("pref_drawer_category_folders", false)

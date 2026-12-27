@@ -16,8 +16,13 @@
 
 package com.android.launcher3.settings;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 
+import androidx.annotation.Nullable;
+import androidx.preference.Preference;
+
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
@@ -27,6 +32,9 @@ import com.android.launcher3.R;
  */
 public class SettingsAppDrawer extends SettingsCategoryActivity {
 
+    static final String DRAWER_GRID_KEY = "pref_drawer_grid";
+    private static final String DRAWER_GRID_FOLLOWS_HOME_KEY = "pref_drawer_grid_follows_home";
+
     @Override
     protected String getSettingsFragmentName() {
         return getString(R.string.app_drawer_settings_fragment_name);
@@ -35,25 +43,64 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
     public static class AppDrawerSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
 
+        private final InvariantDeviceProfile.OnIDPChangeListener mGridListener =
+                modelPropertiesChanged -> updateDrawerGrid(findPreference(DRAWER_GRID_KEY));
+
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_app_drawer_preferences;
         }
 
         @Override
+        protected boolean initPreference(Preference preference) {
+            if (DRAWER_GRID_KEY.equals(preference.getKey())) {
+                preference.setFragment(DrawerGridDialog.class.getName());
+                updateDrawerGrid(preference);
+                return true;
+            }
+            return super.initPreference(preference);
+        }
+
+        private void updateDrawerGrid(@Nullable Preference preference) {
+            if (preference == null) {
+                return;
+            }
+            Context context = preference.getContext();
+            InvariantDeviceProfile idp = InvariantDeviceProfile.INSTANCE.get(context);
+            boolean followsHome = LauncherPrefs.get(context)
+                    .get(LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME);
+            preference.setEnabled(!idp.isFixedLandscape && !followsHome);
+            preference.setSummary(idp.isFixedLandscape
+                    ? context.getString(R.string.grid_size_unavailable)
+                    : DrawerGridDialog.getSummary(context, idp));
+        }
+
+        @Override
         public void onStart() {
             super.onStart();
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
+            InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mGridListener);
+            updateDrawerGrid(findPreference(DRAWER_GRID_KEY));
+            Preference followsHome = findPreference(DRAWER_GRID_FOLLOWS_HOME_KEY);
+            if (followsHome != null) {
+                followsHome.setEnabled(
+                        !InvariantDeviceProfile.INSTANCE.get(getContext()).isFixedLandscape);
+            }
         }
 
         @Override
         public void onStop() {
             super.onStop();
             LauncherPrefs.getPrefs(getContext()).unregisterOnSharedPreferenceChangeListener(this);
+            InvariantDeviceProfile.INSTANCE.get(getContext()).removeOnChangeListener(mGridListener);
         }
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+            if (LauncherPrefs.APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME.getSharedPrefKey().equals(key)) {
+                updateDrawerGrid(findPreference(DRAWER_GRID_KEY));
+            }
             if (LauncherPrefs.DRAWER_SEARCH.getSharedPrefKey().equals(key)) {
                 try {
                     LauncherAppState appState = LauncherAppState.getInstance(getContext());
