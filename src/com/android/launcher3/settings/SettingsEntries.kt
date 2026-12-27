@@ -48,6 +48,7 @@ object SettingsEntries {
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
             LauncherPrefs.SEARCH_BAR_ABOVE_DOCK.sharedPrefKey ->
                 idp.inlineQsb[INDEX_LANDSCAPE] && !idp.isFixedLandscape
+            LauncherPrefs.TASKBAR_SHOW_RECENTS.sharedPrefKey -> isTaskbarPresent(context)
             LauncherPrefs.TASKBAR_START_ALIGN.sharedPrefKey ->
                 isTaskbarPresent(context) &&
                     DisplayController.getNavigationMode(context) == NavigationMode.THREE_BUTTONS

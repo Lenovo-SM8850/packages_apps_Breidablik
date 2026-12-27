@@ -291,6 +291,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val HOME_ROTATION = backedUpItem("pref_home_rotation", HOME_ROTATION_SYSTEM)
         @JvmField val PENDING_WIDGET_ID = nonRestorableItem("pending_replace_widget_id", -1)
         @JvmField val HOME_PAGES = backedUpItem("pref_home_pages", "")
+        @JvmField
+        val TASKBAR_SHOW_RECENTS = backedUpItem("pref_taskbar_show_recents", true)
         @JvmField val TASKBAR_START_ALIGN = backedUpItem("pref_taskbar_start_align", false)
         @JvmField val AUTO_LAYOUT_BACKUP = backedUpItem("pref_auto_layout_backup", "off")
         @JvmField val LAST_LAYOUT_BACKUP = nonRestorableItem("last_layout_backup", 0L)

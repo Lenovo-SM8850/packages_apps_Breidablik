@@ -94,13 +94,16 @@ class TaskbarRecentAppsController(
             }
         }
 
+    /** Whether the user left out the recent apps. The open windows of a desktop stay. */
+    var isRecentAppsHidden = false
+
     /** `true` if recent icons are replacing predictions. */
     val isReplacingPredictions: Boolean
         get() {
             val showDesktopTasks =
                 controllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar()
             return (showDesktopTasks && canShowRunningApps) ||
-                (!showDesktopTasks && canShowRecentApps)
+                (!showDesktopTasks && canShowRecentApps && !isRecentAppsHidden)
         }
 
     // Initialized in init.
@@ -605,7 +608,7 @@ class TaskbarRecentAppsController(
     }
 
     private fun computeShownRecentTasks(): List<GroupTask> {
-        if (!canShowRecentApps || allRecentTasks.isEmpty()) {
+        if (!canShowRecentApps || isRecentAppsHidden || allRecentTasks.isEmpty()) {
             return emptyList()
         }
         val tasksIncludedInRecents =

@@ -86,6 +86,13 @@
     <PreferenceCategory
         android:title="@string/taskbar_category_title">
 
+        <SwitchPreferenceCompat
+            android:key="pref_taskbar_show_recents"
+            android:title="@string/taskbar_show_recents_title"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
         <com.android.launcher3.settings.PictureSwitchPreference
             android:key="pref_taskbar_start_align"
             android:title="@string/taskbar_alignment_title"

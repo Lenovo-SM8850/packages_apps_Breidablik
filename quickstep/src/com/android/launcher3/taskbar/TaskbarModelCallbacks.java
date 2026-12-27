@@ -16,6 +16,7 @@
 package com.android.launcher3.taskbar;
 
 import static com.android.launcher3.LauncherModel.useModelRepositoryBinding;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_SHOW_RECENTS;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION;
@@ -30,6 +31,8 @@ import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
 import com.android.launcher3.Flags;
+import com.android.launcher3.LauncherPrefChangeListener;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.celllayout.CellInfo;
 import com.android.launcher3.dagger.LauncherComponentProvider;
@@ -71,6 +74,9 @@ public class TaskbarModelCallbacks implements
     private final TaskbarActivityContext mContext;
     private final TaskbarView mContainer;
 
+    // SharedPreferences holds its listeners weakly.
+    private final LauncherPrefChangeListener mPrefListener = this::onPrefChanged;
+
     // Initialized in init.
     protected TaskbarControllers mControllers;
 
@@ -86,6 +92,27 @@ public class TaskbarModelCallbacks implements
 
     public void init(TaskbarControllers controllers) {
         mControllers = controllers;
+
+        LauncherPrefs prefs = LauncherPrefs.get(mContext);
+        readRecentsPref();
+        prefs.addListener(mPrefListener, TASKBAR_SHOW_RECENTS);
+        mContext.closeOnDestroy(() -> prefs.removeListener(mPrefListener, TASKBAR_SHOW_RECENTS));
+    }
+
+    @AnyThread
+    private void onPrefChanged(String key) {
+        if (!TASKBAR_SHOW_RECENTS.getSharedPrefKey().equals(key)) {
+            return;
+        }
+        getTaskbarUiThread().execute(() -> {
+            readRecentsPref();
+            commitItemsToUI(/* forceUpdateHotseat = */ true);
+        });
+    }
+
+    private void readRecentsPref() {
+        mControllers.taskbarRecentAppsController.setRecentAppsHidden(
+                !TASKBAR_SHOW_RECENTS.get(mContext));
     }
 
     /** Starts listening for model repository changes to update the UI */
