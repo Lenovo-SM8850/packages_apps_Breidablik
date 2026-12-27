@@ -530,7 +530,9 @@ public class Hotseat extends CellLayout implements Insettable {
         int maxQsbWidth = Math.max(0, availableWidth - 2 * qsbEdgeMargin);
         int qsbWidth = dp.getHotseatProfile().getQsbWidth() > 0
                 ? dp.getHotseatProfile().getQsbWidth() : maxQsbWidth;
-        if (maxQsbWidth > 0) {
+        // An inline search bar lies beside the icons, in space the profile already took out of
+        // theirs, so the width of the icons says nothing about the room it has.
+        if (maxQsbWidth > 0 && !dp.getHotseatProfile().isQsbInline()) {
             qsbWidth = Math.min(qsbWidth, maxQsbWidth);
         }
         mQsb.measure(makeMeasureSpec(qsbWidth, MeasureSpec.EXACTLY),

@@ -20,6 +20,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.util.AttributeSet;
 import android.view.View;
@@ -35,12 +36,13 @@ import com.android.launcher3.R;
 import com.android.launcher3.Reorderable;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.graphics.ThemeManager;
+import com.android.launcher3.util.HorizontalInsettableView;
 import com.android.launcher3.util.MultiTranslateDelegate;
 
 /**
  * Bottom hotseat QSB styled close to Pixel Launcher.
  */
-public class QsbLayout extends FrameLayout implements Reorderable,
+public class QsbLayout extends FrameLayout implements Reorderable, HorizontalInsettableView,
         SharedPreferences.OnSharedPreferenceChangeListener {
 
     private static final String LENS_URI = "google://lens";
@@ -51,12 +53,14 @@ public class QsbLayout extends FrameLayout implements Reorderable,
         refreshOuterBackground();
     };
     private float mScaleForReorderBounce = 1f;
+    private float mHorizontalInsets;
     private ThemeManager mThemeManager;
 
     private ImageView mGIcon;
     private ImageView mMicIcon;
     private ImageButton mLensIcon;
     private ImageView mAiModeButton;
+    private boolean mHasLens;
 
     public QsbLayout(Context context) {
         this(context, null);
@@ -84,15 +88,55 @@ public class QsbLayout extends FrameLayout implements Reorderable,
                 "", false, null, true));
 
         if (mLensIcon != null) {
-            boolean hasLens = isLensAvailable(getContext());
-            mLensIcon.setVisibility(hasLens ? VISIBLE : GONE);
-            if (hasLens) {
+            mHasLens = isLensAvailable(getContext());
+            mLensIcon.setVisibility(mHasLens ? VISIBLE : GONE);
+            if (mHasLens) {
                 Intent lensIntent = getLensIntent(getContext());
                 mLensIcon.setOnClickListener(v -> launchSafely(lensIntent));
             }
         }
         setBackground(new QsbOuterDrawable(getContext()));
         updateIcons();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            int width = Math.round(
+                    MeasureSpec.getSize(widthMeasureSpec) * (1 - 2 * mHorizontalInsets));
+            widthMeasureSpec = MeasureSpec.makeMeasureSpec(
+                    width, MeasureSpec.getMode(widthMeasureSpec));
+            updateIconVisibility(width);
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    @Override
+    public void setHorizontalInsets(float insetPercentage) {
+        if (mHorizontalInsets == insetPercentage) return;
+        mHorizontalInsets = insetPercentage;
+        requestLayout();
+    }
+
+    @Override
+    public float getHorizontalInsets() {
+        return mHorizontalInsets;
+    }
+
+    /** Leaves out the lens first and then the microphone where the bar is too narrow for them. */
+    private void updateIconVisibility(int width) {
+        if (mGIcon == null || mMicIcon == null || mLensIcon == null) return;
+        Resources res = getResources();
+        int gIconWidth = mGIcon.getDrawable() == null
+                ? 0 : mGIcon.getDrawable().getIntrinsicWidth();
+        int freeWidth = width
+                - res.getDimensionPixelSize(R.dimen.qsb_g_icon_marginStart) - gIconWidth
+                - res.getDimensionPixelSize(R.dimen.qsb_ai_mode_button_margin)
+                - res.getDimensionPixelSize(R.dimen.qsb_ai_mode_button_size)
+                - res.getDimensionPixelSize(R.dimen.qsb_marginEnd);
+        int iconWidth = res.getDimensionPixelSize(R.dimen.qsb_icon_tap_size);
+        mMicIcon.setVisibility(freeWidth >= iconWidth ? VISIBLE : GONE);
+        mLensIcon.setVisibility(mHasLens && freeWidth >= 2 * iconWidth ? VISIBLE : GONE);
     }
 
     @Override
