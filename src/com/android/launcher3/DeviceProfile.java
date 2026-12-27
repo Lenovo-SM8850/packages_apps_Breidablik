@@ -312,6 +312,8 @@ public class DeviceProfile {
                 ? LauncherPrefs.get(context).get(LauncherPrefs.SHOW_SEARCH_BAR) : true;
         boolean showDockAllAppsButton = isUserUnlocked
                 && LauncherPrefs.get(context).get(LauncherPrefs.DOCK_ALL_APPS_BUTTON);
+        boolean qsbAboveDock = isUserUnlocked
+                && LauncherPrefs.get(context).get(LauncherPrefs.SEARCH_BAR_ABOVE_DOCK);
         int qsbHeight = showSearchBar
                 ? res.getDimensionPixelSize(R.dimen.qsb_widget_height) : 0;
 
@@ -331,6 +333,7 @@ public class DeviceProfile {
                         /*responsiveWorkspaceCellSpec*/ mResponsiveWorkspaceCellSpec,
                         qsbHeight,
                         /*showSearchBar*/ qsbHeight > 0,
+                        /*qsbAboveDock*/ qsbAboveDock,
                         /*grid*/ mGrid
                 );
 
@@ -1111,10 +1114,13 @@ public class DeviceProfile {
                     (mDeviceProperties.getAvailableWidthPx() - (
                             mHotseatProfile.getQsbWidth() + iconExtraSpacePx))
                             / 2;
+            // The search bar can be above the icons.
+            int hotseatBarBottomPadding = getHotseatBarBottomPadding();
             hotseatBarPadding.set(sideSpacing,
-                    0,
+                    max(0, mHotseatProfile.getBarSizePx() - hotseatBarBottomPadding
+                            - mHotseatProfile.getCellHeightPx()),
                     sideSpacing,
-                    getHotseatBarBottomPadding());
+                    hotseatBarBottomPadding);
         } else {
             // We want the edges of the hotseat to line up with the edges of the workspace, but the
             // icons in the hotseat are a different size, and so don't line up perfectly. To account

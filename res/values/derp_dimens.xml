@@ -83,4 +83,7 @@
     <dimen name="picture_ring_width">2.5dp</dimen>
     <dimen name="picture_row_max_width">72dp</dimen>
     <dimen name="picture_row_max_height">56dp</dimen>
+
+    <!-- Between the dock icons and a search bar above them in landscape -->
+    <dimen name="qsb_above_dock_space">32dp</dimen>
 </resources>

@@ -449,6 +449,9 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField
         val SHOW_SEARCH_BAR =
             backedUpItem(SettingsActivity.SHOW_SEARCH_BAR_PREFERENCE_KEY, true)
+        /** Whether the search bar is above the dock in landscape too, and not beside the icons. */
+        @JvmField
+        val SEARCH_BAR_ABOVE_DOCK = backedUpItem("pref_search_bar_above_dock", false)
 
         @JvmField
         val WORKSPACE_ITEMS_LABEL_HIDDEN = backedUpItem("pref_workspace_items_label_hidden", false)

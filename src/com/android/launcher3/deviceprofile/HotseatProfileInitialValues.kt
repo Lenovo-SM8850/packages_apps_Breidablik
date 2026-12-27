@@ -93,6 +93,7 @@ data class HotseatProfileInitialValues(
             responsiveWorkspaceCellSpec: CalculatedCellSpec?,
             qsbHeight: Int,
             showSearchBar: Boolean,
+            qsbAboveDock: Boolean,
             grid: WorkspaceGrid,
         ): HotseatProfileInitialValues {
             return when {
@@ -108,6 +109,7 @@ data class HotseatProfileInitialValues(
                         typeIndex = typeIndex,
                         qsbHeight = qsbHeight,
                         showSearchBar = showSearchBar,
+                        qsbAboveDock = qsbAboveDock,
                     )
                 else ->
                     createNonResponsiveHotseatProfileInitialValues(
@@ -121,6 +123,7 @@ data class HotseatProfileInitialValues(
                         workspacePageIndicatorHeight = workspacePageIndicatorHeight,
                         qsbHeight = qsbHeight,
                         showSearchBar = showSearchBar,
+                        qsbAboveDock = qsbAboveDock,
                         grid = grid,
                     )
             }
@@ -137,6 +140,7 @@ data class HotseatProfileInitialValues(
             qsbHeight: Int,
             typeIndex: Int,
             showSearchBar: Boolean,
+            qsbAboveDock: Boolean,
         ): HotseatProfileInitialValues {
 
             // For foldable (two panel), we inline the qsb if we have the screen open and we are in
@@ -150,7 +154,9 @@ data class HotseatProfileInitialValues(
             canQsbInline = canQsbInline && qsbHeight > 0
 
             val isQsbInline =
-                showSearchBar && ((inv.inlineQsb[typeIndex] && canQsbInline) || inv.isFixedLandscape)
+                showSearchBar &&
+                    ((inv.inlineQsb[typeIndex] && canQsbInline && !qsbAboveDock) ||
+                        inv.isFixedLandscape)
 
             val areNavButtonsInline =
                 deviceProperties.taskbarConfiguration.isTaskbarPresent &&
@@ -182,6 +188,10 @@ data class HotseatProfileInitialValues(
 
             var hotseatQsbSpace: Int =
                 if (showSearchBar) responsiveHotseatSpec.hotseatQsbSpace else 0
+            if (hotseatQsbSpace == 0 && showSearchBar && inv.inlineQsb[typeIndex] && !isQsbInline) {
+                // The grid has no space for a search bar that it expects beside the icons.
+                hotseatQsbSpace = res.getDimensionPixelSize(R.dimen.qsb_above_dock_space)
+            }
             val hotseatBarBottomSpace: Int = responsiveHotseatSpec.edgePadding
             var minQsbMargin = res.getDimensionPixelSize(R.dimen.min_qsb_margin)
 
@@ -257,6 +267,7 @@ data class HotseatProfileInitialValues(
             workspacePageIndicatorHeight: Int,
             qsbHeight: Int,
             showSearchBar: Boolean,
+            qsbAboveDock: Boolean,
             grid: WorkspaceGrid,
         ): HotseatProfileInitialValues {
             // For foldable (two panel), we inline the qsb if we have the screen open and we are in
@@ -271,7 +282,9 @@ data class HotseatProfileInitialValues(
                     qsbHeight > 0
 
             val isQsbInline =
-                showSearchBar && ((inv.inlineQsb[typeIndex] && canQsbInline) || inv.isFixedLandscape)
+                showSearchBar &&
+                    ((inv.inlineQsb[typeIndex] && canQsbInline && !qsbAboveDock) ||
+                        inv.isFixedLandscape)
 
             val areNavButtonsInline =
                 deviceProperties.taskbarConfiguration.isTaskbarPresent &&

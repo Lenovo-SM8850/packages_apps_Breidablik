@@ -15,6 +15,7 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.derpfest.DerpFestUtils
+import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_LANDSCAPE
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
 import com.android.launcher3.util.GestureActions
@@ -45,6 +46,8 @@ object SettingsEntries {
             LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey -> isSmartspacerInstalled(context)
             SettingsHomescreen.INSTALL_SMARTSPACER_KEY -> !isSmartspacerInstalled(context)
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
+            LauncherPrefs.SEARCH_BAR_ABOVE_DOCK.sharedPrefKey ->
+                idp.inlineQsb[INDEX_LANDSCAPE] && !idp.isFixedLandscape
             LauncherPrefs.TASKBAR_START_ALIGN.sharedPrefKey ->
                 isTaskbarPresent(context) &&
                     DisplayController.getNavigationMode(context) == NavigationMode.THREE_BUTTONS
@@ -82,6 +85,7 @@ object SettingsEntries {
             // Also used by the taskbar.
             LauncherPrefs.DOCK_BG_OPACITY.sharedPrefKey ->
                 LauncherPrefs.SHOW_HOTSEAT_BG.get(context) || isTaskbarPresent(context)
+            LauncherPrefs.SEARCH_BAR_ABOVE_DOCK.sharedPrefKey,
             LauncherPrefs.DOCK_AI_MUSIC_SEARCH.sharedPrefKey,
             LauncherPrefs.QSB_OUTER_OPACITY.sharedPrefKey ->
                 LauncherPrefs.SHOW_SEARCH_BAR.get(context)
