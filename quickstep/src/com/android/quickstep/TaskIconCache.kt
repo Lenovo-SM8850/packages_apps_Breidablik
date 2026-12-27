@@ -20,11 +20,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Process
 import android.os.UserHandle
 import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toDrawable
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
@@ -38,6 +41,7 @@ import com.android.launcher3.display.LauncherDisplayInfo
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.icons.BaseIconFactory.IconOptions
 import com.android.launcher3.icons.BitmapInfo
+import com.android.launcher3.icons.BitmapRenderer
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.icons.cache.AppInfoCachingLogic
 import com.android.launcher3.pm.UserCache
@@ -264,8 +268,16 @@ constructor(
     }
 
     private fun getIcon(desc: ActivityManager.TaskDescription, userId: Int): Bitmap? =
-        desc.inMemoryIcon
-            ?: ActivityManager.TaskDescription.loadTaskDescriptionIcon(desc.iconFilename, userId)
+        (desc.inMemoryIcon
+                ?: ActivityManager.TaskDescription.loadTaskDescriptionIcon(
+                    desc.iconFilename,
+                    userId,
+                ))
+            ?.let {
+                // The icon factory draws on a software canvas, which refuses hardware bitmaps.
+                if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false)
+                else it
+            }
 
     /** The component for which the user chose a photo. In the app list it can be an alias. */
     private fun getPhotoComponent(key: TaskKey, user: UserHandle): ComponentName? =
@@ -297,13 +309,15 @@ constructor(
         val userInfo = UserCache.INSTANCE.get(context).getUserInfo(user)
 
         if (icon != null) {
+            val drawable = icon.toDrawable(context.resources)
+            val background = getWrapperBackground(drawable, desc.primaryColor)
             return ic.iconFactory.use {
                 it.createBadgedIconBitmap(
-                    icon.toDrawable(context.resources),
+                    drawable,
                     IconOptions()
                         .setUser(userInfo)
                         .setExtractedColor(0)
-                        .setWrapperBackgroundColor(desc.primaryColor),
+                        .setWrapperBackgroundColor(background),
                 )
             }
         }
@@ -318,16 +332,49 @@ constructor(
                 ?: return ic.getDefaultIcon(user)
         val appInfo = activityInfo.applicationInfo
         val request = ic.getIconLoadRequest(appInfo, appInfoCachingLogic)
+        val activityIcon = request.getIcon(activityInfo)
         return ic.iconFactory.use {
             it.createBadgedIconBitmap(
-                request.getIcon(activityInfo),
+                activityIcon,
                 IconOptions()
                     .setUser(userInfo)
                     .setInstantApp(appInfo.isInstantApp)
                     .setExtractedColor(0)
-                    .setWrapperBackgroundColor(desc.primaryColor)
                     .setSourceHint(request.sourceHint),
             )
+        }
+    }
+
+    /**
+     * The color behind a task icon that brings no background. That is the color of the task, unless
+     * the icon has nothing that stands out from it, such as a white symbol on a white task.
+     */
+    @WorkerThread
+    private fun getWrapperBackground(icon: Drawable?, taskColor: Int): Int {
+        val background = if (Color.alpha(taskColor) < 255) Color.WHITE else taskColor
+        if (icon == null || icon is AdaptiveIconDrawable) return background
+
+        val oldBounds = icon.copyBounds()
+        icon.setBounds(0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
+        // The icon can be a hardware bitmap, which a software canvas does not draw.
+        val bitmap =
+            BitmapRenderer.createHardwareBitmap(SAMPLE_SIZE, SAMPLE_SIZE) { icon.draw(it) }
+                .copy(Bitmap.Config.ARGB_8888, false)
+        icon.bounds = oldBounds
+        val pixels = IntArray(SAMPLE_SIZE * SAMPLE_SIZE)
+        bitmap.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
+
+        val solidPixels = pixels.filter { Color.alpha(it) > 127 }
+        val visiblePixels =
+            solidPixels.count {
+                val color = ColorUtils.setAlphaComponent(it, 255)
+                ColorUtils.calculateContrast(color, background) >= MIN_ICON_CONTRAST
+            }
+        return when {
+            solidPixels.isEmpty() || visiblePixels > solidPixels.size / 20 -> background
+            ColorUtils.calculateLuminance(background) > .3 ->
+                context.getColor(android.R.color.system_accent1_600)
+            else -> Color.WHITE
         }
     }
 
@@ -377,6 +424,10 @@ constructor(
     }
 
     companion object {
+        /** Size at which an icon is looked at to pick its background. */
+        private const val SAMPLE_SIZE = 48
+        private const val MIN_ICON_CONTRAST = 1.8
+
         val TASK_IMAGE_CACHE_EXECUTOR: Executor =
             newSingleThreadExecutor(
                 SimpleThreadFactory("TaskThumbnailIconCache-", Process.THREAD_PRIORITY_BACKGROUND)
