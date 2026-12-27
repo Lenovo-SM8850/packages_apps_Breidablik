@@ -78,6 +78,10 @@ public class DefaultSearchAdapterProvider extends SearchAdapterProvider<Activity
         List<AdapterItem> items = apps.getAdapterItems();
         for (int i = 0; i < items.size(); i++) {
             AdapterItem item = items.get(i);
+            if (item.calculation != null) {
+                LocalSearchSources.copyResult(appsView.getContext(), item.calculation);
+                return true;
+            }
             ItemInfo itemInfo = item.itemInfo != null ? item.itemInfo : item.searchRowInfo;
             if (itemInfo == null || itemInfo.getIntent() == null) {
                 continue;

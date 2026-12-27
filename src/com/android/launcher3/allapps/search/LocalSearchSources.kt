@@ -4,6 +4,8 @@
 
 package com.android.launcher3.allapps.search
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -97,7 +99,21 @@ constructor(
         return result
     }
 
+    fun calculation(query: String): AdapterItem? =
+        DrawerCalculator.evaluate(query, Locale.getDefault())?.let { answer ->
+            AdapterItem(com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_CALCULATION).apply {
+                expression = query
+                calculation = answer
+            }
+        }
+
     companion object {
+        @JvmStatic
+        fun copyResult(context: Context, answer: String) {
+            context.getSystemService(ClipboardManager::class.java)
+                ?.setPrimaryClip(ClipData.newPlainText("", answer))
+        }
+
         private const val TAG = "LocalSearchSources"
         private const val MIN_QUERY_LENGTH = 2
         private const val MAX_PER_GROUP = 4

@@ -81,6 +81,8 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
             }
             ArrayList<AdapterItem> result = getTitleMatchResult(mAppState.getContext(), apps.data,
                     query);
+            AdapterItem calculation = localSources.calculation(query);
+            if (calculation != null) result.add(0, calculation);
             result.addAll(localSources.search(query));
             if (mAddNoResultsMessage && result.isEmpty()) {
                 result.add(getEmptyMessageAdapterItem(query));

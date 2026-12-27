@@ -206,7 +206,7 @@ public class AllAppsGridAdapter extends BaseAllAppsAdapter {
             int extraRows = 0;
             for (int i = 0; i <= adapterPosition && i < items.size(); i++) {
                 if (!isViewType(items.get(i).viewType,
-                        VIEW_TYPE_MASK_ICON | VIEW_TYPE_SEARCH_ROW)) {
+                        VIEW_TYPE_MASK_ICON | VIEW_TYPE_SEARCH_ROW | VIEW_TYPE_CALCULATION)) {
                     extraRows++;
                 }
             }

@@ -42,6 +42,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
+import com.android.launcher3.allapps.search.LocalSearchSources;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.DrawerFolderInfo;
@@ -79,7 +81,8 @@ public abstract class BaseAllAppsAdapter
     public static final int VIEW_TYPE_SEARCH_SECTION_TITLE = 1 << 11;
     // A shortcut or a settings screen found by search
     public static final int VIEW_TYPE_SEARCH_ROW = 1 << 12;
-    public static final int NEXT_ID = 13;
+    public static final int VIEW_TYPE_CALCULATION = 1 << 13;
+    public static final int NEXT_ID = 14;
 
     // Common view type masks
     public static final int VIEW_TYPE_MASK_DIVIDER = VIEW_TYPE_ALL_APPS_DIVIDER;
@@ -128,6 +131,9 @@ public abstract class BaseAllAppsAdapter
         public int titleRes;
         // Private App Decorator
         public SectionDecorationInfo decorationInfo = null;
+        public String expression;
+        public String calculation;
+
         public AdapterItem(int viewType) {
             this.viewType = viewType;
         }
@@ -170,7 +176,7 @@ public abstract class BaseAllAppsAdapter
 
         protected boolean isCountedForAccessibility() {
             return viewType == VIEW_TYPE_ICON || viewType == VIEW_TYPE_FOLDER
-                    || viewType == VIEW_TYPE_SEARCH_ROW;
+                    || viewType == VIEW_TYPE_SEARCH_ROW || viewType == VIEW_TYPE_CALCULATION;
         }
 
         /**
@@ -199,6 +205,10 @@ public abstract class BaseAllAppsAdapter
             }
             if (viewType == VIEW_TYPE_SEARCH_SECTION_TITLE) {
                 return titleRes == other.titleRes;
+            }
+            if (viewType == VIEW_TYPE_CALCULATION) {
+                return TextUtils.equals(expression, other.expression)
+                        && TextUtils.equals(calculation, other.calculation);
             }
             if (viewType == VIEW_TYPE_SEARCH_ROW) {
                 // A search session builds one info for each target and keeps it.
@@ -362,6 +372,12 @@ public abstract class BaseAllAppsAdapter
             case VIEW_TYPE_SEARCH_SECTION_TITLE:
                 return new ViewHolder(mLayoutInflater.inflate(
                         R.layout.search_section_title, parent, false));
+            case VIEW_TYPE_CALCULATION: {
+                BubbleTextView row = getSearchRowOnCreateSetup(parent);
+                row.setMinimumHeight(Utilities.dpToPx(48, row.getContext()));
+                row.setTextDirection(View.TEXT_DIRECTION_LTR);
+                return new ViewHolder(row);
+            }
             case VIEW_TYPE_SEARCH_ROW:
                 return new ViewHolder(getSearchRowOnCreateSetup(parent));
             default:
@@ -475,6 +491,15 @@ public abstract class BaseAllAppsAdapter
                 if (mOverrideTextColor) {
                     title.setTextColor(mTextColor);
                 }
+                break;
+            }
+            case VIEW_TYPE_CALCULATION: {
+                TextView row = (TextView) holder.itemView;
+                AdapterItem item = mApps.getAdapterItems().get(position);
+                if (mOverrideTextColor) row.setTextColor(mTextColor);
+                row.setText(item.expression + " = " + item.calculation);
+                row.setOnClickListener(v -> LocalSearchSources.copyResult(
+                        v.getContext(), item.calculation));
                 break;
             }
             case VIEW_TYPE_SEARCH_ROW: {
