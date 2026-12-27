@@ -142,7 +142,6 @@
     <!-- Swipe down gestures -->
     <string name="pref_homescreen_swipe_down_gestures_title">Свайп вниз</string>
     <string name="pref_swipe_down_side_both">З обох сторін</string>
-    <string name="pref_swipe_down_side_disabled">Вимкнено</string>
     <string name="pref_swipe_down_side_left">Тільки зліва</string>
     <string name="pref_swipe_down_side_right">Тільки справа</string>
     <string name="pref_swipe_down_side_summary">Виберіть, яка сторона (сторони) екрана реагуватиме на жести свайпу вниз</string>

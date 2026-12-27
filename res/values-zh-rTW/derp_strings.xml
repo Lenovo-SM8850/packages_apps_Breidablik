@@ -140,7 +140,6 @@
     <string name="pref_swipe_down_side_both">兩側</string>
     <string name="pref_swipe_down_side_left">僅左側</string>
     <string name="pref_swipe_down_side_right">僅右側</string>
-    <string name="pref_swipe_down_side_disabled">已停用</string>
 
     <!-- Recents icons -->
     <string name="recents_chips_title">使用精簡動作設計</string>

@@ -118,7 +118,6 @@
     <string name="pref_swipe_down_side_both">两侧</string>
     <string name="pref_swipe_down_side_left">仅左侧</string>
     <string name="pref_swipe_down_side_right">仅右侧</string>
-    <string name="pref_swipe_down_side_disabled">禁用</string>
 
     <!-- Recents icons -->
     <string name="recents_chips_title">使用紧凑设计的操作按钮图标</string>

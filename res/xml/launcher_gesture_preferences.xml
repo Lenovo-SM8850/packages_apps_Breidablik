@@ -20,45 +20,31 @@
     android:key="page_gestures"
     android:title="@string/gestures_category_title">
 
-    <PreferenceCategory
-        android:key="double_tap_category"
-        android:title="@string/pref_homescreen_dt_gestures_title">
+    <ListPreference
+        android:key="pref_homescreen_dt_gestures"
+        android:title="@string/pref_homescreen_dt_gestures_title"
+        android:entries="@array/pref_homescreen_gestures_names"
+        android:entryValues="@array/pref_homescreen_gestures_values"
+        android:defaultValue="1"
+        android:persistent="true"
+        launcher:iconSpaceReserved="false" />
 
-        <ListPreference
-            android:key="pref_homescreen_dt_gestures"
-            android:title="@string/gesture_action_title"
-            android:dialogTitle="@string/pref_homescreen_dt_gestures_title"
-            android:entries="@array/pref_homescreen_gestures_names"
-            android:entryValues="@array/pref_homescreen_gestures_values"
-            android:defaultValue="1"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+    <ListPreference
+        android:key="pref_homescreen_swipe_down_gestures"
+        android:title="@string/pref_homescreen_swipe_down_gestures_title"
+        android:entries="@array/pref_homescreen_swipe_down_gestures_names"
+        android:entryValues="@array/pref_homescreen_gestures_values"
+        android:defaultValue="0"
+        android:persistent="true"
+        launcher:iconSpaceReserved="false" />
 
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        android:key="swipe_down_category"
-        android:title="@string/pref_homescreen_swipe_down_gestures_title">
-
-        <ListPreference
-            android:key="pref_homescreen_swipe_down_gestures"
-            android:title="@string/gesture_action_title"
-            android:dialogTitle="@string/pref_homescreen_swipe_down_gestures_title"
-            android:entries="@array/pref_homescreen_swipe_down_gestures_names"
-            android:entryValues="@array/pref_homescreen_gestures_values"
-            android:defaultValue="0"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-        <ListPreference
-            android:key="pref_swipe_down_side"
-            android:title="@string/pref_swipe_down_side_title"
-            android:entries="@array/pref_swipe_down_side_names"
-            android:entryValues="@array/pref_swipe_down_side_values"
-            android:defaultValue="0"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
-
-    </PreferenceCategory>
+    <ListPreference
+        android:key="pref_swipe_down_side"
+        android:title="@string/pref_swipe_down_side_title"
+        android:entries="@array/pref_swipe_down_side_names"
+        android:entryValues="@array/pref_swipe_down_side_values"
+        android:defaultValue="0"
+        android:persistent="true"
+        launcher:iconSpaceReserved="false" />
 
 </PreferenceScreen>

@@ -56,7 +56,6 @@
         <item>0</item>
         <item>1</item>
         <item>2</item>
-        <item>3</item>
     </string-array>
 
     <!-- App drawer styles -->
@@ -133,7 +132,6 @@
         <item>@string/pref_swipe_down_side_both</item>
         <item>@string/pref_swipe_down_side_left</item>
         <item>@string/pref_swipe_down_side_right</item>
-        <item>@string/pref_swipe_down_side_disabled</item>
     </string-array>
 
     <!-- Dock icon count -->

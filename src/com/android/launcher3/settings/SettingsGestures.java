@@ -22,6 +22,7 @@ import androidx.preference.ListPreference;
 
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.util.GestureActions;
 
 /**
  * Settings activity for launcher gesture preferences.
@@ -43,6 +44,7 @@ public class SettingsGestures extends SettingsCategoryActivity {
 
         @Override
         public void onCreatePreferences(android.os.Bundle savedInstanceState, String rootKey) {
+            GestureActions.migrateSwipeDownSide(getContext());
             super.onCreatePreferences(savedInstanceState, rootKey);
             bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
             bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());

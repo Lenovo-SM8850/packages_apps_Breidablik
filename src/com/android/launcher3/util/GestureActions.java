@@ -58,12 +58,27 @@ public final class GestureActions {
         return parseMode(LauncherPrefs.HOMESCREEN_DT_GESTURES.get(context), 1);
     }
 
+    /** The side that was once chosen to turn the action off. */
+    private static final int SIDE_DISABLED = 3;
+
     public static int getSwipeDownMode(Context context) {
+        if (getSwipeDownSide(context) == SIDE_DISABLED) {
+            return 0;
+        }
         return parseMode(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.get(context), 0);
     }
 
     public static int getSwipeDownSide(Context context) {
         return parseMode(LauncherPrefs.SWIPE_DOWN_SIDE.get(context), 0);
+    }
+
+    /** Stores a side that turned the action off as the default action, which does the same. */
+    public static void migrateSwipeDownSide(Context context) {
+        if (getSwipeDownSide(context) == SIDE_DISABLED) {
+            LauncherPrefs.get(context).put(
+                    LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.to("0"),
+                    LauncherPrefs.SWIPE_DOWN_SIDE.to("0"));
+        }
     }
 
     public static void execute(
