@@ -17,6 +17,8 @@ package com.android.launcher3.folder;
 
 import android.graphics.drawable.Drawable;
 
+import androidx.annotation.Nullable;
+
 import com.android.launcher3.model.data.ItemInfo;
 
 /**
@@ -31,6 +33,9 @@ class PreviewItemDrawingParams {
     public boolean hidden;
     public Drawable drawable;
     public ItemInfo item;
+    /** The name to draw below the icon, or null. */
+    @Nullable
+    public CharSequence name;
 
     PreviewItemDrawingParams(float transX, float transY, float scale) {
         this.transX = transX;

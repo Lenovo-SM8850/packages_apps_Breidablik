@@ -28,6 +28,7 @@ import static com.android.launcher3.views.FloatingIconViewCompanion.setPropertie
 import android.animation.Animator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.AdaptiveIconDrawable;
@@ -54,6 +55,7 @@ import com.android.launcher3.WorkspaceFreeMode;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.dragndrop.DragLayer;
+import com.android.launcher3.folder.FolderCloseClip;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.graphics.IconLoader;
 import com.android.launcher3.graphics.PreloadIconDelegate;
@@ -110,6 +112,9 @@ public class FloatingIconView extends FrameLayout implements
     private float mFreeIconRotation;
     private boolean mHasFreeIconTransform;
     private Runnable mOnTargetChangeRunnable;
+    /** Keeps this view inside of the large folder that it closes into. */
+    private @Nullable FolderCloseClip mFolderClip;
+    private final Path mFolderClipPath = new Path();
 
     private final Rect mFinalDrawableBounds = new Rect();
 
@@ -179,6 +184,9 @@ public class FloatingIconView extends FrameLayout implements
         setAlpha(isLaidOut() || taskViewDrawAlpha < 255 ? alpha : 0f);
         mClipIconView.update(rect, progress, shapeProgressStart, cornerRadius, isOpening, this,
                 mLauncher.getDeviceProfile(), taskViewDrawAlpha);
+        if (mFolderClip != null) {
+            mFolderClip.update(rect);
+        }
         if (mHasFreeIconTransform && getScaleX() != 0f) {
             applyFreeIconRotation(rect, getDrawRotation(progress, isOpening));
         }
@@ -563,10 +571,15 @@ public class FloatingIconView extends FrameLayout implements
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        final int count = canvas.save();
+        if (mFolderClip != null && mFolderClip.getPath(getScaleX(), mFolderClipPath)) {
+            canvas.clipPath(mFolderClipPath);
+        }
         super.dispatchDraw(canvas);
         if (mBadge != null) {
             mBadge.draw(canvas);
         }
+        canvas.restoreToCount(count);
     }
 
     /**
@@ -632,6 +645,9 @@ public class FloatingIconView extends FrameLayout implements
             sTmpRectF.offset(0, mIconOffsetY);
             if (!sTmpRectF.equals(mPositionOut)) {
                 updatePosition(sTmpRectF, (InsettableFrameLayout.LayoutParams) getLayoutParams());
+                if (mFolderClip != null) {
+                    mFolderClip.updateFolder();
+                }
                 if (mOnTargetChangeRunnable != null) {
                     mOnTargetChangeRunnable.run();
                 }
@@ -726,7 +742,8 @@ public class FloatingIconView extends FrameLayout implements
         view.mPositionOut = positionOut;
 
         // Get the drawable on the background thread
-        boolean shouldLoadIcon = originalView.getTag() instanceof ItemInfo && hideOriginal;
+        boolean shouldLoadIcon = originalView.getTag() instanceof ItemInfo && hideOriginal
+                && !isLargeFolder(originalView);
         if (shouldLoadIcon) {
             if (sIconLoadResult != null && sIconLoadResult.itemInfo == originalView.getTag()) {
                 view.mIconLoadResult = sIconLoadResult;
@@ -737,6 +754,8 @@ public class FloatingIconView extends FrameLayout implements
             view.setOriginalDrawableBackground(view.mIconLoadResult.btvDrawable);
         }
         resetIconLoadResult();
+
+        view.mFolderClip = isOpening ? null : FolderCloseClip.create(launcher, originalView);
 
         // Match the position of the original view.
         view.matchPositionOf(launcher, originalView, isOpening, positionOut);
@@ -779,8 +798,16 @@ public class FloatingIconView extends FrameLayout implements
         return view;
     }
 
+    /**
+     * Whether {@code view} is a folder with its apps shown on the workspace. There is no icon to
+     * stand in for it, so it stays visible while the window of an app in it closes over it.
+     */
+    private static boolean isLargeFolder(@Nullable View view) {
+        return view instanceof FolderIcon folder && folder.usesWorkspacePreviewLayout();
+    }
+
     private void updateViewsVisibility(boolean isVisible) {
-        if (mOriginalIcon != null) {
+        if (mOriginalIcon != null && (isVisible || !isLargeFolder(mOriginalIcon))) {
             setPropertiesVisible(mOriginalIcon, isVisible);
             // Alpha is animated back to 1 by the workspace reveal, which leaves the
             // scaled icon on screen next to the floating one. Visibility is not.
@@ -817,6 +844,7 @@ public class FloatingIconView extends FrameLayout implements
         setAlpha(1);
         mFreeIconRotation = 0f;
         mHasFreeIconTransform = false;
+        mFolderClip = null;
         if (mLoadIconSignal != null) {
             mLoadIconSignal.cancel();
         }

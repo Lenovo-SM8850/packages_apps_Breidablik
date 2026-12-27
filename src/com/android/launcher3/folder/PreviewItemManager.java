@@ -120,6 +120,14 @@ public class PreviewItemManager {
     // of the visual shape. We stop clipping at this threshold, since the preview items ultimately
     // do not get cropped in their resting state.
     private final float mClipThreshold;
+
+    // The apps of a folder that scrolls in place which have params now
+    private int mFirstBoundIndex = -1;
+    private int mLastBoundIndex = -1;
+    @Nullable
+    private ItemInfo mPressedItem;
+    private final RectF mTmpBounds = new RectF();
+    private final PointF mTmpOffset = new PointF();
     private float mCurrentPageItemsTransX = 0;
     private float mPageSlideDistance;
     private boolean mShouldSlideInFirstPage;
@@ -260,6 +268,12 @@ public class PreviewItemManager {
                             .getNumColumns());
 
             if (animateResize) {
+                int previousScroll = mIcon.getItemScroll().getPosition();
+                updateScrollContent();
+                int scrolled = mIcon.getItemScroll().getPosition() - previousScroll;
+                for (PreviewItemDrawingParams params : mFirstPageParams) {
+                    params.transY += scrolled;
+                }
                 FolderPreviewLayout.Snapshot newSnapshot =
                         calculateWorkspacePreviewSnapshot();
                 animateWorkspacePreviewResize(previousSnapshot, newSnapshot);
@@ -389,6 +403,16 @@ public class PreviewItemManager {
         FolderPreviewLayout.Grid grid =
                 calculateWorkspacePreviewGrid(availableSpaceX, availableSpaceY, spanX, spanY);
 
+        FolderPreviewLayout.Grid extended = mIcon.getItemScroll()
+                .extend(grid, mIcon.mInfo.getContents().size());
+        if (mIcon.getItemScroll().getNameSpace() > 0) {
+            // Names take the space of rows.
+            float height = grid.getRows() * grid.getStepY();
+            int rows = Math.max(1, (int) (height / extended.getStepY()));
+            grid = grid.copy(grid.getColumns(), Math.min(rows, grid.getRows()), grid.getStartX(),
+                    grid.getStartY(), grid.getItemSize(), grid.getColumnGap(), grid.getRowGap());
+        }
+
         return FolderPreviewLayout.calculateGridUsage(
             mIcon.mInfo.getContents().size(),
             grid);
@@ -424,6 +448,17 @@ public class PreviewItemManager {
             pageItems.add((ItemInfo) view.getTag());
         }
 
+        if (mIcon.getItemScroll().isOn()) {
+            // The icon does not show pages. These are the apps of the page that can be seen in it.
+            FolderPreviewLayout.Snapshot snapshot = calculateWorkspacePreviewSnapshot();
+            List<FolderPreviewLayout.ItemPlacement> placements = new ArrayList<>();
+            for (FolderPreviewLayout.ItemPlacement placement : snapshot.getItems()) {
+                if (pageItems.contains(placement.getItem())) placements.add(placement);
+            }
+            return new FolderPreviewLayout.Snapshot(
+                    snapshot.getBackgroundBounds(), null, placements);
+        }
+
         return calculateWorkspacePreviewSnapshot(pageItems);
     }
 
@@ -446,6 +481,16 @@ public class PreviewItemManager {
                 .getFolderProfile().getNumColumns();
         boolean isRtl = Utilities.isRtl(mIcon.getResources());
 
+        FolderIconScroll scroll = mIcon.getItemScroll();
+        if (scroll.isOn()) {
+            return FolderPreviewLayout.calculateScrolledSnapshot(
+                    items,
+                    snapshotBounds,
+                    scroll.extend(grid, items.size()),
+                    scroll.getPosition(),
+                    isRtl);
+        }
+
         return FolderPreviewLayout.calculateSnapshot(
                 items,
                 snapshotBounds,
@@ -455,16 +500,91 @@ public class PreviewItemManager {
                 folderColumnCount);
     }
 
+    /** Tells the scrolling of the folder what there is to scroll. */
+    private void updateScrollContent() {
+        FolderIconScroll scroll = mIcon.getItemScroll();
+        mIcon.updateItemAccess();
+        if (!scroll.isOn()) {
+            scroll.clear();
+            return;
+        }
+        if (mIntrinsicIconSize <= 0) return;
+        Rect background = new Rect();
+        mIcon.mBackground.getTargetBounds(background);
+        RectF bounds = new RectF(background);
+        int count = mIcon.mInfo.getContents().size();
+        FolderPreviewLayout.Grid grid = calculateWorkspacePreviewGrid(
+                bounds, mIcon.getCurrentSpanX(), mIcon.getCurrentSpanY());
+        scroll.setContent(scroll.extend(grid, count), bounds, count);
+    }
+
+    /** Follows the scrolling of the folder. Only new rows need more than another drawing. */
+    void onScrollChanged() {
+        FolderIconScroll scroll = mIcon.getItemScroll();
+        if (scroll.getFirstVisibleIndex() != mFirstBoundIndex
+                || scroll.getLastVisibleIndex() != mLastBoundIndex) {
+            bindVisibleItems();
+        }
+        onParamsChanged();
+    }
+
+    private void bindVisibleItems() {
+        ArrayList<PreviewItemDrawingParams> oldParams = new ArrayList<>(mFirstPageParams);
+        for (PreviewItemDrawingParams params : oldParams) {
+            if (params.anim != null) params.anim.cancel();
+        }
+        mFirstPageParams.clear();
+        for (FolderPreviewLayout.ItemPlacement placement
+                : calculateWorkspacePreviewSnapshot().getItems()) {
+            PreviewItemDrawingParams params = removeParamForItem(oldParams, placement.getItem());
+            if (params == null) {
+                params = new PreviewItemDrawingParams(0, 0, 0);
+                setDrawable(params, placement.getItem());
+            }
+            applyPlacement(placement, params);
+            mFirstPageParams.add(params);
+        }
+        for (PreviewItemDrawingParams params : oldParams) {
+            if (params.drawable != null) params.drawable.setCallback(null);
+        }
+        updateBoundRange();
+    }
+
+    private void updateBoundRange() {
+        mFirstBoundIndex = mIcon.getItemScroll().getFirstVisibleIndex();
+        mLastBoundIndex = mIcon.getItemScroll().getLastVisibleIndex();
+    }
+
+    /** Shows which app of a folder that scrolls in place is touched, or null for none. */
+    void setPressedItem(@Nullable ItemInfo item) {
+        if (mPressedItem == item) return;
+        mPressedItem = item;
+        for (PreviewItemDrawingParams params : mFirstPageParams) {
+            if (params.drawable != null && params.drawable.isStateful()) {
+                params.drawable.setState(params.item == item && item != null
+                        ? new int[] {android.R.attr.state_pressed} : new int[0]);
+            }
+        }
+    }
+
+    /** Whether a point is on {@code placement}, including the name that belongs to it. */
+    boolean isOnItem(FolderPreviewLayout.ItemPlacement placement, float x, float y) {
+        return mIcon.getItemScroll().isOn()
+                ? mIcon.getItemScroll().isOnItem(placement.getBounds(), x, y)
+                : placement.getBounds().contains(x, y);
+    }
+
     @Nullable
     FolderPreviewLayout.ItemPlacement findDirectItemAt(float x, float y) {
         if (!mIcon.usesWorkspacePreviewLayout() || mIntrinsicIconSize <= 0) {
             return null;
         }
+        if (mIcon.getItemScroll().isOn() && !mIcon.getItemScroll().isShownAt(x, y)) return null;
 
         for (FolderPreviewLayout.ItemPlacement placement
                 : calculateWorkspacePreviewSnapshot().getItems()) {
             if (placement.getRole() == FolderPreviewLayout.ItemRole.DIRECT
-                    && placement.getBounds().contains(x, y)) {
+                    && isOnItem(placement, x, y)) {
                 return placement;
             }
         }
@@ -540,6 +660,10 @@ public class PreviewItemManager {
      * Draws the preview items on {@param canvas}.
      */
     public void draw(Canvas canvas) {
+        if (mIcon.getItemScroll().getGrid() != null) {
+            drawScrolled(canvas, null);
+            return;
+        }
         int saveCount = canvas.save();
         // The items are drawn in coordinates relative to the preview offset
         PreviewBackground bg = mIcon.getFolderBackground();
@@ -588,6 +712,48 @@ public class PreviewItemManager {
         canvas.restoreToCount(saveCount);
     }
 
+    /** Whether a folder that scrolls in place shows apps that are not in {@code items}. */
+    boolean hasScrolledItemsBeside(List<ItemInfo> items) {
+        if (mIcon.getItemScroll().getGrid() == null) return false;
+        for (PreviewItemDrawingParams params : mFirstPageParams) {
+            if (!items.contains(params.item)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Draws the apps of a folder that scrolls in place, or only those that are not in
+     * {@code leftOut}. Must not allocate anything.
+     */
+    void drawScrolled(Canvas canvas, @Nullable List<ItemInfo> leftOut) {
+        PreviewBackground bg = mIcon.getFolderBackground();
+        FolderIconScroll scroll = mIcon.getItemScroll();
+        int saveCount = canvas.save();
+        scroll.clip(canvas, bg);
+        if (bg.mScale != 1f) {
+            bg.getScaledBounds(mTmpBounds);
+            canvas.scale(bg.mScale, bg.mScale, mTmpBounds.centerX(), mTmpBounds.centerY());
+        }
+        boolean hasFades = scroll.beginFades(canvas);
+
+        mTmpOffset.set(bg.getPreviewLeft(), bg.getPreviewTop() - scroll.getPosition());
+        for (int i = mFirstPageParams.size() - 1; i >= 0; i--) {
+            PreviewItemDrawingParams params = mFirstPageParams.get(i);
+            if (params.hidden || (leftOut != null && leftOut.contains(params.item))) continue;
+            drawPreviewItem(canvas, params, mTmpOffset, false, null);
+            if (params.name != null) {
+                float size = params.scale * mIntrinsicIconSize;
+                scroll.drawName(canvas, params.name,
+                        mTmpOffset.x + params.transX + size / 2,
+                        mTmpOffset.y + params.transY + size);
+            }
+        }
+
+        if (hasFades) scroll.drawFades(canvas);
+        if (leftOut == null) mIcon.drawItemFocus(canvas);
+        canvas.restoreToCount(saveCount);
+    }
+
     public void onParamsChanged() {
         mIcon.invalidate();
     }
@@ -600,7 +766,7 @@ public class PreviewItemManager {
      * @param clipPath       The clip path of the folder icon.
      */
     private void drawPreviewItem(Canvas canvas, PreviewItemDrawingParams params, PointF offset,
-            boolean shouldClipPath, Path clipPath) {
+            boolean shouldClipPath, @Nullable Path clipPath) {
         canvas.save();
         if (shouldClipPath) {
             canvas.clipPath(clipPath);
@@ -657,7 +823,9 @@ public class PreviewItemManager {
 
         float scale = bounds.width() / mIntrinsicIconSize;
         float transX = bounds.left - mIcon.mBackground.getTargetPreviewLeft();
-        float transY = bounds.top - mIcon.mBackground.getTargetPreviewTop();
+        // The params stay in place while the folder scrolls.
+        float transY = bounds.top - mIcon.mBackground.getTargetPreviewTop()
+                + mIcon.getItemScroll().getPosition();
 
         params.update(transX, transY, scale);
     }
@@ -686,7 +854,7 @@ public class PreviewItemManager {
 
         return new PreviewItemDrawingParams(
                 collapseBounds.centerX() - previewLeft,
-                collapseBounds.centerY() - previewTop,
+                collapseBounds.centerY() - previewTop + mIcon.getItemScroll().getPosition(),
                 0f);
     }
 
@@ -764,6 +932,8 @@ public class PreviewItemManager {
                         : createCollapsedParams(resizeStartSnapshot);
                 params.scale = 0f;
                 setDrawable(params, placement.getItem());
+            } else {
+                params.name = mIcon.getItemScroll().getName(placement.getItem());
             }
 
             if (updateHiddenState) {
@@ -803,6 +973,7 @@ public class PreviewItemManager {
 
         mFirstPageParams.clear();
         mFirstPageParams.addAll(nextParams);
+        updateBoundRange();
         onParamsChanged();
     }
 
@@ -841,11 +1012,13 @@ public class PreviewItemManager {
     }
 
     void buildParamsForPage(int page, ArrayList<PreviewItemDrawingParams> params, boolean animate) {
+        if (params == mFirstPageParams) updateScrollContent();
         if (mIcon.usesWorkspacePreviewLayout() && mIntrinsicIconSize > 0) {
             FolderPreviewLayout.Snapshot snapshot = page == 0
                     ? calculateWorkspacePreviewSnapshot()
                     : calculateWorkspacePreviewSnapshotForPage(page);
             applySnapshot(snapshot, params);
+            if (params == mFirstPageParams) updateBoundRange();
             return;
         }
 
@@ -887,7 +1060,8 @@ public class PreviewItemManager {
     void onFolderClose(int currentPage) {
         // If we are not closing on the first page, we animate the current page preview items
         // out, and animate the first page preview items in.
-        mShouldSlideInFirstPage = currentPage != 0;
+        // A folder that scrolls in place was closed to where the apps of the page are.
+        mShouldSlideInFirstPage = currentPage != 0 && !mIcon.getItemScroll().isOn();
         if (mShouldSlideInFirstPage) {
             Rect backgroundBounds = new Rect();
             mIcon.mBackground.getBounds(backgroundBounds);
@@ -1057,6 +1231,7 @@ public class PreviewItemManager {
         }
 
         p.item = item;
+        p.name = mIcon.getItemScroll().getName(item);
         // Set the callback to FolderIcon as it is responsible to drawing the icon. The
         // callback will be released when the folder is opened.
         p.drawable.setCallback(mIcon);
@@ -1095,7 +1270,7 @@ public class PreviewItemManager {
         }
     }
 
-    private static boolean isSameItem(@Nullable ItemInfo a, @Nullable ItemInfo b) {
+    static boolean isSameItem(@Nullable ItemInfo a, @Nullable ItemInfo b) {
         return a == b || (a != null && b != null && a.id != ItemInfo.NO_ID && a.id == b.id);
     }
 

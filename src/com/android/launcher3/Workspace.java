@@ -5391,6 +5391,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return mLauncher.getHomePageActions().mainPageIndex();
     }
 
+    /** Returns the folders that scroll in place to their first app. */
+    void resetFolderScroll() {
+        mapOverItems((info, view) -> {
+            if (view instanceof FolderIcon folderIcon) folderIcon.resetItemScroll();
+            return false;
+        });
+    }
+
     /** Moves to the default page and requests focus on it. */
     public void moveToDefaultScreen() {
         int page = getDefaultPage();

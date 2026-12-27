@@ -512,6 +512,8 @@
     <string name="folder_color">Folder color</string>
     <string name="folder_shape">Folder shape</string>
     <string name="folder_color_default">Default</string>
+    <string name="folder_scroll">Scroll</string>
+    <string name="folder_show_app_names">Show app names</string>
 
     <!-- Selecting several home screen items -->
     <string name="select_items">Select items</string>

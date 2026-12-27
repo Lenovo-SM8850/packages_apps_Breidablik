@@ -18,6 +18,7 @@ package com.android.launcher3.folder;
 
 import static android.view.View.ALPHA;
 
+import static com.android.launcher3.LauncherAnimUtils.DRAWABLE_ALPHA;
 import static com.android.launcher3.LauncherAnimUtils.getScaleProperty;
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer;
@@ -28,10 +29,15 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.TimeInterpolator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.Property;
 import android.view.View;
@@ -39,6 +45,7 @@ import android.view.animation.AnimationUtils;
 import android.view.animation.Interpolator;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
@@ -50,6 +57,7 @@ import com.android.launcher3.anim.PropertyResetListener;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.graphics.ShapeDelegate;
+import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.views.BaseDragLayer;
 
 import java.util.ArrayList;
@@ -139,6 +147,10 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         final BaseDragLayer.LayoutParams lp =
                 (BaseDragLayer.LayoutParams) mFolder.getLayoutParams();
         mFolderIcon.getPreviewItemManager().recomputePreviewDrawingParams();
+        if (!isOpening) {
+            mFolderIcon.showFolderPage(mContent.getCurrentPage());
+            mFolderIcon.getItemScroll().hideFades();
+        }
         ClippedFolderIconLayoutRule rule = mFolderIcon.getLayoutRule();
         final List<View> itemsInPreview = getPreviewIconsOnPage(0);
 
@@ -448,7 +460,10 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         }
         }
 
-        TimeInterpolator previewItemInterpolator = getPreviewItemInterpolator();
+        // The apps of a larger folder icon keep their place in its shape as it grows and shrinks.
+        TimeInterpolator previewItemInterpolator = useWorkspacePreview
+                ? (mIsOpening ? mFolderOpenInterpolator : mFolderCloseInterpolator)
+                : getPreviewItemInterpolator();
 
         float legacyPreviewOffsetX = mPreviewBackground.getPreviewLeft()
                 - scaledBackgroundBounds.left + previewItemOffsetX;
@@ -459,6 +474,11 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 .getPageAt(useWorkspacePreview ? mContent.getCurrentPage() : 0)
                 .getShortcutsAndWidgets();
         final List<View> animatedPreviewItems = new ArrayList<>(numItemsInPreview);
+        final FolderNameTransition names =
+                useWorkspacePreview && mFolderIcon.getItemScroll().getShowsNames()
+                        ? new FolderNameTransition((View) cwc.getParent(), cwc,
+                                mFolderIcon.getItemScroll(), mContent::invalidate)
+                        : null;
         for (int i = 0; i < numItemsInPreview; ++i) {
             FolderPreviewLayout.ItemPlacement workspacePlacement =
                     useWorkspacePreview ? workspacePlacements.get(i) : null;
@@ -493,6 +513,10 @@ public class FolderAnimationManager implements FolderAnimationCreator {
             }
             float baseIconSize = getBubbleTextView(v).getIconSize();
             float iconScale = previewSize / baseIconSize;
+            if (names != null && v instanceof BubbleTextView btv
+                    && btv.getTextContainerVisibility() > 0) {
+                names.add(btv, iconScale);
+            }
 
             final float initialScale = iconScale / folderScale;
             final float finalScale = 1f;
@@ -527,7 +551,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
             scaleAnimator.setInterpolator(previewItemInterpolator);
             play(animatorSet, scaleAnimator);
 
-            if (mFolder.getItemCount() > MAX_NUM_ITEMS_IN_PREVIEW) {
+            if (!useWorkspacePreview && mFolder.getItemCount() > MAX_NUM_ITEMS_IN_PREVIEW) {
                 // These delays allows the preview items to move as part of the Folder's motion,
                 // and its only necessary for large folders because of differing interpolators.
                 int delay = mIsOpening ? mDelay : mDelay * 2;
@@ -589,6 +613,135 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 alphaAnimator.addListener(alphaResetListener);
                 play(animatorSet, alphaAnimator);
             }
+
+            addOtherPageAnimator(animatorSet, cwc, 1f / folderScale,
+                    previewItemOffsetX, scaledBackgroundBounds);
+            if (names != null && !names.isEmpty()) addNameAnimator(animatorSet, names);
+        }
+    }
+
+    /** Moves the names of the apps along, instead of those that fade in the views. */
+    private void addNameAnimator(AnimatorSet animatorSet, FolderNameTransition names) {
+        ValueAnimator progress = mIsOpening
+                ? ValueAnimator.ofFloat(0f, 1f) : ValueAnimator.ofFloat(1f, 0f);
+        progress.setInterpolator(mIsOpening ? mFolderOpenInterpolator : mFolderCloseInterpolator);
+        progress.addUpdateListener(a -> {
+            // After the animators of the views, which were added before.
+            names.setNamesInViews(false);
+            names.setProgress((float) a.getAnimatedValue());
+        });
+        names.setProgress(mIsOpening ? 0f : 1f);
+        play(animatorSet, progress);
+        animatorSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationStart(Animator animation) {
+                names.setNamesInViews(false);
+                mContent.getOverlay().add(names);
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                // Also called after a cancellation.
+                names.setNamesInViews(true);
+                mContent.getOverlay().remove(names);
+            }
+        });
+    }
+
+    /**
+     * Fades the apps that can be seen in a folder that scrolls in place, but that are not on the
+     * open page, so that no view of the page can move from or to their place.
+     */
+    private void addOtherPageAnimator(AnimatorSet animatorSet, View cells, float scale,
+            float offsetX, RectF iconBounds) {
+        List<ItemInfo> pageItems = new ArrayList<>();
+        for (View view : mFolder.getItemsOnPage(mContent.getCurrentPage())) {
+            pageItems.add((ItemInfo) view.getTag());
+        }
+        if (!mFolderIcon.getPreviewItemManager().hasScrolledItemsBeside(pageItems)) return;
+
+        // Only visible while the folder is small, when the rest of the page is not.
+        OtherPageIcons icons = new OtherPageIcons(pageItems, cells, scale, offsetX, iconBounds);
+        icons.setAlpha(mIsOpening ? 255 : 0);
+        Animator fade = mIsOpening
+                ? ObjectAnimator.ofInt(icons, DRAWABLE_ALPHA, 255, 0, 0)
+                : ObjectAnimator.ofInt(icons, DRAWABLE_ALPHA, 0, 0, 255);
+        fade.setInterpolator(mIsOpening ? mFolderOpenInterpolator : mFolderCloseInterpolator);
+        play(animatorSet, fade);
+        animatorSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationStart(Animator animation) {
+                // The folder icon hides and shows itself in the same callbacks.
+                mContent.getOverlay().add(icons);
+                mContent.invalidate();
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                // Also called after a cancellation.
+                mContent.getOverlay().remove(icons);
+                mContent.invalidate();
+            }
+        });
+    }
+
+    /** Draws the apps of the folder icon that are not on the open page, above that page. */
+    private class OtherPageIcons extends Drawable {
+
+        private final List<ItemInfo> mPageItems;
+        private final View mCells;
+        private final float mScale;
+        private final float mOffsetX;
+        private final RectF mIconBounds;
+        private int mAlpha = 255;
+
+        /**
+         * @param cells   the container of the views of the page
+         * @param scale   from the size of the folder icon to that of the page
+         * @param offsetX distance of the folder icon from the left of the page, before scaling
+         */
+        OtherPageIcons(List<ItemInfo> pageItems, View cells, float scale, float offsetX,
+                RectF iconBounds) {
+            mPageItems = pageItems;
+            mCells = cells;
+            mScale = scale;
+            mOffsetX = offsetX;
+            mIconBounds = iconBounds;
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            if (mAlpha == 0) return;
+            View page = (View) mCells.getParent();
+            int saveCount = canvas.save();
+            // The same place as the views of the page start from, or go to.
+            canvas.translate(page.getLeft() + mCells.getLeft(), page.getTop() + mCells.getTop());
+            canvas.scale(mScale, mScale);
+            canvas.translate(mOffsetX - mIconBounds.left, -mIconBounds.top);
+            canvas.saveLayerAlpha(mIconBounds, mAlpha);
+            mFolderIcon.getPreviewItemManager().drawScrolled(canvas, mPageItems);
+            canvas.restoreToCount(saveCount);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            if (mAlpha == alpha) return;
+            mAlpha = alpha;
+            // This has no bounds that the overlay could invalidate.
+            mContent.invalidate();
+        }
+
+        @Override
+        public int getAlpha() {
+            return mAlpha;
+        }
+
+        @Override
+        public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
         }
     }
 

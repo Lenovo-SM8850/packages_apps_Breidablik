@@ -771,6 +771,12 @@ class WorkspaceItemProcessor(
 
             itemInfo.getContents().sortWith(Folder.ITEM_POS_COMPARATOR)
             verifiers.forEach { it.setFolderInfo(itemInfo) }
+            // A folder that scrolls in place starts with as many apps as it has cells. The icon
+            // loads the others once they are scrolled into view.
+            val scrollsInPlace =
+                itemInfo.container == Favorites.CONTAINER_DESKTOP &&
+                    itemInfo.spanX * itemInfo.spanY > 1 &&
+                    itemInfo.hasOption(FolderInfo.FLAG_SCROLL_APPS)
 
             // Update ranks here to ensure there are no gaps caused by removed folder items.
             // Ranks are the source of truth for folder items, so cellX and cellY can be
@@ -781,7 +787,8 @@ class WorkspaceItemProcessor(
                     info is WorkspaceItemInfo &&
                         info.matchingLookupFlag.isVisuallyLessThan(Favorites.DESKTOP_ICON_FLAG) &&
                         info.itemType == Favorites.ITEM_TYPE_APPLICATION &&
-                        verifiers.any { it.isItemInPreview(info.rank) }
+                        if (scrollsInPlace) rank < itemInfo.spanX * itemInfo.spanY
+                        else verifiers.any { it.isItemInPreview(rank) }
                 ) {
                     iconCache.getTitleAndIcon(info, Favorites.DESKTOP_ICON_FLAG)
                 }

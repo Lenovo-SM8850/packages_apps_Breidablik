@@ -18,6 +18,8 @@ package com.android.launcher3.folder
 
 import android.graphics.RectF
 import com.android.launcher3.model.data.ItemInfo
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 object FolderPreviewLayout {
@@ -42,6 +44,10 @@ object FolderPreviewLayout {
     ) {
         val capacity: Int
             get() = columns * rows
+
+        /** Distance between two rows. */
+        val stepY: Float
+            get() = itemSize + rowGap
     }
 
     data class GridUsage(val hasEmptyColumns: Boolean, val hasEmptyRows: Boolean)
@@ -170,15 +176,21 @@ object FolderPreviewLayout {
 
     @JvmStatic
     fun calculateGridItemBounds(index: Int, grid: Grid, isRtl: Boolean): RectF {
+        return RectF().also { getGridItemBounds(index, grid, isRtl, it) }
+    }
+
+    /** Writes the bounds of the item at [index] to [out]. */
+    @JvmStatic
+    fun getGridItemBounds(index: Int, grid: Grid, isRtl: Boolean, out: RectF) {
         require(index in 0 until grid.capacity)
 
         val row = index / grid.columns
         val logicalColumn = index % grid.columns
         val column = if (isRtl) grid.columns - logicalColumn - 1 else logicalColumn
-        val stepX = grid.itemSize + grid.columnGap
-        val stepY = grid.itemSize + grid.rowGap
+        val left = grid.startX + column * (grid.itemSize + grid.columnGap)
+        val top = grid.startY + row * grid.stepY
 
-        return squareBounds(grid.startX + column * stepX, grid.startY + row * stepY, grid.itemSize)
+        out.set(left, top, left + grid.itemSize, top + grid.itemSize)
     }
 
     @JvmStatic
@@ -196,6 +208,43 @@ object FolderPreviewLayout {
             hasEmptyColumns = usedColumns < grid.columns,
             hasEmptyRows = usedRows < grid.rows,
         )
+    }
+
+    /** The first item of [grid] that can be seen in [bounds] after moving up by [scroll]. */
+    @JvmStatic
+    fun firstVisibleIndex(grid: Grid, bounds: RectF, scroll: Int): Int {
+        val row = floor((bounds.top + scroll - grid.startY) / grid.stepY).toInt()
+        return row.coerceIn(0, grid.rows - 1) * grid.columns
+    }
+
+    /** The last of [itemCount] items that can be seen as in [firstVisibleIndex]. */
+    @JvmStatic
+    fun lastVisibleIndex(itemCount: Int, grid: Grid, bounds: RectF, scroll: Int): Int {
+        val row = ceil((bounds.bottom + scroll - grid.startY) / grid.stepY).toInt() - 1
+        return minOf((row.coerceIn(0, grid.rows - 1) + 1) * grid.columns, itemCount) - 1
+    }
+
+    /**
+     * The items of [grid], which has a place for each of them, that can be seen after moving up by
+     * [scroll], where they are then.
+     */
+    @JvmStatic
+    fun calculateScrolledSnapshot(
+        items: List<ItemInfo>,
+        backgroundBounds: RectF,
+        grid: Grid,
+        scroll: Int,
+        isRtl: Boolean,
+    ): Snapshot {
+        val first = firstVisibleIndex(grid, backgroundBounds, scroll)
+        val last = lastVisibleIndex(items.size, grid, backgroundBounds, scroll)
+        val placements =
+            (first..last).map { index ->
+                val bounds = calculateGridItemBounds(index, grid, isRtl)
+                bounds.offset(0f, -scroll.toFloat())
+                ItemPlacement(items[index], ItemRole.DIRECT, bounds)
+            }
+        return Snapshot(RectF(backgroundBounds), null, placements)
     }
 
     @JvmStatic

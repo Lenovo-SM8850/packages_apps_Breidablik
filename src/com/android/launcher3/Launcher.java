@@ -225,6 +225,7 @@ import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.AllAppsItemCustomActionsListener;
 import com.android.launcher3.touch.AllAppsSwipeController;
 import com.android.launcher3.touch.CustomActionsListener;
+import com.android.launcher3.touch.FolderScrollController;
 import com.android.launcher3.touch.HomePinchController;
 import com.android.launcher3.touch.ItemClickHandler;
 import com.android.launcher3.touch.ItemLongClickListener;
@@ -724,6 +725,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     public void onEnterAnimationComplete() {
         super.onEnterAnimationComplete();
         mRotationHelper.setCurrentTransitionRequest(REQUEST_NONE);
+        mWorkspace.resetFolderScroll();
     }
 
     /**
@@ -1716,6 +1718,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                             false /* clearScrim */);
                 }
 
+                if (alreadyOnHome) mWorkspace.resetFolderScroll();
                 if (shouldMoveToDefaultScreen && !mWorkspace.isHandlingTouch()) {
                     mWorkspace.post(mWorkspace::moveToDefaultScreen);
                 }
@@ -2834,6 +2837,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         HomePinchController pinch = new HomePinchController(this);
         return new TouchController[] {
                 getDragController(), mWorkspaceSelection.getDrag(), pinch,
+                pinch.hold(new FolderScrollController(this)),
                 pinch.hold(new AllAppsSwipeController(this))};
     }
 

@@ -161,6 +161,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @VisibleForTesting
     static final int MIN_CONTENT_DIMEN = 5;
 
+    /** Stands for the page with the apps that the closed folder shows. */
+    private static final int PAGE_OF_ICON = -1;
+
     public static final int STATE_CLOSED = 0;
     public static final int STATE_ANIMATING = 1;
     public static final int STATE_OPEN = 2;
@@ -365,6 +368,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         // How large the icons of a large folder can be depends on its shape.
         mFolderIcon.getPreviewItemManager().updatePreviewItems(false);
         mFolderIcon.getFolderBackground().invalidate();
+    }
+
+    /** Applies the scrolling of the folder icon, which was changed while the folder is open. */
+    void onScrollOptionsChanged() {
+        mFolderIcon.onScrollOptionsChanged();
     }
 
     /** Shows the color of the folder, which was changed while it is open. */
@@ -897,7 +905,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * is played.
      */
     public void animateOpen() {
-        animateOpen(mInfo.getContents(), 0);
+        animateOpen(mInfo.getContents(), PAGE_OF_ICON);
     }
 
     /**
@@ -943,7 +951,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 + mContent.getTotalChildCount());
 
         mContent.completePendingPageChanges();
-        mContent.setCurrentPage(pageNo);
+        // A folder that scrolls in place opens with the apps that can be seen in it.
+        mContent.setCurrentPage(pageNo == PAGE_OF_ICON
+                ? mFolderIcon.getItemScroll().getTopIndex() / mContent.itemsPerPage() : pageNo);
 
         Log.d("b/383526431", "animateOpen: content child count after pending page"
                 + " changes: " + mContent.getTotalChildCount());
@@ -1202,6 +1212,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mFolderIcon.setVisibility(View.VISIBLE);
             mFolderIcon.setIconVisible(true);
             mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(1f);
+            mFolderIcon.getItemScroll().showFades(wasAnimated);
             if (wasAnimated) {
                 mFolderIcon.animateBgShadowAndStroke();
                 mFolderIcon.onFolderClose(mContent.getCurrentPage());
@@ -2241,12 +2252,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mBlurBackgroundHelper.drawFolderBlur(canvas, mClipPath, this);
             mBackground.draw(canvas);
 
-            if (!mIsAnimatingClosed) {
+            // The apps of a larger folder icon stay in its shape, which cuts off scrolled ones.
+            boolean clipContent = !mIsAnimatingClosed || mFolderIcon.usesWorkspacePreviewLayout();
+            if (clipContent) {
                 // If animating open, clip the content to the clip path to keep in bounds.
                 super.dispatchDraw(canvas);
             }
             canvas.restoreToCount(count);
-            if (mIsAnimatingClosed) {
+            if (!clipContent) {
                 // If animating closed, avoid clipping content as preview items protrude past clip.
                 super.dispatchDraw(canvas);
             }

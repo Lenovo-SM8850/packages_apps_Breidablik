@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<com.google.android.material.materialswitch.MaterialSwitch
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/bg_popup_item_height"
+    android:paddingStart="@dimen/system_shortcut_margin_start"
+    android:paddingEnd="@dimen/system_shortcut_margin_start"
+    android:saveEnabled="false"
+    android:textAlignment="viewStart"
+    android:textColor="?attr/popupTextColor"
+    android:textSize="14sp"
+    android:theme="@style/Theme.Material3.DynamicColors.DayNight" />

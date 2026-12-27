@@ -17,12 +17,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.annotation.StringRes
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.graphics.ShapeDelegate
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.util.Themes
+import com.google.android.material.materialswitch.MaterialSwitch
 
 /** The look of an open folder: one swatch per color and per shape. */
 @SuppressLint("ViewConstructor")
@@ -38,7 +44,21 @@ class FolderAppearancePopup(context: Context, folder: Folder) : FolderPopup(cont
     private val textColor = Themes.getAttrColor(context, R.attr.folderTextColor)
     private val colorNames = resources.getStringArray(R.array.folder_color_names)
 
+    private val sections =
+        LinearLayout(context).apply {
+            orientation = VERTICAL
+            clipChildren = false
+        }
+
+    /** The window can be too low for all [sections]. */
+    private val scroller =
+        ScrollView(context).apply {
+            clipChildren = false
+            addView(sections)
+        }
+
     init {
+        addView(scroller, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         addSection(R.string.folder_color, colorNames.mapIndexed(::createColor))
         val isEnabled = FolderShapes.fits(folder.info)
         val shapes =
@@ -46,6 +66,62 @@ class FolderAppearancePopup(context: Context, folder: Folder) : FolderPopup(cont
                 FolderShapes.choices.map { (index, shape) -> createShape(index, shape.titleId) }
         addSection(R.string.folder_shape, shapes.onEach { it.isEnabled = isEnabled }).alpha =
             if (isEnabled) 1f else DISABLED_ALPHA
+        // A folder of one cell has no space to scroll. Unlike the color and shape of a linked
+        // folder, this always belongs to the home layout.
+        if (
+            folder.mFolderIcon.usesWorkspacePreviewLayout() &&
+                Utilities.isWorkspaceEditAllowed(context)
+        ) {
+            addScrollOptions()
+        }
+    }
+
+    override fun assignMarginsAndBackgrounds(viewGroup: ViewGroup) =
+        super.assignMarginsAndBackgrounds(if (viewGroup === this) sections else viewGroup)
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // The shadows are outside of the bounds, so only when the sections scroll.
+        clipChildren = sections.height > scroller.height
+    }
+
+    private fun addRows(): ViewGroup =
+        inflateAndAdd<ViewGroup>(R.layout.system_shortcut_rows_container, sections).apply {
+            // From the start, so that the place of the popup is found with its full height.
+            updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = mChildContainerMargin
+            }
+        }
+
+    private fun addScrollOptions() {
+        val rows = addRows()
+        rows.updateLayoutParams { width = ViewGroup.LayoutParams.MATCH_PARENT }
+        val scroll = addOption(rows, R.string.folder_scroll, FolderInfo.FLAG_SCROLL_APPS)
+        val names = addOption(rows, R.string.folder_show_app_names, FolderInfo.FLAG_SHOW_APP_NAMES)
+        names.isVisible = scroll.isChecked
+        scroll.setOnCheckedChangeListener { _, isChecked ->
+            setOption(FolderInfo.FLAG_SCROLL_APPS, isChecked)
+            names.isVisible = isChecked
+            if (isOpen) orientAboutObject()
+        }
+    }
+
+    private fun addOption(rows: ViewGroup, @StringRes label: Int, option: Int): MaterialSwitch {
+        val view: MaterialSwitch = inflateAndAdd(R.layout.folder_option_switch, rows)
+        view.setText(label)
+        view.isChecked = folder.info.hasOption(option)
+        view.setOnCheckedChangeListener { _, isChecked -> setOption(option, isChecked) }
+        return view
+    }
+
+    private fun setOption(option: Int, isEnabled: Boolean) {
+        // The layout may have been locked while the popup was open.
+        if (!Utilities.isWorkspaceEditAllowed(context)) {
+            close(true)
+            return
+        }
+        folder.info.setOption(option, isEnabled, mActivityContext.modelWriter)
+        folder.onScrollOptionsChanged()
     }
 
     private fun addSection(@StringRes titleResId: Int, swatches: List<View>): View {
@@ -67,7 +143,7 @@ class FolderAppearancePopup(context: Context, folder: Folder) : FolderPopup(cont
                 },
             )
         }
-        inflateAndAdd<ViewGroup>(R.layout.system_shortcut_rows_container, this).addView(grid)
+        addRows().addView(grid)
         return grid
     }
 

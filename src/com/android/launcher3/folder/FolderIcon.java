@@ -42,15 +42,19 @@ import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Property;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewDebug;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
 
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.Alarm;
@@ -150,6 +154,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     FolderGridOrganizer mPreviewVerifier;
     final ClippedFolderIconLayoutRule mPreviewLayoutRule;
     private final PreviewItemManager mPreviewItemManager;
+    private final FolderIconScroll mItemScroll = new FolderIconScroll(this);
+    /** Only while the folder scrolls in place. */
+    @Nullable
+    private FolderIconItemAccess mItemAccess;
+    private boolean mIsScrollResetPending;
     private PreviewItemDrawingParams mTmpParams = new PreviewItemDrawingParams(0, 0, 0);
     private final List<ItemInfo> mCurrentPreviewItems = new ArrayList<>();
 
@@ -177,6 +186,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     @Nullable
     private FolderPreviewLayout.ItemPlacement mPressedPreviewItem;
+    /** Where the finger was lifted from {@link #mPressedPreviewItem}. */
+    private float mTapX;
+    private float mTapY;
+    /** The finger only stops the moving apps, unless it goes on to drag or is held. */
+    private boolean mIsTapIgnored;
 
     private int mDefaultLabelPaddingTop = -1;
     private int mDefaultLabelPaddingBottom = -1;
@@ -315,7 +329,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             super.onTouchEvent(event);
             mLongPressHelper.onTouchEvent(event);
             if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                post(() -> mPressedPreviewItem = null);
+                post(() -> {
+                    mPressedPreviewItem = null;
+                    mIsTapIgnored = false;
+                });
             }
             // Keep receiving the rest of the events
             return true;
@@ -764,6 +781,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         @Nullable
         private ItemInfo mItem;
         private boolean mIsAppCloseSource;
+        /** Another view stands for the icon, which must stay where it is until that has ended. */
+        private boolean mIsIconHidden;
+        private int mPreparedScrollPosition;
 
         PreviewItemLaunchSource(Context context) {
             super(context);
@@ -776,6 +796,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         }
 
         void prepare(ItemInfo item, RectF bounds) {
+            // The app that takes the place needs the folder as it is.
+            mIsScrollResetPending = false;
             resetLaunchSource();
 
             mItem = item;
@@ -807,6 +829,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             if (mItem == null) return;
 
             if (!visible) {
+                mIsIconHidden = true;
+                // A reset since the place of the icon was looked up has to wait as well.
+                if (mIsAppCloseSource && mItemScroll.restorePosition(mPreparedScrollPosition)) {
+                    mIsScrollResetPending = true;
+                }
                 mPreviewItemManager.setWorkspacePreviewItemHidden(
                         mItem, true);
             } else if (mIsAppCloseSource) {
@@ -814,7 +841,13 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             } else {
                 mPreviewItemManager.setWorkspacePreviewItemHidden(
                         mItem, false);
+                onIconShown();
             }
+        }
+
+        private void onIconShown() {
+            mIsIconHidden = false;
+            if (mIsScrollResetPending) resetItemScroll();
         }
 
         @Override
@@ -840,12 +873,14 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             mIsAppCloseSource = false;
             super.reset();
             setVisibility(INVISIBLE);
+            onIconShown();
         }
 
         void prepareForAppClose(
                 ItemInfo item, RectF bounds) {
             prepare(item, bounds);
             mIsAppCloseSource = true;
+            mPreparedScrollPosition = mItemScroll.getPosition();
         }
     }
 
@@ -889,6 +924,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         RectF targetBounds;
         if (placement != null) {
             targetBounds = placement.getBounds();
+            // An app that is scrolled out of view returns to the folder.
+            if (mItemScroll.isOn() && !mItemScroll.isShownAt(
+                    targetBounds.centerX(), targetBounds.centerY())) {
+                return null;
+            }
         } else {
             RectF overviewBounds = snapshot.getOverviewBounds();
             if (overviewBounds == null) return null;
@@ -913,8 +953,22 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     private void handleClick(View view) {
-        if (mPressedPreviewItem != null
-                && mPressedPreviewItem.getItem() instanceof WorkspaceItemInfo item
+        if (mIsTapIgnored) return;
+        if (mPressedPreviewItem != null) {
+            // The apps can have changed or moved since the finger came down.
+            FolderPreviewLayout.ItemPlacement placement =
+                    mPreviewItemManager.findDirectItemAt(mTapX, mTapY);
+            if (placement == null || !PreviewItemManager.isSameItem(
+                    placement.getItem(), mPressedPreviewItem.getItem())) {
+                return;
+            }
+            if (launchPreviewItem(placement)) return;
+        }
+        mActivity.getItemOnClickListener().onClick(view);
+    }
+
+    private boolean launchPreviewItem(FolderPreviewLayout.ItemPlacement placement) {
+        if (placement.getItem() instanceof WorkspaceItemInfo item
                 && mActivity instanceof Launcher launcher
                 && mFolder != null
                 && !mFolder.isOpen()
@@ -922,12 +976,119 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 && launcher.getWorkspace().isFinishedSwitchingState()
                 && !launcher.isInState(LauncherState.EDIT_MODE)
                 && !launcher.getDragController().isDragging()) {
-            View launchSource =
-                    preparePreviewItemLaunchSource(mPressedPreviewItem);
+            View launchSource = preparePreviewItemLaunchSource(placement);
             ItemClickHandler.onClickAppShortcut(launchSource, item, launcher);
+            return true;
+        }
+        return false;
+    }
+
+    public FolderIconScroll getItemScroll() {
+        return mItemScroll;
+    }
+
+    /** Whether the apps of a folder that scrolls in place can be scrolled and launched now. */
+    boolean canUseItemsInPlace() {
+        return mItemScroll.isOn()
+                && mActivity instanceof Launcher launcher
+                && mFolder != null
+                && !mFolder.isOpen()
+                && !mFolder.isDestroyed()
+                && launcher.isInState(LauncherState.NORMAL)
+                && launcher.getWorkspace().isFinishedSwitchingState()
+                && !launcher.getWorkspaceSelection().isActive()
+                && !launcher.getDragController().isDragging();
+    }
+
+    /** Launches the app at {@code index}, or opens the folder for an item that is no app. */
+    boolean launchItemInPlace(int index) {
+        List<ItemInfo> items = mInfo.getContents();
+        if (index < 0 || index >= items.size() || !canUseItemsInPlace()) return false;
+        mItemScroll.revealNow(index);
+        FolderPreviewLayout.ItemPlacement placement =
+                mPreviewItemManager.findWorkspacePreviewPlacement(
+                        mPreviewItemManager.calculateWorkspacePreviewSnapshot(), items.get(index));
+        if (placement == null) return false;
+        if (!launchPreviewItem(placement)) mActivity.getItemOnClickListener().onClick(this);
+        return true;
+    }
+
+    /** Applies a change of {@link FolderInfo#FLAG_SCROLL_APPS} or its names. */
+    void onScrollOptionsChanged() {
+        updatePreviewItems(false);
+        invalidate();
+    }
+
+    /** Gives accessibility services and the keyboard the apps while the folder scrolls in place. */
+    void updateItemAccess() {
+        boolean isOn = mItemScroll.isOn();
+        if (isOn == (mItemAccess != null)) {
+            if (isOn) mItemAccess.onItemsChanged();
             return;
         }
-        mActivity.getItemOnClickListener().onClick(view);
+        if (isOn) {
+            mItemAccess = new FolderIconItemAccess(this, mActivity.getAccessibilityDelegate());
+            ViewCompat.setAccessibilityDelegate(this, mItemAccess);
+        } else {
+            mItemAccess = null;
+            setAccessibilityDelegate(mActivity.getAccessibilityDelegate());
+        }
+    }
+
+    void onItemScrollSettled() {
+        sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED);
+        if (mItemAccess != null) mItemAccess.invalidateRoot();
+    }
+
+    void drawItemFocus(Canvas canvas) {
+        if (mItemAccess != null) mItemScroll.drawFocus(canvas, mItemAccess.getFocusedIndex());
+    }
+
+    /** Scrolls back to the first app, after an app that is returning to its icon has arrived. */
+    public void resetItemScroll() {
+        mIsScrollResetPending = mPreviewItemLaunchSource != null
+                && mPreviewItemLaunchSource.mIsIconHidden;
+        if (!mIsScrollResetPending) mItemScroll.scrollToTop();
+    }
+
+    /** Scrolls to apps of a page of the open folder, which closes to where they are. */
+    void showFolderPage(int page) {
+        if (!mItemScroll.isOn()) return;
+        List<View> views = mFolder.getItemsOnPage(page);
+        if (views.isEmpty()) return;
+        int first = mInfo.getContents().indexOf(views.get(0).getTag());
+        int last = mInfo.getContents().indexOf(views.get(views.size() - 1).getTag());
+        if (first >= 0 && last >= first) mItemScroll.jumpToAny(first, last);
+    }
+
+    @Override
+    public void computeScroll() {
+        super.computeScroll();
+        mItemScroll.computeScroll();
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        return mItemScroll.onGenericMotionEvent(event) || super.onGenericMotionEvent(event);
+    }
+
+    @Override
+    protected boolean dispatchHoverEvent(MotionEvent event) {
+        return (mItemAccess != null && mItemAccess.dispatchHoverEvent(event))
+                || super.dispatchHoverEvent(event);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return (mItemAccess != null && mItemAccess.onKeyEvent(event))
+                || super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gainFocus, int direction,
+            @Nullable Rect previouslyFocusedRect) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
+        if (!gainFocus && mItemAccess != null) mItemAccess.clearItemFocus();
     }
 
     /**
@@ -1453,21 +1614,35 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private void trackPressedPreviewItem(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                mPressedPreviewItem =
-                        mPreviewItemManager.findDirectItemAt(event.getX(), event.getY());
+                // A click with the mouse is meant for the app also right after the wheel.
+                mIsTapIgnored = event.getSource() != InputDevice.SOURCE_MOUSE
+                        && mItemScroll.stop();
+                mPressedPreviewItem = mIsTapIgnored ? null
+                        : mPreviewItemManager.findDirectItemAt(event.getX(), event.getY());
+                if (mItemScroll.isOn() && mPressedPreviewItem != null) {
+                    mPreviewItemManager.setPressedItem(mPressedPreviewItem.getItem());
+                }
                 break;
 
             case MotionEvent.ACTION_MOVE:
             case MotionEvent.ACTION_UP:
+                mTapX = event.getX();
+                mTapY = event.getY();
                 if (mPressedPreviewItem != null
-                        && !mPressedPreviewItem.getBounds().contains(
-                                event.getX(), event.getY())) {
+                        && !mPreviewItemManager.isOnItem(
+                                mPressedPreviewItem, event.getX(), event.getY())) {
                     mPressedPreviewItem = null;
+                }
+                if (mPressedPreviewItem == null
+                        || event.getActionMasked() == MotionEvent.ACTION_UP) {
+                    mPreviewItemManager.setPressedItem(null);
                 }
                 break;
 
             case MotionEvent.ACTION_CANCEL:
+                mIsTapIgnored = false;
                 mPressedPreviewItem = null;
+                mPreviewItemManager.setPressedItem(null);
                 break;
         }
     }

@@ -73,6 +73,12 @@ public class FolderInfo extends CollectionInfo {
     private static final int SHAPE_INDEX_MASK = 0x0003F000;
     private static final int SHAPE_INDEX_SHIFT = 12;
 
+    /** All apps of a folder larger than one cell can be scrolled in place. */
+    public static final int FLAG_SCROLL_APPS = 0x00040000;
+
+    /** The apps of {@link #FLAG_SCROLL_APPS} have their names. */
+    public static final int FLAG_SHOW_APP_NAMES = 0x00080000;
+
     /** The folder has the shape that all folders share. */
     public static final int SHAPE_DEFAULT = 0;
 
