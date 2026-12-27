@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="8dp">
+
+    <EditText
+        android:id="@+id/gesture_app_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_icon_picker_search"
+        android:drawablePadding="12dp"
+        android:drawableStart="@drawable/ic_allapps_search"
+        android:drawableTint="@color/materialColorOnSurfaceVariant"
+        android:hint="@string/all_apps_search_bar_hint"
+        android:imeOptions="actionSearch|flagNoExtractUi"
+        android:importantForAutofill="no"
+        android:inputType="text"
+        android:minHeight="@dimen/icon_picker_search_min_height"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:singleLine="true"
+        android:textAlignment="viewStart"
+        android:textColor="@color/materialColorOnSurface"
+        android:textColorHint="@color/materialColorOnSurfaceVariant"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/gesture_app_no_results"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:gravity="center_horizontal"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="16dp"
+        android:textColor="@color/materialColorOnSurfaceVariant"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
+    <!-- As high as the space there is, so that the dialog keeps its size during a search. -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/gesture_app_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scrollbars="vertical" />
+</LinearLayout>

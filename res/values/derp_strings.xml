@@ -485,6 +485,7 @@
     <!-- Home screen gesture actions -->
     <string name="gesture_open_search">Open app search</string>
     <string name="gesture_open_app_list">Open app list</string>
+    <string name="gesture_open_app">Open app</string>
 
     <!-- Menu of an open folder -->
     <string name="folder_appearance">Folder appearance</string>

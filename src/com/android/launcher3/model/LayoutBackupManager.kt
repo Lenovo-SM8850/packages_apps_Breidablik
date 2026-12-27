@@ -18,9 +18,11 @@ import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.AUTO_LAYOUT_BACKUP
+import com.android.launcher3.LauncherPrefs.Companion.DOUBLE_TAP_APP
 import com.android.launcher3.LauncherPrefs.Companion.DRAWER_FOLDERS
 import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
 import com.android.launcher3.LauncherPrefs.Companion.LAST_LAYOUT_BACKUP
+import com.android.launcher3.LauncherPrefs.Companion.SWIPE_DOWN_APP
 import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING
 import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING_IN_DESKTOP_MODE
 import com.android.launcher3.Utilities
@@ -36,6 +38,7 @@ import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.CustomAppNameStore
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.android.launcher3.util.GestureApp
 import com.android.launcher3.widget.WidgetManagerHelper
 import java.io.File
 import java.io.InputStream
@@ -181,6 +184,9 @@ constructor(
             editFolders(launcher) { app ->
                 app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
             }
+            editGestureApps(launcher) { app ->
+                app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
+            }
             Settings(
                     launcher,
                     settings.taskbar,
@@ -271,6 +277,8 @@ constructor(
         val launcher = settings.launcher.toMutableMap()
         // Apps of an absent user stay, as DrawerFolderStore keeps them.
         editFolders(launcher) { it.copy(serial = serials[it.serial] ?: it.serial) }
+        // Without its type the serial number of an absent user can be that of another one.
+        editGestureApps(launcher) { app -> serials[app.serial]?.let { app.copy(serial = it) } }
         val savedIds = users().map { it.id }
         fun merged(name: String, saved: Map<String, String>, separator: Char): Map<String, String> {
             // The backup does not know about the private space.
@@ -370,7 +378,12 @@ constructor(
             entries.filterKeys { userId(it, separator) in ids }
         val icons = known(strings(IconDatabase.PREF_FILE_NAME), ICON_SEPARATOR)
         val launcher =
-            values.filter { isSetting(it.key) }.mapValues { requireNotNull(it.value) }
+            values
+                .filter { isSetting(it.key) }
+                .mapValues { requireNotNull(it.value) }
+                .toMutableMap()
+        // The private space is not saved, and an app of a user that is not saved is not restored.
+        editGestureApps(launcher) { app -> app.takeIf { it.serial in serials } }
         val taskbar =
             mapOf(
                 TASKBAR_PINNING.sharedPrefKey to prefs.get(TASKBAR_PINNING),
@@ -502,6 +515,19 @@ constructor(
             }
         // Text that is only partly readable stays as it is if nothing has to change.
         if (edited != folders) settings[key] = FolderJson.encode(edited.filter { it.isKept })
+    }
+
+    /** Applies [edit] to the apps that gestures open, and removes those it returns null for. */
+    private fun editGestureApps(
+        settings: MutableMap<String, Any>,
+        edit: (GestureApp) -> GestureApp?,
+    ) {
+        for (item in listOf(DOUBLE_TAP_APP, SWIPE_DOWN_APP)) {
+            val value = settings[item.sharedPrefKey] as? String ?: continue
+            val app = GestureApp.decode(value)?.let(edit)
+            if (app == null) settings.remove(item.sharedPrefKey)
+            else settings[item.sharedPrefKey] = app.encode()
+        }
     }
 
     private fun readSettings(dir: File): Settings {

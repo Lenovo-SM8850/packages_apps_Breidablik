@@ -22,6 +22,7 @@ import com.android.launcher3.model.LayoutBackupManager
 import com.android.launcher3.popup.WorkspaceLongPressOptions
 import com.android.launcher3.util.Executors.THREAD_POOL_EXECUTOR
 import com.android.launcher3.util.GestureActions
+import com.android.launcher3.util.GestureApp
 
 /** Shows below the names on the first settings page what is chosen on the other pages. */
 class SettingsRows(private val fragment: PreferenceFragmentCompat) :
@@ -99,14 +100,20 @@ class SettingsRows(private val fragment: PreferenceFragmentCompat) :
                 )
             },
         )
-        setSummary(
-            KEY_GESTURES,
-            findEntry(
+        val doubleTap = GestureActions.getDoubleTapMode(context)
+        val action =
+            if (doubleTap == GestureActions.OPEN_APP) {
+                GestureApp.getName(context, LauncherPrefs.DOUBLE_TAP_APP.get(context))
+            } else {
+                findEntry(
                     R.array.pref_homescreen_gestures_values,
                     R.array.pref_homescreen_gestures_names,
-                    GestureActions.getDoubleTapMode(context).toString(),
+                    doubleTap.toString(),
                 )
-                ?.let { context.getString(R.string.settings_double_tap_state, it) },
+            }
+        setSummary(
+            KEY_GESTURES,
+            action?.let { context.getString(R.string.settings_double_tap_state, it) },
         )
     }
 

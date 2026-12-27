@@ -29,15 +29,19 @@ import android.os.ServiceManager;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManagerGlobal;
+import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.util.synkaeon.Utils;
+import com.android.launcher3.ConstantItem;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
+import com.android.launcher3.R;
 import com.android.launcher3.anim.AnimatorListeners;
+import com.android.launcher3.model.data.AppInfo;
 
 /**
  * Shared home-screen gesture actions used by double-tap and swipe-down.
@@ -46,6 +50,9 @@ public final class GestureActions {
 
     private static final String TAG = "GestureActions";
     private static final long TORCH_STATE_TIMEOUT_MS = 500;
+
+    /** The action that opens an app, which each gesture stores on its own. */
+    public static final int OPEN_APP = 12;
 
     private GestureActions() {}
 
@@ -81,8 +88,9 @@ public final class GestureActions {
         }
     }
 
-    public static void execute(
-            Context context, @Nullable Launcher launcher, int gestureType) {
+    /** Runs an action. The {@code app} is what {@link #OPEN_APP} opens. */
+    public static void execute(Context context, @Nullable Launcher launcher, int gestureType,
+            ConstantItem<String> app) {
         if (gestureType == 0) {
             return;
         }
@@ -121,6 +129,9 @@ public final class GestureActions {
                 break;
             case 11:
                 openAppList(launcher, /* focusSearch= */ false);
+                break;
+            case OPEN_APP:
+                openApp(launcher, app.get(context));
                 break;
             default:
                 break;
@@ -264,6 +275,18 @@ public final class GestureActions {
         } else {
             launcher.getStateManager().goToState(LauncherState.ALL_APPS, true);
         }
+    }
+
+    private static void openApp(@Nullable Launcher launcher, String value) {
+        if (launcher == null || !launcher.isInState(LauncherState.NORMAL)) {
+            return;
+        }
+        AppInfo app = GestureApp.find(launcher, value);
+        if (app == null) {
+            Toast.makeText(launcher, R.string.activity_not_available, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        launcher.startActivitySafely(/* v= */ null, app.getIntent(), app);
     }
 
     private static int parseMode(String value, int fallback) {

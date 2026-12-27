@@ -33,6 +33,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BaseActivity;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.util.GestureActions;
 import com.android.launcher3.util.TouchController;
 import com.android.quickstep.SystemUiProxy;
@@ -139,7 +140,8 @@ public class StatusBarTouchController implements TouchController {
                 GestureActions.execute(
                         mLauncher.asContext(),
                         mLauncher instanceof Launcher launcher ? launcher : null,
-                        mSwipeDownGestureMode);
+                        mSwipeDownGestureMode,
+                        LauncherPrefs.SWIPE_DOWN_APP);
             }
             if (action == ACTION_UP || action == ACTION_CANCEL) {
                 mCustomGestureActive = false;

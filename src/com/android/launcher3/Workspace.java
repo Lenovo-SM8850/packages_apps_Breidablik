@@ -483,7 +483,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     @Override
                     public boolean onDoubleTap(MotionEvent event) {
                         GestureActions.execute(getContext(), mLauncher,
-                                GestureActions.getDoubleTapMode(getContext()));
+                                GestureActions.getDoubleTapMode(getContext()),
+                                LauncherPrefs.DOUBLE_TAP_APP);
                         return true;
                     }
                 });

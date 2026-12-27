@@ -20,9 +20,11 @@ import android.content.SharedPreferences;
 
 import androidx.preference.ListPreference;
 
+import com.android.launcher3.ConstantItem;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.util.GestureActions;
+import com.android.launcher3.util.GestureApp;
 
 /**
  * Settings activity for launcher gesture preferences.
@@ -54,6 +56,9 @@ public class SettingsGestures extends SettingsCategoryActivity {
         @Override
         public void onStart() {
             super.onStart();
+            // The apps can have changed.
+            bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
+            bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
         }
 
@@ -69,6 +74,10 @@ public class SettingsGestures extends SettingsCategoryActivity {
                     || LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey().equals(key)
                     || LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey().equals(key)) {
                 bindListPreference(key);
+            } else if (LauncherPrefs.DOUBLE_TAP_APP.getSharedPrefKey().equals(key)) {
+                bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
+            } else if (LauncherPrefs.SWIPE_DOWN_APP.getSharedPrefKey().equals(key)) {
+                bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             }
         }
 
@@ -77,13 +86,42 @@ public class SettingsGestures extends SettingsCategoryActivity {
             if (preference == null) {
                 return;
             }
-            preference.setSummary(preference.getEntry());
+            updateSummary(preference);
             preference.setOnPreferenceChangeListener((pref, newValue) -> {
+                if (GestureAppDialog.getAppItem(key) != null && isOpenApp((String) newValue)) {
+                    // The dialog stores the action together with the app.
+                    if (!getParentFragmentManager().isStateSaved()) {
+                        GestureAppDialog.create(key)
+                                .show(getParentFragmentManager(), GestureAppDialog.TAG);
+                    }
+                    return false;
+                }
                 ListPreference listPref = (ListPreference) pref;
                 listPref.setValue((String) newValue);
-                listPref.setSummary(listPref.getEntry());
+                updateSummary(listPref);
                 return true;
             });
+        }
+
+        private void updateSummary(ListPreference preference) {
+            ConstantItem<String> app = GestureAppDialog.getAppItem(preference.getKey());
+            if (app != null) {
+                // The dialog of the app stores the value on its own.
+                String value = LauncherPrefs.getPrefs(getContext())
+                        .getString(preference.getKey(), preference.getValue());
+                preference.setValue(value);
+                if (isOpenApp(value)) {
+                    // The summary is a format string.
+                    preference.setSummary(GestureApp.getName(getContext(), app.get(getContext()))
+                            .replace("%", "%%"));
+                    return;
+                }
+            }
+            preference.setSummary(preference.getEntry());
+        }
+
+        private static boolean isOpenApp(String value) {
+            return Integer.toString(GestureActions.OPEN_APP).equals(value);
         }
     }
 }

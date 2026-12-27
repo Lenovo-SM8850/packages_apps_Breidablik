@@ -318,6 +318,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField
         val HOMESCREEN_SWIPE_DOWN_GESTURES = backedUpItem("pref_homescreen_swipe_down_gestures", "0")
         @JvmField val SWIPE_DOWN_SIDE = backedUpItem("pref_swipe_down_side", "0")
+
+        /** What a gesture with the action to open an app opens, see GestureApp. */
+        @JvmField val DOUBLE_TAP_APP = backedUpItem("pref_homescreen_dt_app", "")
+        @JvmField val SWIPE_DOWN_APP = backedUpItem("pref_homescreen_swipe_down_app", "")
+
         @JvmField val RECENTS_SHAKE_CLEAR_ALL = backedUpItem("pref_recents_shake_clear_all", false)
         @JvmField val SHORT_PARALLAX = backedUpItem("pref_short_parallax", false)
         @JvmField val SHOW_HOTSEAT_BG = backedUpItem("pref_show_hotseat_bg", false)
