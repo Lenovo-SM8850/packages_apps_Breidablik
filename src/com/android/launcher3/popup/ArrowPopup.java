@@ -510,8 +510,9 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
         // Open above icon if there is room.
         int iconHeight = mTempRect.height();
         int y = mTempRect.top - height;
-        mIsAboveIcon = (maxHeightPx == 0 ? y
-                : (mTempRect.top - maxHeightPx)) > dragLayer.getTop() + insets.top;
+        // An expandable menu must have room for its longer section on either side.
+        int growth = Math.max(0, maxHeightPx - getMeasuredHeight());
+        mIsAboveIcon = y - growth > dragLayer.getTop() + insets.top;
         if (!mIsAboveIcon) {
             y = mTempRect.top + iconHeight + extraVerticalSpace + getSpaceBelowTarget();
             height -= extraVerticalSpace;
@@ -522,7 +523,8 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
         y -= insets.top;
 
         mGravity = 0;
-        if ((insets.top + y + height) > (dragLayer.getBottom() - insets.bottom)) {
+        int bottom = insets.top + y + height + (mIsAboveIcon ? 0 : growth);
+        if (bottom > (dragLayer.getBottom() - insets.bottom)) {
             // The container is opening off the screen, so just center it in the drag layer instead.
             mGravity = Gravity.CENTER_VERTICAL;
             // Put the container next to the icon, preferring the right side in ltr (left in rtl).
