@@ -77,6 +77,7 @@ import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemHorizonta
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemIconSpacerWidth
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemWidth
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.systemShortcutIconPadding
+import com.android.launcher3.popup.ui.PopupMenuItemDimens.systemShortcutIconSize
 import com.android.launcher3.util.compose.testTag
 import com.android.launcher3.util.compose.textStyleFromResource
 
@@ -251,18 +252,25 @@ fun SystemShortcutMenuItem(
                 Icon(
                     painter = painter,
                     contentDescription = null,
+                    modifier = Modifier.size(systemShortcutIconSize),
                     tint = colorResource(R.color.materialColorOnSurface),
                 )
             }
         }
     } else {
         val iconComposable: @Composable () -> Unit = {
-            Spacer(modifier = Modifier.width(systemShortcutIconPadding))
-            Icon(
-                painter = painter,
-                contentDescription = null,
-                tint = colorResource(R.color.materialColorOnSurface),
-            )
+            // As wide as the icon of a deep shortcut, so that all titles start at the same place.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(deepShortcutIconSize),
+            ) {
+                Icon(
+                    painter = painter,
+                    contentDescription = null,
+                    modifier = Modifier.size(systemShortcutIconSize),
+                    tint = colorResource(R.color.materialColorOnSurface),
+                )
+            }
         }
 
         PopupMenuItem(
@@ -400,6 +408,7 @@ object PopupMenuItemDimens {
     val popupMenuItemHorizontalPadding = 12.dp
     val popupMenuItemIconSpacerWidth = 8.dp
     val systemShortcutIconPadding = 4.dp
+    val systemShortcutIconSize = 24.dp
     val deepShortcutIconSize = 32.dp
     val deepShortcutAddButtonSize = 48.dp
     val iconOnlyButtonSize = 48.dp
