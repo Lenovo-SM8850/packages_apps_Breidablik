@@ -24,7 +24,6 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.DeviceProfile;
-import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.PagedView;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
@@ -569,7 +568,7 @@ public class OneUiPagedAllAppsView extends PagedView<PageIndicatorDots> {
             Context ctx = mActivityContext.asContext();
             mOverrideTextColor = AppDrawerStyle.overridesContentColor(ctx);
             mTextColor = mOverrideTextColor ? AppDrawerStyle.getContentColor(ctx) : 0;
-            mLayoutRes = LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE.get(ctx)
+            mLayoutRes = mActivityContext.getDeviceProfile().inv.enableTwoLinesInAllApps
                     ? R.layout.all_apps_icon_twoline : R.layout.all_apps_icon;
             mClickListener = mActivityContext.getItemOnClickListener();
             mLongClickListener = mActivityContext.getAllAppsItemLongClickListener();

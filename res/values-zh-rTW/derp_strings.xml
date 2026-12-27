@@ -55,8 +55,6 @@
     <!-- Settings message explaining when the -1 screen is available on an RTL device. [CHAR LIMIT=100] -->
     <string name="msg_minus_one_on_right">從主畫面往左滑動時</string>
 
-    <string name="two_line_labels_title">兩行標籤</string>
-    <string name="two_line_labels_summary">允許應用程式抽屜中的較長名稱換行顯示為兩行</string>
     <string name="notification_badge_counts_title">通知數量</string>
     <string name="notification_badge_counts_summary">在應用程式圖示上顯示未讀數量，而非通知圓點</string>
     <!-- All apps themed icons -->

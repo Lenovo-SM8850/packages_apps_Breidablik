@@ -35,7 +35,6 @@ import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.provider.RestoreDbTask.Companion.FIRST_LOAD_AFTER_RESTORE_KEY
 import com.android.launcher3.settings.SettingsActivity
 import com.android.launcher3.util.DaggerSingletonObject
-import com.android.launcher3.util.DefaultsValueProvider
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -265,14 +264,6 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
 
         const val TASKBAR_PINNING_KEY = "TASKBAR_PINNING_KEY"
         const val TASKBAR_PINNING_DESKTOP_MODE_KEY = "TASKBAR_PINNING_DESKTOP_MODE_KEY"
-
-        const val ENABLE_TWO_LINE_TOGGLE_KEY: String = "pref_enable_two_line_toggle"
-
-        @JvmField
-        val ENABLE_TWOLINE_ALLAPPS_TOGGLE =
-            backedUpItem(ENABLE_TWO_LINE_TOGGLE_KEY, Boolean::class.java) { context ->
-                DefaultsValueProvider.get(context).enableTwoLineToggle
-            }
 
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField val LOOP_PAGES = backedUpItem("pref_loop_pages", false)

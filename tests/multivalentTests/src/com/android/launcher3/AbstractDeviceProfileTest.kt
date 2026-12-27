@@ -371,7 +371,6 @@ abstract class AbstractDeviceProfileTest {
             LauncherPrefs.DEVICE_TYPE.to(-1),
             LauncherPrefs.WORKSPACE_SIZE.to(""),
             LauncherPrefs.DB_FILE.to(""),
-            LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE.to(true),
         )
         if (gridName != null) {
             launcherPrefs.put(GRID_NAME, gridName)

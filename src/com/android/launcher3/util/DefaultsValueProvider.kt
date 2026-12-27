@@ -27,9 +27,6 @@ import javax.inject.Inject
  */
 @LauncherAppSingleton
 interface DefaultsValueProvider {
-    /** Returns the default value for the two-line toggle preference. */
-    val enableTwoLineToggle: Boolean
-
     /** Returns the default value for adding icons to the home screen upon installation. */
     val addIconToHome: Boolean
 
@@ -43,7 +40,5 @@ interface DefaultsValueProvider {
 /** Default implementation of {@link DefaultsValueProvider}. */
 @LauncherAppSingleton
 class BaseDefaultsValueProvider @Inject constructor() : DefaultsValueProvider {
-    override val enableTwoLineToggle: Boolean = false
-
     override val addIconToHome: Boolean = true
 }

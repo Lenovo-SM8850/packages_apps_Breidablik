@@ -20,8 +20,6 @@
     <string name="settings_lock_layout_summary_on">No se pueden añadir, eliminar ni mover iconos y widgets en la pantalla de inicio</string>
     <string name="settings_lock_layout_summary_off">Se pueden añadir, eliminar y mover iconos y widgets en la pantalla de inicio</string>
     <string name="settings_edit_widgets_error">No se pueden añadir widgets a la pantalla de inicio</string>
-    <string name="two_line_labels_title">Nombres en dos líneas</string>
-    <string name="two_line_labels_summary">Permite que los nombres largos de las aplicaciones ocupen dos líneas en el cajón</string>
     <string name="notification_badge_counts_title">Contador de notificaciones</string>
     <string name="notification_badge_counts_summary">Muestra el número de notificaciones sin leer en los iconos en lugar de puntos</string>
     <string name="drawer_open_keyboard_title">Deslizar para iniciar la búsqueda</string>

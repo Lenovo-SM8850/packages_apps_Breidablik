@@ -40,8 +40,6 @@
     <string name="workspace_free_mode_clear_confirm">Löschen</string>
 
     <!-- Two-line labels in app drawer -->
-    <string name="two_line_labels_title">Zweizeilige Beschriftungen</string>
-    <string name="two_line_labels_summary">Lange App-Namen in der App-Übersicht auf zwei Zeilen umbrechen</string>
 
     <!-- Notification badge counts -->
     <string name="notification_badge_counts_title">Benachrichtigungsanzahl</string>

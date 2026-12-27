@@ -22,7 +22,6 @@ import static com.android.launcher3.LauncherPrefs.DRAWER_COLUMNS;
 import static com.android.launcher3.LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME;
 import static com.android.launcher3.LauncherPrefs.DRAWER_ROWS;
 import static com.android.launcher3.LauncherPrefs.RECENTS_STYLE_LARGE;
-import static com.android.launcher3.LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE;
 import static com.android.launcher3.LauncherPrefs.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.LauncherPrefs.FONT_SIZE;
 import static com.android.launcher3.LauncherPrefs.GRID_COLUMNS;
@@ -253,7 +252,7 @@ public class InvariantDeviceProfile {
 
     private String mLocale = "";
     public String recentsStyleLarge = "default";
-    public boolean enableTwoLinesInAllApps = false;
+    public final boolean enableTwoLinesInAllApps = true;
 
     // If non-negative, the workspace row with which top of the all apps container is to be aligned
     // with.
@@ -339,9 +338,6 @@ public class InvariantDeviceProfile {
                     onConfigChanged();
                 }
                 Trace.endSection();
-            } else if (ENABLE_TWOLINE_ALLAPPS_TOGGLE.getSharedPrefKey().equals(key)
-                    && enableTwoLinesInAllApps != prefs.get(ENABLE_TWOLINE_ALLAPPS_TOGGLE)) {
-                onConfigChanged();
             } else if (WORKSPACE_ITEMS_LABEL_HIDDEN.getSharedPrefKey().equals(key)
                     && com.android.systemui.shared.Flags.workspaceItemsLabelHidden()) {
                 onConfigChanged();
@@ -360,12 +356,12 @@ public class InvariantDeviceProfile {
                 onConfigChanged();
             }
         };
-        prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
+        prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
                 DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
                 RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
-                FIXED_LANDSCAPE_MODE, ENABLE_TWOLINE_ALLAPPS_TOGGLE,
+                FIXED_LANDSCAPE_MODE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
                 DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
                 RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME));
@@ -471,7 +467,6 @@ public class InvariantDeviceProfile {
             LauncherDisplayInfo displayInfo, DisplayOption displayOption) {
         Context context = displayInfo.context;
         recentsStyleLarge = mPrefs.get(RECENTS_STYLE_LARGE);
-        enableTwoLinesInAllApps = mPrefs.get(ENABLE_TWOLINE_ALLAPPS_TOGGLE);
         mLocale = context.getResources().getConfiguration().locale.toString();
 
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
