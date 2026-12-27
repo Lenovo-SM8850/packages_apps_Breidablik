@@ -133,6 +133,7 @@ public abstract class BaseAllAppsAdapter
         public SectionDecorationInfo decorationInfo = null;
         public String expression;
         public String calculation;
+        public boolean nearMatch;
 
         public AdapterItem(int viewType) {
             this.viewType = viewType;

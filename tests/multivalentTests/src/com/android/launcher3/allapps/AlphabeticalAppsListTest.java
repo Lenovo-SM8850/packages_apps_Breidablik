@@ -71,6 +71,7 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -118,6 +119,21 @@ public class AlphabeticalAppsListTest {
         mAlphabeticalAppsList = new AlphabeticalAppsList(mContext, mAllAppsStore,
                 null, mPrivateProfileManager);
         mAlphabeticalAppsList.setNumAppsPerRowAllApps(NUM_APP_COLS);
+    }
+
+    @Test
+    public void fullWidthSearchRowsStartNewIconRows() {
+        for (int type : new int[] {BaseAllAppsAdapter.VIEW_TYPE_SEARCH_SECTION_TITLE,
+                BaseAllAppsAdapter.VIEW_TYPE_SEARCH_ROW, BaseAllAppsAdapter.VIEW_TYPE_CALCULATION}) {
+            BaseAllAppsAdapter.AdapterItem near = BaseAllAppsAdapter.AdapterItem.asApp(new AppInfo());
+            near.nearMatch = true;
+            mAlphabeticalAppsList.setSearchResults(new ArrayList<>(List.of(
+                    BaseAllAppsAdapter.AdapterItem.asApp(new AppInfo()),
+                    new BaseAllAppsAdapter.AdapterItem(type), near)));
+            assertEquals(2, mAlphabeticalAppsList.getNumAppRows());
+            assertEquals(1, near.rowIndex);
+            assertEquals(0, near.rowAppIndex);
+        }
     }
 
     @Test

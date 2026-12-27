@@ -19,12 +19,14 @@ import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_EMPTY_S
 
 import android.content.Context;
 import android.os.Handler;
+import android.os.UserHandle;
 import android.os.UserManager;
 
 import androidx.annotation.AnyThread;
 
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
+import com.android.launcher3.model.HiddenApps;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.search.SearchAlgorithm;
 import com.android.launcher3.search.SearchCallback;
@@ -32,6 +34,7 @@ import com.android.launcher3.search.StringMatcherUtility;
 import com.android.launcher3.util.LooperExecutor;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -47,6 +50,8 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
     private final AtomicInteger mGeneration = new AtomicInteger();
     // Shortcuts and settings of this search session, null while nothing is searched.
     private LocalSearchSources mLocalSources;
+    // Model thread only. Reuse tokens until the title at this position changes.
+    private final ArrayList<TitleSearch> mTitles = new ArrayList<>();
 
     public DefaultAppSearchAlgorithm(Context context, LooperExecutor uiExecutor) {
         this(context, uiExecutor, false);
@@ -80,10 +85,12 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
                 return;
             }
             ArrayList<AdapterItem> result = getTitleMatchResult(mAppState.getContext(), apps.data,
-                    query);
+                    query, mTitles);
             AdapterItem calculation = localSources.calculation(query);
             if (calculation != null) result.add(0, calculation);
-            result.addAll(localSources.search(query));
+            int firstNear = result.size();
+            while (firstNear > 0 && result.get(firstNear - 1).nearMatch) firstNear--;
+            result.addAll(firstNear, localSources.search(query));
             if (mAddNoResultsMessage && result.isEmpty()) {
                 result.add(getEmptyMessageAdapterItem(query));
             }
@@ -112,31 +119,51 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
     @AnyThread
     public static ArrayList<AdapterItem> getTitleMatchResult(Context context, List<AppInfo> apps,
             String query) {
-        // Do an intersection of the words in the query and each title, and filter out all the
-        // apps that don't match all of the words in the query.
-        final String queryTextLower = query.toLowerCase();
-        final ArrayList<AdapterItem> result = new ArrayList<>();
+        return getTitleMatchResult(context, apps, query, new ArrayList<>());
+    }
+
+    private static ArrayList<AdapterItem> getTitleMatchResult(Context context, List<AppInfo> apps,
+            String query, ArrayList<TitleSearch> titles) {
+        ArrayList<AdapterItem> result = new ArrayList<>();
+        ArrayList<AdapterItem> starts = new ArrayList<>();
+        ArrayList<AdapterItem> inner = new ArrayList<>();
+        ArrayList<AdapterItem> near = new ArrayList<>();
+        TitleSearch.Query search = new TitleSearch.Query(query);
         StringMatcherUtility.StringMatcher matcher =
                 StringMatcherUtility.StringMatcher.getInstance();
-
-        ArrayList<AdapterItem> inner = new ArrayList<>();
-        int total = apps.size();
-        UserManager userManager = UserManager.get(context);
-        for (int i = 0; i < total; i++) {
+        HiddenApps hidden = HiddenApps.INSTANCE.get(context);
+        UserManager users = UserManager.get(context);
+        HashMap<UserHandle, Boolean> paused = new HashMap<>();
+        if (titles.size() > apps.size()) titles.subList(apps.size(), titles.size()).clear();
+        for (int i = 0; i < apps.size(); i++) {
             AppInfo info = apps.get(i);
-            if (userManager.isQuietModeEnabled(info.user)) {
+            String title = info.title.toString();
+            if (i == titles.size()) titles.add(new TitleSearch(title));
+            if (!titles.get(i).title.equals(title)) titles.set(i, new TitleSearch(title));
+            if (hidden.isHidden(info.getTargetPackage(), info.user)
+                    || paused.computeIfAbsent(info.user, users::isQuietModeEnabled)) continue;
+
+            TitleSearch index = titles.get(i);
+            if (index.lower.equals(search.lower)) {
+                result.add(AdapterItem.asApp(info));
                 continue;
             }
-            String title = info.title.toString();
             int rank = HangulSearch.rank(query, title);
             if (rank == HangulSearch.START
-                    || StringMatcherUtility.matches(queryTextLower, title, matcher)) {
-                result.add(AdapterItem.asApp(info));
-            } else if (rank == HangulSearch.INNER) {
+                    || StringMatcherUtility.matches(search.lower, title, matcher)) {
+                starts.add(AdapterItem.asApp(info));
+            } else if (rank == HangulSearch.INNER
+                    || search.substring(index)) {
                 inner.add(AdapterItem.asApp(info));
+            } else if (search.near(index)) {
+                AdapterItem item = AdapterItem.asApp(info);
+                item.nearMatch = true;
+                near.add(item);
             }
         }
+        result.addAll(starts);
         result.addAll(inner);
+        result.addAll(near);
         return result;
     }
 }

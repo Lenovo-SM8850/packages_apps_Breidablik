@@ -435,7 +435,10 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             int rowIndex = -1;
             for (AdapterItem item : mAdapterItems) {
                 item.rowIndex = 0;
-                if (BaseAllAppsAdapter.isDividerViewType(item.viewType)
+                if (item.viewType == BaseAllAppsAdapter.VIEW_TYPE_SEARCH_SECTION_TITLE
+                        || item.viewType == BaseAllAppsAdapter.VIEW_TYPE_SEARCH_ROW
+                        || item.viewType == BaseAllAppsAdapter.VIEW_TYPE_CALCULATION
+                        || BaseAllAppsAdapter.isDividerViewType(item.viewType)
                         || BaseAllAppsAdapter.isPrivateSpaceHeaderView(item.viewType)
                         || BaseAllAppsAdapter.isPrivateSpaceSysAppsDividerView(item.viewType)) {
                     numAppsInSection = 0;
