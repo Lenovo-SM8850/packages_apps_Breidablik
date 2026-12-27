@@ -120,12 +120,14 @@
         <item>@string/app_drawer_sort_alphabetical</item>
         <item>@string/app_drawer_sort_install_date</item>
         <item>@string/app_drawer_sort_usage</item>
+        <item>@string/app_drawer_sort_color</item>
     </string-array>
 
     <string-array name="app_drawer_sort_mode_values" translatable="false">
         <item>alphabetical</item>
         <item>install_date</item>
         <item>usage</item>
+        <item>color</item>
     </string-array>
 
     <string-array name="recents_styles_entries">

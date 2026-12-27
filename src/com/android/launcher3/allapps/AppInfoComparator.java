@@ -24,6 +24,7 @@ import android.os.UserHandle;
 import android.text.TextUtils;
 
 import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.util.LabelComparator;
@@ -48,6 +49,7 @@ public class AppInfoComparator implements Comparator<AppInfo> {
     private long mLastUsageUpdateTime = 0;
     private boolean mSortByInstallDate;
     private boolean mSortByUsage;
+    private boolean mGroupByColor;
     private Map<String, Long> mUsageSnapshot = Collections.emptyMap();
     private final Map<String, Long> mOriginalInstallTimes = new HashMap<>();
 
@@ -88,8 +90,15 @@ public class AppInfoComparator implements Comparator<AppInfo> {
         String sortMode = LauncherPrefs.get(mContext).get(LauncherPrefs.APP_DRAWER_SORT_MODE);
         mSortByInstallDate = "install_date".equals(sortMode);
         mSortByUsage = "usage".equals(sortMode);
+        mGroupByColor = "color".equals(sortMode)
+                && !ThemeManager.INSTANCE.get(mContext).isIconThemeEnabled();
         mOriginalInstallTimes.clear();
         mUsageSnapshot = mSortByUsage ? getUsageStats() : Collections.emptyMap();
+    }
+
+    /** Folder resolution still uses name order. Group only the remaining apps by color. */
+    boolean groupByColor() {
+        return mGroupByColor;
     }
 
     public boolean isAlphabetical() {

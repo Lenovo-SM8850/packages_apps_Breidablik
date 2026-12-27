@@ -55,6 +55,8 @@ import com.android.launcher3.views.ActivityContext;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -563,6 +565,17 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     }
 
     protected int addAppsWithSections(List<AppInfo> appList, int startPosition) {
+        boolean byColor = mAppNameComparator.groupByColor();
+        if (byColor) {
+            // Stable sort preserves name order inside each hue without changing folder members.
+            appList = new ArrayList<>(appList);
+            // The model can replace a bitmap while the comparator is running.
+            Map<AppInfo, Integer> keys = new IdentityHashMap<>();
+            for (AppInfo app : appList) {
+                keys.put(app, IconColorOrder.key(app.bitmap.color));
+            }
+            appList.sort(Comparator.comparingInt(keys::get));
+        }
         String lastSectionName = null;
         boolean hasPrivateApps = false;
         int position = startPosition;
@@ -583,7 +596,8 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                 mAdapterItems.add(AdapterItem.asApp(info));
             }
 
-            String sectionName = mAppNameComparator.isAlphabetical() ? info.sectionName : "";
+            String sectionName = !byColor && mAppNameComparator.isAlphabetical()
+                    ? info.sectionName : "";
             // Create a new section if the section names do not match
             if (!sectionName.equals(lastSectionName)) {
                 Log.d(TAG, "addAppsWithSections: adding sectionName: " + sectionName

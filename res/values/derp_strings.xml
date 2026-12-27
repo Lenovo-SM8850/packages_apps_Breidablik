@@ -259,6 +259,7 @@
     <string name="app_drawer_sort_alphabetical">Sort alphabetically</string>
     <string name="app_drawer_sort_install_date">Sort by install date</string>
     <string name="app_drawer_sort_usage">Sort by usage</string>
+    <string name="app_drawer_sort_color">Sort by color</string>
 
     <!-- App drawer background color -->
     <string name="drawer_background_title">Background color</string>
