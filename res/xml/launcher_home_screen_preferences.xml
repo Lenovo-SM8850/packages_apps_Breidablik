@@ -26,6 +26,7 @@
         <Preference
             android:key="pref_grid_size"
             android:title="@string/grid_size_title"
+            android:widgetLayout="@layout/preference_widget_home_grid_picture"
             android:persistent="false" />
 
         <ListPreference

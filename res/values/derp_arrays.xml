@@ -202,4 +202,15 @@
         <item>ios</item>
         <item>oxygen</item>
     </string-array>
+
+    <string-array name="taskbar_alignment_entries">
+        <item>@string/taskbar_alignment_center</item>
+        <item>@string/taskbar_alignment_left</item>
+    </string-array>
+
+    <!-- Whether the icons are at the start. -->
+    <string-array name="taskbar_alignment_values" translatable="false">
+        <item>false</item>
+        <item>true</item>
+    </string-array>
 </resources>

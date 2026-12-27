@@ -642,6 +642,21 @@
         <attr name="sectionDrawable" format="reference" />
     </declare-styleable>
 
+    <declare-styleable name="LauncherPreviewView">
+        <!-- What a drawn picture of the launcher in the settings shows. -->
+        <attr name="previewScene" format="enum">
+            <enum name="drawerStyle" value="0" />
+            <enum name="drawerBackground" value="1" />
+            <enum name="drawerGrid" value="2" />
+            <enum name="recentsStyle" value="3" />
+            <enum name="recentsStyleLarge" value="4" />
+            <enum name="homeGrid" value="5" />
+            <enum name="taskbarAlignment" value="6" />
+        </attr>
+        <attr name="android:maxWidth" />
+        <attr name="android:maxHeight" />
+    </declare-styleable>
+
     <declare-styleable name="ArrowTipView">
         <attr name="arrowTipBackground" format="color" />
         <attr name="arrowTipTextColor" format="color" />

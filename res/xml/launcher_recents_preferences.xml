@@ -24,25 +24,25 @@
     <PreferenceCategory
         android:title="@string/layout_category_title">
 
-        <ListPreference
+        <com.android.launcher3.settings.PictureListPreference
             android:key="pref_recents_style"
             android:title="@string/recents_style_title"
             android:entries="@array/recents_styles_entries"
             android:entryValues="@array/recents_styles_values"
             android:defaultValue="default"
             android:persistent="true"
-            android:summary="%s"
-            launcher:iconSpaceReserved="false" />
+            launcher:iconSpaceReserved="false"
+            launcher:previewScene="recentsStyle" />
 
-        <ListPreference
+        <com.android.launcher3.settings.PictureListPreference
             android:key="pref_recents_style_large"
             android:title="@string/recents_style_title"
             android:entries="@array/recents_styles_large_entries"
             android:entryValues="@array/recents_styles_large_values"
             android:defaultValue="default"
             android:persistent="true"
-            android:summary="%s"
-            launcher:iconSpaceReserved="false" />
+            launcher:iconSpaceReserved="false"
+            launcher:previewScene="recentsStyleLarge" />
 
         <org.derpfest.support.preferences.ProperSeekBarPreference
             android:key="pref_recents_opacity"

@@ -24,19 +24,20 @@
     <PreferenceCategory
         android:title="@string/layout_category_title">
 
-        <ListPreference
+        <com.android.launcher3.settings.PictureListPreference
             android:key="pref_app_drawer_style"
             android:title="@string/drawer_style_title"
-            android:summary="%s"
             android:entries="@array/app_drawer_style_entries"
             android:entryValues="@array/app_drawer_style_values"
             android:defaultValue="normal"
             android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+            launcher:iconSpaceReserved="false"
+            launcher:previewScene="drawerStyle" />
 
         <Preference
             android:key="pref_drawer_grid"
             android:title="@string/drawer_grid_title"
+            android:widgetLayout="@layout/preference_widget_drawer_grid_picture"
             android:persistent="false"
             launcher:iconSpaceReserved="false" />
 
@@ -124,15 +125,15 @@
             android:persistent="true"
             launcher:iconSpaceReserved="false" />
 
-        <ListPreference
+        <com.android.launcher3.settings.PictureListPreference
             android:key="pref_app_drawer_background"
             android:title="@string/drawer_background_title"
-            android:summary="%s"
             android:entries="@array/drawer_background_entries"
             android:entryValues="@array/drawer_background_values"
             android:defaultValue="default"
             android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+            launcher:iconSpaceReserved="false"
+            launcher:previewScene="drawerBackground" />
 
         <!-- Opaque colors only: translucency comes from the background opacity setting below. -->
         <org.derpfest.support.colorpicker.HsvColorPickerPreference

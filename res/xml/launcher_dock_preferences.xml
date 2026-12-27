@@ -15,6 +15,7 @@
         <ListPreference
             android:key="pref_hotseat_icons"
             android:title="@string/hotseat_icons_title"
+            android:widgetLayout="@layout/preference_widget_home_grid_picture"
             android:summary="%s"
             android:entries="@array/hotseat_icons_names"
             android:entryValues="@array/hotseat_icons_values"
@@ -78,11 +79,15 @@
     <PreferenceCategory
         android:title="@string/taskbar_category_title">
 
-        <SwitchPreferenceCompat
+        <com.android.launcher3.settings.PictureSwitchPreference
             android:key="pref_taskbar_start_align"
-            android:title="@string/taskbar_start_align_title"
+            android:title="@string/taskbar_alignment_title"
+            android:entries="@array/taskbar_alignment_entries"
+            android:entryValues="@array/taskbar_alignment_values"
             android:defaultValue="false"
-            launcher:iconSpaceReserved="false" />
+            android:persistent="true"
+            launcher:iconSpaceReserved="false"
+            launcher:previewScene="taskbarAlignment" />
 
     </PreferenceCategory>
 

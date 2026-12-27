@@ -118,6 +118,7 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
             setOf(
                 WorkspaceFreeMode.PREF_CLEAR_KEY,
                 "recents_buttons",
+                "icon_picture",
                 LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey,
             )
     }

@@ -10,6 +10,12 @@
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>
 
+        <Preference
+            android:key="icon_picture"
+            settings:layout="@layout/preference_icon_picture"
+            android:persistent="false"
+            android:selectable="false" />
+
         <com.android.launcher3.settings.AppIconPackPreference
             android:key="app_icon_pack"
             android:title="@string/app_icon_pack_title"
