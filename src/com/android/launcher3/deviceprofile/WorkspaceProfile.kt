@@ -25,6 +25,7 @@ import com.android.launcher3.DevicePaddings
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.Utilities.getIconSizeWithOverlap
 import com.android.launcher3.Utilities.getNormalizedIconDrawablePadding
 import com.android.launcher3.deviceprofile.WorkspaceProfileNonResponsiveFactory.createWorkspaceProfileNonResponsive
@@ -453,12 +454,23 @@ data class WorkspaceProfile(
                     iconTextSizePx,
                     maxIconTextLineCount,
                 )
-            val cellContentHeight =
+            var cellContentHeight =
                 cellContentDimensions.resizeToFitCellHeight(cellHeightPx, iconSizeSteps)
             iconSizePx = cellContentDimensions.iconSizePx
             iconDrawablePaddingPx = cellContentDimensions.iconDrawablePaddingPx
             iconTextSizePx = cellContentDimensions.iconTextSizePx
             maxIconTextLineCount = cellContentDimensions.maxLineCount
+
+            // Use a second line for long labels when the cell has room for it. All icons make
+            // room for it, so that they stay in line.
+            if (!isVerticalLayout && maxIconTextLineCount == 1) {
+                val twoLineContentHeight =
+                    cellContentHeight + Utilities.calculateTextHeight(iconTextSizePx.toFloat())
+                if (twoLineContentHeight <= cellHeightPx) {
+                    maxIconTextLineCount = 2
+                    cellContentHeight = twoLineContentHeight
+                }
+            }
 
             val cellYPaddingPx =
                 if (isVerticalLayout) {

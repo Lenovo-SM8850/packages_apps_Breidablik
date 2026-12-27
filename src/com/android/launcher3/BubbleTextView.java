@@ -167,6 +167,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private IntArray mBreakPointsIntArray;
     private CharSequence mLastOriginalText;
     private CharSequence mLastModifiedText;
+    private boolean mSingleLineLabel;
 
     private static final Property<BubbleTextView, Float> DOT_SCALE_PROPERTY
             = new Property<BubbleTextView, Float>(Float.TYPE, "dotScale") {
@@ -828,6 +829,9 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
      * declared it can support.
      */
     private int getCellSpecMaxTextLineCount() {
+        if (mDisplay == DISPLAY_WORKSPACE) {
+            return mDeviceProfile.getWorkspaceProfile().getMaxIconTextLineCount();
+        }
         if (!enableScalabilityForDesktopExperience()) {
             return 1;
         }
@@ -835,9 +839,6 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         switch (mDisplay) {
             case DISPLAY_ALL_APPS, DISPLAY_PREDICTION_ROW -> {
                 return mDeviceProfile.getAllAppsProfile().getMaxAllAppsTextLineCount();
-            }
-            case DISPLAY_WORKSPACE -> {
-                return mDeviceProfile.getWorkspaceProfile().getMaxIconTextLineCount();
             }
             case DISPLAY_FOLDER -> {
                 return mDeviceProfile.getFolderProfile().getMaxChildTextLineCount();
@@ -1241,6 +1242,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         return mLayoutHorizontal;
     }
 
+    /** Keeps the label on one line, for a parent that has no room for a second one. */
+    public void setSingleLineLabel(boolean singleLineLabel) {
+        mSingleLineLabel = singleLineLabel;
+    }
+
     /**
      * Sets whether to vertically center the content.
      */
@@ -1271,7 +1277,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
 
         if (shouldUseTwoLine() && (mLastOriginalText != null)) {
-            int allowedVerticalSpace = height - getPaddingTop() - getPaddingBottom()
+            int allowedVerticalSpace = mSingleLineLabel ? 0
+                    : height - getPaddingTop() - getPaddingBottom()
                     - (mIcon != null ? mIconSize + getCompoundDrawablePadding() : 0);
             CharSequence modifiedString = modifyTitleToSupportMultiLine(
                     MeasureSpec.getSize(widthMeasureSpec) - getCompoundPaddingLeft()
@@ -1290,14 +1297,12 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
                 } else {
                     setText(modifiedString);
                 }
-                // if text contains NEW_LINE, set max lines to 2
-                if (TextUtils.indexOf(modifiedString, NEW_LINE) != -1) {
-                    setSingleLine(false);
-                    setMaxLines(2);
-                } else {
-                    setSingleLine(true);
-                    setMaxLines(1);
-                }
+            }
+            // if text contains NEW_LINE, set max lines to 2
+            int maxLines = TextUtils.indexOf(modifiedString, NEW_LINE) != -1 ? 2 : 1;
+            if (getMaxLines() != maxLines) {
+                setSingleLine(maxLines == 1);
+                setMaxLines(maxLines);
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);

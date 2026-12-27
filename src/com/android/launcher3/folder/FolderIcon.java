@@ -292,6 +292,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mFolderName.getLayoutParams();
         lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
         mFolderName.setCompoundDrawables(null, null, null, null);
+        mFolderName.setSingleLineLabel(isMultiSpanFolder());
 
         if (isMultiSpanFolder()) {
             lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
