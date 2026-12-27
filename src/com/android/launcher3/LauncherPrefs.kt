@@ -378,6 +378,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val DRAWER_FOLDERS = backedUpItem("pref_drawer_folders", "")
         @JvmField
         val DRAWER_CATEGORY_FOLDERS = backedUpItem("pref_drawer_category_folders", false)
+        @JvmField val SHOW_NEW_APPS_FIRST = backedUpItem("pref_show_new_apps_first", true)
+        @JvmField val OPENED_NEW_APPS = nonRestorableItem("opened_new_apps", emptySet<String>())
         @JvmField
         val UNREADABLE_DRAWER_FOLDERS =
             nonRestorableItem("pref_unreadable_drawer_folders", "")

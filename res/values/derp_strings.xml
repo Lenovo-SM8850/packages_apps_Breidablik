@@ -254,6 +254,7 @@
     <string name="app_drawer_settings">App drawer settings</string>
 
     <!-- App drawer sorting -->
+    <string name="show_new_apps_first_title">Show new apps first</string>
     <string name="app_drawer_sort_mode_title">App drawer sorting</string>
     <string name="app_drawer_sort_alphabetical">Sort alphabetically</string>
     <string name="app_drawer_sort_install_date">Sort by install date</string>

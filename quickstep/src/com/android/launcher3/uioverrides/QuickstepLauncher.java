@@ -291,7 +291,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     private static boolean sIsNewProcess = true;
 
-    private PredictedContainerInfo mAllAppsPredictions;
+    private NewAppSuggestions mNewAppSuggestions;
     private HotseatPredictionController mHotseatPredictionController;
     private LauncherDepthController mDepthController;
     private QuickstepTransitionManager mAppTransitionManager;
@@ -451,11 +451,20 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mBubbleFeatureConfig = new BubbleFeatureConfigImpl(this, getDesktopState(this));
 
         getAppsView().getAppsStore().addUpdateListener(this);
+        newAppSuggestions();
+    }
+
+    private NewAppSuggestions newAppSuggestions() {
+        if (mNewAppSuggestions == null) mNewAppSuggestions = new NewAppSuggestions(this);
+        return mNewAppSuggestions;
     }
 
     @Override
     public void logAppLaunch(StatsLogManager statsLogManager, ItemInfo info,
             InstanceId instanceId) {
+        if (info.itemType == ITEM_TYPE_APPLICATION || info.itemType == ITEM_TYPE_DEEP_SHORTCUT) {
+            newAppSuggestions().opened(info);
+        }
         // If the app launch is from any of the surfaces in AllApps then add the InstanceId from
         // LiveSearchManager to recreate the AllApps session on the server side.
         if (mAllAppsSessionLogId != null && ALL_APPS.equals(
@@ -465,10 +474,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
         StatsLogger logger = statsLogManager.logger().withItemInfo(info).withInstanceId(instanceId);
 
-        if (mAllAppsPredictions != null
-                && (info.itemType == ITEM_TYPE_APPLICATION
-                || info.itemType == ITEM_TYPE_DEEP_SHORTCUT)) {
-            List<ItemInfo> items = mAllAppsPredictions.getContents();
+        if (info.itemType == ITEM_TYPE_APPLICATION || info.itemType == ITEM_TYPE_DEEP_SHORTCUT) {
+            PredictionRowView<?> row = getAppsView().getFloatingHeaderView()
+                    .findFixedRowByType(PredictionRowView.class);
+            List<? extends ItemInfo> items = row.getPredictedApps();
             int count = items.size();
             for (int i = 0; i < count; i++) {
                 ItemInfo targetInfo = items.get(i);
@@ -706,9 +715,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         super.bindPredictedContainerInfo(info);
         switch (info.id) {
             case Favorites.CONTAINER_ALL_APPS_PREDICTION:
-                mAllAppsPredictions = info;
-                getAppsView().getFloatingHeaderView().findFixedRowByType(
-                        PredictionRowView.class).setPredictedApps(info.getContents());
+                newAppSuggestions().bind(info.getContents());
                 break;
             case Favorites.CONTAINER_HOTSEAT_PREDICTION:
                 mHotseatPredictionController.setPredictedItems(info);
@@ -724,6 +731,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public void onDestroy() {
+        if (mNewAppSuggestions != null) mNewAppSuggestions.close();
         if (!LauncherPrefs.SHOW_STATUS_BAR.get(this)) {
             getStateManager().removeStateListener(noStatusBarStateListener);
         }
@@ -1022,6 +1030,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     protected void onResume() {
         super.onResume();
+        newAppSuggestions().refresh();
 
         if (mLauncherUnfoldAnimationController != null) {
             mLauncherUnfoldAnimationController.onResume();
@@ -1735,6 +1744,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public void onAppsUpdated() {
+        newAppSuggestions().refresh();
         if (mShouldUpdateSuspensions) {
             // We do this only once.
             mShouldUpdateSuspensions = false;

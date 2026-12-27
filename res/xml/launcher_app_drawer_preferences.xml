@@ -82,6 +82,12 @@
                 android:targetClass="com.crdroid.sandbox.MainActivity" />
         </Preference>
 
+        <SwitchPreferenceCompat
+            android:key="pref_show_new_apps_first"
+            android:title="@string/show_new_apps_first_title"
+            android:defaultValue="true"
+            launcher:iconSpaceReserved="false" />
+
     </PreferenceCategory>
 
     <PreferenceCategory
