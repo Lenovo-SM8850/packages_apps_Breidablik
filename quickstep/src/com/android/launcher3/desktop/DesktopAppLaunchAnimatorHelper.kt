@@ -93,6 +93,9 @@ class DesktopAppLaunchAnimatorHelper(
                 launchType,
             )
         val animatorsList = mutableListOf(launchAnimator)
+        createCompanionAnimator(info, launchChange, transaction, finishCallback, launchType)?.let {
+            animatorsList.add(it)
+        }
         if (minimizeChange != null) {
             val minimizeAnimator =
                 createMinimizeAnimator(minimizeChange, transaction, finishCallback)
@@ -110,6 +113,45 @@ class DesktopAppLaunchAnimatorHelper(
         info.changes.firstOrNull { change ->
             change.mode in LAUNCH_CHANGE_MODES && change.taskInfo?.isFreeform == true
         }
+
+    /**
+     * Fades in the desk and its other windows when the launch also opens the desk. They start
+     * transparent and would only show up once the transition has finished.
+     */
+    private fun createCompanionAnimator(
+        info: TransitionInfo,
+        launchChange: Change,
+        transaction: Transaction,
+        onAnimFinish: (Animator) -> Unit,
+        launchType: AppLaunchType,
+    ): Animator? {
+        val companions =
+            info.changes.filter { change ->
+                change !== launchChange &&
+                    change.mode in LAUNCH_CHANGE_MODES &&
+                    change.taskInfo?.isFreeform == true
+            }
+        if (companions.isEmpty()) {
+            return null
+        }
+        // Windows inside a desk that fades in follow it.
+        val opening = companions + launchChange
+        val (nested, roots) =
+            companions.partition { change ->
+                change.parent != null && opening.any { it.container == change.parent }
+            }
+        nested.forEach { transaction.setAlpha(it.leash, 1f) }
+        return ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = launchType.boundsAnimationParams.durationMs
+            interpolator = Interpolators.LINEAR
+            addUpdateListener { animation ->
+                val alpha = animation.animatedValue as Float
+                roots.forEach { transaction.setAlpha(it.leash, alpha) }
+                transaction.setFrameTimeline(Choreographer.getInstance().vsyncId).apply()
+            }
+            addListener(onEnd = { animation -> onAnimFinish(animation) })
+        }
+    }
 
     private fun getMinimizeChange(info: TransitionInfo): Change? =
         info.changes.firstOrNull { change ->

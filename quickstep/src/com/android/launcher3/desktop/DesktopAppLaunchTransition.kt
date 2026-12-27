@@ -94,7 +94,12 @@ constructor(
         uiExecutor.execute {
             val launchChange = getDesktopLaunchChange(info)
             val taskInfo = launchChange?.taskInfo
-            launchChange?.let { transaction.reparent(it.leash, info.rootLeash) }
+            launchChange?.let {
+                // Opening a desk brings its other windows along, so keep the launch above them.
+                transaction
+                    .reparent(it.leash, info.rootLeash)
+                    .setLayer(it.leash, Integer.MAX_VALUE)
+            }
             transaction.apply()
             if (taskbarIconLocator == null || taskInfo == null) {
                 runAnimators(info, safeTransitionFinishedCallback, launchIconPos = null)

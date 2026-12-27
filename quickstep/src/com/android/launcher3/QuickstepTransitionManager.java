@@ -545,7 +545,14 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     ) {
         IRemoteTransition defaultAppLaunchTransition = defaultAppLaunchRunner.toRemoteTransition();
         if (com.android.window.flags.Flags.crossDisplayTransitionV2()) {
-            return defaultAppLaunchTransition;
+            // The Shell animates moves between displays, but the default animation is made for
+            // windows at the origin of the screen, not for those of a desk.
+            mAppLaunchTransition = new RemoteTransitionPickerDelegate(
+                    (info) -> !CrossDisplayMoveTransition.isCrossDisplayMove(info)
+                            && isDesktopAppLaunch(mLauncher.getApplicationContext(), info)
+                            ? createDesktopAppLaunchTransition(onEndCallback)
+                            : defaultAppLaunchTransition);
+            return IRemoteTransitionEx.toWeakRef(mAppLaunchTransition);
         }
 
         IRemoteTransition crossDisplayMoveTransition = new MoveDisplayChangeRunner(this);
@@ -562,17 +569,21 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                                 mLauncher.getApplicationContext(), onEndCallback);
                     } else if (isDesktopAppLaunch(mLauncher.getApplicationContext(), info)) {
                         Log.d(TAG, "Handling launch as a Desktop app launch transition");
-                        return createDesktopAppLaunchRemoteTransition(
-                                mLauncher.getApplicationContext(),
-                                AppLaunchType.LAUNCH,
-                                Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_INTENT,
-                                onEndCallback,
-                                /* taskbarIconLocator= */ null);
+                        return createDesktopAppLaunchTransition(onEndCallback);
                     } else {
                         return defaultAppLaunchTransition;
                     }
                 });
         return IRemoteTransitionEx.toWeakRef(mAppLaunchTransition);
+    }
+
+    private IRemoteTransition createDesktopAppLaunchTransition(Runnable onEndCallback) {
+        return createDesktopAppLaunchRemoteTransition(
+                mLauncher.getApplicationContext(),
+                AppLaunchType.LAUNCH,
+                Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_INTENT,
+                onEndCallback,
+                /* taskbarIconLocator= */ null);
     }
 
     private boolean isDeskToFullscreenTransition(TransitionInfo info) {
