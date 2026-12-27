@@ -30,6 +30,7 @@ import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 
@@ -43,6 +44,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.LauncherPrefChangeListener;
 import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.R;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.MultiPropertyFactory;
@@ -95,6 +97,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
 
     private final MultiPropertyFactory<TaskbarDragLayer> mTaskbarBackgroundAlpha;
     private final ViewGroupFocusHelper mFocusIndicatorHelper;
+    private final @Nullable TaskbarBurnInProtection mBurnInProtection;
 
     public TaskbarDragLayer(@NonNull Context context) {
         this(context, null);
@@ -118,6 +121,8 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
                 (a, b) -> a * b, 1f);
         mTaskbarBackgroundAlpha.get(INDEX_ALL_OTHER_STATES).setValue(0);
         mFocusIndicatorHelper = new ViewGroupFocusHelper(this);
+        mBurnInProtection = getResources().getBoolean(R.bool.config_taskbarBurnInProtection)
+                ? new TaskbarBurnInProtection(this) : null;
     }
 
     @Nullable
@@ -173,14 +178,31 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
                 .startCapture(getRootView(), ".Taskbar");
         LauncherPrefs.get(getContext()).addListener(mOpacityListener, DOCK_BG_OPACITY);
         updateBackgroundOpacity();
+        if (mBurnInProtection != null) {
+            mBurnInProtection.start();
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (mBurnInProtection != null) {
+            mBurnInProtection.stop();
+        }
         LauncherPrefs.get(getContext()).removeListener(mOpacityListener, DOCK_BG_OPACITY);
         mViewCaptureCloseable.close();
         onDestroy(true);
+    }
+
+    @Override
+    public void onScreenStateChanged(int screenState) {
+        super.onScreenStateChanged(screenState);
+        if (mBurnInProtection == null) return;
+        if (screenState == SCREEN_STATE_ON) {
+            mBurnInProtection.start();
+        } else {
+            mBurnInProtection.stop();
+        }
     }
 
     /**
@@ -230,6 +252,28 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         }
         super.dispatchDraw(canvas);
         mControllerCallbacks.drawDebugUi(canvas);
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (mBurnInProtection == null || !needsBurnInProtection(child)) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        final int saveCount = canvas.save();
+        mBurnInProtection.translate(canvas);
+        final boolean more = super.drawChild(canvas, child, drawingTime);
+        canvas.restoreToCount(saveCount);
+        return more;
+    }
+
+    private boolean needsBurnInProtection(View child) {
+        final int id = child.getId();
+        if (id == R.id.taskbar_view) {
+            // The icons have to meet those of the hotseat on the home screen.
+            return !mContainer.isIconAlignedWithHotseat();
+        }
+        return id == R.id.navbuttons_view || id == R.id.stashed_handle
+                || id == R.id.stashed_bubble_handle;
     }
 
     /**

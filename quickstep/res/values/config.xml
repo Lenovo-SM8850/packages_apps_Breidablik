@@ -78,4 +78,8 @@
 
     <!-- Indicates that the color overrides set for widget picker are suitable for blur -->
     <bool name="config_widgetPickerSupportsBlurTokens">true</bool>
+
+    <!-- Whether the content of the taskbar moves by a few pixels every minute against OLED
+         burn-in. -->
+    <bool name="config_taskbarBurnInProtection">false</bool>
 </resources>
