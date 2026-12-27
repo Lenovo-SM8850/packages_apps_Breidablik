@@ -273,6 +273,16 @@ constructor(
             IconDatabase.getPhoto(context, ComponentKey(it, user)) != null
         }
 
+    /**
+     * The component whose icon pack entry the app list uses. That is the alias if the task was
+     * started through one, while the component of the task is the activity behind it.
+     */
+    private fun getIconPackComponent(key: TaskKey, user: UserHandle): ComponentName? =
+        key.sourceComponent?.takeIf {
+            IconDatabase.hasOverride(context, ComponentKey(it, user)) ||
+                IconDatabase.getGlobal(context).isNotEmpty()
+        }
+
     @WorkerThread
     private fun getBitmapInfo(task: Task): BitmapInfo {
         val ic = launcherIconCache.getIfReady() ?: return BitmapInfo.LOW_RES_INFO
@@ -298,9 +308,13 @@ constructor(
             }
         }
 
+        val packageManager = PackageManagerWrapper.getInstance()
         val activityInfo =
-            PackageManagerWrapper.getInstance()
-                .getActivityInfo(photoComponent ?: key.component, key.userId)
+            (photoComponent ?: getIconPackComponent(key, user))?.let {
+                packageManager.getActivityInfo(it, key.userId)
+            }
+                // An app can disable the alias later.
+                ?: packageManager.getActivityInfo(key.component, key.userId)
                 ?: return ic.getDefaultIcon(user)
         val appInfo = activityInfo.applicationInfo
         val request = ic.getIconLoadRequest(appInfo, appInfoCachingLogic)
