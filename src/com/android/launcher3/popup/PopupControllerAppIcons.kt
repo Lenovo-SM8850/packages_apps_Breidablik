@@ -81,6 +81,7 @@ class PopupControllerForAppIcon<T> : PopupController<T> where T : Context, T : A
                             category =
                                 if (shortcut.mIsCollapsible) PopupCategory.SYSTEM_SHORTCUT
                                 else PopupCategory.SYSTEM_SHORTCUT_FIXED,
+                            isAppState = shortcut.isAppState,
                         )
                     }
 

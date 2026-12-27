@@ -53,6 +53,11 @@ public class RemoteActionShortcut<T extends Context & ActivityContext> extends S
     }
 
     @Override
+    public boolean isAppState() {
+        return true;
+    }
+
+    @Override
     public void setIconAndLabelFor(View iconView, TextView labelView) {
         // temporarily force icon update until b/402211847
         iconView.setBackground(iconView.getContext().getDrawable(R.drawable.hourglass_24px));

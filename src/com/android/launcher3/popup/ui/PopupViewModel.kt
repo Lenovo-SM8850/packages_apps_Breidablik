@@ -24,6 +24,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.popup.PopupCategory
 import com.android.launcher3.popup.PopupPopulator
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemHeight
+import kotlin.math.max
 import kotlin.math.min
 
 /** Represents the currently expanded section within the collapsible popup menu. */
@@ -54,6 +55,9 @@ class PopupViewModel {
     /** The maximum number of rows that can be displayed */
     private var maxRows = DEFAULT_MAX_ROWS
 
+    /** The number of rows the height of the display has room for. */
+    private var rowsOnScreen = 0
+
     /** The [LauncherPrefs] used to persist the state of the popup menu. */
     private lateinit var launcherPrefs: LauncherPrefs
 
@@ -74,17 +78,9 @@ class PopupViewModel {
         launcherPrefs: LauncherPrefs,
     ) {
         this.launcherPrefs = launcherPrefs
-        maxRows = calculateMaxRows(availableHeightDp)
+        rowsOnScreen = (availableHeightDp / popupMenuItemHeight.value).toInt()
+        maxRows = min(DEFAULT_MAX_ROWS, rowsOnScreen)
         updateState(systemShortcuts, deepShortcutCount)
-    }
-
-    /**
-     * Determine how many rows we can fit given the available height of the device.
-     *
-     * @param availableHeightDp The height available to display the popup menu on the screen.
-     */
-    private fun calculateMaxRows(availableHeightDp: Float): Int {
-        return min(DEFAULT_MAX_ROWS, (availableHeightDp / popupMenuItemHeight.value).toInt())
     }
 
     /**
@@ -112,44 +108,43 @@ class PopupViewModel {
         }
 
         val maxStandardItemsAccordion = maxRows - 1
-        val maxStandardItemsWithTopBar = maxRows - 1
-        val maxStandardItemsWithAccordionWithTopBar = maxRows - 2
 
         // Here we determine if we should show the accordion, which should only show up if
         // there are at least DEEP_SHORTCUTS_ACCORDION_THRESHOLD deep shortcuts. We also determine
-        // how many system shortcuts should be compact, and we try to minimize the amount as much
-        // as possible.
-        val fixedCount =
-            systemShortcuts.count { it.category == PopupCategory.SYSTEM_SHORTCUT_FIXED }
-        val totalSystemItems = systemShortcuts.size
-        val eligibleCount = totalSystemItems - fixedCount
+        // which system shortcuts should be compact: the ones of the state of the app, and of the
+        // others the last ones, as few as possible.
         val isAccordion = numDeep >= DEEP_SHORTCUTS_ACCORDION_THRESHOLD
 
-        // Calculate how many compactEligible items should be promoted to the standard list.
-        val numToPromote =
-            if (totalSystemItems <= maxStandardItemsAccordion) {
-                // If totalSystemItems does not exceed MAX_STANDARD_ITEMS, promote all
-                // compactEligible items. This ensures compactSystemShortcuts will be empty.
-                eligibleCount
+        val compactIndices =
+            if (systemShortcuts.size <= maxStandardItemsAccordion) {
+                emptyList()
             } else {
-                // totalSystemItems > MAX_STANDARD_ITEMS, so compact items are allowed.
-                val targetSize =
-                    if (isAccordion) maxStandardItemsWithAccordionWithTopBar
-                    else maxStandardItemsWithTopBar - numDeep
-                val availableSlots = maxOf(0, targetSize - fixedCount)
-                min(eligibleCount, availableSlots)
+                val (appState, others) =
+                    systemShortcuts.indices
+                        .filter { systemShortcuts[it].category == PopupCategory.SYSTEM_SHORTCUT }
+                        .partition { systemShortcuts[it].isAppState }
+                // The rows next to the compact ones and the button or list of deep shortcuts.
+                val otherRows = if (isAccordion) 2 else 1 + numDeep
+                val standardCount = systemShortcuts.size - appState.size
+                // Rather a longer menu than more icons than fit side by side, if there is room.
+                val numWanted =
+                    min(
+                        standardCount - (maxRows - otherRows),
+                        max(0, MAX_COMPACT_ITEMS - appState.size),
+                    )
+                val numNeeded =
+                    standardCount - (max(maxRows, rowsOnScreen - SCREEN_EDGE_ROWS) - otherRows)
+                appState +
+                    others.takeLast(max(numWanted, numNeeded).coerceIn(0, others.size))
             }
+        val compactSystemShortcuts = compactIndices.map { systemShortcuts[it] }
+        val standardSystemShortcuts =
+            systemShortcuts.filterIndexed { index, _ -> index !in compactIndices }
 
         if (isAccordion) {
             expandedSection = launcherPrefs.get(LauncherPrefs.EXPANDED_POPUP_MENU_SECTION)
         }
 
-        var promotedCount = 0
-        val (standardSystemShortcuts, compactSystemShortcuts) =
-            systemShortcuts.partition {
-                it.category == PopupCategory.SYSTEM_SHORTCUT_FIXED ||
-                    (it.category == PopupCategory.SYSTEM_SHORTCUT && promotedCount++ < numToPromote)
-            }
         state =
             PopupUiState(
                 compactSystemShortcuts = compactSystemShortcuts,
@@ -190,6 +185,12 @@ class PopupViewModel {
     companion object {
         /** The default maximum number of rows that can be displayed */
         private const val DEFAULT_MAX_ROWS = 7
+
+        /** The number of compact items that fit side by side at their full size. */
+        private const val MAX_COMPACT_ITEMS = 4
+
+        /** The rows to leave free on the screen by a menu of more than the default number. */
+        private const val SCREEN_EDGE_ROWS = 2
 
         /** The minimum number of deep shortcuts that can trigger the accordion layout. */
         private const val DEEP_SHORTCUTS_ACCORDION_THRESHOLD = 2

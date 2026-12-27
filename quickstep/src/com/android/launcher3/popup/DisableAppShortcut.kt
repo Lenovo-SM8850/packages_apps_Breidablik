@@ -46,6 +46,8 @@ private constructor(
         originalView,
     ) where T : Context, T : ActivityContext {
 
+    override fun isAppState() = true
+
     override fun onClick(view: View) {
         dismissTaskMenuView()
         AlertDialog.Builder(mTarget)

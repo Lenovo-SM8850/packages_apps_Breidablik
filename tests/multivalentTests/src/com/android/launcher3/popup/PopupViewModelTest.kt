@@ -170,6 +170,28 @@ class PopupViewModelTest {
     }
 
     @Test
+    fun init_manySystemShortcuts_appStateIsCompactFirst() {
+        fun item(id: Int, isAppState: Boolean) =
+            popupDataUi.copy(iconResId = id, isAppState = isAppState)
+        val systemShortcuts = List(10) { item(it, isAppState = it in setOf(0, 3, 8, 9)) }
+
+        // There is room for the others.
+        viewModel.init(systemShortcuts, 3, 1000f, launcherPrefs)
+        assertThat(viewModel.state.compactSystemShortcuts.map { it.iconResId })
+            .containsExactly(0, 3, 8, 9)
+            .inOrder()
+        assertThat(viewModel.state.standardSystemShortcuts.map { it.iconResId })
+            .containsExactly(1, 2, 4, 5, 6, 7)
+            .inOrder()
+
+        // The last of the others join when the screen has five rows only.
+        viewModel.init(systemShortcuts, 3, 270f, launcherPrefs)
+        assertThat(viewModel.state.compactSystemShortcuts.map { it.iconResId })
+            .containsExactly(0, 3, 8, 9, 5, 6, 7)
+            .inOrder()
+    }
+
+    @Test
     fun init_withDeepShortcuts_showsAccordion_allCompact_5_rows() {
         val systemShortcuts = mutableListOf<PopupItem>()
         systemShortcuts.addAll(List(3) { popupDataUi })

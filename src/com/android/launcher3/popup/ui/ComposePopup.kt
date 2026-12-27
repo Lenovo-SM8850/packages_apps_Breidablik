@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 import com.android.launcher3.model.data.ItemInfoWithIcon
+import com.android.launcher3.popup.ui.PopupMenuItemDimens.iconOnlyButtonSize
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemHeight
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemHorizontalPadding
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.popupMenuItemWidth
@@ -454,6 +455,7 @@ private fun SystemShortcutsSection(
             }
     ) {
         if (compactShortcuts.isNotEmpty()) {
+            val rowWidth = popupMenuItemWidth - popupMenuItemHorizontalPadding * 2
             Row(
                 modifier =
                     Modifier.size(popupMenuItemWidth, popupMenuItemHeight)
@@ -461,13 +463,18 @@ private fun SystemShortcutsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // More icons than fit at their full size share the row.
+                val itemModifier =
+                    if (compactShortcuts.size * iconOnlyButtonSize.value > rowWidth.value)
+                        Modifier.weight(1f)
+                    else Modifier
                 compactShortcuts.forEachIndexed { index, shortcut ->
                     SystemShortcutMenuItem(
                         shortcut = shortcut,
                         onClick = onClick,
                         isIconOnly = true,
                         modifier =
-                            Modifier.semantics {
+                            itemModifier.semantics {
                                 collectionItemInfo =
                                     CollectionItemInfo(
                                         rowIndex = 0,

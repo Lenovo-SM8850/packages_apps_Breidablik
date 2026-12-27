@@ -113,6 +113,14 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         mIsCollapsible = isCollapsible;
     }
 
+    /**
+     * Whether this shows or changes the state of the app itself, as its info or removal do. These
+     * are the first to go in the row of icons of a menu that is too long.
+     */
+    public boolean isAppState() {
+        return false;
+    }
+
     /** @return the resource id of the icon **/
     public int getIconResId() {
         return mIconResId;
@@ -204,6 +212,11 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         public AppInfo(T target, ItemInfo itemInfo, @NonNull View originalView) {
             super(getDrawableId(), R.string.app_info_drop_target_label, target,
                     itemInfo, originalView);
+        }
+
+        @Override
+        public boolean isAppState() {
+            return true;
         }
 
         /**
@@ -483,6 +496,11 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                     itemInfo, originalView);
             mComponentName = cn;
 
+        }
+
+        @Override
+        public boolean isAppState() {
+            return true;
         }
 
         @Override

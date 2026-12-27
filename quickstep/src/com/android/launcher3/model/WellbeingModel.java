@@ -371,6 +371,11 @@ public final class WellbeingModel implements SafeCloseable {
         }
 
         @Override
+        public boolean isAppState() {
+            return true;
+        }
+
+        @Override
         public void onClick(View view) {
             final Context context = view.getContext();
             final String packageToSuspend = mItemInfo.getTargetComponent().getPackageName();

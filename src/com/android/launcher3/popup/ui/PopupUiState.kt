@@ -30,12 +30,17 @@ data class SystemShortcutClickEvent(val item: PopupItem) : PopupClickEvent
 data class DeepShortcutClickEvent(val item: ItemInfoWithIcon?, val iconBounds: Rect) :
     PopupClickEvent
 
-/** Data class which stores all the values we need to create a long press menu shortcut. */
+/**
+ * Data class which stores all the values we need to create a long press menu shortcut.
+ *
+ * @property isAppState See [com.android.launcher3.popup.SystemShortcut.isAppState].
+ */
 data class PopupItem(
     val iconResId: Int,
     val labelResId: Int,
     val popupAction: () -> Unit,
     val category: PopupCategory,
+    val isAppState: Boolean = false,
 )
 
 /** Defines the display style for the bottom sections of the popup menu. */

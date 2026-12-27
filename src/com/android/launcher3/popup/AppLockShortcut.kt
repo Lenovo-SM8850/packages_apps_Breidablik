@@ -72,6 +72,8 @@ sealed class AppLockShortcut<T : ActivityContext>(
             )
         }
 
+    override fun isAppState() = true
+
     /**
      * Handles the click event for the App Lock shortcut.
      *
