@@ -887,11 +887,13 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         };
     }
 
-    private boolean shouldCropToInset(AnimatedSurface surface) {
+    private boolean shouldCropToInset(AnimatedSurface surface, int bottomInsetPos) {
         return mDeviceProfile.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent()
                 && mDeviceProfile.getTaskbarProfile().isTaskbarPresentInApps()
                 && surface != null && !surface.willShowImeOnTarget
-                && !isTransientTaskbar();
+                && !isTransientTaskbar()
+                // Not known yet, which would leave nothing of the window until the end.
+                && bottomInsetPos > 0;
     }
 
     /**
@@ -909,7 +911,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         final int[] bottomInsetPos = new int[]{
                 mSystemUiProxy.getHomeVisibilityState().getNavbarInsetPosition()};
         final AnimatedSurface surface = openingSurfaces.getFirstAppSurface();
-        final boolean cropToInset = shouldCropToInset(surface);
+        final boolean cropToInset = shouldCropToInset(surface, bottomInsetPos[0]);
         if (cropToInset) {
             // Animate to above the taskbar.
             windowTargetBounds.bottom = Math.min(bottomInsetPos[0],
