@@ -29,7 +29,7 @@
     <string name="settings_dock_summary">Icons, background, search bar</string>
     <string name="settings_app_drawer_summary">Style, search, hidden apps</string>
     <string name="settings_recents_summary">Layout style, quick actions</string>
-    <string name="settings_gestures_summary">Double tap, swipe down</string>
+    <string name="settings_gestures_summary">Two-finger double tap, swipe down</string>
     <string name="settings_suggestions_summary">Apps and content</string>
     <string name="settings_about_summary">Credits</string>
     <string name="settings_folders_summary">Icon shape, pop-up folders</string>
@@ -72,12 +72,12 @@
 
     <!-- Notification badge counts -->
     <string name="notification_badge_counts_title">Notification count</string>
-    <string name="notification_badge_counts_summary">Show unread count on app icons instead of dots</string>
+    <string name="notification_badge_counts_summary">Show the number of notifications on app icons instead of dots</string>
 
     <!-- All apps themed icons -->
 
     <!-- Open keyboard -->
-    <string name="drawer_open_keyboard_title">Swipe to start search</string>
+    <string name="drawer_open_keyboard_title">Open keyboard automatically</string>
     <string name="drawer_open_keyboard_summary">Open keyboard whenever app drawer becomes visible</string>
 
     <!-- Google Feed -->
@@ -98,7 +98,7 @@
     <!-- Smartspacer -->
     <string name="pref_enable_smartspacer_title">Use Smartspacer</string>
     <string name="pref_enable_smartspacer_summary">Show Smartspacer in place of At a Glance</string>
-    <string name="pref_install_smartspacer_summary">To use this feature, install Smartspacer.</string>
+    <string name="pref_install_smartspacer_summary">Install Smartspacer to use this</string>
 
     <!-- At a Glance / search bar -->
     <string name="pref_show_at_a_glance_title">Show At a Glance</string>
@@ -107,8 +107,8 @@
     <string name="pref_show_search_bar_summary">Show the Google search bar in the dock</string>
     <string name="search_bar_above_dock_title">Search bar above dock in landscape</string>
     <string name="dock_ai_music_search_title">Music search</string>
-    <string name="dock_ai_music_search_summary">Start music search on pressing AI mode button</string>
-    <string name="qsb_outer_opacity_title">Search bar outer opacity</string>
+    <string name="dock_ai_music_search_summary">Replace the AI Mode button with a music search button</string>
+    <string name="qsb_outer_opacity_title">Search bar border opacity</string>
 
     <!-- App drawer button in the dock -->
     <string name="dock_all_apps_button_title">App drawer button</string>
@@ -127,7 +127,7 @@
     <string name="wallpaper_effects_title">Wallpaper effects</string>
     <string name="wallpaper_effects_summary">Blur, visual effects, dimming</string>
     <string name="wallpaper_glymps_title">Wallpaper Glymps</string>
-    <string name="wallpaper_glymps_summary">Change the wallpaper each time the screen turns on</string>
+    <string name="wallpaper_glymps_summary">Change the wallpaper automatically</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">Show status bar</string>
@@ -155,7 +155,6 @@
     <!-- Icon size -->
     <string name="icon_size_title">Icon size</string>
     <string name="folder_follows_icon_shape_title">Folders follow icon shape</string>
-    <string name="folder_follows_icon_shape_summary">Draw folder backgrounds with the current icon shape</string>
     <string name="folder_follows_icon_shape_unavailable">Not available with the Circle icon shape</string>
 
     <!-- Font size -->
@@ -167,7 +166,7 @@
     <!-- Gestures -->
     <string name="gestures_category_title">Gestures</string>
     <string name="pref_homescreen_swipe_down_gestures_title">Swipe down</string>
-    <string name="pref_swipe_down_side_title">Swipe down side</string>
+    <string name="pref_swipe_down_side_title">Side for swipe down</string>
     <string name="pref_swipe_down_side_both">Both sides</string>
     <string name="pref_swipe_down_side_left">Left side only</string>
     <string name="pref_swipe_down_side_right">Right side only</string>
@@ -188,8 +187,8 @@
     <!-- Recents icons -->
     <string name="recents_buttons_title">Buttons</string>
     <string name="recents_buttons_page_title">Recents buttons</string>
-    <string name="recents_chips_title">Use compact action design</string>
-    <string name="recents_chips_summary">May be required for large numbers of actions to display</string>
+    <string name="recents_chips_title">Use compact action buttons</string>
+    <string name="recents_chips_summary">Fits more buttons at once</string>
     <string name="recents_chips_unavailable">Turn on a button to use this</string>
     <!-- Shown above the action buttons of recents -->
     <plurals name="recents_max_actions">
@@ -198,8 +197,8 @@
     </plurals>
     <!-- Shown instead of turning off the compact action design in recents -->
     <plurals name="recents_chips_needed">
-        <item quantity="one">Without the compact design, only <xliff:g id="count" example="1">%1$d</xliff:g> action fits. Turn off the others first.</item>
-        <item quantity="other">Without the compact design, only <xliff:g id="count" example="2">%1$d</xliff:g> actions fit. Turn off some first.</item>
+        <item quantity="one">Only <xliff:g id="count" example="1">%1$d</xliff:g> button fits without compact action buttons. Turn off the others first.</item>
+        <item quantity="other">Only <xliff:g id="count" example="2">%1$d</xliff:g> buttons fit without compact action buttons. Turn off some first.</item>
     </plurals>
     <string name="recents_screenshot_title">Screenshot</string>
     <string name="recents_clear_all_title">Clear all</string>
@@ -209,19 +208,19 @@
     <string name="recents_select_blocked">Can\'t select from this app</string>
     <string name="recents_select_empty">No text or images to select</string>
     <string name="recents_select_image_description">Image</string>
-    <string name="recents_split_screen_title">Split screen</string>
+    <string name="recents_split_screen_title">Split</string>
 
     <!-- Memory info -->
     <string name="meminfo_text">%1$s available | %2$s</string>
     <string name="recents_meminfo_title">Memory info</string>
-    <string name="recents_meminfo_summary">Show RAM usage at the bottom</string>
+    <string name="recents_meminfo_summary">Show available and total memory at the bottom</string>
 
     <!-- App drawer searchbar -->
     <string name="drawer_search_title">App search bar</string>
     <string name="drawer_search_summary">Search bar on top of the app drawer</string>
 
     <!-- Dark app drawer text -->
-    <string name="all_apps_label_color_title">App labels</string>
+    <string name="all_apps_label_color_title">App label color</string>
 
     <!-- App drawer styles -->
     <string name="drawer_style_title">App drawer style</string>
@@ -250,13 +249,13 @@
     <string name="app_drawer_settings">App drawer settings</string>
 
     <!-- App drawer sorting -->
-    <string name="show_new_apps_first_title">Show new apps first</string>
+    <string name="show_new_apps_first_title">Suggest new apps first</string>
     <string name="app_drawer_sort_mode_title">App drawer sorting</string>
     <string name="app_drawer_sort_alphabetical">Sort alphabetically</string>
     <string name="app_drawer_sort_install_date">Sort by install date</string>
     <string name="app_drawer_sort_usage">Sort by usage</string>
     <string name="app_drawer_sort_color">Sort by color</string>
-    <string name="app_drawer_sort_color_unavailable">Not available with themed icons</string>
+    <string name="app_drawer_sort_color_unavailable">Turn off Themed icons to use this</string>
 
     <!-- App drawer background color -->
     <string name="drawer_background_title">Background color</string>
@@ -267,13 +266,13 @@
     <string name="pref_app_drawer_custom_color_dark_title">Dark theme color</string>
 
     <!-- Parallax -->
-    <string name="short_parallax_title">Allow short parallax</string>
-    <string name="short_parallax_summary">Enable full wallpaper scroll effect on smaller numbers of pages instead of cropping the wallpaper</string>
+    <string name="short_parallax_title">Full wallpaper scroll</string>
+    <string name="short_parallax_summary">Scroll across the whole wallpaper even with few pages</string>
     <string name="single_page_center_title">Single page center</string>
     <string name="single_page_center_summary">Center wallpaper if only using a single page</string>
 
     <!-- Dark Status Bar -->
-    <string name="status_bar_icon_color_title">Status bar icons</string>
+    <string name="status_bar_icon_color_title">Status bar icon color</string>
     <string name="content_color_auto">Automatic</string>
     <string name="content_color_dark">Dark</string>
     <string name="content_color_light">Light</string>
@@ -442,13 +441,13 @@
 
     <!-- Fill empty spaces -->
     <string name="fill_empty_cells_title">Fill empty spaces</string>
-    <string name="fill_empty_cells_summary">Move icons up when a space on the page becomes empty</string>
+    <string name="fill_empty_cells_summary">Shift icons to fill spaces left empty on a page</string>
     <string name="fill_empty_cells_warning">Icons on every home page will move to fill empty spaces. Widgets stay where they are.</string>
     <string name="fill_empty_cells_unavailable">Not available with free layout</string>
 
     <!-- Dock icon count -->
     <string name="hotseat_icons_title">Dock icons</string>
-    <string name="hotseat_icons_default">Same as grid</string>
+    <string name="hotseat_icons_default">Grid default</string>
 
     <!-- Taskbar -->
     <string name="taskbar_show_recents_title">Show recent apps</string>
@@ -488,7 +487,7 @@
     <string name="layout_backup_error_newer">This backup was made by a newer version</string>
     <string name="layout_backup_error_grid">This device does not support the grid in this backup</string>
     <string name="layout_backup_error_failed">Something went wrong. Try again.</string>
-    <string name="layout_backup_error_too_many">You can keep up to <xliff:g id="count" example="20">%1$d</xliff:g> backups. Delete one first.</string>
+    <string name="layout_backup_error_too_many">You can keep up to <xliff:g id="count" example="20">%1$d</xliff:g> manual backups. Delete one first.</string>
     <!-- Heading of the list of backups -->
     <string name="layout_backup_list_title">Saved backups</string>
     <string name="layout_backup_delete_title">Delete this backup?</string>
@@ -527,7 +526,7 @@
     <string name="grid_size_rows">Rows</string>
     <string name="grid_size_message">Items that don\'t fit move to other pages. Large widgets get smaller.</string>
     <string name="grid_size_default">Default</string>
-    <string name="grid_size_unavailable">Not available in landscape mode</string>
+    <string name="grid_size_unavailable">Turn off Landscape mode to change this</string>
     <string name="grid_size_failed">Could not change the grid. Nothing was moved.</string>
     <string name="home_rotation_title">Home screen rotation</string>
     <string name="home_rotation_system">Follow system settings</string>
