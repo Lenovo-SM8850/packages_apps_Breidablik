@@ -482,15 +482,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 new GestureDetector.SimpleOnGestureListener() {
                     @Override
                     public boolean onDoubleTap(MotionEvent event) {
-                        GestureActions.execute(getContext(), mLauncher,
-                                GestureActions.getDoubleTapMode(getContext()),
-                                LauncherPrefs.DOUBLE_TAP_APP);
-                        return true;
+                        return GestureActions.sleepOnDoubleTap(getContext());
                     }
                 });
     }
 
-    /** Forwards workspace double-tap events to the configured home-screen gesture. */
+    /** Forwards workspace touches to the detector that turns the screen off on a double tap. */
     public boolean checkDoubleTap(MotionEvent ev) {
         return !mLauncher.getWorkspaceSelection().isActive() && mGestureListener.onTouchEvent(ev);
     }

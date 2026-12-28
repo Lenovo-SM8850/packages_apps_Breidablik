@@ -22,22 +22,6 @@
         <item>12</item>
     </string-array>
 
-    <string-array name="pref_homescreen_gestures_names">
-        <item>@string/pref_homescreen_gestures_none</item>
-        <item>@string/pref_homescreen_gestures_sleep</item>
-        <item>@string/pref_homescreen_gestures_torch</item>
-        <item>@string/pref_homescreen_gestures_volume_panel</item>
-        <item>@string/pref_homescreen_gestures_clear_notifications</item>
-        <item>@string/pref_homescreen_gestures_screenshot</item>
-        <item>@string/pref_homescreen_gestures_notifications</item>
-        <item>@string/pref_homescreen_gestures_qs_panel</item>
-        <item>@string/pref_homescreen_gestures_powermenu</item>
-        <item>@string/pref_homescreen_gestures_clear_all_apps</item>
-        <item>@string/gesture_open_search</item>
-        <item>@string/gesture_open_app_list</item>
-        <item>@string/gesture_open_app</item>
-    </string-array>
-
     <string-array name="pref_homescreen_swipe_down_gestures_names">
         <item>@string/pref_homescreen_gestures_default</item>
         <item>@string/pref_homescreen_gestures_sleep</item>

@@ -17,7 +17,6 @@
 package com.android.launcher3.util;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -26,6 +25,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.os.ServiceManager;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManagerGlobal;
@@ -44,25 +44,27 @@ import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.model.data.AppInfo;
 
 /**
- * Shared home-screen gesture actions used by double-tap and swipe-down.
+ * Actions of the home screen gestures.
  */
 public final class GestureActions {
 
     private static final String TAG = "GestureActions";
     private static final long TORCH_STATE_TIMEOUT_MS = 500;
 
-    /** The action that opens an app, which each gesture stores on its own. */
+    /** The action that opens the app stored for the gesture. */
     public static final int OPEN_APP = 12;
 
     private GestureActions() {}
 
-    public static int getDoubleTapMode(Context context) {
-        SharedPreferences prefs = LauncherPrefs.getPrefs(context);
-        if (!prefs.contains(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey())
-                && prefs.contains("pref_sleep_gesture")) {
-            return prefs.getBoolean("pref_sleep_gesture", true) ? 1 : 0;
+    /** Turns the screen off if the system setting for the home and lock screen is on. */
+    public static boolean sleepOnDoubleTap(Context context) {
+        if (Settings.Secure.getInt(context.getContentResolver(),
+                Settings.Secure.DOUBLE_TAP_TO_SLEEP, 0) == 0) {
+            return false;
         }
-        return parseMode(LauncherPrefs.HOMESCREEN_DT_GESTURES.get(context), 1);
+        VibratorWrapper.INSTANCE.get(context).vibrate(VibratorWrapper.EFFECT_CLICK);
+        Utils.switchScreenOff(context);
+        return true;
     }
 
     /** The side that was once chosen to turn the action off. */

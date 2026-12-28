@@ -92,20 +92,20 @@ class SettingsRows(private val fragment: PreferenceFragmentCompat) :
                 )
             },
         )
-        val doubleTap = GestureActions.getDoubleTapMode(context)
+        val swipeDown = GestureActions.getSwipeDownMode(context)
         val action =
-            if (doubleTap == GestureActions.OPEN_APP) {
-                GestureApp.getName(context, LauncherPrefs.DOUBLE_TAP_APP.get(context))
+            if (swipeDown == GestureActions.OPEN_APP) {
+                GestureApp.getName(context, LauncherPrefs.SWIPE_DOWN_APP.get(context))
             } else {
                 findEntry(
                     R.array.pref_homescreen_gestures_values,
-                    R.array.pref_homescreen_gestures_names,
-                    doubleTap.toString(),
+                    R.array.pref_homescreen_swipe_down_gestures_names,
+                    swipeDown.toString(),
                 )
             }
         setSummary(
             KEY_GESTURES,
-            action?.let { context.getString(R.string.settings_double_tap_state, it) },
+            action?.let { context.getString(R.string.settings_swipe_down_state, it) },
         )
     }
 

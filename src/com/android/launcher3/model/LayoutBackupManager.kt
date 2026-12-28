@@ -18,7 +18,6 @@ import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.AUTO_LAYOUT_BACKUP
-import com.android.launcher3.LauncherPrefs.Companion.DOUBLE_TAP_APP
 import com.android.launcher3.LauncherPrefs.Companion.DRAWER_FOLDERS
 import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
 import com.android.launcher3.LauncherPrefs.Companion.LAST_LAYOUT_BACKUP
@@ -39,6 +38,7 @@ import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.CustomAppNameStore
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.android.launcher3.util.GestureActions
 import com.android.launcher3.util.GestureApp
 import com.android.launcher3.widget.WidgetManagerHelper
 import java.io.File
@@ -200,7 +200,7 @@ constructor(
         editFolders(launcher) { app ->
             app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
         }
-        editGestureApps(launcher) { app ->
+        editGestureApp(launcher) { app ->
             app.takeUnless { isHidden(it.component.packageName, serials[it.serial]) }
         }
         val icons = visible(settings.icons, ICON_SEPARATOR)
@@ -308,7 +308,7 @@ constructor(
         // Apps of an absent user stay, as DrawerFolderStore keeps them.
         editFolders(launcher) { it.copy(serial = serials[it.serial] ?: it.serial) }
         // Without its type the serial number of an absent user can be that of another one.
-        editGestureApps(launcher) { app -> serials[app.serial]?.let { app.copy(serial = it) } }
+        editGestureApp(launcher) { app -> serials[app.serial]?.let { app.copy(serial = it) } }
         val savedIds = users().map { it.id }
         fun merged(name: String, saved: Map<String, String>, separator: Char): Map<String, String> {
             // The backup does not know about the private space.
@@ -423,7 +423,7 @@ constructor(
                 .mapValues { requireNotNull(it.value) }
                 .toMutableMap()
         // The private space is not saved, and an app of a user that is not saved is not restored.
-        editGestureApps(launcher) { app -> app.takeIf { it.serial in serials } }
+        editGestureApp(launcher) { app -> app.takeIf { it.serial in serials } }
         val taskbar =
             mapOf(
                 TASKBAR_PINNING.sharedPrefKey to prefs.get(TASKBAR_PINNING),
@@ -560,17 +560,15 @@ constructor(
         if (edited != folders) settings[key] = FolderJson.encode(edited.filter { it.isKept })
     }
 
-    /** Applies [edit] to the apps that gestures open, and removes those it returns null for. */
-    private fun editGestureApps(
+    /** Applies [edit] to the app that a gesture opens, and removes it if it returns null. */
+    private fun editGestureApp(
         settings: MutableMap<String, Any>,
         edit: (GestureApp) -> GestureApp?,
     ) {
-        for (item in listOf(DOUBLE_TAP_APP, SWIPE_DOWN_APP)) {
-            val value = settings[item.sharedPrefKey] as? String ?: continue
-            val app = GestureApp.decode(value)?.let(edit)
-            if (app == null) settings.remove(item.sharedPrefKey)
-            else settings[item.sharedPrefKey] = app.encode()
-        }
+        val key = SWIPE_DOWN_APP.sharedPrefKey
+        val value = settings[key] as? String ?: return
+        val app = GestureApp.decode(value)?.let(edit)
+        if (app == null) settings.remove(key) else settings[key] = app.encode()
     }
 
     private fun readSettings(dir: File): Settings {
@@ -883,7 +881,9 @@ constructor(
             context.getSystemService(UserManager::class.java)?.isUserUnlocked == true
 
         private fun isSetting(key: String): Boolean =
-            key !in OTHER_KEYS && OTHER_PREFIXES.none { key.startsWith(it) }
+            key !in OTHER_KEYS &&
+                key !in GestureActions.RETIRED_KEYS &&
+                OTHER_PREFIXES.none { key.startsWith(it) }
 
         private fun userId(key: String, separator: Char): Int? =
             key.substringAfterLast(separator, "").toIntOrNull()

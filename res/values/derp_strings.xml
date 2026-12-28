@@ -37,7 +37,7 @@
     <string name="settings_wallpaper_page_summary">Scrolling, zoom, blur</string>
     <!-- What is chosen on the pages of the launcher settings, below their names. -->
     <string name="settings_grid_state">Grid: <xliff:g id="grid" example="5 × 5">%1$s</xliff:g></string>
-    <string name="settings_double_tap_state">Double tap: <xliff:g id="action" example="Screen off">%1$s</xliff:g></string>
+    <string name="settings_swipe_down_state">Swipe down: <xliff:g id="action" example="Screen off">%1$s</xliff:g></string>
     <string name="settings_backup_state">Last backup: <xliff:g id="date" example="Dec 26">%1$s</xliff:g></string>
     <string name="home_content_category_title">Shown on home screen</string>
     <string name="status_bar_category_title">Status bar</string>
@@ -163,7 +163,6 @@
     <string name="recents_app_killed" formatted="false">%s closed</string>
     <!-- Gestures -->
     <string name="gestures_category_title">Gestures</string>
-    <string name="pref_homescreen_dt_gestures_title">Double tap</string>
     <string name="pref_homescreen_swipe_down_gestures_title">Swipe down</string>
     <string name="pref_swipe_down_side_title">Swipe down side</string>
     <string name="pref_swipe_down_side_both">Both sides</string>

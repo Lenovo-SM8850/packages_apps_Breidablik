@@ -48,7 +48,6 @@ public class SettingsGestures extends SettingsCategoryActivity {
         public void onCreatePreferences(android.os.Bundle savedInstanceState, String rootKey) {
             GestureActions.migrateSwipeDownSide(getContext());
             super.onCreatePreferences(savedInstanceState, rootKey);
-            bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
             bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             bindListPreference(LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey());
         }
@@ -57,7 +56,6 @@ public class SettingsGestures extends SettingsCategoryActivity {
         public void onStart() {
             super.onStart();
             // The apps can have changed.
-            bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
             bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
         }
@@ -70,12 +68,9 @@ public class SettingsGestures extends SettingsCategoryActivity {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-            if (LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey().equals(key)
+            if (LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey().equals(key)
                     || LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey().equals(key)) {
                 bindListPreference(key);
-            } else if (LauncherPrefs.DOUBLE_TAP_APP.getSharedPrefKey().equals(key)) {
-                bindListPreference(LauncherPrefs.HOMESCREEN_DT_GESTURES.getSharedPrefKey());
             } else if (LauncherPrefs.SWIPE_DOWN_APP.getSharedPrefKey().equals(key)) {
                 bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
             }

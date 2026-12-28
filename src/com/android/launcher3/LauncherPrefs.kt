@@ -306,13 +306,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val RECENTS_SCREENSHOT = backedUpItem("pref_recents_screenshot", true)
         @JvmField val RECENTS_SPLIT_SCREEN = backedUpItem("pref_recents_split_screen", false)
         @JvmField val RECENTS_ADD_DESK = backedUpItem("pref_recents_add_desk", false)
-        @JvmField val HOMESCREEN_DT_GESTURES = backedUpItem("pref_homescreen_dt_gestures", "1")
         @JvmField
         val HOMESCREEN_SWIPE_DOWN_GESTURES = backedUpItem("pref_homescreen_swipe_down_gestures", "0")
         @JvmField val SWIPE_DOWN_SIDE = backedUpItem("pref_swipe_down_side", "0")
 
-        /** What a gesture with the action to open an app opens, see GestureApp. */
-        @JvmField val DOUBLE_TAP_APP = backedUpItem("pref_homescreen_dt_app", "")
+        /** What the gesture opens if its action is to open an app, see GestureApp. */
         @JvmField val SWIPE_DOWN_APP = backedUpItem("pref_homescreen_swipe_down_app", "")
 
         @JvmField val RECENTS_SHAKE_CLEAR_ALL = backedUpItem("pref_recents_shake_clear_all", false)
