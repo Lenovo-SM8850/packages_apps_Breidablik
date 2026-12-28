@@ -1157,6 +1157,10 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
         if (mTaskbarView.updateMaxNumIcons()) {
             commitRunningAppsToUI();
         }
+        if (mActivity.shouldStartAlignTaskbar()) {
+            // The icons make room for the bubble bar only while it is visible.
+            mTaskbarView.requestLayout();
+        }
         adjustTaskbarXForBubbleBar();
     }
 

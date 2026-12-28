@@ -1883,13 +1883,23 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
      */
     private float getTaskBarIconsEndForBubbleBarLocation(BubbleBarLocation location) {
         DeviceProfile deviceProfile = mActivityContext.getDeviceProfile();
-        boolean navbarOnRight = location.isOnLeft(isLayoutRtl());
+        boolean layoutRtl = isLayoutRtl();
+        boolean navbarOnRight = location.isOnLeft(layoutRtl);
         int navSpaceNeeded = deviceProfile.getHotseatProfile().getBarEndOffset();
-        if (navbarOnRight) {
-            return getWidth() - navSpaceNeeded;
-        } else {
-            return navSpaceNeeded + getIconLayoutWidth();
+        // The furthest the icons can go before they reach the navigation buttons.
+        int iconsEndAtNavbar = navbarOnRight
+                ? getWidth() - navSpaceNeeded
+                : navSpaceNeeded + getIconLayoutWidth();
+        if (navbarOnRight == layoutRtl) {
+            // The navigation buttons are at the start, so the icons follow them.
+            return iconsEndAtNavbar;
         }
+        // The bubble bar is at the start. Make room for it only while it has bubbles.
+        int startSpacing = deviceProfile.getHotseatProfile().getInlineNavButtonsEndSpacingPx()
+                + Math.round(mControllerCallbacks.getBubbleBarMaxCollapsedWidthIfVisible());
+        return layoutRtl
+                ? Math.max(getWidth() - startSpacing, iconsEndAtNavbar)
+                : Math.min(startSpacing + getIconLayoutWidth(), iconsEndAtNavbar);
     }
 
     @Override
