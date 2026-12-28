@@ -122,11 +122,12 @@ public class SettingsRecentsButtons extends SettingsCategoryActivity {
             Preference compact = findPreference(LauncherPrefs.RECENTS_CHIPS.getSharedPrefKey());
             int maxWithout = getMax(false /* useChips */);
             boolean isNeeded = isCompact && count > maxWithout;
-            compact.setEnabled(!isNeeded);
+            compact.setEnabled(!isNeeded && count > 0);
             compact.setSummary(isNeeded
                     ? getResources().getQuantityString(
                             R.plurals.recents_chips_needed, maxWithout, maxWithout)
-                    : getString(R.string.recents_chips_summary));
+                    : getString(count > 0 ? R.string.recents_chips_summary
+                            : R.string.recents_chips_unavailable));
         }
 
         private int getMax(boolean useChips) {

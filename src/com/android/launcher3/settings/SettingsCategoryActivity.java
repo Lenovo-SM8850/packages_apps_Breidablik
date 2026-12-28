@@ -161,6 +161,9 @@ public abstract class SettingsCategoryActivity extends SettingsPaneActivity
         // Whether each entry of the page was available when the page was made.
         private final Map<String, Boolean> mAvailability = new HashMap<>();
 
+        // The own summaries of the entries that show why they are disabled.
+        private final Map<String, CharSequence> mReplacedSummaries = new HashMap<>();
+
         // Kept here, as the preferences only have a weak reference to it.
         private final SharedPreferences.OnSharedPreferenceChangeListener mVisibilityListener =
                 (prefs, key) -> updateVisibility();
@@ -233,7 +236,7 @@ public abstract class SettingsCategoryActivity extends SettingsPaneActivity
             }
         }
 
-        /** Hides the entries without an effect, as another one is off. */
+        /** Hides or disables the entries without an effect, as another one is off. */
         protected void updateVisibility() {
             if (getContext() != null && getPreferenceScreen() != null) {
                 updateVisibility(getPreferenceScreen());
@@ -248,7 +251,23 @@ public abstract class SettingsCategoryActivity extends SettingsPaneActivity
                 } else {
                     preference.setVisible(
                             SettingsEntries.isRelevant(getContext(), preference.getKey()));
+                    updateDisabledReason(preference);
                 }
+            }
+        }
+
+        private void updateDisabledReason(Preference preference) {
+            String key = preference.getKey();
+            int reason = SettingsEntries.getDisabledReason(getContext(), key);
+            if (reason != 0) {
+                if (!mReplacedSummaries.containsKey(key)) {
+                    mReplacedSummaries.put(key, preference.getSummary());
+                }
+                preference.setEnabled(false);
+                preference.setSummary(reason);
+            } else if (mReplacedSummaries.containsKey(key)) {
+                preference.setEnabled(true);
+                preference.setSummary(mReplacedSummaries.remove(key));
             }
         }
 

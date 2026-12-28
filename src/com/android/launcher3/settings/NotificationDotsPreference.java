@@ -52,7 +52,7 @@ public class NotificationDotsPreference extends Preference {
     private boolean mWidgetFrameVisible = false;
 
     /** Hidden field Settings.Secure.ENABLED_NOTIFICATION_LISTENERS */
-    private static final String NOTIFICATION_ENABLED_LISTENERS = "enabled_notification_listeners";
+    static final String NOTIFICATION_ENABLED_LISTENERS = "enabled_notification_listeners";
     private static final String EXTRA_SHOW_FRAGMENT_ARGS = ":settings:show_fragment_args";
 
     private final ContentObserver mListenerListObserver =
@@ -129,6 +129,16 @@ public class NotificationDotsPreference extends Preference {
         }
     }
 
+    /** Whether the launcher can read the notifications, which the dots and counts need. */
+    static boolean hasNotificationAccess(Context context) {
+        String enabledListeners = Settings.Secure.getString(
+                context.getContentResolver(), NOTIFICATION_ENABLED_LISTENERS);
+        ComponentName myListener = new ComponentName(context, NotificationListener.class);
+        return enabledListeners != null
+                && (enabledListeners.contains(myListener.flattenToString())
+                        || enabledListeners.contains(myListener.flattenToShortString()));
+    }
+
     public Unit onSettingsChanged(boolean enabled) {
         int summary = enabled
                 ? R.string.notification_dots_desc_on
@@ -137,13 +147,7 @@ public class NotificationDotsPreference extends Preference {
         boolean serviceEnabled = true;
         if (enabled) {
             // Check if the listener is enabled or not.
-            String enabledListeners = Settings.Secure.getString(
-                    getContext().getContentResolver(), NOTIFICATION_ENABLED_LISTENERS);
-            ComponentName myListener =
-                    new ComponentName(getContext(), NotificationListener.class);
-            serviceEnabled = enabledListeners != null &&
-                    (enabledListeners.contains(myListener.flattenToString()) ||
-                            enabledListeners.contains(myListener.flattenToShortString()));
+            serviceEnabled = hasNotificationAccess(getContext());
             if (!serviceEnabled) {
                 summary = R.string.title_missing_notification_access;
             }

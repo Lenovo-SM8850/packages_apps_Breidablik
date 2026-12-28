@@ -7,6 +7,9 @@ package com.android.launcher3.settings;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI;
 
+import android.database.ContentObserver;
+import android.provider.Settings;
+
 import com.android.launcher3.R;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
@@ -25,6 +28,15 @@ public class SettingsIcons extends SettingsCategoryActivity {
 
         private SafeCloseable mDotsListener;
 
+        // For the badge counts, which need the notification access.
+        private final ContentObserver mAccessObserver =
+                new ContentObserver(MAIN_EXECUTOR.getHandler()) {
+            @Override
+            public void onChange(boolean selfChange) {
+                updateVisibility();
+            }
+        };
+
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_icon_preferences;
@@ -39,11 +51,16 @@ public class SettingsIcons extends SettingsCategoryActivity {
                         updateVisibility();
                         return null;
                     });
+            requireContext().getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor(
+                            NotificationDotsPreference.NOTIFICATION_ENABLED_LISTENERS),
+                    false, mAccessObserver);
         }
 
         @Override
         public void onStop() {
             mDotsListener.close();
+            requireContext().getContentResolver().unregisterContentObserver(mAccessObserver);
             super.onStop();
         }
     }

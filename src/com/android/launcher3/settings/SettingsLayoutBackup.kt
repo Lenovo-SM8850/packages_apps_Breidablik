@@ -43,6 +43,7 @@ class SettingsLayoutBackup : SettingsCategoryActivity() {
     class LayoutBackupFragment : CategorySettingsFragment() {
         private lateinit var list: PreferenceCategory
         private var exportId: String? = null
+        private var isFull = false
 
         private val importFile =
             registerForActivityResult(OpenDocument()) { uri -> if (uri != null) importFrom(uri) }
@@ -109,6 +110,9 @@ class SettingsLayoutBackup : SettingsCategoryActivity() {
 
         private fun showList(backups: List<LayoutBackup>) {
             SettingsRows.onBackupsListed(backups)
+            isFull =
+                backups.count { it.manifest?.kind == BackupKind.MANUAL } >=
+                    LayoutBackupManager.MAX_MANUAL
             list.removeAll()
             if (backups.isEmpty()) {
                 list.addPreference(
@@ -140,6 +144,12 @@ class SettingsLayoutBackup : SettingsCategoryActivity() {
         private fun updateEnabled() {
             for (i in 0 until preferenceScreen.preferenceCount) {
                 preferenceScreen.getPreference(i).isEnabled = !isWorking
+            }
+            for (key in listOf(KEY_CREATE, KEY_IMPORT)) {
+                findPreference<Preference>(key)?.apply {
+                    isEnabled = !isWorking && !isFull
+                    summary = if (isFull) message(BackupError.TOO_MANY) else null
+                }
             }
         }
 

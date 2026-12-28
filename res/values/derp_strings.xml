@@ -58,6 +58,7 @@
     <string name="settings_lock_layout_title">Lock layout</string>
     <string name="settings_lock_layout_summary_on">Icons and widgets can\'t be added, removed and moved on the home screen</string>
     <string name="settings_lock_layout_summary_off">Icons and widgets can be added, removed and moved on the home screen</string>
+    <string name="lock_layout_is_on">Turn off Lock layout to use this</string>
     <string name="settings_edit_widgets_error">It\'s not possible to add widgets to the home screen</string>
 
     <!-- Free layout -->
@@ -154,6 +155,7 @@
     <string name="icon_size_title">Icon size</string>
     <string name="folder_follows_icon_shape_title">Folders follow icon shape</string>
     <string name="folder_follows_icon_shape_summary">Draw folder backgrounds with the current icon shape</string>
+    <string name="folder_follows_icon_shape_unavailable">Not available with the Circle icon shape</string>
 
     <!-- Font size -->
     <string name="font_size_title">Font size</string>
@@ -196,6 +198,7 @@
     <string name="recents_buttons_page_title">Recents buttons</string>
     <string name="recents_chips_title">Use compact action design</string>
     <string name="recents_chips_summary">May be required for large numbers of actions to display</string>
+    <string name="recents_chips_unavailable">Turn on a button to use this</string>
     <!-- Shown above the action buttons of recents -->
     <plurals name="recents_max_actions">
         <item quantity="one">You can turn on only <xliff:g id="count" example="1">%1$d</xliff:g> action</item>
@@ -238,6 +241,7 @@
     <!-- App drawer grid -->
     <string name="drawer_grid_title">App drawer grid</string>
     <string name="drawer_grid_follows_home_title">Follow home screen grid</string>
+    <string name="drawer_grid_follows_home_is_on">Turn off Follow home screen grid to change this</string>
     <plurals name="drawer_grid_columns">
         <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> column</item>
         <item quantity="other"><xliff:g id="count" example="6">%1$d</xliff:g> columns</item>
@@ -260,6 +264,7 @@
     <string name="app_drawer_sort_install_date">Sort by install date</string>
     <string name="app_drawer_sort_usage">Sort by usage</string>
     <string name="app_drawer_sort_color">Sort by color</string>
+    <string name="app_drawer_sort_color_unavailable">Not available with themed icons</string>
 
     <!-- App drawer background color -->
     <string name="drawer_background_title">Background color</string>

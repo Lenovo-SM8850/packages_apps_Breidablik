@@ -99,7 +99,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                 return true;
             }
             if (LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey().equals(preference.getKey())) {
-                updateFillEmptyCells(preference, WorkspaceFreeMode.isEnabled(getContext()));
                 preference.setOnPreferenceChangeListener((pref, newValue) -> {
                     if (!Boolean.TRUE.equals(newValue)) {
                         return true;
@@ -126,11 +125,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
                     Context app = getContext().getApplicationContext();
                     LauncherPrefs.get(app).putSync(
                             LauncherPrefs.WORKSPACE_FREE_MODE.to(enabled));
-                    Preference fillEmptyCells = findPreference(
-                            LauncherPrefs.FILL_EMPTY_CELLS.getSharedPrefKey());
-                    if (fillEmptyCells != null) {
-                        updateFillEmptyCells(fillEmptyCells, enabled);
-                    }
                     MODEL_EXECUTOR.execute(() -> {
                         LauncherAppState.getInstance(app).getModel()
                                 .getModelDbController().switchActiveStore();
@@ -175,13 +169,6 @@ public class SettingsHomescreen extends SettingsCategoryActivity {
             preference.setSummary(idp.isFixedLandscape
                     ? context.getString(R.string.grid_size_unavailable)
                     : context.getString(R.string.grid_size_value, idp.numColumns, idp.numRows));
-        }
-
-        private void updateFillEmptyCells(Preference preference, boolean freeLayout) {
-            preference.setEnabled(!freeLayout);
-            preference.setSummary(freeLayout
-                    ? R.string.fill_empty_cells_unavailable
-                    : R.string.fill_empty_cells_summary);
         }
 
         private void clearFreeLayoutStore(Context context) {

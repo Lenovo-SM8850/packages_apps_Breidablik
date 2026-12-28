@@ -33,7 +33,6 @@ public class SettingsWallpaper extends SettingsCategoryActivity {
     public static class WallpaperSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
 
-        private static final String KEY_WALLPAPER_STYLE_APP = "wallpaper_style_app";
         // The key of the system setting as well.
         private static final String KEY_WALLPAPER_ZOOM = "wallpaper_zoom_enabled";
 
@@ -59,10 +58,9 @@ public class SettingsWallpaper extends SettingsCategoryActivity {
                                 resolver, KEY_WALLPAPER_ZOOM, (Boolean) newValue ? 1 : 0));
                 return true;
             }
-            if (KEY_WALLPAPER_STYLE_APP.equals(preference.getKey())) {
+            if (SettingsEntries.WALLPAPER_STYLE_APP_KEY.equals(preference.getKey())) {
                 preference.setIntent(
                         WorkspaceLongPressOptions.getWallpaperPickerIntent(requireContext()));
-                preference.setEnabled(Utilities.isWallpaperAllowed(requireContext()));
             }
             Intent intent = preference.getIntent();
             if (intent != null) {

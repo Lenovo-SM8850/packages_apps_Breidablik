@@ -21,6 +21,8 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
+import androidx.fragment.app.FragmentManager;
+import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 
 import com.android.launcher3.InvariantDeviceProfile;
@@ -28,6 +30,7 @@ import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.AppDrawerStyle;
+import com.android.launcher3.graphics.ThemeManager;
 
 /**
  * Settings activity for app drawer preferences.
@@ -35,7 +38,6 @@ import com.android.launcher3.allapps.AppDrawerStyle;
 public class SettingsAppDrawer extends SettingsCategoryActivity {
 
     static final String DRAWER_GRID_KEY = "pref_drawer_grid";
-    private static final String DRAWER_GRID_FOLLOWS_HOME_KEY = "pref_drawer_grid_follows_home";
 
     @Override
     protected String getSettingsFragmentName() {
@@ -78,9 +80,46 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
             boolean followsHome = LauncherPrefs.get(context)
                     .get(LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME);
             preference.setEnabled(!idp.isFixedLandscape && !followsHome);
+            String size = DrawerGridDialog.getSummary(context, idp);
+            if (followsHome) {
+                size += "\n" + context.getString(R.string.drawer_grid_follows_home_is_on);
+            }
             preference.setSummary(idp.isFixedLandscape
-                    ? context.getString(R.string.grid_size_unavailable)
-                    : DrawerGridDialog.getSummary(context, idp));
+                    ? context.getString(R.string.grid_size_unavailable) : size);
+        }
+
+        /** Themed icons all have the same color, so the apps are not sorted by it then. */
+        private boolean canSortByColor() {
+            return !ThemeManager.INSTANCE.get(getContext()).isIconThemeEnabled();
+        }
+
+        private void updateSortMode() {
+            ListPreference sortMode = findPreference(
+                    LauncherPrefs.APP_DRAWER_SORT_MODE.getSharedPrefKey());
+            if (sortMode == null) {
+                return;
+            }
+            boolean isUnavailable = AppSortDialog.SORT_BY_COLOR.equals(sortMode.getValue())
+                    && !canSortByColor();
+            // The format of the name of the chosen entry.
+            sortMode.setSummary(isUnavailable
+                    ? "%s\n" + getString(R.string.app_drawer_sort_color_unavailable) : "%s");
+        }
+
+        @Override
+        public void onDisplayPreferenceDialog(Preference preference) {
+            if (!LauncherPrefs.APP_DRAWER_SORT_MODE.getSharedPrefKey().equals(preference.getKey())
+                    || canSortByColor()) {
+                super.onDisplayPreferenceDialog(preference);
+                return;
+            }
+            FragmentManager manager = getParentFragmentManager();
+            if (manager.findFragmentByTag(AppSortDialog.TAG) == null) {
+                AppSortDialog dialog = new AppSortDialog();
+                // The dialog finds its preference with it.
+                dialog.setTargetFragment(this, 0);
+                dialog.show(manager, AppSortDialog.TAG);
+            }
         }
 
         @Override
@@ -89,11 +128,7 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
             InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mGridListener);
             updateDrawerGrid(findPreference(DRAWER_GRID_KEY));
-            Preference followsHome = findPreference(DRAWER_GRID_FOLLOWS_HOME_KEY);
-            if (followsHome != null) {
-                followsHome.setEnabled(
-                        !InvariantDeviceProfile.INSTANCE.get(getContext()).isFixedLandscape);
-            }
+            updateSortMode();
         }
 
         @Override
@@ -108,6 +143,9 @@ public class SettingsAppDrawer extends SettingsCategoryActivity {
             if (LauncherPrefs.APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
                     || LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME.getSharedPrefKey().equals(key)) {
                 updateDrawerGrid(findPreference(DRAWER_GRID_KEY));
+            }
+            if (LauncherPrefs.APP_DRAWER_SORT_MODE.getSharedPrefKey().equals(key)) {
+                updateSortMode();
             }
             if (LauncherPrefs.DRAWER_SEARCH.getSharedPrefKey().equals(key)) {
                 try {

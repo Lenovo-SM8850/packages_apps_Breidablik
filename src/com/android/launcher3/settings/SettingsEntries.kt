@@ -5,18 +5,22 @@
 package com.android.launcher3.settings
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP
 import com.android.launcher3.InvariantDeviceProfile.TYPE_MULTI_DISPLAY
 import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.R
+import com.android.launcher3.SessionCommitReceiver
 import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.allapps.AppDrawerStyle
 import com.android.launcher3.derpfest.DerpFestUtils
 import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_LANDSCAPE
 import com.android.launcher3.display.DisplayController
+import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
 import com.android.launcher3.util.GestureActions
 import com.android.launcher3.util.NavigationMode
@@ -42,7 +46,8 @@ object SettingsEntries {
                     !isLargeScreen(context)
             LauncherPrefs.HOME_ROTATION.sharedPrefKey -> idp.deviceType == TYPE_TABLET
             SettingsHomescreen.GRID_SIZE_KEY,
-            SettingsAppDrawer.DRAWER_GRID_KEY -> idp.deviceType != TYPE_DESKTOP
+            SettingsAppDrawer.DRAWER_GRID_KEY,
+            LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME.sharedPrefKey -> idp.deviceType != TYPE_DESKTOP
             LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey -> isSmartspacerInstalled(context)
             SettingsHomescreen.INSTALL_SMARTSPACER_KEY -> !isSmartspacerInstalled(context)
             "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
@@ -76,7 +81,8 @@ object SettingsEntries {
             LauncherPrefs.STATUS_BAR_ICON_COLOR.sharedPrefKey ->
                 LauncherPrefs.SHOW_STATUS_BAR.get(context)
             WorkspaceFreeMode.PREF_CLEAR_KEY -> WorkspaceFreeMode.hasFreeStore(context)
-            SettingsAppDrawer.DRAWER_GRID_KEY ->
+            SettingsAppDrawer.DRAWER_GRID_KEY,
+            LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME.sharedPrefKey ->
                 !AppDrawerStyle.isHorizontalList(AppDrawerStyle.get(context))
             LauncherPrefs.DRAWER_OPEN_KEYBOARD.sharedPrefKey ->
                 LauncherPrefs.DRAWER_SEARCH.get(context)
@@ -100,6 +106,38 @@ object SettingsEntries {
             else -> true
         }
 
+    /** Why the entry cannot be used with what is chosen elsewhere, or 0 if it can. */
+    @JvmStatic
+    @StringRes
+    fun getDisabledReason(context: Context, key: String?): Int =
+        when (key) {
+            SessionCommitReceiver.ADD_ICON_PREFERENCE_KEY ->
+                if (Utilities.isWorkspaceEditAllowed(context)) 0 else R.string.lock_layout_is_on
+            LauncherPrefs.FILL_EMPTY_CELLS.sharedPrefKey ->
+                if (WorkspaceFreeMode.isEnabled(context)) R.string.fill_empty_cells_unavailable
+                else if (!Utilities.isWorkspaceEditAllowed(context)) R.string.lock_layout_is_on
+                else 0
+            LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME.sharedPrefKey ->
+                if (InvariantDeviceProfile.INSTANCE.get(context).isFixedLandscape)
+                    R.string.grid_size_unavailable
+                else 0
+            // The folders are circles without it as well.
+            ThemeManager.PREF_FOLDER_FOLLOWS_ICON_SHAPE.sharedPrefKey ->
+                if (
+                    ThemeManager.INSTANCE.get(context).iconState.let {
+                        it.isCircle && it.folderRadius == 1f
+                    }
+                )
+                    R.string.folder_follows_icon_shape_unavailable
+                else 0
+            NOTIFICATION_BADGE_COUNTS_KEY ->
+                if (NotificationDotsPreference.hasNotificationAccess(context)) 0
+                else R.string.title_missing_notification_access
+            WALLPAPER_STYLE_APP_KEY ->
+                if (Utilities.isWallpaperAllowed(context)) 0 else R.string.msg_disabled_by_admin
+            else -> 0
+        }
+
     private fun isSmartspacerInstalled(context: Context): Boolean =
         DerpFestUtils.isPackageEnabled(context, SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
 
@@ -117,4 +155,5 @@ object SettingsEntries {
 
     private const val NOTIFICATION_DOTS_KEY = "pref_icon_badging"
     private const val NOTIFICATION_BADGE_COUNTS_KEY = "pref_notification_badge_counts"
+    const val WALLPAPER_STYLE_APP_KEY = "wallpaper_style_app"
 }
