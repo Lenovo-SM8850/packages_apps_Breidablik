@@ -11,19 +11,6 @@
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>
 
-        <!-- The app of the system, whose intent is set in code. -->
-        <Preference
-            android:key="wallpaper_style_app"
-            android:title="@string/styles_wallpaper_button_text"
-            android:summary="@string/wallpaper_style_app_summary"
-            android:persistent="false"
-            android:widgetLayout="@layout/preference_widget_open_in_new"
-            launcher:iconSpaceReserved="false" />
-
-    </com.android.settingslib.widget.UntitledPreferenceCategory>
-
-    <com.android.settingslib.widget.UntitledPreferenceCategory>
-
         <SwitchPreferenceCompat
             android:key="pref_allow_wallpaper_scrolling"
             android:title="@string/allow_wallpaper_scrolling"
@@ -87,5 +74,15 @@
         </Preference>
 
     </com.android.settingslib.widget.UntitledPreferenceCategory>
+
+    <!-- Hidden when the wallpaper cannot be changed. The intent of the app is set in code. -->
+    <com.android.settingslib.widget.RelatedSettingsPreference
+        android:key="related_settings">
+
+        <Preference
+            android:key="wallpaper_style_app"
+            android:title="@string/styles_wallpaper_button_text"
+            android:persistent="false" />
+    </com.android.settingslib.widget.RelatedSettingsPreference>
 
 </PreferenceScreen>

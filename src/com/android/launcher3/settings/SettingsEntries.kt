@@ -41,6 +41,7 @@ object SettingsEntries {
     fun isAvailable(context: Context, key: String?): Boolean {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
         return when (key) {
+            in SettingsLinks.KEYS -> SettingsLinks.isAvailable(context, key)
             SettingsActivity.FIXED_LANDSCAPE_MODE ->
                 idp.deviceType != TYPE_MULTI_DISPLAY &&
                     idp.deviceType != TYPE_TABLET &&
@@ -68,6 +69,7 @@ object SettingsEntries {
             NOTIFICATION_DOTS_KEY,
             NOTIFICATION_BADGE_COUNTS_KEY -> BuildConfig.NOTIFICATION_DOTS_ENABLED
             LauncherPrefs.BLUR_DEPTH.sharedPrefKey -> BlurUtils.supportsBlursOnWindows()
+            WALLPAPER_STYLE_APP_KEY -> Utilities.isWallpaperAllowed(context)
             else -> true
         }
     }
@@ -135,8 +137,6 @@ object SettingsEntries {
             NOTIFICATION_BADGE_COUNTS_KEY ->
                 if (NotificationDotsPreference.hasNotificationAccess(context)) 0
                 else R.string.title_missing_notification_access
-            WALLPAPER_STYLE_APP_KEY ->
-                if (Utilities.isWallpaperAllowed(context)) 0 else R.string.msg_disabled_by_admin
             else -> 0
         }
 

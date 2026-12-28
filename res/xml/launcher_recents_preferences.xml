@@ -82,4 +82,19 @@
 
     </PreferenceCategory>
 
+    <com.android.settingslib.widget.RelatedSettingsPreference
+        android:key="related_settings"
+        android:order="10000">
+
+        <Preference
+            android:key="multi_window_from_recents"
+            android:title="@string/related_multi_window_title"
+            android:persistent="false" />
+
+        <Preference
+            android:key="aspect_ratio_from_recents"
+            android:title="@string/related_aspect_ratio_title"
+            android:persistent="false" />
+    </com.android.settingslib.widget.RelatedSettingsPreference>
+
 </PreferenceScreen>

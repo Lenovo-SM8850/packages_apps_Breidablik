@@ -34,7 +34,6 @@ import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.Preference;
-import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartFragmentCallback;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartScreenCallback;
@@ -173,6 +172,7 @@ public abstract class SettingsCategoryActivity extends SettingsPaneActivity
         }
 
         protected boolean initPreference(Preference preference) {
+            SettingsLinks.bind((SettingsPaneActivity) requireActivity(), preference);
             return true;
         }
 
@@ -211,8 +211,8 @@ public abstract class SettingsCategoryActivity extends SettingsPaneActivity
             PreferenceScreen screen = getPreferenceScreen();
             for (int i = screen.getPreferenceCount() - 1; i >= 0; i--) {
                 Preference preference = screen.getPreference(i);
-                if (preference instanceof PreferenceCategory) {
-                    PreferenceCategory category = (PreferenceCategory) preference;
+                if (preference instanceof PreferenceGroup) {
+                    PreferenceGroup category = (PreferenceGroup) preference;
                     for (int j = category.getPreferenceCount() - 1; j >= 0; j--) {
                         Preference innerPref = category.getPreference(j);
                         if (!isShown(innerPref)) {

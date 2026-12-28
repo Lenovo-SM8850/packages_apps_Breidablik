@@ -35,6 +35,7 @@ import com.android.launcher3.settings.SettingsGestures
 import com.android.launcher3.settings.SettingsHomescreen
 import com.android.launcher3.settings.SettingsIcons
 import com.android.launcher3.settings.SettingsLayoutBackup
+import com.android.launcher3.settings.SettingsLinks
 import com.android.launcher3.settings.SettingsRecents
 import com.android.launcher3.settings.SettingsRecentsButtons
 import com.android.launcher3.settings.SettingsWallpaper
@@ -78,7 +79,7 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
             .flatMap { context.keysOf(it) }
             .filter {
                 !isLauncher ||
-                    it in NOT_SEARCHABLE ||
+                    it in NOT_SEARCHABLE || it in SettingsLinks.KEYS ||
                     !SettingsEntries.isAvailable(context, it) ||
                     !SettingsEntries.isRelevant(context, it)
             }

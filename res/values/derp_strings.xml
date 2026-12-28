@@ -149,9 +149,6 @@
     <string name="app_icon_pack_title">App icon pack</string>
     <string name="app_icon_pack_apply_failed">Unable to apply app icon pack</string>
 
-    <!-- Wallpaper & style app -->
-    <string name="wallpaper_style_app_summary">Icon shape, colors, app grid</string>
-
     <!-- Icon size -->
     <string name="icon_size_title">Icon size</string>
     <string name="folder_follows_icon_shape_title">Folders follow icon shape</string>
@@ -567,4 +564,9 @@
     <string name="folder_apps_selected">{count, plural, =0{No apps selected} =1{# app selected} other{# apps selected}}</string>
     <string name="folder_apps_in_folder">In %1$s</string>
     <string name="folder_apps_none_note">The folder will be removed</string>
+    <!-- Links at the end of the settings pages to pages of the Settings app -->
+    <string name="related_navigation_mode_title">Navigation mode</string>
+    <string name="related_shade_panels_title">Notifications &amp; Quick Settings</string>
+    <string name="related_multi_window_title">Multi-window</string>
+    <string name="related_aspect_ratio_title">Aspect ratio</string>
 </resources>

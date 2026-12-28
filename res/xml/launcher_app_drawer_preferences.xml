@@ -160,4 +160,19 @@
 
     </PreferenceCategory>
 
+    <com.android.settingslib.widget.RelatedSettingsPreference
+        android:key="related_settings"
+        android:order="10000">
+
+        <Preference
+            android:key="home_screen_from_app_drawer"
+            android:title="@string/home_category_title"
+            android:persistent="false" />
+
+        <Preference
+            android:key="app_lock_from_app_drawer"
+            android:title="@string/enable_app_lock"
+            android:persistent="false" />
+    </com.android.settingslib.widget.RelatedSettingsPreference>
+
 </PreferenceScreen>

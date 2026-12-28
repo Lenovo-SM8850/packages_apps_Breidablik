@@ -166,4 +166,19 @@
 
     </PreferenceCategory>
 
+    <com.android.settingslib.widget.RelatedSettingsPreference
+        android:key="related_settings"
+        android:order="10000">
+
+        <Preference
+            android:key="app_drawer_from_home_screen"
+            android:title="@string/app_drawer_category_title"
+            android:persistent="false" />
+
+        <Preference
+            android:key="wallpaper_style_from_home_screen"
+            android:title="@string/styles_wallpaper_button_text"
+            android:persistent="false" />
+    </com.android.settingslib.widget.RelatedSettingsPreference>
+
 </PreferenceScreen>

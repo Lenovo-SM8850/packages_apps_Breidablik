@@ -105,4 +105,19 @@
 
     </PreferenceCategory>
 
+    <com.android.settingslib.widget.RelatedSettingsPreference
+        android:key="related_settings"
+        android:order="10000">
+
+        <Preference
+            android:key="navigation_mode_from_dock"
+            android:title="@string/related_navigation_mode_title"
+            android:persistent="false" />
+
+        <Preference
+            android:key="multi_window_from_dock"
+            android:title="@string/related_multi_window_title"
+            android:persistent="false" />
+    </com.android.settingslib.widget.RelatedSettingsPreference>
+
 </PreferenceScreen>

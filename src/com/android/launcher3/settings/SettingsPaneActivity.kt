@@ -76,6 +76,15 @@ abstract class SettingsPaneActivity : CollapsingToolbarBaseActivity() {
         }
     }
 
+    /** Opens a page from a link, in the place of this one as its entry on the first page does. */
+    fun openPage(intent: Intent) {
+        // Started from here it would be on top of this page, with both marked as open.
+        val firstPage =
+            if (isInPane()) activities.find { it is SettingsActivity && it.taskId == taskId }
+            else null
+        (firstPage ?: this).startActivity(intent)
+    }
+
     /** Tells the first page the class names of the pages that are open beside it. */
     protected open fun onPagesBesideChanged(pages: List<String>) {}
 
