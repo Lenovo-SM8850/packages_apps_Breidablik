@@ -29,6 +29,7 @@ import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
 import com.android.launcher3.util.window.WindowManagerProxy
 import com.android.systemui.shared.system.BlurUtils
 import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
+import org.lineageos.internal.util.DeviceKeysConstants.Action
 
 /** Tells which entries of the settings pages this device has. */
 object SettingsEntries {
@@ -97,7 +98,8 @@ object SettingsEntries {
             LauncherPrefs.QSB_OUTER_OPACITY.sharedPrefKey ->
                 LauncherPrefs.SHOW_SEARCH_BAR.get(context)
             LauncherPrefs.SWIPE_DOWN_SIDE.sharedPrefKey ->
-                GestureActions.getSwipeDownMode(context) != 0
+                GestureActions.getSwipeDownAction(context) !in
+                    setOf(Action.NOTHING, Action.NOTIFICATIONS)
             LauncherPrefs.SHORT_PARALLAX.sharedPrefKey,
             LauncherPrefs.SINGLE_PAGE_CENTER.sharedPrefKey ->
                 LauncherPrefs.WALLPAPER_SCROLLING.get(context)

@@ -39,6 +39,8 @@ import com.android.launcher3.util.TouchController;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.util.CachedEventDispatcher;
 
+import org.lineageos.internal.util.DeviceKeysConstants.Action;
+
 import java.util.function.Supplier;
 
 /**
@@ -69,7 +71,7 @@ public class StatusBarTouchController implements TouchController {
     /* If {@code false}, this controller should not handle the input {@link MotionEvent}.*/
     private boolean mCanIntercept;
     private boolean mCustomGestureActive;
-    private int mSwipeDownGestureMode;
+    private Action mSwipeDownAction = Action.NOTIFICATIONS;
 
     public StatusBarTouchController(BaseActivity l, Supplier<Boolean> isEnabledCheck) {
         mLauncher = l;
@@ -98,9 +100,13 @@ public class StatusBarTouchController implements TouchController {
             if (!mCanIntercept) {
                 return false;
             }
+            mSwipeDownAction = GestureActions.getSwipeDownAction(mLauncher.asContext());
+            if (mSwipeDownAction == Action.NOTHING) {
+                mCanIntercept = false;
+                return false;
+            }
             mDownEvent.set(ev.getX(), ev.getY());
             mCustomGestureActive = false;
-            mSwipeDownGestureMode = GestureActions.getSwipeDownMode(mLauncher.asContext());
         }
         if (!mCanIntercept) {
             cleanupAfterGesture();
@@ -113,8 +119,9 @@ public class StatusBarTouchController implements TouchController {
             float dy = ev.getY() - mDownEvent.y;
             float dx = ev.getX() - mDownEvent.x;
             if (dy > mTouchSlop && dy > Math.abs(dx)) {
-                if (mSwipeDownGestureMode != 0 && GestureActions.isSwipeDownAllowedOnSide(
-                        mLauncher.asContext(), ev.getX())) {
+                if (mSwipeDownAction != Action.NOTIFICATIONS
+                        && GestureActions.isSwipeDownAllowedOnSide(
+                                mLauncher.asContext(), ev.getX())) {
                     mCustomGestureActive = true;
                     return true;
                 }
@@ -140,7 +147,7 @@ public class StatusBarTouchController implements TouchController {
                 GestureActions.execute(
                         mLauncher.asContext(),
                         mLauncher instanceof Launcher launcher ? launcher : null,
-                        mSwipeDownGestureMode,
+                        mSwipeDownAction,
                         LauncherPrefs.SWIPE_DOWN_APP);
             }
             if (action == ACTION_UP || action == ACTION_CANCEL) {

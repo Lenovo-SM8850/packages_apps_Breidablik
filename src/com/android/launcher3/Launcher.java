@@ -174,6 +174,7 @@ import com.android.launcher3.allapps.AllAppsTransitionController;
 import com.android.launcher3.allapps.DiscoveryBounce;
 import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.anim.AnimationSuccessListener;
+import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.anim.PropertyListBuilder;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.celllayout.CellPosMapper;
@@ -307,6 +308,9 @@ public class Launcher extends StatefulActivity<LauncherState>
      * request codes used internally.
      */
     protected static final int REQUEST_LAST = 100;
+
+    /** Extra of {@link Intent#ACTION_ALL_APPS} to go on to the search field. */
+    private static final String EXTRA_FOCUS_SEARCH = "com.android.launcher3.extra.FOCUS_SEARCH";
 
     public static final String INTENT_ACTION_ALL_APPS_TOGGLE =
             "launcher.intent_action_all_apps_toggle";
@@ -624,6 +628,15 @@ public class Launcher extends StatefulActivity<LauncherState>
                 && com.android.launcher3.Flags.enableTwoPaneLauncherSettings()) {
             RuleController.getInstance(this).setRules(
                     RuleController.parseRules(this, R.xml.split_configuration));
+        }
+        // onNewIntent does not get the intent that creates the activity. Not again after a
+        // recreation, nor when started from recents.
+        Intent intent = getIntent();
+        if (savedInstanceState == null && Intent.ACTION_ALL_APPS.equals(intent.getAction())
+                && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            boolean focusSearch = intent.getBooleanExtra(EXTRA_FOCUS_SEARCH, false);
+            addEventCallback(EVENT_RESUMED,
+                    () -> showAllAppsFromIntent(/* alreadyOnHome= */ false, focusSearch));
         }
         mStartupLatencyLogger.logEnd(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE);
     }
@@ -1728,12 +1741,13 @@ public class Launcher extends StatefulActivity<LauncherState>
             mOverlayManager.hideOverlay(isStarted());
             handleGestureContract(intent);
         } else if (Intent.ACTION_ALL_APPS.equals(intent.getAction())) {
-            showAllAppsFromIntent(alreadyOnHome);
+            showAllAppsFromIntent(alreadyOnHome,
+                    intent.getBooleanExtra(EXTRA_FOCUS_SEARCH, false));
         } else if (INTENT_ACTION_ALL_APPS_TOGGLE.equals(intent.getAction())) {
             toggleAllApps(alreadyOnHome, true);
         } else if (Intent.ACTION_SHOW_WORK_APPS.equals(intent.getAction())) {
             showAllAppsWithSelectedTabFromIntent(alreadyOnHome,
-                    ActivityAllAppsContainerView.AdapterHolder.WORK);
+                    ActivityAllAppsContainerView.AdapterHolder.WORK, /* focusSearch= */ false);
         }
 
         if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_WIDGET_PICKER, false)) {
@@ -1783,14 +1797,25 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
     }
 
-    protected void showAllAppsFromIntent(boolean alreadyOnHome) {
+    protected void showAllAppsFromIntent(boolean alreadyOnHome, boolean focusSearch) {
         showAllAppsWithSelectedTabFromIntent(alreadyOnHome,
-                ActivityAllAppsContainerView.AdapterHolder.MAIN);
+                ActivityAllAppsContainerView.AdapterHolder.MAIN, focusSearch);
     }
 
-    private void showAllAppsWithSelectedTabFromIntent(boolean alreadyOnHome, int tab) {
+    private void showAllAppsWithSelectedTabFromIntent(boolean alreadyOnHome, int tab,
+            boolean focusSearch) {
         AbstractFloatingView.closeAllOpenViews(this);
-        getStateManager().goToState(ALL_APPS, alreadyOnHome);
+        if (focusSearch && LauncherPrefs.DRAWER_SEARCH.get(this)) {
+            // Posted, as without an animation this is called before the search is reset below.
+            getStateManager().goToState(ALL_APPS, alreadyOnHome,
+                    AnimatorListeners.forSuccessCallback(() -> mAppsView.post(() -> {
+                        if (isInState(ALL_APPS)) {
+                            mAppsView.getSearchUiManager().focusSearchField();
+                        }
+                    })));
+        } else {
+            getStateManager().goToState(ALL_APPS, alreadyOnHome);
+        }
         if (mAppsView.isSearching()) {
             mAppsView.getSearchUiManager().resetSearch();
         }

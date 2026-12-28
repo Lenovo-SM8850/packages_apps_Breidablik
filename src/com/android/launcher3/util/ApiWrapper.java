@@ -126,13 +126,6 @@ public class ApiWrapper {
     }
 
     /**
-     * Takes a screenshot of the whole screen.
-     */
-    public void takeScreenshot() {
-        // Overridden in Quickstep
-    }
-
-    /**
      * Returns an intent which can be used to open Private Space Settings.
      */
     @Nullable

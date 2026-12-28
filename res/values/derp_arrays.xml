@@ -5,39 +5,6 @@
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
-    <!-- Homescreen gestures -->
-    <string-array translatable="false" name="pref_homescreen_gestures_values">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-        <item>5</item>
-        <item>6</item>
-        <item>7</item>
-        <item>8</item>
-        <item>9</item>
-        <item>10</item>
-        <item>11</item>
-        <item>12</item>
-    </string-array>
-
-    <string-array name="pref_homescreen_swipe_down_gestures_names">
-        <item>@string/pref_homescreen_gestures_default</item>
-        <item>@string/pref_homescreen_gestures_sleep</item>
-        <item>@string/pref_homescreen_gestures_torch</item>
-        <item>@string/pref_homescreen_gestures_volume_panel</item>
-        <item>@string/pref_homescreen_gestures_clear_notifications</item>
-        <item>@string/pref_homescreen_gestures_screenshot</item>
-        <item>@string/pref_homescreen_gestures_notifications</item>
-        <item>@string/pref_homescreen_gestures_qs_panel</item>
-        <item>@string/pref_homescreen_gestures_powermenu</item>
-        <item>@string/pref_homescreen_gestures_clear_all_apps</item>
-        <item>@string/gesture_open_search</item>
-        <item>@string/gesture_open_app_list</item>
-        <item>@string/gesture_open_app</item>
-    </string-array>
-
     <!-- Swipe down side control -->
     <string-array translatable="false" name="pref_swipe_down_side_values">
         <item>0</item>

@@ -1485,7 +1485,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return null;
     }
 
-    /** Returns the item at a point of this view while the pages are small. */
+    /** Returns the item at a point of this view, also while the pages are small. */
     @Nullable
     public View getHomeEditItemAt(float x, float y) {
         for (int i = 0; i < getPageCount(); i++) {

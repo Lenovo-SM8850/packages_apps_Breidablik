@@ -46,6 +46,7 @@ import com.android.launcher3.BoxSelectionHelper;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.allapps.AppDrawerStyle;
 import com.android.launcher3.dragndrop.DragLayer;
@@ -53,6 +54,7 @@ import com.android.launcher3.homeedit.HomeEditController;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.util.GestureActions;
 import com.android.launcher3.util.TouchUtil;
 
 /**
@@ -84,6 +86,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
     private boolean mHoldsMovingPages;
 
     private final GestureDetector mGestureDetector;
+    private final TwoFingerDoubleTapDetector mTwoFingerDoubleTapDetector;
     private final BoxSelectionHelper mBoxSelectionHelper;
 
     private final Context mContext;
@@ -96,6 +99,8 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
         // likely to cause movement.
         mTouchSlop = 2 * ViewConfiguration.get(launcher).getScaledTouchSlop();
         mGestureDetector = new GestureDetector(mContext, this);
+        mTwoFingerDoubleTapDetector =
+                new TwoFingerDoubleTapDetector(mContext, this::isOnFreeSpaceOfHome);
         mBoxSelectionHelper = enableWorkspaceSelection()
                 ? new BoxSelectionHelper(launcher, workspace)
                 : null;
@@ -109,6 +114,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
                 || mLongPressState == STATE_COMPLETED);
         if (mLauncher.getWorkspaceSelection().isActive() && !endsLongPress) {
             cancelLongPress();
+            mTwoFingerDoubleTapDetector.cancel();
             mGestureDetector.setOnDoubleTapListener(null);
             mGestureDetector.onTouchEvent(ev);
             // Keep the tap stream even when PagedView ignores mouse drags.
@@ -126,6 +132,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
         mGestureDetector.onTouchEvent(ev);
         mWorkspace.checkDoubleTap(ev);
+        boolean isTwoFingerDoubleTap = mTwoFingerDoubleTapDetector.onTouchEvent(ev);
 
         int action = ev.getActionMasked();
         if (action == ACTION_DOWN) {
@@ -221,8 +228,20 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
                             .build())
                     .log(LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE);
         }
+        if (isTwoFingerDoubleTap) {
+            GestureActions.execute(mLauncher, mLauncher,
+                    GestureActions.getTwoFingerDoubleTapAction(mLauncher),
+                    LauncherPrefs.TWO_FINGER_DOUBLE_TAP_APP);
+        }
 
         return result;
+    }
+
+    /** Whether the finger that comes down touches no item, and nothing else is going on. */
+    private boolean isOnFreeSpaceOfHome(MotionEvent ev) {
+        int index = ev.getActionIndex();
+        return mLauncher.getHomeEditController().canEnter()
+                && mWorkspace.getHomeEditItemAt(ev.getX(index), ev.getY(index)) == null;
     }
 
     @Override

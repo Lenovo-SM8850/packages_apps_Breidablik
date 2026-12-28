@@ -36,9 +36,10 @@ import com.android.launcher3.pm.UserCache
 import com.android.launcher3.search.StringMatcherUtility
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
-import com.android.launcher3.util.GestureActions
 import com.android.launcher3.util.GestureApp
 import java.util.Locale
+import org.lineageos.internal.util.DeviceKeysConstants.Action
+import org.lineageos.internal.util.KeyActions
 
 /** Chooses the app that a home screen gesture opens, and only then stores its action. */
 class GestureAppDialog : DialogFragment() {
@@ -90,7 +91,7 @@ class GestureAppDialog : DialogFragment() {
             )
         load(context.applicationContext)
         return builder
-            .setTitle(R.string.gesture_open_app)
+            .setTitle(KeyActions.getLabel(context, Action.LAUNCH_APP))
             .setView(content)
             .setNegativeButton(android.R.string.cancel, null)
             .create()
@@ -147,7 +148,7 @@ class GestureAppDialog : DialogFragment() {
         LauncherPrefs.get(requireContext())
             .put(
                 app.to(GestureApp(component, row.serial).encode()),
-                action.to(GestureActions.OPEN_APP.toString()),
+                action.to(Action.LAUNCH_APP.value.toString()),
             )
         dismiss()
     }
@@ -203,14 +204,16 @@ class GestureAppDialog : DialogFragment() {
             }
 
         private fun getActionItem(gestureKey: String): ConstantItem<String>? =
-            LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.takeIf { it.sharedPrefKey == gestureKey }
+            listOf(LauncherPrefs.SWIPE_DOWN_ACTION, LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION)
+                .find { it.sharedPrefKey == gestureKey }
 
         /** Where the app of a gesture is stored. Null if [gestureKey] has no app. */
         @JvmStatic
         fun getAppItem(gestureKey: String): ConstantItem<String>? =
             when (gestureKey) {
-                LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.sharedPrefKey ->
-                    LauncherPrefs.SWIPE_DOWN_APP
+                LauncherPrefs.SWIPE_DOWN_ACTION.sharedPrefKey -> LauncherPrefs.SWIPE_DOWN_APP
+                LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION.sharedPrefKey ->
+                    LauncherPrefs.TWO_FINGER_DOUBLE_TAP_APP
                 else -> null
             }
 

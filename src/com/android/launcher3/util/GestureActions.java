@@ -16,19 +16,13 @@
 
 package com.android.launcher3.util;
 
+import android.app.ActivityManager;
 import android.content.Context;
-import android.hardware.camera2.CameraAccessException;
-import android.hardware.camera2.CameraCharacteristics;
-import android.hardware.camera2.CameraManager;
-import android.media.AudioManager;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
-import android.view.WindowManagerGlobal;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
@@ -43,16 +37,42 @@ import com.android.launcher3.R;
 import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.model.data.AppInfo;
 
+import org.lineageos.internal.util.DeviceKeysConstants.Action;
+import org.lineageos.internal.util.KeyActions;
+
+import java.util.List;
+
 /**
  * Actions of the home screen gestures.
  */
 public final class GestureActions {
 
     private static final String TAG = "GestureActions";
-    private static final long TORCH_STATE_TIMEOUT_MS = 500;
 
-    /** The action that opens the app stored for the gesture. */
-    public static final int OPEN_APP = 12;
+    /** What the values of {@link LauncherPrefs#HOMESCREEN_SWIPE_DOWN_GESTURES} meant. */
+    private static final Action[] FORMER_SWIPE_DOWN_ACTIONS = {
+            Action.NOTIFICATIONS,
+            Action.SLEEP,
+            Action.TORCH,
+            Action.VOLUME_PANEL,
+            Action.CLEAR_ALL_NOTIFICATIONS,
+            Action.SCREENSHOT,
+            Action.NOTIFICATIONS,
+            Action.QS_PANEL,
+            Action.POWER_MENU,
+            Action.CLEAR_RECENT_APPS,
+            Action.APP_SEARCH,
+            Action.ALL_APPS,
+            Action.LAUNCH_APP,
+    };
+
+    /** What older versions stored for a double tap. It can name an app and its user. */
+    public static final List<String> RETIRED_KEYS = List.of(
+            "pref_sleep_gesture",
+            "pref_haptics_on_dt2s",
+            "pref_haptics_on_dt_gestures",
+            "pref_homescreen_dt_gestures",
+            "pref_homescreen_dt_app");
 
     private GestureActions() {}
 
@@ -70,172 +90,110 @@ public final class GestureActions {
     /** The side that was once chosen to turn the action off. */
     private static final int SIDE_DISABLED = 3;
 
-    public static int getSwipeDownMode(Context context) {
-        if (getSwipeDownSide(context) == SIDE_DISABLED) {
-            return 0;
+    /** The action of a swipe down. {@link Action#NOTIFICATIONS} lets the shade follow the finger. */
+    public static Action getSwipeDownAction(Context context) {
+        LauncherPrefs prefs = LauncherPrefs.get(context);
+        // The value of an older version is there after an update or the restore of a backup.
+        if (prefs.has(LauncherPrefs.SWIPE_DOWN_ACTION)
+                || !prefs.has(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES)
+                || getSwipeDownSide(context) == SIDE_DISABLED) {
+            return getAction(context, LauncherPrefs.SWIPE_DOWN_ACTION);
         }
-        return parseMode(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.get(context), 0);
+        int former = parseInt(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.get(context), 0);
+        return former >= 0 && former < FORMER_SWIPE_DOWN_ACTIONS.length
+                ? FORMER_SWIPE_DOWN_ACTIONS[former] : Action.NOTIFICATIONS;
     }
 
-    public static int getSwipeDownSide(Context context) {
-        return parseMode(LauncherPrefs.SWIPE_DOWN_SIDE.get(context), 0);
+    public static Action getTwoFingerDoubleTapAction(Context context) {
+        return getAction(context, LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION);
     }
 
-    /** Stores a side that turned the action off as the default action, which does the same. */
-    public static void migrateSwipeDownSide(Context context) {
+    private static Action getAction(Context context, ConstantItem<String> item) {
+        return Action.fromIntSafe(parseInt(
+                item.get(context), Integer.parseInt(item.getDefaultValue())));
+    }
+
+    private static int getSwipeDownSide(Context context) {
+        return parseInt(LauncherPrefs.SWIPE_DOWN_SIDE.get(context), 0);
+    }
+
+    /**
+     * Stores what an older version stored for a swipe down in the present form.
+     */
+    public static void migrateSwipeDown(Context context) {
+        LauncherPrefs prefs = LauncherPrefs.get(context);
+        if (prefs.has(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES)) {
+            prefs.put(LauncherPrefs.SWIPE_DOWN_ACTION,
+                    Integer.toString(getSwipeDownAction(context).getValue()));
+            prefs.remove(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES);
+        }
         if (getSwipeDownSide(context) == SIDE_DISABLED) {
-            LauncherPrefs.get(context).put(
-                    LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.to("0"),
-                    LauncherPrefs.SWIPE_DOWN_SIDE.to("0"));
+            prefs.put(LauncherPrefs.SWIPE_DOWN_SIDE, "0");
         }
     }
 
-    /** Runs an action. The {@code app} is what {@link #OPEN_APP} opens. */
-    public static void execute(Context context, @Nullable Launcher launcher, int gestureType,
+    /** The name of the action, or of what is in {@code app} if the action opens that. */
+    public static CharSequence getLabel(Context context, Action action, ConstantItem<String> app) {
+        return action == Action.LAUNCH_APP
+                ? GestureApp.getName(context, app.get(context))
+                : KeyActions.getLabel(context, action);
+    }
+
+    /** Runs an action. The {@code app} is what {@link Action#LAUNCH_APP} opens. */
+    public static void execute(Context context, @Nullable Launcher launcher, Action action,
             ConstantItem<String> app) {
-        if (gestureType == 0) {
+        if (action == Action.NOTHING || isBlockedInLockTaskMode(context, action)) {
             return;
         }
         VibratorWrapper.INSTANCE.get(context).vibrate(VibratorWrapper.EFFECT_CLICK);
-        switch (gestureType) {
-            case 1:
+        switch (action) {
+            case SLEEP:
                 Utils.switchScreenOff(context);
                 break;
-            case 2:
-                toggleTorch(context);
-                break;
-            case 3:
-                showVolumePanel(context);
-                break;
-            case 4:
-                callStatusBar(
-                        bar -> bar.onClearAllNotifications(context.getUserId()));
-                break;
-            case 5:
-                ApiWrapper.INSTANCE.get(context).takeScreenshot();
-                break;
-            case 6:
-                callStatusBar(IStatusBarService::togglePanel);
-                break;
-            case 7:
-                callStatusBar(bar -> bar.expandSettingsPanel(null));
-                break;
-            case 8:
-                showPowerMenu();
-                break;
-            case 9:
+            case CLEAR_RECENT_APPS:
                 clearAllApps(launcher);
                 break;
-            case 10:
+            case APP_SEARCH:
                 openAppList(launcher, /* focusSearch= */ true);
                 break;
-            case 11:
+            case ALL_APPS:
                 openAppList(launcher, /* focusSearch= */ false);
                 break;
-            case OPEN_APP:
+            case LAUNCH_APP:
                 openApp(launcher, app.get(context));
                 break;
             default:
+                performKeyAction(context, action);
                 break;
         }
     }
 
-    private interface StatusBarCall {
-        void run(IStatusBarService bar) throws RemoteException;
+    /** The system checks the actions it runs itself. */
+    private static boolean isBlockedInLockTaskMode(Context context, Action action) {
+        return switch (action) {
+            case ALL_APPS, APP_SEARCH, CLEAR_RECENT_APPS ->
+                    context.getSystemService(ActivityManager.class).getLockTaskModeState()
+                            != ActivityManager.LOCK_TASK_MODE_NONE;
+            default -> false;
+        };
     }
 
-    private static void callStatusBar(StatusBarCall call) {
+    /** Lets the system run the action, as for its own gestures. */
+    private static void performKeyAction(Context context, Action action) {
         IStatusBarService bar = IStatusBarService.Stub.asInterface(
                 ServiceManager.getService(Context.STATUS_BAR_SERVICE));
         if (bar == null) {
             return;
         }
         try {
-            call.run(bar);
+            bar.performKeyAction(action.getValue(), context.getDisplayId());
         } catch (RemoteException e) {
-            Log.e(TAG, "Status bar call failed", e);
+            Log.e(TAG, "Failed to perform " + action, e);
         }
-    }
-
-    private static void showPowerMenu() {
-        try {
-            WindowManagerGlobal.getWindowManagerService().showGlobalActions();
-        } catch (RemoteException e) {
-            Log.e(TAG, "Failed to show power menu", e);
-        }
-    }
-
-    private static void showVolumePanel(Context context) {
-        context.getSystemService(AudioManager.class)
-                .adjustVolume(AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI);
-    }
-
-    private static void toggleTorch(Context context) {
-        CameraManager manager = context.getSystemService(CameraManager.class);
-        String cameraId = findTorchCamera(manager);
-        if (cameraId == null) {
-            return;
-        }
-        Handler handler = new Handler(Looper.getMainLooper());
-        CameraManager.TorchCallback callback = new CameraManager.TorchCallback() {
-            // Events queued before unregistering still arrive.
-            private boolean mDone;
-
-            private boolean finish(String id) {
-                if (mDone || !cameraId.equals(id)) {
-                    return false;
-                }
-                mDone = true;
-                manager.unregisterTorchCallback(this);
-                return true;
-            }
-
-            @Override
-            public void onTorchModeChanged(String id, boolean enabled) {
-                if (!finish(id)) {
-                    return;
-                }
-                try {
-                    manager.setTorchMode(id, !enabled);
-                } catch (CameraAccessException | IllegalArgumentException e) {
-                    Log.e(TAG, "Failed to toggle torch", e);
-                }
-            }
-
-            @Override
-            public void onTorchModeUnavailable(String id) {
-                finish(id);
-            }
-        };
-        // The current state is reported right after registration. Give up when it is not, so that
-        // a late report does not switch the torch.
-        manager.registerTorchCallback(callback, handler);
-        handler.postDelayed(
-                () -> callback.onTorchModeUnavailable(cameraId), TORCH_STATE_TIMEOUT_MS);
-    }
-
-    @Nullable
-    private static String findTorchCamera(CameraManager manager) {
-        try {
-            for (String id : manager.getCameraIdList()) {
-                CameraCharacteristics info = manager.getCameraCharacteristics(id);
-                Integer facing = info.get(CameraCharacteristics.LENS_FACING);
-                if (Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))
-                        && facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
-                    return id;
-                }
-            }
-        } catch (CameraAccessException | IllegalArgumentException e) {
-            Log.e(TAG, "Failed to find torch", e);
-        }
-        return null;
     }
 
     public static boolean isSwipeDownAllowedOnSide(Context context, float x) {
         int sideMode = getSwipeDownSide(context);
-        if (sideMode == 3) {
-            return false;
-        }
         float screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         boolean isRtl = context.getResources().getConfiguration().getLayoutDirection()
                 == android.view.View.LAYOUT_DIRECTION_RTL;
@@ -291,7 +249,7 @@ public final class GestureActions {
         launcher.startActivitySafely(/* v= */ null, app.getIntent(), app);
     }
 
-    private static int parseMode(String value, int fallback) {
+    private static int parseInt(String value, int fallback) {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {

@@ -574,9 +574,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
-    protected void showAllAppsFromIntent(boolean alreadyOnHome) {
+    protected void showAllAppsFromIntent(boolean alreadyOnHome, boolean focusSearch) {
         TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
-        super.showAllAppsFromIntent(alreadyOnHome);
+        super.showAllAppsFromIntent(alreadyOnHome, focusSearch);
     }
 
     public TaskbarUiState getTaskbarUiState() {

@@ -8,10 +8,12 @@ import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.text.format.DateUtils
 import androidx.annotation.ArrayRes
+import androidx.annotation.StringRes
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import com.android.launcher3.ConstantItem
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.OnIDPChangeListener
 import com.android.launcher3.LauncherPrefs
@@ -20,7 +22,7 @@ import com.android.launcher3.model.LayoutBackup
 import com.android.launcher3.model.LayoutBackupManager
 import com.android.launcher3.util.Executors.THREAD_POOL_EXECUTOR
 import com.android.launcher3.util.GestureActions
-import com.android.launcher3.util.GestureApp
+import org.lineageos.internal.util.DeviceKeysConstants.Action
 
 /** Shows below the names on the first settings page what is chosen on the other pages. */
 class SettingsRows(private val fragment: PreferenceFragmentCompat) :
@@ -92,22 +94,33 @@ class SettingsRows(private val fragment: PreferenceFragmentCompat) :
                 )
             },
         )
-        val swipeDown = GestureActions.getSwipeDownMode(context)
-        val action =
-            if (swipeDown == GestureActions.OPEN_APP) {
-                GestureApp.getName(context, LauncherPrefs.SWIPE_DOWN_APP.get(context))
-            } else {
-                findEntry(
-                    R.array.pref_homescreen_gestures_values,
-                    R.array.pref_homescreen_swipe_down_gestures_names,
-                    swipeDown.toString(),
-                )
-            }
+        val gestures =
+            listOfNotNull(
+                getGestureState(
+                    R.string.settings_swipe_down_state,
+                    GestureActions.getSwipeDownAction(context),
+                    LauncherPrefs.SWIPE_DOWN_APP,
+                ),
+                getGestureState(
+                    R.string.settings_two_finger_double_tap_state,
+                    GestureActions.getTwoFingerDoubleTapAction(context),
+                    LauncherPrefs.TWO_FINGER_DOUBLE_TAP_APP,
+                ),
+            )
         setSummary(
             KEY_GESTURES,
-            action?.let { context.getString(R.string.settings_swipe_down_state, it) },
+            if (gestures.isEmpty()) context.getString(R.string.settings_gestures_summary)
+            else gestures.joinToString("\n"),
         )
     }
+
+    private fun getGestureState(
+        @StringRes text: Int,
+        action: Action,
+        app: ConstantItem<String>,
+    ): String? =
+        if (action == Action.NOTHING) null
+        else context.getString(text, GestureActions.getLabel(context, action, app))
 
     private fun setLastBackup(backups: List<LayoutBackup>) {
         val time = backups.mapNotNull { it.manifest?.time }.maxOrNull()

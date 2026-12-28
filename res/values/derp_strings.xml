@@ -38,6 +38,7 @@
     <!-- What is chosen on the pages of the launcher settings, below their names. -->
     <string name="settings_grid_state">Grid: <xliff:g id="grid" example="5 × 5">%1$s</xliff:g></string>
     <string name="settings_swipe_down_state">Swipe down: <xliff:g id="action" example="Screen off">%1$s</xliff:g></string>
+    <string name="settings_two_finger_double_tap_state">Two-finger double tap: <xliff:g id="action" example="Flashlight">%1$s</xliff:g></string>
     <string name="settings_backup_state">Last backup: <xliff:g id="date" example="Dec 26">%1$s</xliff:g></string>
     <string name="home_content_category_title">Shown on home screen</string>
     <string name="status_bar_category_title">Status bar</string>
@@ -170,17 +171,8 @@
     <string name="pref_swipe_down_side_both">Both sides</string>
     <string name="pref_swipe_down_side_left">Left side only</string>
     <string name="pref_swipe_down_side_right">Right side only</string>
+    <string name="pref_two_finger_double_tap_title">Double tap with two fingers</string>
     <string name="pref_homescreen_gestures_none">None</string>
-    <string name="pref_homescreen_gestures_default">Default</string>
-    <string name="pref_homescreen_gestures_sleep">Screen off</string>
-    <string name="pref_homescreen_gestures_torch">Flashlight</string>
-    <string name="pref_homescreen_gestures_volume_panel">Volume panel</string>
-    <string name="pref_homescreen_gestures_clear_notifications">Clear notifications</string>
-    <string name="pref_homescreen_gestures_screenshot">Screenshot</string>
-    <string name="pref_homescreen_gestures_notifications">Notifications</string>
-    <string name="pref_homescreen_gestures_qs_panel">QS panel</string>
-    <string name="pref_homescreen_gestures_powermenu">Power menu</string>
-    <string name="pref_homescreen_gestures_clear_all_apps">Clear all apps</string>
     <string name="recents_shake_clear_all_title" product="default">Shake device to clear all tasks</string>
     <string name="recents_shake_clear_all_title" product="tablet">Shake tablet to clear all tasks</string>
     <string name="restarting_launcher_changes">Restarting launcher to apply changes…</string>
@@ -504,11 +496,6 @@
     <string name="layout_backup_exported_without_hidden">Backup exported without hidden apps</string>
     <!-- Time and grid size of a backup -->
     <string name="layout_backup_details" translatable="false">%1$s\n%2$s</string>
-
-    <!-- Home screen gesture actions -->
-    <string name="gesture_open_search">Open app search</string>
-    <string name="gesture_open_app_list">Open app list</string>
-    <string name="gesture_open_app">Open app</string>
 
     <!-- Menu of an open folder -->
     <string name="folder_appearance">Folder appearance</string>

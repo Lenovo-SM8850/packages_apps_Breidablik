@@ -24,7 +24,11 @@ import com.android.launcher3.ConstantItem;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.util.GestureActions;
-import com.android.launcher3.util.GestureApp;
+
+import org.lineageos.internal.util.DeviceKeysConstants.Action;
+import org.lineageos.internal.util.KeyActions;
+
+import java.util.List;
 
 /**
  * Settings activity for launcher gesture preferences.
@@ -46,9 +50,15 @@ public class SettingsGestures extends SettingsCategoryActivity {
 
         @Override
         public void onCreatePreferences(android.os.Bundle savedInstanceState, String rootKey) {
-            GestureActions.migrateSwipeDownSide(getContext());
+            GestureActions.migrateSwipeDown(getContext());
             super.onCreatePreferences(savedInstanceState, rootKey);
-            bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
+            // What needs an app in the foreground does nothing on the home screen.
+            List<Action> actions = KeyActions.getAvailable(getContext()).stream()
+                    .filter(action -> !KeyActions.needsForegroundApp(action))
+                    .toList();
+            setActions(LauncherPrefs.SWIPE_DOWN_ACTION, actions);
+            setActions(LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION, actions);
+            bindGestures();
             bindListPreference(LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey());
         }
 
@@ -56,7 +66,7 @@ public class SettingsGestures extends SettingsCategoryActivity {
         public void onStart() {
             super.onStart();
             // The apps can have changed.
-            bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
+            bindGestures();
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
         }
 
@@ -68,12 +78,33 @@ public class SettingsGestures extends SettingsCategoryActivity {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-            if (LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey().equals(key)
-                    || LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey().equals(key)) {
+            if (LauncherPrefs.SWIPE_DOWN_SIDE.getSharedPrefKey().equals(key)) {
                 bindListPreference(key);
-            } else if (LauncherPrefs.SWIPE_DOWN_APP.getSharedPrefKey().equals(key)) {
-                bindListPreference(LauncherPrefs.HOMESCREEN_SWIPE_DOWN_GESTURES.getSharedPrefKey());
+            } else if (LauncherPrefs.SWIPE_DOWN_ACTION.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.SWIPE_DOWN_APP.getSharedPrefKey().equals(key)) {
+                bindListPreference(LauncherPrefs.SWIPE_DOWN_ACTION.getSharedPrefKey());
+            } else if (LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.TWO_FINGER_DOUBLE_TAP_APP.getSharedPrefKey().equals(key)) {
+                bindListPreference(LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION.getSharedPrefKey());
             }
+        }
+
+        private void setActions(ConstantItem<String> item, List<Action> actions) {
+            ListPreference preference = findPreference(item.getSharedPrefKey());
+            if (preference == null) {
+                return;
+            }
+            preference.setEntries(actions.stream()
+                    .map(action -> KeyActions.getLabel(getContext(), action))
+                    .toArray(CharSequence[]::new));
+            preference.setEntryValues(actions.stream()
+                    .map(action -> Integer.toString(action.getValue()))
+                    .toArray(CharSequence[]::new));
+        }
+
+        private void bindGestures() {
+            bindListPreference(LauncherPrefs.SWIPE_DOWN_ACTION.getSharedPrefKey());
+            bindListPreference(LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION.getSharedPrefKey());
         }
 
         private void bindListPreference(String key) {
@@ -100,23 +131,22 @@ public class SettingsGestures extends SettingsCategoryActivity {
 
         private void updateSummary(ListPreference preference) {
             ConstantItem<String> app = GestureAppDialog.getAppItem(preference.getKey());
-            if (app != null) {
-                // The dialog of the app stores the value on its own.
-                String value = LauncherPrefs.getPrefs(getContext())
-                        .getString(preference.getKey(), preference.getValue());
-                preference.setValue(value);
-                if (isOpenApp(value)) {
-                    // The summary is a format string.
-                    preference.setSummary(GestureApp.getName(getContext(), app.get(getContext()))
-                            .replace("%", "%%"));
-                    return;
-                }
+            if (app == null) {
+                preference.setSummary(preference.getEntry());
+                return;
             }
-            preference.setSummary(preference.getEntry());
+            Action action = app == LauncherPrefs.SWIPE_DOWN_APP
+                    ? GestureActions.getSwipeDownAction(getContext())
+                    : GestureActions.getTwoFingerDoubleTapAction(getContext());
+            // The dialog of the app stores the value on its own.
+            preference.setValue(Integer.toString(action.getValue()));
+            // The summary is a format string.
+            preference.setSummary(GestureActions.getLabel(getContext(), action, app)
+                    .toString().replace("%", "%%"));
         }
 
         private static boolean isOpenApp(String value) {
-            return Integer.toString(GestureActions.OPEN_APP).equals(value);
+            return Integer.toString(Action.LAUNCH_APP.getValue()).equals(value);
         }
     }
 }

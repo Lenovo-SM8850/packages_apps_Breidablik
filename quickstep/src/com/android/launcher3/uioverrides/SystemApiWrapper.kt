@@ -57,8 +57,6 @@ import android.view.DragEvent
 import android.view.SurfaceControlViewHost
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager.ScreenshotSource.SCREENSHOT_OTHER
-import android.view.WindowManager.TAKE_SCREENSHOT_FULLSCREEN
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.RemoteViews
@@ -68,7 +66,6 @@ import android.window.RemoteTransition
 import android.window.ScreenCapture.ScreenCaptureParams
 import android.window.ScreenCaptureInternal
 import android.app.smartspace.uitemplatedata.Icon as SmartspaceTemplateIcon
-import com.android.internal.util.ScreenshotRequest
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.Flags.enablePrivateSpace
 import com.android.launcher3.Launcher
@@ -86,7 +83,6 @@ import com.android.launcher3.util.Executors
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.ScreenOnTracker
 import com.android.launcher3.util.StartActivityParams
-import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.util.FadeOutRemoteTransition
 import java.util.function.Supplier
 import javax.inject.Inject
@@ -149,12 +145,6 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
         else super.getAppMarketActivityIntent(packageName, user)
 
     /** Returns an intent which can be used to open Private Space Settings. */
-    override fun takeScreenshot() {
-        SystemUiProxy.INSTANCE[mContext].takeScreenshot(
-            ScreenshotRequest.Builder(TAKE_SCREENSHOT_FULLSCREEN, SCREENSHOT_OTHER).build()
-        )
-    }
-
     override fun getPrivateSpaceSettingsIntent(): Intent? =
         if (enablePrivateSpace())
             ProxyActivityStarter.getLaunchIntent(

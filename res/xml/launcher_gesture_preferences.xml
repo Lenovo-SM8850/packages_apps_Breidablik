@@ -21,11 +21,8 @@
     android:title="@string/gestures_category_title">
 
     <ListPreference
-        android:key="pref_homescreen_swipe_down_gestures"
+        android:key="pref_swipe_down_action"
         android:title="@string/pref_homescreen_swipe_down_gestures_title"
-        android:entries="@array/pref_homescreen_swipe_down_gestures_names"
-        android:entryValues="@array/pref_homescreen_gestures_values"
-        android:defaultValue="0"
         android:persistent="true"
         launcher:iconSpaceReserved="false" />
 
@@ -35,6 +32,12 @@
         android:entries="@array/pref_swipe_down_side_names"
         android:entryValues="@array/pref_swipe_down_side_values"
         android:defaultValue="0"
+        android:persistent="true"
+        launcher:iconSpaceReserved="false" />
+
+    <ListPreference
+        android:key="pref_two_finger_double_tap_action"
+        android:title="@string/pref_two_finger_double_tap_title"
         android:persistent="true"
         launcher:iconSpaceReserved="false" />
 
