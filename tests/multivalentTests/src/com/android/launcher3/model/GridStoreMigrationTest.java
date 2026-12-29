@@ -13,6 +13,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import android.appwidget.AppWidgetManager;
@@ -37,6 +38,7 @@ import com.android.launcher3.util.WidgetUtils;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 import com.android.launcher3.widget.custom.CustomWidgetManager;
 
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -78,7 +80,12 @@ public class GridStoreMigrationTest {
     }
 
     private void openController() {
-        controller = new ModelDbController(context, idp, prefs, UserCache.INSTANCE.get(context),
+        openController(prefs);
+    }
+
+    private void openController(LauncherPrefs preferences) {
+        controller = new ModelDbController(context, idp, preferences,
+                UserCache.INSTANCE.get(context),
                 new LayoutParserFactory(context), () -> {
                     throw new AssertionError("Unexpected legacy migration");
                 });
@@ -398,6 +405,66 @@ public class GridStoreMigrationTest {
         migrate(7, 6, true);
         verify(TARGET, "new");
         verify(freeTarget, "free");
+    }
+
+    /** Stores [pages] and opens a controller whose writes of them can be made to fail. */
+    private HomePagesTest.FailingStorage openWithFailingPages(String pages) {
+        prefs.putSync(LauncherPrefs.HOME_PAGES.to(pages));
+        HomePagesTest.FailingStorage storage =
+                new HomePagesTest.FailingStorage(prefs.getBackedUpPrefs());
+        LauncherPrefs failing = spy(prefs);
+        doReturn(storage).when(failing).getBackedUpPrefs();
+        openController(failing);
+        return storage;
+    }
+
+    @Test
+    public void freeStoreIsNotMadeWithoutItsPages() {
+        seed(SOURCE, "grid");
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true));
+        String pages = "{\"" + SOURCE + "\":{\"order\":[1,0]}}";
+        openWithFailingPages(pages).setFailures(1);
+        assertEquals(SOURCE, controller.getDatabaseName());
+        assertFalse(context.getDatabasePath(freeDbName(SOURCE)).exists());
+        assertEquals(pages, prefs.get(LauncherPrefs.HOME_PAGES));
+    }
+
+    @Test
+    public void switchToFreeStoreWithoutItsPagesStaysOnTheOpenStore() {
+        seed(SOURCE, "grid");
+        String pages = "{\"" + SOURCE + "\":{\"order\":[1,0]}}";
+        HomePagesTest.FailingStorage storage = openWithFailingPages(pages);
+        assertEquals(SOURCE, controller.getDatabaseName());
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true));
+        storage.setFailures(1);
+        controller.switchActiveStore();
+        assertEquals(SOURCE, controller.getDatabaseName());
+        assertFalse(context.getDatabasePath(freeDbName(SOURCE)).exists());
+        assertEquals(pages, prefs.get(LauncherPrefs.HOME_PAGES));
+    }
+
+    @Test
+    public void gridChangeWithoutItsPagesIsGivenUp() throws Exception {
+        seed(SOURCE, "grid");
+        seed(freeDbName(SOURCE), "free");
+        seed(TARGET, "old");
+        String pages = "{\"" + SOURCE + "\":{\"order\":[1,0]},\"" + TARGET
+                + "\":{\"keep\":[7]}}";
+        HomePagesTest.FailingStorage storage = openWithFailingPages(pages);
+        when(idp.setGridSize(5, 8)).thenReturn(true);
+        storage.setFailures(1);
+        assertThrows(CancellationException.class, () -> migrate(7, 6, true));
+        assertEquals(SOURCE, new DeviceGridState(prefs).getDbFile());
+        assertEquals(pages, prefs.get(LauncherPrefs.HOME_PAGES));
+        verify(TARGET, "old");
+        verify(SOURCE, "grid");
+        verify(freeDbName(SOURCE), "free");
+
+        migrate(7, 6, true);
+        verify(TARGET, "grid");
+        JSONObject stored = new JSONObject(prefs.get(LauncherPrefs.HOME_PAGES));
+        assertEquals("{\"order\":[1,0]}", stored.getJSONObject(TARGET).toString());
+        assertEquals("{\"order\":[1,0]}", stored.getJSONObject(SOURCE).toString());
     }
 
     @Test

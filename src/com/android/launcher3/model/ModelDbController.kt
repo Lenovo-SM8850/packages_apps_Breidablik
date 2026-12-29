@@ -174,7 +174,10 @@ constructor(
         ) {
             val original = createDatabaseHelper(forMigration = false, other)
             // Pages first: once the store exists, a restarted process does not copy again.
-            homePages.copy(other, target)
+            if (!homePages.copy(other, target)) {
+                FileLog.e(TAG, "Failed to copy the pages of the free-layout store")
+                return original
+            }
             try {
                 copyWithEmptyFlag(original, target)
             } catch (e: Exception) {
@@ -204,7 +207,10 @@ constructor(
             !WorkspaceFreeMode.storeExists(context, target)
         ) {
             // Pages first, as in openActiveStoreLocked.
-            homePages.copy(openHelper.databaseName, target)
+            if (!homePages.copy(openHelper.databaseName, target)) {
+                FileLog.e(TAG, "Failed to copy the pages of the free-layout store")
+                return
+            }
             try {
                 copyWithEmptyFlag(openHelper, target)
             } catch (e: Exception) {
@@ -717,12 +723,15 @@ constructor(
                 }
             }
             syncStores(gridDb)
-            val editor = prefs.backedUpPrefs.edit()
-            editor.edit()
-            // Defaults would replace the restored rows.
-            names.forEach { editor.remove(getEmptyDbCreatedKey(it).sharedPrefKey) }
-            editor.putString(RESTORE_TOKEN, saved.getString(KEY_TOKEN))
-            check(editor.commit()) { "Failed to store the restored preferences" }
+            // [edit] reads the home pages and writes them back. Lock order: this, then theirs.
+            homePages.commitLayoutRestore {
+                val editor = prefs.backedUpPrefs.edit()
+                editor.edit()
+                // Defaults would replace the restored rows.
+                names.forEach { editor.remove(getEmptyDbCreatedKey(it).sharedPrefKey) }
+                editor.putString(RESTORE_TOKEN, saved.getString(KEY_TOKEN))
+                check(editor.commit()) { "Failed to store the restored preferences" }
+            }
         } catch (e: Exception) {
             // Not taken back here: a failed commit is in memory, and a later one can still write
             // it. Only the next process knows what is on the disk.
@@ -949,7 +958,7 @@ constructor(
                         if (name == active) expected = snapshot(db)
                     }
                     // Pages before the rows are committed, so that no copied store lacks them.
-                    homePages.copy(source, name)
+                    check(homePages.copy(source, name)) { "Failed to copy the home pages" }
                     transaction.commit()
                 }
             }

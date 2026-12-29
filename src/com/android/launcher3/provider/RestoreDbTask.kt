@@ -40,6 +40,7 @@ import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.Companion.
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError
 import com.android.launcher3.logging.FileLog
 import com.android.launcher3.model.DeviceGridState
+import com.android.launcher3.model.HomePages
 import com.android.launcher3.model.LoaderTask
 import com.android.launcher3.model.ModelDbController
 import com.android.launcher3.model.data.AppInfo
@@ -55,6 +56,7 @@ import com.android.launcher3.util.IntArray as LIntArray
 import com.android.launcher3.util.LogConfig
 import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.widget.LauncherWidgetHolder
+import java.io.File
 import java.io.InvalidObjectException
 import java.util.function.Consumer
 import java.util.function.Supplier
@@ -178,7 +180,9 @@ class RestoreDbTask {
         // If restored from a single display backup, remove gaps between screenIds
         if (
             LauncherPrefs.get(context).get(LauncherPrefs.RESTORE_DEVICE) !=
-                InvariantDeviceProfile.TYPE_MULTI_DISPLAY
+                InvariantDeviceProfile.TYPE_MULTI_DISPLAY &&
+                // The restored home pages of this store name its pages by these ids.
+                !HomePages(context).hasEntry(File(db.path).name)
         ) {
             removeScreenIdGaps(db, restoreDbTaskWriteDao)
         }

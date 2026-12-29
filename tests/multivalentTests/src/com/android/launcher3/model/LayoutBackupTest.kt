@@ -86,6 +86,7 @@ class LayoutBackupTest {
 
     @After
     fun tearDown() {
+        HomePages(prefs) { GRID }.allowMoves()
         directory().deleteRecursively()
         clearIcons()
         prefs.backedUpPrefs.edit().clear().commit()
@@ -125,6 +126,7 @@ class LayoutBackupTest {
 
     /** The model and the stores as the next start has them. */
     private fun newProcess() {
+        HomePages(prefs) { GRID }.allowMoves()
         controller =
             ModelDbController(
                 context,
@@ -272,6 +274,37 @@ class LayoutBackupTest {
         manager.restore(safety.id)
         newProcess()
         assertThat(titles()).containsExactly("b")
+    }
+
+    @Test
+    fun pageOrderIsSavedAndRestored() {
+        insert(11, "a")
+        val pages = """{"$GRID":{"main":1,"order":[1,0]}}"""
+        prefs.putSync(LauncherPrefs.HOME_PAGES.to(pages))
+        val backup = manager.create("")
+
+        // A change of the order alone is a change of the layout.
+        prefs.putSync(LauncherPrefs.HOME_PAGES.to("""{"$GRID":{"main":1}}"""))
+        assertThat(manager.create("").manifest!!.content).isNotEqualTo(backup.manifest!!.content)
+
+        manager.restore(backup.id)
+        assertThat(prefs.get(LauncherPrefs.HOME_PAGES)).isEqualTo(pages)
+        // This process still shows the replaced layout.
+        assertThat(HomePages(prefs) { GRID }.setMain(0)).isFalse()
+        assertThat(prefs.get(LauncherPrefs.HOME_PAGES)).isEqualTo(pages)
+    }
+
+    @Test
+    fun backupWithoutOrderLeavesNoOrderBehind() {
+        insert(11, "a")
+        val pages = """{"$GRID":{"main":1}}"""
+        prefs.putSync(LauncherPrefs.HOME_PAGES.to(pages))
+        val backup = manager.create("")
+
+        prefs.putSync(LauncherPrefs.HOME_PAGES.to("""{"$GRID":{"main":1,"order":[1,0]}}"""))
+        manager.restore(backup.id)
+
+        assertThat(prefs.get(LauncherPrefs.HOME_PAGES)).isEqualTo(pages)
     }
 
     @Test

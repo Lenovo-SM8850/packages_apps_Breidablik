@@ -18,6 +18,7 @@ package com.android.launcher3.provider;
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 
 import static com.android.launcher3.LauncherPrefs.APP_WIDGET_IDS;
+import static com.android.launcher3.LauncherPrefs.HOME_PAGES;
 import static com.android.launcher3.LauncherPrefs.OLD_APP_WIDGET_IDS;
 import static com.android.launcher3.LauncherPrefs.RESTORE_DEVICE;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP;
@@ -118,7 +119,7 @@ public class RestoreDbTaskTest {
         if (mWidgetHost != null) {
             mWidgetHost.deleteHost();
         }
-        LauncherPrefs.get(mContext).removeSync(RESTORE_DEVICE);
+        LauncherPrefs.get(mContext).removeSync(RESTORE_DEVICE, HOME_PAGES);
     }
 
     @Test
@@ -237,6 +238,53 @@ public class RestoreDbTaskTest {
         assertEquals(0, getItemCountForProfile(mDb, workProfileId_old));
         assertEquals(10, getItemCountForProfile(mDb, myProfileId));
         assertEquals(10, getCount(mDb, "select * from favorites"));
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN, userSerial = 100)
+    public void testSanitizeDB_keepsScreenIdsOfStoreWithHomePages() throws Exception {
+        ModelDbController controller = getModelDbController();
+        mDb = controller.getDb();
+        String store = controller.getDatabaseName();
+
+        assertArrayEquals(new int[]{0, 3, 6},
+                sanitizedScreens(controller, store, "{\"main\":6,\"order\":[6,0,3]}"));
+        assertArrayEquals(new int[]{0, 3, 6},
+                sanitizedScreens(controller, store, "{\"main\":6}"));
+        assertArrayEquals(new int[]{0, 3, 6},
+                sanitizedScreens(controller, store, "{\"order\":[6,0,3]}"));
+        assertArrayEquals(new int[]{0, 1, 2},
+                sanitizedScreens(controller, store, "{\"main\":\"6\"}"));
+        assertArrayEquals(new int[]{0, 1, 2}, sanitizedScreens(controller, store, null));
+        assertArrayEquals(new int[]{0, 1, 2},
+                sanitizedScreens(controller, "another.db", "{\"main\":6}"));
+    }
+
+    /** The screen ids after sanitizing items on 0, 3 and 6, with [entry] stored for [store]. */
+    private int[] sanitizedScreens(ModelDbController controller, String store, String entry)
+            throws Exception {
+        if (entry == null) {
+            mPrefs.removeSync(HOME_PAGES);
+        } else {
+            mPrefs.putSync(HOME_PAGES.to("{\"" + store + "\":" + entry + "}"));
+        }
+        mDb.delete(Favorites.TABLE_NAME, null, null);
+        for (int screen : new int[]{0, 3, 6}) {
+            ContentValues values = new ContentValues();
+            values.put(Favorites._ID, screen + 1);
+            values.put(Favorites.SCREEN, screen);
+            values.put(Favorites.CONTAINER, CONTAINER_DESKTOP);
+            mDb.insert(Favorites.TABLE_NAME, null, values);
+        }
+        mTask.sanitizeDB(mContext, new LegacyRestoreDbTaskWriteDao(mDb), controller, mDb,
+                new BackupManager(mContext), mMockRestoreEventLogger);
+        try (Cursor c = mDb.rawQuery("select screen from favorites order by screen", null)) {
+            int[] screens = new int[c.getCount()];
+            for (int i = 0; c.moveToNext(); i++) {
+                screens[i] = c.getInt(0);
+            }
+            return screens;
+        }
     }
 
     @Test
