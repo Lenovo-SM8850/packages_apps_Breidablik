@@ -31,8 +31,10 @@ import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_NON
 import static com.android.wm.shell.shared.split.SplitScreenConstants.isPersistentSnapPosition;
 
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.LauncherApps;
+import android.os.UserManager;
 import android.util.Log;
 import android.util.Pair;
 
@@ -45,6 +47,7 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
+import com.android.launcher3.allapps.AllAppsStore;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.icons.IconCache;
 import com.android.launcher3.logging.InstanceId;
@@ -56,9 +59,11 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.ResolvedTargetInfo;
 import com.android.launcher3.model.data.TaskViewItemInfo;
+import com.android.launcher3.model.data.WorkspaceData;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.touch.ItemClickHandler;
+import com.android.launcher3.util.ComponentKey;
 import com.android.launcher3.util.PackageManagerHelper;
 import com.android.launcher3.util.SplitConfigurationOptions.StagePosition;
 import com.android.launcher3.views.ActivityContext;
@@ -117,6 +122,57 @@ public class AppPairsController {
     void onDestroy() {
         mContext = null;
         mSplitScreenAppResolver.destroy();
+    }
+
+    /** The apps the launcher knows, or null while it is not there. */
+    @Nullable
+    public AllAppsStore getAppsStore() {
+        Launcher launcher = mSplitScreenAppResolver.getLauncher();
+        return launcher == null || launcher.getAppsView() == null
+                ? null : launcher.getAppsView().getAppsStore();
+    }
+
+    /**
+     * Calls back on the main thread with the apps that {@code first} is saved with in app pairs
+     * and can be split with now. Does not call back while the home layout is not loaded.
+     */
+    void findPartners(ComponentKey first, Consumer<List<WorkspaceItemInfo>> callback) {
+        if (mContext == null) return;
+        // As saving a pair does: the component of a task need not be the one of the app's icon.
+        AppInfo firstApp = mSplitScreenAppResolver.resolveAppInfoByComponent(first);
+        ComponentKey key = firstApp == null ? first : firstApp.getComponentKey();
+
+        LauncherAppState appState = LauncherAppState.getInstance(mContext.asContext());
+        IconCache iconCache = appState.getIconCache();
+        appState.getModel().enqueueModelUpdateTask((taskController, dataModel, apps) -> {
+            WorkspaceData items;
+            synchronized (dataModel) {
+                items = dataModel.itemsIdMap.copy();
+            }
+            // Pairs in folders may only have low resolution icons.
+            items.forEach(item -> {
+                if (item instanceof AppPairInfo pair) pair.fetchHiResIconsIfNeeded(iconCache);
+            });
+            MAIN_EXECUTOR.execute(() -> callback.accept(
+                    SplitPartnerFinder.find(items, key, this::isUsablePartner)));
+        });
+    }
+
+    /** Whether a saved pair member can be opened as the second app of a split now. */
+    public boolean isUsablePartner(WorkspaceItemInfo member) {
+        AllAppsStore store = getAppsStore();
+        ComponentKey key = member.getComponentKey();
+        if (mContext == null || store == null || key == null) return false;
+        AppInfo app = store.getApp(key);
+        if (app == null) return false;
+        Context context = mContext.asContext();
+        return !app.isDisabled() && !member.isDisabled()
+                && !app.isArchived()
+                && !app.isAppLockEnabled()
+                && !app.isNonResizeable()
+                && !member.hasStatusFlag(WorkspaceItemInfo.FLAG_AUTOINSTALL_ICON)
+                && context.getSystemService(UserManager.class).isUserUnlocked(app.user)
+                && !HiddenApps.INSTANCE.get(context).isHidden(app.getTargetPackage(), app.user);
     }
 
     /**

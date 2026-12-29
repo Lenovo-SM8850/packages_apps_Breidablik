@@ -653,4 +653,8 @@
     -->
     <dimen name="desktop_windowing_freeform_task_rounded_corner_radius">16dp</dimen>
 
+    <!-- App pair partners offered in the split instructions -->
+    <dimen name="split_instructions_partner_size">48dp</dimen>
+    <dimen name="split_instructions_partner_padding">8dp</dimen>
+
 </resources>

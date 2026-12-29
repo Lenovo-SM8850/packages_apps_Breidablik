@@ -26,7 +26,9 @@ import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.view.TouchDelegate;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -38,18 +40,25 @@ import androidx.dynamicanimation.animation.SpringForce;
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.allapps.AllAppsStore;
 import com.android.launcher3.anim.PendingAnimation;
+import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.statemanager.StateManager;
+import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.quickstep.util.ViewUtils;
 import com.android.quickstep.util.AnimUtils;
 import com.android.quickstep.split.SplitSelectStateController;
+import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.TypefaceUtils;
 import com.android.wm.shell.shared.TypefaceUtils.FontFamily;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * A rounded rectangular component containing a single TextView.
  * Appears when a split is in progress, and tells the user to select a second app to initiate
- * splitscreen.
+ * splitscreen. Offers the apps that the first one is saved with in app pairs.
  *
  * Appears and disappears concurrently with a FloatingTaskView.
  */
@@ -59,6 +68,12 @@ public class SplitInstructionsView extends LinearLayout {
 
     private final RecentsViewContainer mContainer;
     public boolean mIsCurrentlyAnimating = false;
+
+    private final AllAppsStore.OnUpdateListener mAppsListener = this::updatePartners;
+    @Nullable
+    private AllAppsStore mAppsStore;
+    private LinearLayout mPartners;
+    private boolean mIsPartnerChosen;
 
     public static final FloatProperty<SplitInstructionsView> UNFOLD =
             new FloatProperty<>("SplitInstructionsUnfold") {
@@ -120,11 +135,156 @@ public class SplitInstructionsView extends LinearLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        fitPartners(MeasureSpec.getSize(widthMeasureSpec));
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         ensureProperRotation();
     }
 
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        // The cancel button moves when partners appear.
+        expandCancelTouchTarget();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        mAppsStore = getSplitSelectController().getAppPairsController().getAppsStore();
+        if (mAppsStore != null) {
+            mAppsStore.addUpdateListener(mAppsListener);
+        }
+        updatePartners();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (mAppsStore != null) {
+            mAppsStore.removeUpdateListener(mAppsListener);
+            mAppsStore = null;
+        }
+    }
+
+    private SplitSelectStateController getSplitSelectController() {
+        return ((RecentsView) mContainer.getOverviewPanel()).getSplitSelectController();
+    }
+
+    private void updatePartners() {
+        getSplitSelectController().findSplitPartners(this::setPartners);
+    }
+
+    private void setPartners(List<WorkspaceItemInfo> partners) {
+        if (!isAttachedToWindow()) {
+            return;
+        }
+        int size = getResources().getDimensionPixelSize(R.dimen.split_instructions_partner_size);
+        int padding = getResources()
+                .getDimensionPixelSize(R.dimen.split_instructions_partner_padding);
+        mPartners.removeAllViews();
+        for (WorkspaceItemInfo app : partners) {
+            ImageView icon = new ImageView(getContext());
+            icon.setImageDrawable(app.newIcon(getContext()));
+            icon.setPadding(padding, padding, padding, padding);
+            icon.setContentDescription(app.title);
+            icon.setTag(app);
+            icon.setOnClickListener(this::choosePartner);
+            mPartners.addView(icon, size, size);
+        }
+        requestLayout();
+    }
+
+    /** Shows as many partners as fit beside the text and the cancel button. */
+    private void fitPartners(int width) {
+        int count = mPartners.getChildCount();
+        int available = width - getPaddingLeft() - getPaddingRight()
+                - ((MarginLayoutParams) mPartners.getLayoutParams()).getMarginStart();
+        if (count > 0) {
+            int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child == mPartners || child.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                child.measure(unspecified, unspecified);
+                available -= child.getMeasuredWidth() + lp.getMarginStart() + lp.getMarginEnd();
+            }
+        }
+        int size = getResources().getDimensionPixelSize(R.dimen.split_instructions_partner_size);
+        int fitting = Math.max(0, Math.min(count, available / size));
+        for (int i = 0; i < count; i++) {
+            mPartners.getChildAt(i).setVisibility(i < fitting ? VISIBLE : GONE);
+        }
+        mPartners.setVisibility(fitting > 0 ? VISIBLE : GONE);
+    }
+
+    /** Confirms the partner as the second app, as if it had been tapped where the user is. */
+    private void choosePartner(View view) {
+        WorkspaceItemInfo app = (WorkspaceItemInfo) view.getTag();
+        SplitSelectStateController controller = getSplitSelectController();
+        if (mIsPartnerChosen || !controller.isSplitSelectActive()
+                || controller.isBothSplitAppsConfirmed()
+                || controller.isStagingAnimationRunning()) {
+            return;
+        }
+        if (!controller.getAppPairsController().isUsablePartner(app)) {
+            updatePartners();
+            return;
+        }
+        if (mContainer instanceof QuickstepLauncher launcher
+                && !launcher.getStateManager().getState().isRecentsViewVisible) {
+            launcher.getSplitToWorkspaceController().handleSecondAppSelectionForSplit(view);
+            return;
+        }
+        mIsPartnerChosen = true;
+        controller.findLastActiveTasksAndRunCallback(
+                Collections.singletonList(app.getResolvedTargetInfo()),
+                false /* findExactPairMatch */,
+                foundTasks -> {
+                    if (!isAttachedToWindow()) {
+                        return;
+                    }
+                    Task task = foundTasks[0];
+                    RecentsView recentsView = mContainer.getOverviewPanel();
+                    recentsView.confirmSplitSelect(
+                            null /* containerTaskView */,
+                            task,
+                            app.newIcon(getContext()),
+                            view,
+                            task != null && task.thumbnail != null
+                                    ? task.thumbnail.getThumbnail() : null,
+                            task == null ? app.intent : null,
+                            task == null ? app.user : null,
+                            app);
+                    // It refuses a task that cannot be split; the others can still be chosen.
+                    mIsPartnerChosen = controller.isBothSplitAppsConfirmed();
+                });
+    }
+
+    private void expandCancelTouchTarget() {
+        TextView cancelTextView = findViewById(R.id.split_instructions_text_cancel);
+        // Expand touch target of cancel button to meet minimum a11y measurements.
+        int minTouchSize = getResources()
+                .getDimensionPixelSize(settingslib_preferred_minimum_touch_target);
+        Rect r = new Rect();
+        cancelTextView.getHitRect(r);
+
+        if (r.width() < minTouchSize) {
+            // add 1 to ensure ceiling on int division
+            int expandAmount = (minTouchSize + 1 - r.width()) / 2;
+            r.left -= expandAmount;
+            r.right += expandAmount;
+        }
+        if (r.height() < minTouchSize) {
+            int expandAmount = (minTouchSize + 1 - r.height()) / 2;
+            r.top -= expandAmount;
+            r.bottom += expandAmount;
+        }
+
+        setTouchDelegate(new TouchDelegate(r, cancelTextView));
+    }
+
     private void init() {
+        mPartners = findViewById(R.id.split_instructions_partners);
         TextView cancelTextView = findViewById(R.id.split_instructions_text_cancel);
         TextView instructionTextView = findViewById(R.id.split_instructions_text);
 
@@ -132,28 +292,6 @@ public class SplitInstructionsView extends LinearLayout {
         cancelTextView.setOnClickListener((v) -> exitSplitSelection());
         instructionTextView.setText(R.string.toast_contextual_split_select_app);
         TypefaceUtils.setTypeface(instructionTextView, FontFamily.GSF_BODY_MEDIUM);
-
-        // After layout, expand touch target of cancel button to meet minimum a11y measurements.
-        post(() -> {
-            int minTouchSize = getResources()
-                    .getDimensionPixelSize(settingslib_preferred_minimum_touch_target);
-            Rect r = new Rect();
-            cancelTextView.getHitRect(r);
-
-            if (r.width() < minTouchSize) {
-                // add 1 to ensure ceiling on int division
-                int expandAmount = (minTouchSize + 1 - r.width()) / 2;
-                r.left -= expandAmount;
-                r.right += expandAmount;
-            }
-            if (r.height() < minTouchSize) {
-                int expandAmount = (minTouchSize + 1 - r.height()) / 2;
-                r.top -= expandAmount;
-                r.bottom += expandAmount;
-            }
-
-            setTouchDelegate(new TouchDelegate(r, cancelTextView));
-        });
 
         // Set accessibility title, will be announced by a11y tools.
         ViewUtils.doOnWindowFocusOnce(

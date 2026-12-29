@@ -91,6 +91,7 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ResolvedTargetInfo;
+import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.taskbar.TaskbarInteractor;
@@ -1062,6 +1063,22 @@ public class SplitSelectStateController {
     @Nullable
     public SplitInstructionsView getSplitInstructionsView() {
         return mSplitInstructionsView;
+    }
+
+    /**
+     * Calls back with the apps the first app is saved with in app pairs, as long as this selection
+     * still waits for its second app.
+     */
+    public void findSplitPartners(Consumer<List<WorkspaceItemInfo>> callback) {
+        ItemInfo first = mSplitSelectDataHolder.getItemInfo();
+        Pair<InstanceId, com.android.launcher3.logging.InstanceId> session = mSessionInstanceIds;
+        if (session == null || first == null || first.getComponentKey() == null) return;
+        mAppPairsController.findPartners(first.getComponentKey(), partners -> {
+            if (session == mSessionInstanceIds && isSplitSelectActive()
+                    && !isBothSplitAppsConfirmed()) {
+                callback.accept(partners);
+            }
+        });
     }
 
     public AppPairsController getAppPairsController() {
