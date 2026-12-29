@@ -151,34 +151,11 @@ class WidgetStackAccessTest : WidgetStackHosts() {
         whenever(launcher.accessibilityDelegate).thenReturn(actions)
         keys = KeyboardShortcutsDelegate(launcher)
         root.addView(page)
-        windows.addView(
-            root,
-            WindowManager.LayoutParams(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY),
-        )
-        // The first frame attaches it, but frames do not come in every runner.
-        root.parent.javaClass
-            .getDeclaredMethod("doTraversal", Long::class.javaPrimitiveType!!)
-            .run {
-                isAccessible = true
-                invoke(root.parent, System.nanoTime())
-            }
-        val window =
-            View::class.java.getDeclaredField("mAttachInfo").run {
-                isAccessible = true
-                get(root)!!
-            }
-        setField(window.javaClass, window, "mWindowVisibility", View.VISIBLE)
+        show(root)
         setWindowFocus(true)
     }
 
-    private fun setWindowFocus(hasFocus: Boolean) {
-        val window =
-            View::class.java.getDeclaredField("mAttachInfo").run {
-                isAccessible = true
-                get(root)!!
-            }
-        setField(window.javaClass, window, "mHasWindowFocus", hasFocus)
-    }
+    private fun setWindowFocus(hasFocus: Boolean) = setWindow(root, "mHasWindowFocus", hasFocus)
 
     @After
     fun restore() {
@@ -731,6 +708,17 @@ class WidgetStackAccessTest : WidgetStackHosts() {
         stack.updateContent(host, false, true) {}
         assertThat(stack.isAccessibilityFocused).isFalse()
         assertThat(page.focused).isEmpty()
+        // The taskbar is read while the launcher keeps the window focus.
+        setWindowFocus(true)
+        val taskbar = FrameLayout(context)
+        val button = item()
+        taskbar.addView(button)
+        show(taskbar)
+        assertThat(perform(button, ACTION_ACCESSIBILITY_FOCUS)).isTrue()
+        stack.updateContent(host, false, true) {}
+        assertThat(button.isAccessibilityFocused).isTrue()
+        assertThat(page.focused).isEmpty()
+        windows.removeViewImmediate(taskbar)
     }
 
     /** The order of Workspace.replaceStack. */

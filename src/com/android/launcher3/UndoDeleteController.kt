@@ -181,6 +181,7 @@ constructor(
      */
     fun abort() {
         undoGeneration++
+        (activityContext as? Launcher)?.modelCallbacks?.beforeUndo()
         val wasPending = hasPending()
         batch++
         val writer = waitingWriter ?: activityContext.modelWriter

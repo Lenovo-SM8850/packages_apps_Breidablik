@@ -6,6 +6,8 @@ import android.os.Trace
 import android.util.Log
 import android.util.Pair
 import android.util.SparseArray
+import android.view.View
+import android.view.ViewRootImpl
 import androidx.annotation.AnyThread
 import androidx.annotation.UiThread
 import androidx.annotation.VisibleForTesting
@@ -20,6 +22,7 @@ import com.android.launcher3.allapps.AllAppsStore
 import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.dragndrop.DragView
+import com.android.launcher3.folder.Folder
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.BgDataModel.FixedContainerItems
 import com.android.launcher3.model.HomePages
@@ -28,6 +31,7 @@ import com.android.launcher3.model.ItemInstallQueue.FLAG_LOADER_RUNNING
 import com.android.launcher3.model.ModelUtils.currentScreenContentFilter
 import com.android.launcher3.model.StringCache
 import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.PredictedContainerInfo
@@ -40,6 +44,7 @@ import com.android.launcher3.popup.PopupContainer
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
+import com.android.launcher3.util.FocusHandover
 import com.android.launcher3.util.HybridHotseatOrganizer
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.util.IntSet as LIntSet
@@ -50,8 +55,11 @@ import com.android.launcher3.util.Preconditions
 import com.android.launcher3.util.RunnableList
 import com.android.launcher3.util.TraceHelper
 import com.android.launcher3.util.ViewOnDrawExecutor
+import com.android.launcher3.util.hasReaderFocus
+import com.android.launcher3.util.isLeaving
+import com.android.launcher3.util.isReaderInOtherWindow
+import com.android.launcher3.util.selfAndParents
 import com.android.launcher3.widget.LauncherAppWidgetHostView
-import com.android.launcher3.widget.WidgetStackHandover
 import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.model.WidgetsListBaseEntry
 import java.util.concurrent.CompletableFuture
@@ -86,6 +94,9 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     }
 
     var hybridHotseatOrganizer: HybridHotseatOrganizer? = null
+
+    /** The focus that waits for a rebind. */
+    private var waitingFocus: FocusHandover? = null
 
     val extraContainerCallbacks = SparseArray<Consumer<List<ItemInfo>>>()
 
@@ -156,6 +167,11 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
      */
     private fun startBinding() {
         TraceHelper.INSTANCE.beginSection("startBinding")
+        takeFocus { clearWorkspace() }
+        TraceHelper.INSTANCE.endSection()
+    }
+
+    private fun clearWorkspace() {
         // Floating panels (except the full widget sheet) are associated with individual icons. If
         // we are starting a fresh bind, close all such panels as all the icons are about
         // to go away.
@@ -183,7 +199,115 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         )
         launcher.hotseat?.resetLayout(launcher.deviceProfile.isVerticalBarLayout)
         launcher.startBinding()
-        TraceHelper.INSTANCE.endSection()
+    }
+
+    /** Runs [detach], which removes every item. The focus of an item waits for [giveFocus]. */
+    private fun takeFocus(detach: () -> Unit) {
+        val workspace = launcher.workspace
+        if (!workspace.hasWindowFocus()) {
+            waitingFocus = null
+            return detach()
+        }
+        val isTouched = workspace.isInTouchMode
+        val input = if (isTouched) null else workspace.rootView.findFocus()
+        val reader = workspace.viewRootImpl?.accessibilityFocusedHost
+        if (input == null && reader == null && waitingFocus == null) return detach()
+        val taken = waitingFocus ?: FocusHandover()
+        // Without a focus now, the one that an earlier rebind took still waits.
+        if (input != null || isTouched) {
+            taken.input = input?.let(::rowsWith)?.let { rows -> { it in rows } }
+        }
+        if (reader != null) {
+            val rows = rowsWith(reader)
+            if (rows != null) taken.reader = { it in rows }
+            else if (!isLeaving(reader)) taken.reader = null
+        }
+        waitingFocus = taken.takeUnless { it.isEmpty }
+        taken.detachFrom(workspace, detach)
+    }
+
+    /** The rows of the item with [view], which can be inside a widget or an open folder. */
+    private fun rowsWith(view: View): Set<Int>? {
+        val folder = selfAndParents(view).firstOrNull { it is Folder } as Folder?
+        if (folder != null) {
+            val info = folder.info?.takeUnless { folder.isInAppDrawer } ?: return null
+            return setOf(info.id)
+        }
+        val item =
+            launcher.workspace.mapOverItems { info, item ->
+                info != null &&
+                    info.id != ItemInfo.NO_ID &&
+                    ViewRootImpl.isViewDescendantOf(view, item)
+            }
+        // Without its first widget, a stack has the row of another one.
+        return when (item) {
+            null -> null
+            is WidgetStackView -> rowsOf(item.tag as? ItemInfo, item).toSet()
+            // An app that has left its folder does not stand for it.
+            else -> setOf((item.tag as ItemInfo).id)
+        }
+    }
+
+    /** The rows that [view] stands for, with the members of a stack or a folder. */
+    private fun rowsOf(info: ItemInfo?, view: View): List<Int> {
+        val rows =
+            when {
+                view is WidgetStackView -> view.storedMembers
+                info is CollectionInfo -> info.getContents() + info
+                else -> listOfNotNull(info)
+            }
+        return rows.map { it.id }.filter { it != ItemInfo.NO_ID }
+    }
+
+    /** Before an undo: the item that comes back gets the focus of the message that offers it. */
+    internal fun beforeUndo() {
+        if (workspaceLoading) return
+        val message =
+            AbstractFloatingView.getAnyView<AbstractFloatingView>(
+                launcher,
+                AbstractFloatingView.TYPE_SNACKBAR,
+            ) ?: return
+        val isInput = message.hasFocus()
+        val isReader = hasReaderFocus(message)
+        if (!isInput && !isReader) return
+        val present = mutableSetOf<Int>()
+        launcher.workspace.mapOverItems { info, view ->
+            val hidden = (view as? WidgetStackView)?.hidden?.id
+            rowsOf(info, view).filterTo(present) { it != hidden }
+            false
+        }
+        val taken = FocusHandover()
+        if (isInput) taken.input = { it !in present }
+        if (isReader) taken.reader = { it !in present }
+        waitingFocus = taken
+        // The message would pass its focus on to the first item when it goes.
+        taken.detachFrom(message) {}
+    }
+
+    /** Gives back what [takeFocus] took to the items in sight, if the user has not gone on. */
+    private fun giveFocus(isComplete: Boolean) {
+        val taken = waitingFocus ?: return
+        val workspace = launcher.workspace
+        // Only a message leaves the items under it in reach.
+        val sheets =
+            AbstractFloatingView.TYPE_ACCESSIBLE and AbstractFloatingView.TYPE_SNACKBAR.inv()
+        if (!workspace.hasWindowFocus() || AbstractFloatingView.hasOpenView(launcher, sheets)) {
+            waitingFocus = null
+            return
+        }
+        if (taken.reader != null && isReaderInOtherWindow(workspace)) taken.reader = null
+        taken.giveTo(isComplete) { isRow ->
+            workspace.mapOverItems { info, view ->
+                rowsOf(info, view).any(isRow) && isOnShownPage(view)
+            }
+        }
+        if (taken.isEmpty) waitingFocus = null
+    }
+
+    // The focus of an item on another page would scroll to it.
+    private fun isOnShownPage(view: View): Boolean {
+        val layout = launcher.workspace.getParentCellLayoutForView(view) ?: return false
+        return layout === launcher.hotseat || launcher.workspace.isVisible(layout)
     }
 
     private fun onInitialBindComplete(
@@ -207,6 +331,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
         // Finish the executor as soon as the pending inflation is completed
         onCompleteSignal.add(executor::markCompleted)
+        giveFocus(isComplete = false)
         launcher.bindComplete(workspaceItemCount, isBindSync)
     }
 
@@ -241,6 +366,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         )
         launcher.finishBindingItems(pagesBoundFirst)
         launcher.workspace.sortPagesIfPending()
+        giveFocus(isComplete = true)
     }
 
     /**
@@ -368,7 +494,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             }
             false
         }
-        val focus = WidgetStackHandover()
+        val focus = FocusHandover()
         // Release page hosts before any stack can register their ids, in either page order.
         for (view in affected) {
             if (view is WidgetStackView) continue
@@ -385,11 +511,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                     bindItems(listOf(anchor), false)
             }
         }
-        focus.giveTo { id ->
-            workspace.mapOverItems { info, view ->
-                if (view is WidgetStackView) view.storedMembers.any { it.id == id }
-                else info?.id == id
-            }
+        focus.giveTo { isRow ->
+            workspace.mapOverItems { info, view -> rowsOf(info, view).any(isRow) }
         }
         val survivor = undo?.singleSurvivor ?: return
         if (
@@ -847,6 +970,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 Trace.endAsyncSection(DISPLAY_WORKSPACE_TRACE_METHOD_NAME, SINGLE_TRACE_COOKIE)
                 synchronouslyBoundPages = boundViewIds(currentScreenIds)
                 pagesToBindSynchronously = IntSet()
+                giveFocus(isComplete = false)
 
                 // Log the total number of workspace items as soon as the first screen is shown as
                 // it accounts for time it took before the user can use their device

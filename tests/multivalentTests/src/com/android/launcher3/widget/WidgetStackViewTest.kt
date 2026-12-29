@@ -6,10 +6,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Resources
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Parcel
 import android.util.SparseArray
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.launcher3.Launcher
@@ -70,7 +72,7 @@ open class WidgetStackHosts {
                         app.resources.displayMetrics,
                         app.resources.configuration,
                     ) {
-                    override fun getDrawable(id: Int, theme: Theme?) = ColorDrawable()
+                    override fun getDrawable(id: Int, theme: Theme?) = GradientDrawable()
 
                     override fun getDimensionPixelSize(id: Int) =
                         when {
@@ -120,6 +122,36 @@ open class WidgetStackHosts {
     fun tearDown() {
         LauncherAppState.INSTANCE = originalState
         holder.destroy()
+    }
+
+    /** Opens a window with [view]. */
+    protected fun show(view: ViewGroup) {
+        val windows = app.getSystemService(WindowManager::class.java)
+        windows.addView(
+            view,
+            WindowManager.LayoutParams(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY),
+        )
+        // The first frame attaches it, but frames do not come in every runner.
+        view.parent.javaClass
+            .getDeclaredMethod("doTraversal", Long::class.javaPrimitiveType!!)
+            .run {
+                isAccessible = true
+                invoke(view.parent, System.nanoTime())
+            }
+        setWindow(view, "mWindowVisibility", View.VISIBLE)
+    }
+
+    /** Sets what the window of [view] knows about itself. */
+    protected fun setWindow(view: View, name: String, value: Any) {
+        val window =
+            View::class.java.getDeclaredField("mAttachInfo").run {
+                isAccessible = true
+                get(view)!!
+            }
+        window.javaClass.getDeclaredField(name).run {
+            isAccessible = true
+            set(window, value)
+        }
     }
 
     protected fun rows(count: Int) =

@@ -7,9 +7,7 @@ import android.graphics.Canvas
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewRootImpl
 import android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
 import com.android.launcher3.Launcher
@@ -18,6 +16,8 @@ import com.android.launcher3.R
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.util.hasReaderFocus
+import com.android.launcher3.util.isReaderInOtherWindow
 
 /** Row ids in reading order starting at the shown page. Never retain a view or a model row. */
 internal class WidgetStackPages {
@@ -57,48 +57,11 @@ internal enum class StackChange {
     COMMAND,
 }
 
-/** Whether a screen reader is at [view] or at something inside it. */
-private fun hasReaderFocus(view: View): Boolean {
-    val focused = view.viewRootImpl?.accessibilityFocusedHost ?: return false
-    return ViewRootImpl.isViewDescendantOf(focused, view)
-}
-
 /** What a change took from the widgets of a stack, for one receiver after the change. */
 private class TakenFocus {
     var isInput = false
     var isReader = false
     var announces = false
-}
-
-/** Hands the focus of plain widgets over to the stack that takes their place. */
-internal class WidgetStackHandover {
-    private var root: ViewGroup? = null
-    private var inputRow = 0
-    private var readerRow: Int? = null
-
-    /** Runs [detach] for the [plain] widget, whose focus then waits for [giveTo]. */
-    fun take(plain: View, detach: () -> Unit) {
-        val row = (plain.tag as ItemInfo).id
-        if (hasReaderFocus(plain)) readerRow = row
-        val root = if (plain.hasFocus()) plain.rootView as? ViewGroup else null
-        if (root == null) return detach()
-        this.root = root
-        inputRow = row
-        // Otherwise the first item on screen gets the focus until the stack is there.
-        val focusability = root.descendantFocusability
-        root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        try {
-            detach()
-        } finally {
-            root.descendantFocusability = focusability
-        }
-    }
-
-    /** Asks [find] for the view that has the widget of a row now. */
-    fun giveTo(find: (Int) -> View?) {
-        root?.let { if (find(inputRow)?.requestFocus() != true) it.requestFocus() }
-        readerRow?.let(find)?.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
-    }
 }
 
 /** One workspace item. Only its children are registered with the widget host. */
@@ -454,7 +417,7 @@ internal constructor(
         keepFocus {
             if (isNew) takeFocusFrom(host)
             // Someone can read another window by the time an asynchronous update is there.
-            if (wasRead && hasWindowFocus()) taken?.isReader = true
+            if (wasRead && !isReaderInOtherWindow(this)) taken?.isReader = true
             update.run()
         }
     }
