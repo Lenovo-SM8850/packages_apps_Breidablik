@@ -4727,7 +4727,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public void onDropCompleted(final @Nullable View target, final DragObject d,
                                 final boolean success) {
-        if (success) {
+        if (success && target instanceof DeleteDropTarget
+                && d.dragInfo instanceof LauncherAppWidgetInfo && mDragInfo != null) {
+            // completeDrop checks the stack after the animation. Keep its cells until then.
+            // A fling skips the usual reattachment in ButtonDropTarget.
+            if (d.dragView != null) d.dragView.detachContentView(true);
+            CellLayout layout = getParentCellLayoutForView(mDragInfo.cell);
+            if (layout != null) layout.markCellsAsOccupiedForView(mDragInfo.cell);
+        } else if (success) {
             if (target != this && mDragInfo != null) {
                 removeWorkspaceItem(mDragInfo.cell);
             }
@@ -5038,7 +5045,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (info instanceof LauncherAppWidgetInfo) {
                 LauncherAppWidgetInfo appWidgetInfo = (LauncherAppWidgetInfo) info;
                 if (appWidgetInfo.appWidgetId == appWidgetId) {
-                    mLauncher.removeItem(view, appWidgetInfo, true,
+                    mLauncher.removeSingleWidget(view, appWidgetInfo,
                             "widget is removed in response to widget remove broadcast");
                     return true;
                 }

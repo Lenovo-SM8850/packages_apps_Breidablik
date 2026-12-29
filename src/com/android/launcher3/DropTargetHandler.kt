@@ -95,7 +95,14 @@ class DropTargetHandler(
                 ?: item
                     .takeIf { it.container < 0 }
                     ?.let { launcher.workspace.getViewByItemId(it.id) }
-        removeItemAndStripEmptyScreens(shown, item)
+        val removed = launcher.removeItem(shown, item, true, "removed by accessibility drop")
+        if (!removed && item is LauncherAppWidgetInfo) {
+            shown?.visibility = View.VISIBLE
+            undoToken?.let(undoDeleteController::commit)
+            undoToken = null
+            return
+        }
+        launcher.workspace.stripEmptyScreens()
         AbstractFloatingView.closeOpenViews(
             launcher,
             false,
@@ -182,13 +189,6 @@ class DropTargetHandler(
 
     fun onClick(buttonDropTarget: ButtonDropTarget) {
         launcher.accessibilityDelegate.handleAccessibleDrop(buttonDropTarget, null)
-    }
-
-    private fun removeItemAndStripEmptyScreens(view: View?, item: ItemInfo) {
-        // Remove the item from launcher ONLY (not the db). The DB deletion is handled by
-        // resuming the UndoDeleteController.
-        launcher.removeItem(view, item, true /* deleteFromDb */, "removed by accessibility drop")
-        launcher.workspace.stripEmptyScreens()
     }
 
     companion object {

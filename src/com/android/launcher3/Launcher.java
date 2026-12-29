@@ -1088,7 +1088,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                     && view instanceof PendingAppWidgetHostView
                     && view.getTag() instanceof LauncherAppWidgetInfo info
                     && info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_UI_NOT_READY)) {
-                removeItem(view, info, true, "Widget configuration canceled");
+                removeSingleWidget(view, info, "Widget configuration canceled");
             } else {
                 LauncherWidgetHolder holder = mAppWidgetHolder;
                 MODEL_EXECUTOR.execute(() ->
@@ -2226,16 +2226,36 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (deleteFromDb) {
                 getModelWriter().deleteCollectionAndContentsFromDatabase(ci);
             }
-        } else if (itemInfo instanceof LauncherAppWidgetInfo) {
-            final LauncherAppWidgetInfo widgetInfo = (LauncherAppWidgetInfo) itemInfo;
-            mWorkspace.removeWorkspaceItem(v);
-            if (deleteFromDb) {
-                getModelWriter().deleteWidgetInfo(widgetInfo, getAppWidgetHolder(), reason);
+        } else if (itemInfo instanceof LauncherAppWidgetInfo widget) {
+            if (!deleteFromDb) {
+                getWorkspace().removeWorkspaceItem(v);
+                return true;
             }
+            List<LauncherAppWidgetInfo> members = getModel().widgetStackMembers(widget);
+            if (members == null) return false;
+            if (members.isEmpty()) {
+                removeSingleWidget(v, widget, reason);
+                return true;
+            }
+            getWorkspace().removeWorkspaceItem(v);
+            LauncherWidgetHolder holder = getAppWidgetHolder();
+            getModelWriter().scheduleTransaction(null, transaction -> {
+                transaction.deleteWidgetInfo(widget, holder, reason);
+                for (LauncherAppWidgetInfo member : members) {
+                    transaction.deleteWidgetInfo(member, holder, reason);
+                }
+                return null;
+            });
         } else {
             return false;
         }
         return true;
+    }
+
+    // A provider removal or canceled setup affects only that widget, even in a stack.
+    void removeSingleWidget(View view, LauncherAppWidgetInfo widget, @Nullable String reason) {
+        getWorkspace().removeWorkspaceItem(view);
+        getModelWriter().deleteWidgetInfo(widget, getAppWidgetHolder(), reason);
     }
 
     /**

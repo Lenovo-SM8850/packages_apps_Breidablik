@@ -30,6 +30,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.views.Snackbar
+import com.android.launcher3.widget.LauncherWidgetHolder
 import java.util.WeakHashMap
 
 /** Activity-local edit mode. Only ids, in tap order, survive a bind or rotation. */
@@ -601,7 +602,7 @@ constructor(
         val pages = workspace.currentPageScreenIds
         val undo = launcher.undoDeleteController
         val items = withStackMembers(views.map { it.tag as ItemInfo }, launcher.model) ?: return
-        val token = prepareRemoval(undo, items)
+        val token = prepareRemoval(undo, items, launcher.appWidgetHolder)
         views.forEach { launcher.removeItem(it, it.tag as ItemInfo, false) }
         workspace.stripEmptyScreens()
         close()
@@ -643,11 +644,20 @@ constructor(
                 }
             }
 
-        fun prepareRemoval(undo: UndoDeleteController, items: List<ItemInfo>): Int {
+        @JvmOverloads
+        fun prepareRemoval(
+            undo: UndoDeleteController,
+            items: List<ItemInfo>,
+            holder: LauncherWidgetHolder? = null,
+        ): Int {
             val token = undo.begin()
             // The model can add apps to a linked folder until this is written.
             val (linked, others) = items.partition { it is FolderInfo && it.sourceId != null }
-            if (others.isNotEmpty()) undo.deleteItems(removalBatch(others), "Workspace selection")
+            val (widgets, rest) = others.partition { it is LauncherAppWidgetInfo && holder != null }
+            widgets.forEach {
+                undo.deleteWidget(it as LauncherAppWidgetInfo, holder, "Workspace selection")
+            }
+            if (rest.isNotEmpty()) undo.deleteItems(removalBatch(rest), "Workspace selection")
             linked.forEach { undo.deleteCollection(it as FolderInfo) }
             return token
         }

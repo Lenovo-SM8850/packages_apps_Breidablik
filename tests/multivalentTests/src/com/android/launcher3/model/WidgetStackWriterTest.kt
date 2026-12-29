@@ -4,22 +4,31 @@
 
 package com.android.launcher3.model
 
+import android.appwidget.AppWidgetHost
 import android.content.ComponentName
 import android.content.ContentValues
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.util.SparseArray
+import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.android.launcher3.CellLayout
+import com.android.launcher3.DeleteDropTarget
+import com.android.launcher3.DropTarget
+import com.android.launcher3.DropTargetHandler
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherApplication
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.*
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.UndoDeleteController
+import com.android.launcher3.Workspace
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.WorkspaceSelectionActions
+import com.android.launcher3.celllayout.CellInfo
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.model.BgDataModel.ModificationSource.ModelTask
@@ -31,13 +40,19 @@ import com.android.launcher3.model.data.WorkspaceItemCoordinates
 import com.android.launcher3.model.repository.HomeScreenRepository
 import com.android.launcher3.organizer.OrganizerTransactionContext
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
+import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.ui.LauncherUiStateNotifier
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.WriteProtectedSQLiteTable
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.LauncherWidgetHolder
+import com.android.launcher3.widget.PendingAddWidgetInfo
+import com.android.launcher3.widget.WidgetReplaceController
+import com.android.launcher3.widget.WidgetReplacePlacement
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
@@ -346,6 +361,182 @@ class WidgetStackWriterTest {
     }
 
     @Test
+    fun restoreReleasesOnlyUnusedIdsAndKeepsPendingReplacement() {
+        val prefs = useWidgetStores(pendingId = 120)
+        val host = mock<AppWidgetHost>()
+        RestoreDbTask.releaseUnused(model.modelDbController, host, setOf(102, 120, 121))
+        verify(host).deleteAppWidgetId(121)
+        verifyNoMoreInteractions(host)
+        verify(prefs, never()).removeSync(LauncherPrefs.PENDING_WIDGET_ID)
+    }
+
+    @Test
+    fun replacementOfFrontWidgetIsRejectedBeforePlacement() {
+        useWidgetStores()
+        val before = rows()
+        val host = mock<WidgetReplaceController.Host>()
+        val provider =
+            object : LauncherAppWidgetProviderInfo() {
+                init {
+                    provider = ComponentName("pkg", "New")
+                    providerInfo =
+                        android.content.pm.ActivityInfo().apply {
+                            applicationInfo = android.content.pm.ApplicationInfo()
+                        }
+                    minSpanX = 1
+                    minSpanY = 1
+                }
+            }
+        whenever(host.canStart()).thenReturn(true)
+        whenever(host.isEditAllowed).thenReturn(true)
+        whenever(host.store).thenReturn("home.db")
+        whenever(host.placement("home.db")).thenReturn(WidgetReplacePlacement(10, 8, false, false))
+        whenever(host.findWidget(1)).thenReturn(item(1))
+        whenever(host.allocateId(provider)).thenReturn(120)
+        whenever(host.bind(any(), any(), any(), any())).thenReturn(true)
+        doAnswer {
+                val callback = it.getArgument<(WidgetSwap.Result) -> Unit>(1)
+                writer.swapWidget(it.getArgument(0)) { result ->
+                    assertThat(result).isEqualTo(WidgetSwap.Result.REJECTED)
+                    callback(result)
+                }
+            }
+            .whenever(host)
+            .swap(any(), any())
+        doAnswer { it.getArgument<() -> Unit>(0).invoke() }.whenever(host).runOnMain(any())
+        val replacement = WidgetReplaceController(host)
+        val pending = PendingAddWidgetInfo(provider, CONTAINER_WIDGETS_TRAY)
+        assertThat(replacement.start(1, pending, CONTAINER_WIDGETS_TRAY)).isTrue()
+        verify(host).swap(any(), any())
+        verify(host).release(120)
+        verify(host, never()).release(101)
+        verify(host).showFailure()
+        assertThat(replacement.isOpen).isFalse()
+        assertThat(rows()).isEqualTo(before)
+        assertThat(data.itemsIdMap.widgetStacks[1]).containsExactly(2, 3, 4).inOrder()
+        verifyNoInteractions(notifier)
+    }
+
+    private fun launcherForRemoval(holder: LauncherWidgetHolder): Launcher {
+        val launcher = mock<Launcher>(defaultAnswer = org.mockito.Mockito.CALLS_REAL_METHODS)
+        doReturn(mock<Workspace<*>>()).whenever(launcher).workspace
+        doReturn(model).whenever(launcher).model
+        doReturn(writer).whenever(launcher).modelWriter
+        doReturn(holder).whenever(launcher).appWidgetHolder
+        whenever(model.widgetStackMembers(any())).thenAnswer {
+            val anchor = it.getArgument<LauncherAppWidgetInfo>(0)
+            data.itemsIdMap.widgetStacks[anchor.id].orEmpty().map(::item)
+        }
+        return launcher
+    }
+
+    @Test
+    fun dragStackHasOneUndoAndOnlyReleasesUnsharedIdsAfterCommit() {
+        useWidgetStores()
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("home_free.db"), null).use {
+            addTableToDb(it, 0, false)
+            it.execSQL(
+                """INSERT INTO $TABLE_NAME ($_ID,$CONTAINER,$ITEM_TYPE,$APPWIDGET_ID,$OPTIONS)
+                VALUES (8,$CONTAINER_DESKTOP,$ITEM_TYPE_APPWIDGET,102,0)"""
+            )
+        }
+        val before = rows()
+        val holder = mock<LauncherWidgetHolder>()
+        val launcher = launcherForRemoval(holder)
+        doAnswer {
+                assertThat(db.inTransaction()).isFalse()
+                assertThat(rows().keys).containsExactly(5, 6, 7)
+                Unit
+            }
+            .whenever(holder)
+            .deleteAppWidgetId(any())
+        repeat(2) { attempt ->
+            val view = mock<View>()
+            val token = undo.begin()
+            assertThat(launcher.removeItem(view, item(1), true, "drag")).isTrue()
+            verify(launcher.workspace).removeWorkspaceItem(view)
+            assertThat(rows()).isEqualTo(before)
+            verifyNoInteractions(holder)
+            if (attempt == 0) undo.abort(token) else undo.commit(token)
+        }
+        assertThat(reloads).containsExactly("Undo")
+        assertThat(data.itemsIdMap.widgetStacks).containsExactly(5, listOf(6))
+        verify(holder).deleteAppWidgetId(101)
+        verify(holder).deleteAppWidgetId(103)
+        verify(holder).deleteAppWidgetId(104)
+        verifyNoMoreInteractions(holder)
+        verify(notifier).notifyModelChanged(any(), isNull())
+    }
+
+    @Test
+    fun failedDragCommitKeepsEntireStackAndAllIds() {
+        useWidgetStores()
+        db.execSQL(
+            """CREATE TABLE child (owner INTEGER REFERENCES $TABLE_NAME($_ID)
+                       DEFERRABLE INITIALLY DEFERRED)"""
+        )
+        db.execSQL("INSERT INTO child VALUES (3)")
+        val before = rows()
+        val holder = mock<LauncherWidgetHolder>()
+        val launcher = launcherForRemoval(holder)
+        val token = undo.begin()
+        assertThat(launcher.removeItem(mock(), item(1), true, "drag")).isTrue()
+        undo.commit(token)
+        assertThat(reloads).containsExactly("ModelWriter rollback")
+        assertThat(rows()).isEqualTo(before)
+        assertThat(data.itemsIdMap.widgetStacks[1]).containsExactly(2, 3, 4).inOrder()
+        verifyNoInteractions(holder, notifier)
+    }
+
+    @Test
+    fun unavailableStackKeepsViewAndEndsDropWithoutUndo() {
+        val holder = mock<LauncherWidgetHolder>()
+        val launcher = launcherForRemoval(holder)
+        val view = mock<LauncherAppWidgetHostView>()
+        val before = rows()
+        val anchor = item(1)
+        val workspace = launcher.workspace
+        val page = mock<CellLayout>()
+        val drag =
+            mock<DropTarget.DragObject>().apply {
+                dragInfo = anchor
+                originalDragInfo = anchor
+                dragView = mock()
+            }
+        Workspace::class.java.getDeclaredField("mDragInfo").apply {
+            isAccessible = true
+            set(workspace, CellInfo(view, 1, CONTAINER_DESKTOP, 1, 2, 3, 4))
+        }
+        whenever(workspace.getViewByItemId(1)).thenReturn(view)
+        whenever(workspace.getParentCellLayoutForView(view)).thenReturn(page)
+        doCallRealMethod().whenever(workspace).onDropCompleted(any(), any(), any())
+        doReturn(null).whenever(model).widgetStackMembers(anchor)
+        val handler = DropTargetHandler(launcher, undo, mock(), direct)
+        handler.prepareToUndoDelete(anchor)
+        workspace.onDropCompleted(mock<DeleteDropTarget>(), drag, true)
+        verify(drag.dragView).detachContentView(true)
+        verify(page).markCellsAsOccupiedForView(view)
+        handler.onDeleteComplete(anchor, null)
+        verify(view).visibility = View.VISIBLE
+        verify(launcher.workspace, never()).removeWorkspaceItem(anyOrNull())
+        verify(launcher.workspace, never()).stripEmptyScreens()
+        assertThat(undo.hasPending()).isFalse()
+        assertThat(rows()).isEqualTo(before)
+        verifyNoInteractions(holder, notifier)
+    }
+
+    @Test
+    fun plainDropDeletesOnlyItsOwnWidget() {
+        useWidgetStores()
+        val holder = mock<LauncherWidgetHolder>()
+        val launcher = launcherForRemoval(holder)
+        assertThat(launcher.removeItem(mock(), item(7), true, "drag")).isTrue()
+        assertThat(rows().keys).containsExactly(1, 2, 3, 4, 5, 6)
+        verify(holder).deleteAppWidgetId(107)
+        verifyNoMoreInteractions(holder)
+    }
+
+    @Test
     fun queuedDropAndBatchCannotOverwritePromotions() {
         val original = rows()
         for (size in 2..3) {
@@ -482,7 +673,10 @@ class WidgetStackWriterTest {
                 spanX = 1
                 spanY = 1
             }
-        whenever(parser.decode(pending)).thenReturn(added)
+        whenever(parser.decode(pending)).thenAnswer {
+            assertThat(file.exists()).isFalse()
+            added
+        }
         whenever(finder.findSpaceForItem(any(), any(), any(), any()))
             .thenReturn(WorkspaceItemCoordinates(9, 0, 0))
         whenever(taskController.getModelWriter()).thenReturn(writer)
@@ -520,6 +714,27 @@ class WidgetStackWriterTest {
         verify(parser).decode(pending)
         assertThat(file.exists()).isFalse()
         assertThat(rows()).containsKey(20)
+
+        // Fail inside the accepted add. Neither this queue nor a restart should retry it.
+        val bad = SerializedItemItem("bad", android.os.Process.myUserHandle())
+        queue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
+        queue.queueItem(bad)
+        MODEL_EXECUTOR.submit {}.get()
+        assertThat(file.exists()).isTrue()
+        val failure = IllegalStateException("decode")
+        whenever(parser.decode(bad)).thenThrow(failure)
+        doAnswer {
+                val task = it.getArgument<LauncherModel.ModelUpdateTask>(0)
+                val result = runCatching { task.execute(taskController, data, mock()) }
+                assertThat(result.exceptionOrNull()).isSameInstanceAs(failure)
+                Unit
+            }
+            .whenever(model)
+            .enqueueModelUpdateTask(any())
+        flush()
+        assertThat(file.exists()).isFalse()
+        flush()
+        verify(parser).decode(bad)
     }
 
     @Test
@@ -540,6 +755,23 @@ class WidgetStackWriterTest {
         assertThat(reloads).containsExactly("Undo")
         assertThat(rows().keys).containsExactly(5, 6)
         assertThat(data.itemsIdMap.widgetStacks).containsExactly(5, listOf(6))
+    }
+
+    @Test
+    fun selectionReleasesEachIdOnlyOnceAfterCommit() {
+        useWidgetStores(pendingId = 103)
+        val holder = mock<LauncherWidgetHolder>()
+        val before = rows()
+        repeat(2) { attempt ->
+            val items = listOf(2, 3, 4, 1, 7).map(::item)
+            val token = WorkspaceSelectionActions.prepareRemoval(undo, items, holder)
+            verifyNoInteractions(holder)
+            assertThat(rows()).isEqualTo(before)
+            if (attempt == 0) undo.abort(token) else undo.commit(token)
+        }
+        assertThat(rows().keys).containsExactly(5, 6)
+        for (id in listOf(101, 102, 104, 107)) verify(holder).deleteAppWidgetId(id)
+        verifyNoMoreInteractions(holder)
     }
 
     @Test
