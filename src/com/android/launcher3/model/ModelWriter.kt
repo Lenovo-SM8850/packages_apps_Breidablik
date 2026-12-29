@@ -103,6 +103,7 @@ internal class WriteReloads(
                     anchor.placementSuccessor = data.itemsIdMap[next] as? LauncherAppWidgetInfo
                 }
                 data.removeItems(context, deleted.values.toList(), source)
+                if (guard != null) survivors.keys.forEach(guard::finishPromotion)
             }
         }
     }
@@ -196,16 +197,19 @@ internal class ResizeGuard {
     private val positions = WeakHashMap<ItemInfo, Position>()
 
     // Consecutive resizes share the expected position until a new drop takes ownership.
-    class Position(row: ItemInfo) {
+    class Position(row: ItemInfo, survivor: Position? = null) {
         var page = row.screenId
         var x = row.cellX
         var y = row.cellY
         var planned: Cells? = null
         var moved = false
-        var plain = false
+        var plain = survivor != null
         var successor: LauncherAppWidgetInfo? = null
-        val width = row.spanX
-        val height = row.spanY
+        // A push needs a fresh position, but promotion must still replay the earlier drop.
+        val movedBeforeCapture: Boolean =
+            survivor?.let { it.moved || it.movedBeforeCapture } ?: false
+        val width: Int = survivor?.width ?: row.spanX
+        val height: Int = survivor?.height ?: row.spanY
 
         fun matches(row: ItemInfo) =
             !moved && row.container == Favorites.CONTAINER_DESKTOP &&
@@ -216,10 +220,7 @@ internal class ResizeGuard {
     fun capture(rows: Collection<ItemInfo>) = rows.associateWith { row ->
         positions[row]?.takeIf {
             it.matches(row) || (row.container > 0 && !it.moved && it.planned != null)
-        } ?: Position(row).also {
-            it.plain = positions[row]?.plain == true
-            positions[row] = it
-        }
+        } ?: Position(row, positions[row]?.takeIf { it.plain }).also { positions[row] = it }
     }
 
     @Synchronized
@@ -259,22 +260,29 @@ internal class ResizeGuard {
     @Synchronized
     fun restoreSurvivor(row: LauncherAppWidgetInfo, stored: ContentValues) {
         val position = positions[row]
-        val move = if (position?.plain == true && position.moved) row.makeShallowCopy() else null
+        val move =
+            if (position?.plain == true && (position.moved || position.movedBeforeCapture))
+                row.makeShallowCopy()
+            else null
         ModelWriter.restoreWidget(row, stored)
         if (position == null) return
         if (row.container != Favorites.CONTAINER_DESKTOP) return
         if (move != null) {
-            // Keep the queued move's plain token, but let a preceding resize supply the spans.
-            positions.remove(row)
+            // A preceding resize supplies the spans unless the plain widget was resized.
             copyPlace(move, row)
             if (move.spanX != position.width || move.spanY != position.height) {
                 row.spanX = move.spanX
                 row.spanY = move.spanY
             }
-        } else {
-            position.plain = false
-            inheritPlace(row)
-        }
+        } else inheritPlace(row)
+    }
+
+    // Keep plain moves behind the model lock until the old membership is gone.
+    @Synchronized
+    fun finishPromotion(row: LauncherAppWidgetInfo) {
+        val position = positions[row] ?: return
+        if (!position.plain || row.container != Favorites.CONTAINER_DESKTOP) return
+        if (position.moved) positions.remove(row) else position.plain = false
     }
 
     // Retarget only moves submitted for the old slot. A detached widget can move on its own.
@@ -776,6 +784,27 @@ open class ModelWriter(
 
         private var publishStackEdit: (() -> Unit)? = null
 
+        internal fun addToStack(addition: StackAddition): StackAddResult {
+            val result = addition.write(context, model.modelDbController, bgDataModel)
+            if (result != StackAddResult.Done) return result
+            wrote = true
+            val updated = addition.rows + addition.added
+            if (addition.picked) outChangeLog.itemsAdded.add(addition.added)
+            else outChangeLog.itemsModified.addAll(updated)
+            publishStackEdit = {
+                if (addition.picked) {
+                    model.modelDbController.stackWidgetStored(addition.added.appWidgetId)
+                }
+                synchronized(bgDataModel) {
+                    addition.publish(model)
+                    if (addition.picked) {
+                        bgDataModel.addItems(context, listOf(addition.added), modificationSource)
+                    } else bgDataModel.updateItems(updated, modificationSource)
+                }
+            }
+            return result
+        }
+
         internal fun editStack(
             rows: List<StackWidget>,
             order: List<Int>,
@@ -1226,6 +1255,10 @@ open class ModelWriter(
             return position
         }
         if (guard == null) return apply(null)
+        synchronized(guard) {
+            val position = guard.position(item)
+            if (position?.plain != true) return apply(position)
+        }
         // Promotion restores the row and removes its old membership under the model lock.
         return synchronized(bgDataModel) {
             synchronized(guard) { apply(guard.position(item)) }

@@ -333,6 +333,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         if (removed == null && changes.none { it is LauncherAppWidgetInfo }) return
         val workspace = launcher.workspace
         cancelChangingStackDrag(changes, removed)
+        val undo: UndoDeleteController? = launcher.undoDeleteController
         val affected = mutableListOf<LauncherAppWidgetHostView>()
         workspace.mapOverItems { info, view ->
             if (info is LauncherAppWidgetInfo && view is LauncherAppWidgetHostView) {
@@ -349,7 +350,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 ) {
                     affected.add(view)
                 } else if (
-                    info.container > 0 && launcher.undoDeleteController?.singleSurvivor === info
+                    undo?.singleSurvivor === info &&
+                        (info.container > 0 || launcher.model.isWidgetStackAnchor(info))
                 ) {
                     // The plain host already occupies this slot while its old link is stored.
                     return@mapOverItems false
@@ -362,17 +364,37 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             }
             false
         }
+        // Release page hosts before any stack can register their ids, in either page order.
+        for (view in affected) {
+            if (view is WidgetStackView) continue
+            closeWidgetControls(view)
+            workspace.detachWorkspaceItem(view)
+            launcher.appWidgetHolder?.dropView(view)
+        }
         for (view in affected) {
             if (view is WidgetStackView) {
                 refreshStack(view, changes, removed != null)
             } else {
                 val anchor = view.tag as LauncherAppWidgetInfo
-                workspace.detachWorkspaceItem(view)
-                launcher.appWidgetHolder?.dropView(view)
                 if (anchor.container == CONTAINER_DESKTOP && removed?.test(anchor) != true)
                     bindItems(listOf(anchor), false)
             }
         }
+        val survivor = undo?.singleSurvivor ?: return
+        if (
+            survivor.container == CONTAINER_DESKTOP && !launcher.model.isWidgetStackAnchor(survivor)
+        )
+            undo.singleSurvivor = null
+    }
+
+    private fun closeWidgetControls(view: LauncherAppWidgetHostView) {
+        PopupContainer.getOpen(launcher)?.takeIf { it.originalView === view }?.close(false)
+        AbstractFloatingView.getOpenView<AppWidgetResizeFrameBase>(
+                launcher,
+                AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME,
+            )
+            ?.takeIf { it.getViewForAccessibility() === view }
+            ?.close(false)
     }
 
     // A dragged widget is temporarily a child of DragView. Cancel first so the ordinary
@@ -420,13 +442,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         }
         val visible = if (stack.hidden == null) rows else rows?.filterNot { it === stack.hidden }
         if (visible == null || visible.size <= 1 || visible != stack.members) {
-            PopupContainer.getOpen(launcher)?.takeIf { it.originalView === stack }?.close(false)
-            AbstractFloatingView.getOpenView<AppWidgetResizeFrameBase>(
-                    launcher,
-                    AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME,
-                )
-                ?.takeIf { it.getViewForAccessibility() === stack }
-                ?.close(false)
+            closeWidgetControls(stack)
         }
         when {
             rows == null || visible.isNullOrEmpty() -> {

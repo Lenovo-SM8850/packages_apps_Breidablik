@@ -177,6 +177,93 @@ class WidgetReplaceControllerTest {
     }
 
     @Test
+    fun nextReplacementCanAllocateBeforeDismissedIdIsReleased() {
+        assertThat(start()).isTrue()
+        val staleUndo = host.onUndo
+        host.deferReleases = true
+        assertThat(startAgain()).isTrue()
+        staleUndo()
+        assertThat(pending()).isEqualTo(NEW_WIDGET)
+        host.releaseQueued()
+        assertThat(host.deleted).containsExactly(OLD_WIDGET)
+        assertThat(pending()).isEqualTo(NEW_WIDGET)
+        assertThat(rows().keys).containsExactly(SECOND_WIDGET)
+        host.dismiss()
+        host.releaseQueued()
+        assertThat(host.deleted).containsExactly(OLD_WIDGET, NEW_WIDGET)
+        assertThat(pending()).isEqualTo(-1)
+    }
+
+    @Test
+    fun supersededIdInTheOtherStoreIsKept() {
+        WorkspaceFreeMode.copyStore(context, db.db, freeDbName(GRID))
+        assertThat(start()).isTrue()
+        host.deferReleases = true
+        assertThat(startAgain()).isTrue()
+        host.releaseQueued()
+        assertThat(host.deleted).isEmpty()
+        assertThat(pending()).isEqualTo(NEW_WIDGET)
+    }
+
+    @Test
+    fun secondReplacementSurvivesRecreationWhileOldReleaseIsQueued() {
+        assertThat(start()).isTrue()
+        val staleUndo = host.onUndo
+        host.deferReleases = true
+        assertThat(startAgain(hasSetup = true)).isTrue()
+        val saved = Bundle().also(controller::save)
+        controller.onDestroy()
+        newProcess(saved)
+        staleUndo()
+        host.releaseQueued()
+        assertThat(host.deleted).containsExactly(OLD_WIDGET)
+        assertThat(pending()).isEqualTo(SECOND_WIDGET)
+        controller.onActivityResult(REQUEST_REPLACE_CONFIGURE, RESULT_OK)
+        assertThat(rows().keys).containsExactly(SECOND_WIDGET)
+        assertThat(pending()).isEqualTo(NEW_WIDGET)
+    }
+
+    @Test
+    fun secondReplacementAfterRecreationCanTakeDismissedSlot() {
+        assertThat(start()).isTrue()
+        host.deferReleases = true
+        controller.onDestroy()
+        newProcess(null)
+        assertThat(startAgain()).isTrue()
+        host.releaseQueued()
+        assertThat(host.deleted).containsExactly(OLD_WIDGET)
+        assertThat(rows().keys).containsExactly(SECOND_WIDGET)
+        assertThat(pending()).isEqualTo(NEW_WIDGET)
+    }
+
+    @Test
+    fun undoInFlightRefusesSecondReplacement() {
+        assertThat(start()).isTrue()
+        host.deferSwap = true
+        host.undo()
+        assertThat(startAgain()).isFalse()
+        assertThat(pending()).isEqualTo(OLD_WIDGET)
+        // Recreation queues orphan cleanup behind the undo transaction on the model thread.
+        host.deferReleases = true
+        controller.onDestroy()
+        newProcess(null)
+        assertThat(startAgain()).isFalse()
+        host.writeQueued()
+        host.releaseQueued()
+        assertOldWidgetStays()
+    }
+
+    private fun startAgain(hasSetup: Boolean = false): Boolean {
+        host.provider = provider(hasSetup)
+        host.nextId = SECOND_WIDGET
+        return controller.start(
+            host.current.id,
+            PendingAddWidgetInfo(host.provider, Favorites.CONTAINER_WIDGETS_TRAY),
+            Favorites.CONTAINER_WIDGETS_TRAY,
+        )
+    }
+
+    @Test
     fun closedMessageReleasesTheOldId() {
         start()
         host.dismiss()
@@ -405,7 +492,23 @@ class WidgetReplaceControllerTest {
         var failures = 0
         var message = 0
         var onDismissed = {}
-        private var onUndo = {}
+        var onUndo = {}
+        var nextId = NEW_WIDGET
+        var current = old
+        var deferReleases = false
+        var deferSwap = false
+        private val releases = ArrayDeque<() -> Unit>()
+        private var write: (() -> Unit)? = null
+
+        fun releaseQueued() {
+            while (releases.isNotEmpty()) releases.removeFirst()()
+        }
+
+        fun writeQueued() {
+            deferSwap = false
+            checkNotNull(write).invoke()
+            write = null
+        }
 
         fun dismiss() = onDismissed()
 
@@ -419,24 +522,28 @@ class WidgetReplaceControllerTest {
         override val isTwoPanels = false
         override val shownPages = setOf(0)
         override val pendingId
-            get() = pending()
+            get() = db.activePendingWidgetId
 
         override fun canStart() = isEditAllowed
 
         override fun isPaused(user: UserHandle) = isProfilePaused
 
-        override fun findWidget(itemId: Int) = old.takeIf { it.id == itemId }
+        override fun findWidget(itemId: Int) = current.takeIf { it.id == itemId }
 
         override fun placement(store: String) =
             WidgetReplacePlacement(5, 5, isFirstRowPinned = false, isFreeLayout = false)
 
         override fun allocateId(provider: LauncherAppWidgetProviderInfo) =
-            db.allocatePendingWidgetId { NEW_WIDGET }
+            db.allocatePendingWidgetId { nextId }
 
         override fun setPendingId(id: Int) = db.setPendingWidgetId(id)
 
+        override fun retire(id: Int) = db.retirePendingWidgetId(id)
+
         override fun release(id: Int) {
-            if (id > 0) db.releaseWidgetId(id) { deleted.add(id) }
+            if (id <= 0) return
+            val release = { db.releaseWidgetId(id) { deleted.add(id) } }
+            if (deferReleases) releases.add(release) else release()
         }
 
         override fun bind(
@@ -466,6 +573,10 @@ class WidgetReplaceControllerTest {
         override fun finishOtherUndo() {}
 
         override fun swap(swap: WidgetSwap, onComplete: (WidgetSwap.Result) -> Unit) {
+            if (deferSwap) {
+                write = { this.swap(swap, onComplete) }
+                return
+            }
             val result =
                 try {
                     if (db.swapWidget(swap)) WidgetSwap.Result.DONE else WidgetSwap.Result.REJECTED
@@ -479,7 +590,10 @@ class WidgetReplaceControllerTest {
 
         override fun runWhenBackHome(action: () -> Unit) = action()
 
-        override fun show(old: LauncherAppWidgetInfo, new: LauncherAppWidgetInfo) = true
+        override fun show(old: LauncherAppWidgetInfo, new: LauncherAppWidgetInfo): Boolean {
+            current = new
+            return true
+        }
 
         override fun reload(page: Int) {
             reloads++
@@ -504,5 +618,6 @@ class WidgetReplaceControllerTest {
         const val OLD_ITEM = 7
         const val OLD_WIDGET = 21
         const val NEW_WIDGET = 22
+        const val SECOND_WIDGET = 23
     }
 }

@@ -13,7 +13,6 @@ import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.in
 import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.increaseSizeAction;
 import static com.android.launcher3.accessibility.WidgetResizePopupDataSource.increaseWidthAction;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
-import static com.android.launcher3.anim.AnimatorListeners.forSuccessCallback;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_NOT_PINNABLE;
 
 import android.animation.AnimatorSet;
@@ -513,7 +512,11 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             }
         };
 
-        mContext.getStateManager().goToState(NORMAL, true, forSuccessCallback(() -> {
+        mContext.getStateManager().goToState(NORMAL, true, forEndCallback(success -> {
+            if (!success) {
+                wrappedDropCallback.accept(false);
+                return;
+            }
             Workspace<?> workspace = mContext.getWorkspace();
             workspace.post(() -> {
                 int pageIndex = workspace.getPageIndexForScreenId(screenId);

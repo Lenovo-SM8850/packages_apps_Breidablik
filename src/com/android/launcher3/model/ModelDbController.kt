@@ -16,6 +16,7 @@
 package com.android.launcher3.model
 
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
 import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
@@ -102,6 +103,21 @@ constructor(
 
     /** Guards the widget ids of the host together with [LauncherPrefs.PENDING_WIDGET_ID]. */
     private val pendingWidgetLock = Any()
+
+    // A dismissed offer can yield the slot before its queued two-store check finishes.
+    private var retiringWidgetId = -1
+
+    internal val activePendingWidgetId: Int
+        get() = synchronized(pendingWidgetLock) {
+            val id = prefs.get(LauncherPrefs.PENDING_WIDGET_ID)
+            if (id == retiringWidgetId) -1 else id
+        }
+
+    internal fun retirePendingWidgetId(id: Int) {
+        synchronized(pendingWidgetLock) {
+            if (id > 0 && prefs.get(LauncherPrefs.PENDING_WIDGET_ID) == id) retiringWidgetId = id
+        }
+    }
 
     /** Whether a restore that was interrupted has been completed or taken back. */
     private var hasRecovered = false
@@ -394,23 +410,48 @@ constructor(
                 ?: return
         synchronized(pendingWidgetLock) {
             val pendingId = prefs.get(LauncherPrefs.PENDING_WIDGET_ID)
-            if (pendingId > 0) extraValid.add(pendingId)
+            // Retry a dismissed id if its queued release couldn't read the other store.
+            val retired = pendingId > 0 && pendingId == retiringWidgetId
+            if (pendingId > 0 && !retired) extraValid.add(pendingId)
             openHelper.removeGhostWidgets(openHelper.writableDatabase, extraValid)
+            if (retired) setPendingWidgetId(-1)
         }
     }
 
     /** Stores the new widget id that [allocate] returns as the one that has no row. */
     fun allocatePendingWidgetId(allocate: () -> Int): Int =
-        synchronized(pendingWidgetLock) { allocate().also { setPendingWidgetId(it) } }
+        synchronized(pendingWidgetLock) {
+            if (activePendingWidgetId > 0) return INVALID_APPWIDGET_ID
+            allocate().also { if (it > 0) setPendingWidgetId(it) }
+        }
+
+    /** Keep a margin below the host limit, where allocation evicts the oldest widget. */
+    internal fun allocateStackWidgetId(holder: LauncherWidgetHolder): StackAllocation =
+        synchronized(pendingWidgetLock) {
+            if (activePendingWidgetId > 0) return StackAllocation(refusal = StackAddResult.Busy)
+            if (holder.appWidgetIds.size >= 190)
+                return StackAllocation(refusal = StackAddResult.IdLimit)
+            val id = allocatePendingWidgetId { holder.allocateAppWidgetId() }
+            if (id > 0) StackAllocation(id) else StackAllocation(refusal = StackAddResult.Failed)
+        }
 
     fun setPendingWidgetId(id: Int) {
         synchronized(pendingWidgetLock) {
+            retiringWidgetId = -1
             if (id > 0) prefs.putSync(LauncherPrefs.PENDING_WIDGET_ID.to(id))
             else prefs.removeSync(LauncherPrefs.PENDING_WIDGET_ID)
         }
     }
 
-    // An ordinary removal must not finish a pending replacement or its undo.
+    /** A committed member already has a row, even if the other store is unreadable. */
+    @WorkerThread
+    internal fun stackWidgetStored(id: Int) {
+        synchronized(pendingWidgetLock) {
+            if (prefs.get(LauncherPrefs.PENDING_WIDGET_ID) == id) setPendingWidgetId(-1)
+        }
+    }
+
+    // An ordinary removal must not finish a pending request or its undo.
     @WorkerThread
     fun releaseWidgetId(id: Int, holder: LauncherWidgetHolder) {
         releaseWidgetId(id, finishPending = false) { holder.deleteAppWidgetId(id) }
@@ -421,7 +462,7 @@ constructor(
         releaseWidgetId(id, finishPending = false) { host.deleteAppWidgetId(id) }
     }
 
-    // Only the replacement owner can retire its pending id, once both stores are readable.
+    // Only the pending owner can retire its unused id, once both stores are readable.
     @WorkerThread
     fun releaseWidgetId(id: Int, delete: () -> Unit) =
         releaseWidgetId(id, finishPending = true, delete)
@@ -445,6 +486,7 @@ constructor(
                     if (!finishPending) return
                     setPendingWidgetId(-1)
                 }
+                // A newer request may own the slot while the dismissed id still needs deletion.
                 if (!isUsed) delete()
             }
         } catch (e: RuntimeException) {

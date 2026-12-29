@@ -191,6 +191,7 @@ class WidgetReplaceController(private val host: Host) {
 
     private fun cancel(open: Request) {
         request = null
+        host.retire(open.newWidgetId)
         host.release(open.newWidgetId)
     }
 
@@ -309,6 +310,7 @@ class WidgetReplaceController(private val host: Host) {
         host.swap(swap) { result ->
             if (result == WidgetSwap.Result.DONE) {
                 host.setPendingId(open.new.appWidgetId)
+                host.retire(open.new.appWidgetId)
                 host.release(open.new.appWidgetId)
             }
             host.runOnMain { onUndone(result) }
@@ -333,12 +335,23 @@ class WidgetReplaceController(private val host: Host) {
         }
     }
 
+    internal fun blocksAddition(pendingId: Int) =
+        isOpen || (pendingId > 0 && undo?.keptId != pendingId)
+
+    /** Dismiss only after the requested addition has passed its preflight checks. */
+    internal fun finishUndoForAddition() {
+        if (undo == null || isUndoing) return
+        endUndo()
+        host.finishOtherUndo()
+    }
+
     /** Gives up the offer to undo, and with it the old widget. */
     private fun endUndo() {
         val open = undo ?: return
         undo = null
         message++
         showAfterBinding = false
+        host.retire(open.keptId)
         host.release(open.keptId)
         host.removeEmptyPages()
     }
@@ -435,6 +448,9 @@ class WidgetReplaceController(private val host: Host) {
 
         fun setPendingId(id: Int)
 
+        /** The request or offer has ended. A queued release no longer needs the pending slot. */
+        fun retire(id: Int) {}
+
         /** Deletes the widget id unless a store has it. Ids that are not from the host stay. */
         fun release(id: Int)
 
@@ -513,7 +529,7 @@ class LauncherWidgetReplaceHost(private val launcher: Launcher) : WidgetReplaceC
         get() = workspace.screenOrder.toArray().filter { it >= 0 }.toSet()
 
     override val pendingId: Int
-        get() = LauncherPrefs.get(launcher).get(LauncherPrefs.PENDING_WIDGET_ID)
+        get() = controller.activePendingWidgetId
 
     override fun canStart(): Boolean =
         launcher.isInState(NORMAL) &&
@@ -541,12 +557,17 @@ class LauncherWidgetReplaceHost(private val launcher: Launcher) : WidgetReplaceC
 
     override fun allocateId(provider: LauncherAppWidgetProviderInfo): Int =
         if (provider.isCustomWidget) {
-            CustomWidgetManager.INSTANCE.get(launcher).allocateCustomAppWidgetId(provider.provider)
+            if (pendingId > 0) INVALID_APPWIDGET_ID
+            else
+                CustomWidgetManager.INSTANCE.get(launcher)
+                    .allocateCustomAppWidgetId(provider.provider)
         } else {
             controller.allocatePendingWidgetId { widgetHolder.allocateAppWidgetId() }
         }
 
     override fun setPendingId(id: Int) = controller.setPendingWidgetId(id)
+
+    override fun retire(id: Int) = controller.retirePendingWidgetId(id)
 
     override fun release(id: Int) {
         if (id <= 0) return

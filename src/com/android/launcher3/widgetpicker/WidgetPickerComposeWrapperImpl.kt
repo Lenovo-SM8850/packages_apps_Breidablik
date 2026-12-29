@@ -363,7 +363,9 @@ constructor(
                         return
                     }
 
-                    if (widgetPickerConfig.isForHomeScreen || pinItemRequest != null) {
+                    if (widgetPickerConfig.replaceItemId == WidgetPickerConfig.STACK_PICK) {
+                        handleWidgetInteractionForExternalHost(widgetInteractionInfo)
+                    } else if (widgetPickerConfig.isForHomeScreen || pinItemRequest != null) {
                         handleWidgetInteractionForHomeScreen(
                             widgetInteractionInfo,
                             apiWrapper,

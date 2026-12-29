@@ -27,8 +27,24 @@ import com.android.launcher3.util.IntSet
 import com.android.launcher3.views.Snackbar
 import com.android.launcher3.widget.Cells
 import com.android.launcher3.widget.WidgetManagerHelper
+import com.android.launcher3.widget.WidgetStackAddController
 import com.android.launcher3.widget.WidgetStackView
 import java.util.concurrent.Executor
+
+internal fun Launcher.stackEditBusy(): Boolean {
+    val frames =
+        AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME or
+            AbstractFloatingView.TYPE_FREE_ICON_TRANSFORM
+    return model.stackEditPending ||
+        dragController?.isDragging == true ||
+        isInState(LauncherState.EDIT_MODE) ||
+        workspace.dragInfo != null ||
+        AbstractFloatingView.getAnyView<AbstractFloatingView>(this, frames) != null ||
+        (0 until workspace.childCount).any {
+            (workspace.getChildAt(it) as? CellLayout)?.isDropPending == true
+        } ||
+        model.writeReloads.resizes?.hasPendingResize() == true
+}
 
 /** Edits of whole home pages. */
 class HomePageActions
@@ -59,6 +75,15 @@ constructor(
 
     private val workspace
         get() = launcher.workspace
+
+    val stackAdd =
+        WidgetStackAddController(
+            launcher,
+            modelExecutor,
+            mainExecutor,
+            prefs,
+            { !isMoving && removals == 0 && launcher.isStarted && canEdit() },
+        )
 
     fun canEdit(): Boolean =
         Utilities.isWorkspaceEditAllowed(launcher) &&
@@ -145,19 +170,6 @@ constructor(
         done(StackEditResult.DONE)
     }
 
-    private fun placementInProgress(): Boolean {
-        val frames =
-            AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME or
-                AbstractFloatingView.TYPE_FREE_ICON_TRANSFORM
-        return launcher.isInState(LauncherState.EDIT_MODE) ||
-            workspace.dragInfo != null ||
-            AbstractFloatingView.getAnyView<AbstractFloatingView>(launcher, frames) != null ||
-            (0 until workspace.childCount).any {
-                (workspace.getChildAt(it) as? CellLayout)?.isDropPending == true
-            } ||
-            launcher.model.writeReloads.resizes?.hasPendingResize() == true
-    }
-
     fun reorderStack(view: WidgetStackView, order: List<Int>, done: (StackEditResult) -> Unit) {
         editStack(view, order.toList(), null, null, done)
     }
@@ -180,7 +192,9 @@ constructor(
         }
         if (launcher.isDestroyed) return
         val rows = currentStack(view)
-        if (rows == null || launcher.undoDeleteController.hasPending() || placementInProgress()) {
+        if (
+            rows == null || launcher.undoDeleteController.hasPending() || launcher.stackEditBusy()
+        ) {
             done(StackEditResult.REFUSED)
             return
         }

@@ -268,6 +268,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
 
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField val LOOP_PAGES = backedUpItem("pref_loop_pages", false)
+        @JvmField val WIDGET_STACKS = backedUpItem("pref_widget_stacks", false)
         @JvmField val FOLDER_POPUP = backedUpItem("pref_folder_popup", false)
         /** Columns and rows of open folders, "default" for those of the grid. */
         @JvmField val FOLDER_SIZE = backedUpItem("pref_folder_size", "default")

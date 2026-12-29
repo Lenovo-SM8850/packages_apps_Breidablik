@@ -587,7 +587,9 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         restoreState(savedInstanceState);
         // Before the model is loaded, which deletes the widget ids that nothing refers to.
-        mWidgetReplaceController.restore(savedInstanceState);
+        if (!mHomePageActions.getStackAdd().restore(savedInstanceState)) {
+            mWidgetReplaceController.restore(savedInstanceState);
+        }
         mStateManager.reapplyState();
 
         if (savedInstanceState != null) {
@@ -933,7 +935,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             return;
         }
 
-        if (mWidgetReplaceController.onActivityResult(requestCode, resultCode)) {
+        if (mHomePageActions.getStackAdd().onActivityResult(requestCode, resultCode, data)
+                || mWidgetReplaceController.onActivityResult(requestCode, resultCode)) {
             return;
         }
 
@@ -1927,6 +1930,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             outState.putParcelable(RUNTIME_STATE_PENDING_REQUEST_ARGS, mPendingRequestArgs);
         }
         mWidgetReplaceController.save(outState);
+        mHomePageActions.getStackAdd().save(outState);
         outState.putInt(RUNTIME_STATE_PENDING_REQUEST_CODE, mPendingActivityRequestCode);
 
         if (mPendingActivityResult != null) {
@@ -1958,6 +1962,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         // The snackbars with the offers to undo are gone.
         getUndoDeleteController().commit();
         mWidgetReplaceController.onDestroy();
+        mHomePageActions.getStackAdd().onDestroy();
         DrawerFolderStore.INSTANCE.get(this).forgetAll();
 
         mModel.removeCallbacks(modelCallbacks);
@@ -3186,7 +3191,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     public boolean isWorkspaceLocked() {
         return isStackEditing() || isWorkspaceLoading() || mPendingRequestArgs != null
-                || mWidgetReplaceController.isOpen();
+                || mWidgetReplaceController.isOpen() || mHomePageActions.getStackAdd().isOpen();
     }
 
     public boolean isWorkspaceLoading() {

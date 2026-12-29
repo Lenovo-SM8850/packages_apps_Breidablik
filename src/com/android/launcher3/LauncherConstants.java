@@ -45,6 +45,9 @@ public class LauncherConstants {
         public static final int REQUEST_HOME_ROLE = 14;
         public static final int REQUEST_REPLACE_BIND = 15;
         public static final int REQUEST_REPLACE_CONFIGURE = 16;
+        public static final int REQUEST_STACK_PICK = 17;
+        public static final int REQUEST_STACK_BIND = 18;
+        public static final int REQUEST_STACK_CONFIGURE = 19;
         static final int REQUEST_CREATE_SHORTCUT = 1;
         static final int REQUEST_CREATE_APPWIDGET = 5;
         static final int REQUEST_PICK_APPWIDGET = 9;

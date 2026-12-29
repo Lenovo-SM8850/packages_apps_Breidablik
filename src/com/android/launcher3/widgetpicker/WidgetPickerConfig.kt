@@ -89,5 +89,8 @@ data class WidgetPickerConfig(
         const val EXTRA_REPLACE_ITEM_ID = "replace_item_id"
 
         const val NO_REPLACE_ITEM = -1
+
+        /** Use the replacement list, returning the selection to the requesting launcher. */
+        const val STACK_PICK = -2
     }
 }

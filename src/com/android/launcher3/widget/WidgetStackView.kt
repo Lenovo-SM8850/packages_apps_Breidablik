@@ -418,6 +418,8 @@ internal constructor(
     }
 
     internal fun rebind(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
+        // Finishing a swipe remembers the old order. Preserve a newly selected addition.
+        val added = stored.getOrNull(pages.selected(stored))?.takeIf { it !in storedMembers }
         swipe.leave()
         if (hidden !in stored) hidden = null
         val rows = if (hidden == null) stored else stored.filterNot { it === hidden }
@@ -426,7 +428,8 @@ internal constructor(
             // The finger came down on what was here before.
             cancelLongPress()
         }
-        val index = pages.selected(rows)
+        val index =
+            if (added != null && added in rows) rows.indexOf(added) else pages.selected(rows)
         for (i in childCount - 1 downTo 0) {
             val host = getChildAt(i) as LauncherAppWidgetHostView
             val row = host.tag as LauncherAppWidgetInfo
