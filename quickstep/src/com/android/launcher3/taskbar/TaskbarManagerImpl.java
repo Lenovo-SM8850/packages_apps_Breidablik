@@ -29,10 +29,12 @@ import static com.android.launcher3.display.LauncherDisplayInfo.getChangeFlagsSt
 import static com.android.launcher3.statehandlers.DesktopVisibilityController.INACTIVE_DESK_ID;
 import static com.android.launcher3.taskbar.growth.GrowthConstants.BROADCAST_SHOW_NUDGE;
 import static com.android.launcher3.taskbar.growth.GrowthConstants.GROWTH_NUDGE_PERMISSION;
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
 import static com.android.launcher3.util.FlagDebugUtils.formatFlagChange;
 import static com.android.launcher3.util.SimpleBroadcastReceiver.actionsFilter;
+import static com.android.launcher3.util.SimpleBroadcastReceiver.packageFilter;
 import static com.android.quickstep.dagger.SysUIConnectionComponentKt.CONNECTION_CLEANER;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAVIGATION_BAR_DISABLED;
 import static com.android.window.flags.Flags.newAppWindowAnimationsFullOpacity;
@@ -131,6 +133,8 @@ import javax.inject.Provider;
 @SysUIConnectionSingleton
 public class TaskbarManagerImpl {
     private static final String TAG = "TaskbarManager";
+    // Hidden in Intent
+    private static final String ACTION_OVERLAY_CHANGED = "android.intent.action.OVERLAY_CHANGED";
     private static final boolean DEBUG = false;
     private static final int TASKBAR_DESTROY_DURATION = 100;
 
@@ -389,6 +393,17 @@ public class TaskbarManagerImpl {
                 i -> destroyAllTaskbars());
         shutdownReceiver.register(actionsFilter(Intent.ACTION_SHUTDOWN));
         cleanupTasks.addCloseable(getTaskbarUiThread(), shutdownReceiver);
+
+        // The navigation buttons can be replaced by overlays on this package. The main thread
+        // applies those to the resources before it gets the broadcast.
+        SimpleBroadcastReceiver overlayReceiver = new SimpleBroadcastReceiver(
+                mBaseContext,
+                UI_HELPER_EXECUTOR,
+                MAIN_EXECUTOR,
+                i -> getTaskbarUiThread().execute(this::recreateTaskbars));
+        overlayReceiver.register(
+                packageFilter(mBaseContext.getPackageName(), ACTION_OVERLAY_CHANGED));
+        cleanupTasks.addCloseable(getTaskbarUiThread(), overlayReceiver);
 
         if (enableGrowthNudge()) {
             // TODO: b/397739323 - Add permission to limit access to Growth Framework.
