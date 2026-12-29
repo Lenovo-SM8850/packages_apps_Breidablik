@@ -73,6 +73,7 @@ enum class BackupKind {
     MANUAL,
     AUTOMATIC,
     SAFETY,
+    GRID_CHANGE,
 }
 
 /** A user of the device that made the backup. [id] is the one that names and icons are kept by. */
@@ -124,7 +125,9 @@ data class LayoutManifest(
             .put("schema", schema)
             .put("name", name)
             .put("time", time)
-            .put("kind", kind.name)
+            // Older launchers keep manual copies and ignore the extra field.
+            .put("kind", if (kind == BackupKind.GRID_CHANGE) BackupKind.MANUAL.name else kind.name)
+            .apply { if (kind == BackupKind.GRID_CHANGE) put("beforeGridChange", true) }
             .put("grid", TypedValues.toJson(grid))
             .put(
                 "users",
@@ -185,7 +188,11 @@ data class LayoutManifest(
                 LayoutManifest(
                     json.getString("name"),
                     json.getLong("time"),
-                    BackupKind.valueOf(json.getString("kind")),
+                    BackupKind.valueOf(json.getString("kind")).let {
+                        if (it == BackupKind.MANUAL && json.optBoolean("beforeGridChange")) {
+                            BackupKind.GRID_CHANGE
+                        } else it
+                    },
                     json.getInt("schema"),
                     grid,
                     (0 until users.length()).map {

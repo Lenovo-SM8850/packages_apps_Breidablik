@@ -84,6 +84,20 @@ public class ModelMultiCallbacksTest {
     }
 
     @Test
+    public void destroyCompletesPendingLoad() throws Exception {
+        LauncherModel model = getModel();
+        Executors.MODEL_EXECUTOR.submit(() -> {
+            // The loader is posted behind this task.
+            var load = model.forceReload("destroyCompletesPendingLoad").toCompletableFuture();
+            assertFalse(load.isDone());
+            model.destroy();
+            assertTrue(load.isDone());
+            assertFalse(load.isCompletedExceptionally());
+            assertFalse(model.isModelLoaded());
+        }).get();
+    }
+
+    @Test
     public void testTwoCallbacks_loadedTogether() throws Exception {
         setupWorkspacePages(3);
 

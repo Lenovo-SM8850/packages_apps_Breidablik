@@ -136,7 +136,10 @@ constructor(
 
     /** Called when the model is destroyed */
     fun destroy() {
-        mModelDestroyed = true
+        synchronized(mLock) {
+            mModelDestroyed = true
+            mLoadCompleteFuture.complete(Unit)
+        }
         MODEL_EXECUTOR.execute { modelDelegate.destroy() }
     }
 
@@ -211,10 +214,10 @@ constructor(
         callerName: String,
         newCallbacks: Array<BgDataModel.Callbacks>,
     ): CompletableFuture<Unit> {
-        if (mModelDestroyed) return CompletableFuture.completedFuture(Unit)
-        // Enable queue before starting loader. It will get disabled in Launcher#finishBindingItems
-        installQueue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
         synchronized(mLock) {
+            if (mModelDestroyed) return CompletableFuture.completedFuture(Unit)
+            // Enable queue before starting loader. It will get disabled in Launcher#finishBindingItems
+            installQueue.pauseModelPush(ItemInstallQueue.FLAG_LOADER_RUNNING)
             // If there is already one running, tell it to stop.
             val oldTask = mLoaderTask
             mLoaderTask = null

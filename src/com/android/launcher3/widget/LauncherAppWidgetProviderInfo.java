@@ -73,23 +73,30 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo impleme
 
     public static LauncherAppWidgetProviderInfo fromProviderInfo(Context context,
             AppWidgetProviderInfo info) {
-        final LauncherAppWidgetProviderInfo launcherInfo;
-        if (info instanceof LauncherAppWidgetProviderInfo) {
-            launcherInfo = (LauncherAppWidgetProviderInfo) info;
-        } else {
-
-            // In lieu of a public super copy constructor, we first write the AppWidgetProviderInfo
-            // into a parcel, and then construct a new LauncherAppWidgetProvider info from the
-            // associated super parcel constructor. This allows us to copy non-public members without
-            // using reflection.
-            Parcel p = Parcel.obtain();
-            info.writeToParcel(p, 0);
-            p.setDataPosition(0);
-            launcherInfo = new LauncherAppWidgetProviderInfo(p);
-            p.recycle();
-        }
+        LauncherAppWidgetProviderInfo launcherInfo = info instanceof LauncherAppWidgetProviderInfo
+                ? (LauncherAppWidgetProviderInfo) info : copyOf(info);
         launcherInfo.initSpans(context, LauncherAppState.getIDP(context));
         return launcherInfo;
+    }
+
+    /** Measure a copy so that a preview cannot change the spans used by the workspace. */
+    public static LauncherAppWidgetProviderInfo forGrid(Context context,
+            AppWidgetProviderInfo info, InvariantDeviceProfile target) {
+        LauncherAppWidgetProviderInfo copy = copyOf(info);
+        copy.initSpans(context, target);
+        return copy;
+    }
+
+    private static LauncherAppWidgetProviderInfo copyOf(AppWidgetProviderInfo info) {
+        // The framework has no public copy constructor for the non-public members.
+        Parcel p = Parcel.obtain();
+        try {
+            info.writeToParcel(p, 0);
+            p.setDataPosition(0);
+            return new LauncherAppWidgetProviderInfo(p);
+        } finally {
+            p.recycle();
+        }
     }
 
     protected LauncherAppWidgetProviderInfo() {}

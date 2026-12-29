@@ -37,7 +37,7 @@ class DrawerGridDialog : GridSizeDialog() {
         val rows =
             when {
                 // Kept for when the drawer has pages again.
-                !canPickRows(requireContext()) -> idp.numDrawerRows
+                !canPickRows(idp.displayInfo.context) -> idp.numDrawerRows
                 size == null -> 0
                 !hasChangedRows -> idp.numDrawerRows
                 size.height == idp.baseNumRows -> 0

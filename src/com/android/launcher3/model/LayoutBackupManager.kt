@@ -145,6 +145,42 @@ constructor(
         inWorkDir { dir -> store(dir, capture(dir, BackupKind.MANUAL, cleanName(name))) }
     }
 
+    /** Keep the last verified copy until its replacement has passed the same checks. */
+    @WorkerThread
+    @JvmOverloads
+    fun beforeGridChange(
+        target: InvariantDeviceProfile,
+        previous: LayoutBackup? = null,
+    ): LayoutBackup = failing {
+        check(previous == null || previous.manifest?.kind == BackupKind.GRID_CHANGE)
+        val lookup = if (grids is DeviceGrids) DeviceGrids(context, target) else grids
+        val backup = inWorkDir { dir ->
+            store(dir, capture(dir, BackupKind.GRID_CHANGE, "", lookup))
+        }
+        try {
+            inWorkDir { dir ->
+                val manifest = file(backup.id).inputStream().use { open(it, dir, lookup) }
+                prepare(dir, manifest)
+            }
+        } catch (e: Exception) {
+            delete(backup.id)
+            throw e
+        }
+        if (previous != null) {
+            try {
+                delete(previous.id)
+            } catch (e: Exception) {
+                FileLog.e(TAG, "Failed to delete previous grid backup", e)
+            }
+        }
+        backup
+    }
+
+    @WorkerThread
+    fun finishGridChange(backup: LayoutBackup) {
+        rotate(BackupKind.GRID_CHANGE, MAX_GRID_CHANGES, backup.id)
+    }
+
     /** Checks a file from outside and adds it to the list. Does not close [input]. */
     @WorkerThread
     fun importFrom(input: InputStream, defaultName: String = ""): LayoutBackup = failing {
@@ -370,7 +406,9 @@ constructor(
     }
 
     /** Writes the present stores and settings to [dir]. */
-    private fun capture(dir: File, kind: BackupKind, name: String): LayoutManifest {
+    private fun capture(
+        dir: File, kind: BackupKind, name: String, lookup: GridLookup = grids,
+    ): LayoutManifest {
         requireUnlocked()
         val stores = controller()
         // Opens the store and ends an interrupted restore, which can change the preferences.
@@ -399,8 +437,8 @@ constructor(
                 StoreFile.validate(file)
                 leftOut += StoreFile.remove(file) { it.serial !in serials }
             } catch (e: Exception) {
-                // The store that is not shown must not prevent a backup of the other one.
-                if (store == names.first()) {
+                // A grid change fits both layouts, so its backup must cover both.
+                if (store == names.first() || kind == BackupKind.GRID_CHANGE) {
                     throw BackupException(BackupError.FAILED, "Cannot copy $store", e)
                 }
                 FileLog.e(TAG, "Backup without the unreadable store $store", e)
@@ -447,7 +485,7 @@ constructor(
             digest.update(pages.optString(store).toByteArray())
             StoreFile.addContent(file, digest)
         }
-        val grid = gridValues(state, values)
+        val grid = gridValues(state, values, lookup)
         // All that a restore puts back. Without it here, a change alone would be in no backup.
         val restoredGrid = grid - LauncherPrefs.DEVICE_TYPE.sharedPrefKey
         for (section in listOf(restoredGrid, launcher, taskbar, appNames, icons)) {
@@ -474,7 +512,9 @@ constructor(
      * The grid keys of the published grid. The chosen grid can already be another one, whose
      * migration failed.
      */
-    private fun gridValues(state: DeviceGridState, values: Map<String, *>): Map<String, Any> {
+    private fun gridValues(
+        state: DeviceGridState, values: Map<String, *>, lookup: GridLookup,
+    ): Map<String, Any> {
         val grid = mutableMapOf<String, Any>()
         for (key in LayoutManifest.GRID_KEYS.keys) values[key]?.let { grid[key] = it }
         val columns = LauncherPrefs.GRID_COLUMNS.sharedPrefKey
@@ -487,7 +527,7 @@ constructor(
             grid.remove(columns)
             grid.remove(rows)
             val offered =
-                grids.stores(grid[LauncherPrefs.FIXED_LANDSCAPE_MODE.sharedPrefKey] == true)
+                lookup.stores(grid[LauncherPrefs.FIXED_LANDSCAPE_MODE.sharedPrefKey] == true)
             if (offered[grid[name]] != state.dbFile) {
                 offered.entries.find { it.value == state.dbFile }?.let { grid[name] = it.key }
             }
@@ -499,18 +539,18 @@ constructor(
     private fun open(id: String, dir: File): LayoutManifest =
         file(id).inputStream().use { open(it, dir) }
 
-    private fun open(input: InputStream, dir: File): LayoutManifest {
+    private fun open(input: InputStream, dir: File, lookup: GridLookup = grids): LayoutManifest {
         requireUnlocked()
         val manifest = LayoutBackupFile.read(input, dir)
         readSettings(dir)
-        val offered = grids.stores(manifest.isFixedLandscape)
+        val offered = lookup.stores(manifest.isFixedLandscape)
         val name = manifest.gridName
         val isOffered =
             name in offered &&
                 if (manifest.isCustomSize) {
                     // Larger icons must not make a backup of a size that was chosen unusable.
                     (manifest.columns in CUSTOM_COUNTS && manifest.rows in CUSTOM_COUNTS ||
-                        grids.fitsCustomSize(manifest.columns, manifest.rows)) &&
+                        lookup.fitsCustomSize(manifest.columns, manifest.rows)) &&
                         manifest.database ==
                             LauncherFiles.getGridDbFile(manifest.columns, manifest.rows)
                 } else {
@@ -639,6 +679,7 @@ constructor(
     private fun rotate(kind: BackupKind, max: Int, vararg keptIds: String?) {
         list()
             .filter { it.manifest?.kind == kind }
+            .sortedByDescending { kind == BackupKind.GRID_CHANGE && it.id in keptIds }
             .drop(max)
             .forEach { if (it.id !in keptIds) delete(it.id) }
     }
@@ -727,9 +768,12 @@ constructor(
         }
     }
 
-    private class DeviceGrids(private val context: Context) : GridLookup {
+    private class DeviceGrids(
+        private val context: Context,
+        private val target: InvariantDeviceProfile? = null,
+    ) : GridLookup {
         private val idp: InvariantDeviceProfile
-            get() = InvariantDeviceProfile.INSTANCE.get(context)
+            get() = target ?: InvariantDeviceProfile.INSTANCE.get(context)
 
         override fun stores(isFixedLandscape: Boolean): Map<String, String?> =
             GridOption.parseAllValid(context, idp.displayInfo, idp.deviceType, isFixedLandscape)
@@ -761,6 +805,7 @@ constructor(
         const val MAX_NAME_LENGTH = 40
         const val MAX_AUTOMATIC = 5
         const val MAX_SAFETY = 3
+        const val MAX_GRID_CHANGES = 3
         const val DIRECTORY = "layout_backups"
         private const val WORK_PREFIX = "work-"
         private val CUSTOM_COUNTS = 2..10

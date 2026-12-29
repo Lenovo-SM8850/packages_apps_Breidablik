@@ -8,14 +8,19 @@ import static com.android.launcher3.WorkspaceFreeMode.freeDbName;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.res.XmlResourceParser;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.os.Process;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.MediumTest;
@@ -28,6 +33,9 @@ import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.provider.RestoreDbTask;
 import com.android.launcher3.util.SandboxApplication;
+import com.android.launcher3.util.WidgetUtils;
+import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
+import com.android.launcher3.widget.custom.CustomWidgetManager;
 
 import org.junit.After;
 import org.junit.Before;
@@ -37,6 +45,7 @@ import org.junit.runner.RunWith;
 import org.xmlpull.v1.XmlPullParser;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 
@@ -147,6 +156,212 @@ public class GridStoreMigrationTest {
     }
 
     @Test
+    public void fitDoesNotConsumeAnotherGridsMark() throws Exception {
+        seed(SOURCE, "grid");
+        for (GridChangePlanner.Pending pending : List.of(
+                new GridChangePlanner.Pending(TARGET, 5, 8),
+                new GridChangePlanner.Pending(SOURCE, 4, 8),
+                new GridChangePlanner.Pending(SOURCE, 5, 7))) {
+            idp.pendingGridChange = pending;
+            migrate(5, 8, false);
+            controller.fitWorkspace(new GridFit.Grid(5, 8, false));
+            assertEquals(pending, idp.pendingGridChange);
+        }
+    }
+
+    @Test
+    public void widgetMinimumAfterRestartAcrossFiles() throws Exception {
+        checkWidgetMigration(getGridDbFile(4, 5), true);
+    }
+
+    @Test
+    public void widgetMinimumAfterRestartFromCustomToNamedInSameFile() throws Exception {
+        prefs.getBackedUpPrefs().edit().putString("custom_grid_db", SOURCE).commit();
+        checkWidgetMigration(SOURCE, false);
+    }
+
+    @Test
+    public void widgetMinimumAfterRestartFromNamedToCustomInSameFile() throws Exception {
+        String named = getGridDbFile(4, 5);
+        prefs.putSync(LauncherPrefs.DB_FILE.to(named));
+        checkWidgetMigration(named, true);
+    }
+
+    private void seedWidgetBelowMinimum() {
+        ComponentName provider = new ComponentName("test", "test.Widget");
+        AppWidgetManager widgets = context.spyService(AppWidgetManager.class);
+        doReturn(List.of(WidgetUtils.createAppWidgetProviderInfo(provider)))
+                .when(widgets)
+                .getInstalledProvidersForProfile(Process.myUserHandle());
+        LauncherAppWidgetProviderInfo info =
+                CustomWidgetManager.INSTANCE.get(context).getWidgetProvider(provider);
+        info.label = "Widget";
+        info.minSpanX = 3;
+        info.minSpanY = 3;
+        long serial = UserCache.INSTANCE.get(context).getSerialNumberForUser(Process.myUserHandle());
+        String published = new DeviceGridState(prefs).getDbFile();
+        try (DatabaseHelper helper = new DatabaseHelper(context, published, () -> {})) {
+            helper.getWritableDatabase().execSQL("INSERT INTO favorites (_id,container,itemType,"
+                    + "screen,cellX,cellY,spanX,spanY,appWidgetId,appWidgetProvider,profileId) "
+                    + "VALUES (91,-100,5,0,0,7,5,1,-101,?,?)",
+                    new Object[]{provider.flattenToString(), serial});
+        }
+    }
+
+    @Test
+    public void dockChangeAfterRestartLeavesCustomGridWidgetAlone() throws Exception {
+        seedWidgetBelowMinimum();
+        idp.dbFile = SOURCE;
+        idp.numColumns = 5;
+        idp.numRows = 8;
+        idp.hasCustomGridSize = true;
+        idp.numDatabaseHotseatIcons = 4;
+        prefs.putSync(LauncherPrefs.GRID_NAME.to("grid"),
+                LauncherPrefs.DEVICE_TYPE.to(idp.deviceType), LauncherPrefs.HOTSEAT_COUNT.to(5),
+                LauncherPrefs.GRID_COLUMNS.to(5), LauncherPrefs.GRID_ROWS.to(8));
+        prefs.getBackedUpPrefs().edit().putString("custom_grid_db", SOURCE).commit();
+        openController();
+        idp.pendingGridChange = GridChangePlanner.pendingAfterRestart(prefs, idp, "grid");
+        assertNull(idp.pendingGridChange);
+        GridFit.Grid grid = new GridFit.Grid(5, 8, false);
+        controller.attemptMigrateDb(null, delegate, grid);
+        controller.fitWorkspace(grid);
+        assertEquals(4, new DeviceGridState(prefs).getNumHotseat());
+        try (Cursor c = controller.getDb().rawQuery(
+                "SELECT screen,cellX,cellY,spanX,spanY FROM favorites WHERE _id=91", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals(0, c.getInt(0));
+            assertEquals(0, c.getInt(1));
+            assertEquals(7, c.getInt(2));
+            assertEquals(5, c.getInt(3));
+            assertEquals(1, c.getInt(4));
+        }
+    }
+
+    @Test
+    public void fitStandInKeepsWidgetMinimumForRetry() throws Exception {
+        seedWidgetBelowMinimum();
+        try (DatabaseHelper helper = new DatabaseHelper(context, TARGET, () -> {})) {
+            helper.getWritableDatabase().execSQL("CREATE TRIGGER reject_copy BEFORE INSERT "
+                    + "ON favorites BEGIN SELECT RAISE(ABORT, 'reject'); END");
+        }
+        GridChangePlanner.Pending pending = new GridChangePlanner.Pending(TARGET, 7, 6);
+        idp.pendingGridChange = pending;
+        migrate(7, 6, true);
+        assertTrue(controller.isStandInStore());
+        controller.fitWorkspace(new GridFit.Grid(7, 6, false));
+        assertEquals(pending, idp.pendingGridChange);
+        controller.getDb().execSQL("DROP TRIGGER reject_copy");
+        migrate(7, 6, true);
+        assertFalse(controller.isStandInStore());
+        assertNull(idp.pendingGridChange);
+        try (Cursor c = controller.getDb().rawQuery(
+                "SELECT spanY FROM favorites WHERE _id=91", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals(3, c.getInt(0));
+        }
+    }
+
+    private void checkWidgetMigration(String target, boolean custom) throws Exception {
+        seedWidgetBelowMinimum();
+        String published = new DeviceGridState(prefs).getDbFile();
+        idp.dbFile = target;
+        idp.numColumns = 4;
+        idp.numRows = 5;
+        idp.hasCustomGridSize = custom;
+        GridChangePlanner.Review review = controller.previewGridChange(idp);
+        assertEquals(3, review.getStores().get(target).getMinimums().get(91).getHeight());
+        assertEquals(1, review.getMoved());
+        assertEquals(1, review.getShrunk());
+        assertEquals(1, review.getGrown());
+
+        prefs.putSync(LauncherPrefs.GRID_NAME.to("grid"),
+                LauncherPrefs.DEVICE_TYPE.to(idp.deviceType),
+                LauncherPrefs.GRID_COLUMNS.to(custom ? 4 : 0),
+                LauncherPrefs.GRID_ROWS.to(custom ? 5 : 0));
+        openController();
+        idp.pendingGridChange = GridChangePlanner.pendingAfterRestart(prefs, idp, "grid");
+        assertEquals(new GridChangePlanner.Pending(target, 4, 5), idp.pendingGridChange);
+        controller.attemptMigrateDb(null, delegate, review.getGrid());
+        if (target.equals(published)) {
+            assertEquals(new GridChangePlanner.Pending(target, 4, 5), idp.pendingGridChange);
+            try (Cursor c = controller.getDb().rawQuery(
+                    "SELECT spanY FROM favorites WHERE _id=91", null)) {
+                assertTrue(c.moveToFirst());
+                assertEquals(1, c.getInt(0));
+            }
+        }
+        controller.fitWorkspace(review.getGrid());
+        assertEquals("4,5", prefs.get(LauncherPrefs.WORKSPACE_SIZE));
+        assertNull(idp.pendingGridChange);
+        assertNull(GridChangePlanner.pendingAfterRestart(prefs, idp, "grid"));
+        try (Cursor c = controller.getDb().rawQuery(
+                "SELECT screen,cellX,cellY,spanX,spanY FROM favorites WHERE _id=91", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals(review.getMoved(),
+                    c.getInt(0) != 0 || c.getInt(1) != 0 || c.getInt(2) != 7 ? 1 : 0);
+            assertEquals(review.getShrunk(), c.getInt(3) < 5 ? 1 : 0);
+            assertEquals(review.getGrown(), c.getInt(4) > 1 ? 1 : 0);
+            assertEquals(4, c.getInt(3));
+            assertEquals(3, c.getInt(4));
+        }
+    }
+
+    @Test
+    public void announcedCountsMatchOnlyTheShownStoreAfterRepair() throws Exception {
+        seed(SOURCE, "grid");
+        seed(freeDbName(SOURCE), "free");
+        try (DatabaseHelper helper = new DatabaseHelper(context, freeDbName(SOURCE), () -> {})) {
+            helper.getWritableDatabase().execSQL("UPDATE favorites SET cellY=2 WHERE _id=11");
+        }
+        idp.dbFile = SOURCE;
+        InvariantDeviceProfile target = mock(InvariantDeviceProfile.class);
+        target.dbFile = TARGET;
+        target.numColumns = 7;
+        target.numRows = 6;
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true));
+        GridChangePlanner.Review free = controller.previewGridChange(target);
+        assertEquals(freeDbName(TARGET), free.getActive());
+        assertEquals(0, free.getMoved());
+        assertEquals(1, free.getShrunk());
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(false));
+        GridChangePlanner.Review grid = controller.previewGridChange(target);
+        assertEquals(TARGET, grid.getActive());
+        assertTrue(grid.getBlocked().isEmpty());
+        assertTrue(grid.getMoved() > 0);
+        assertEquals(1, grid.getShrunk());
+
+        idp.dbFile = TARGET;
+        idp.pendingGridChange = new GridChangePlanner.Pending(TARGET, 7, 6);
+        idp.numColumns = 7;
+        idp.numRows = 6;
+        idp.hasCustomGridSize = true;
+        controller.attemptMigrateDb(null, delegate, grid.getGrid());
+        controller.fitWorkspace(grid.getGrid());
+        for (GridChangePlanner.Review review : new GridChangePlanner.Review[]{grid, free}) {
+            int moved = 0;
+            int shrunk = 0;
+            int folderY = review == grid ? 7 : 2;
+            try (DatabaseHelper helper = new DatabaseHelper(context, review.getActive(), () -> {});
+                    Cursor c = helper.getReadableDatabase().rawQuery(
+                            "SELECT _id,screen,cellX,cellY,spanX,spanY FROM favorites "
+                                    + "WHERE container=-100", null)) {
+                assertEquals(2, c.getCount());
+                while (c.moveToNext()) {
+                    boolean folder = c.getInt(0) == 11;
+                    if (c.getInt(1) != 0 || c.getInt(2) != (folder ? 4 : 0)
+                            || c.getInt(3) != (folder ? folderY : 0)) moved++;
+                    if (c.getInt(4) < (folder ? 1 : 9) || c.getInt(5) < (folder ? 1 : 10)) {
+                        shrunk++;
+                    }
+                }
+            }
+            assertEquals(review.getMoved(), moved);
+            assertEquals(review.getShrunk(), shrunk);
+        }
+    }
+
+    @Test
     public void listedCustomAndBack() throws Exception {
         roundTrip(6, 8, true);
     }
@@ -167,7 +382,9 @@ public class GridStoreMigrationTest {
                     + "ON favorites BEGIN UPDATE favorites SET title='wrong' WHERE _id=11; END");
         }
         when(idp.setGridSize(5, 8)).thenReturn(true);
+        idp.pendingGridChange = new GridChangePlanner.Pending(TARGET, 7, 6);
         assertThrows(CancellationException.class, () -> migrate(7, 6, true));
+        assertNull(idp.pendingGridChange);
         assertEquals(SOURCE, controller.getDatabaseName());
         assertEquals(SOURCE, new DeviceGridState(prefs).getDbFile());
         assertEquals("5,8", prefs.get(LauncherPrefs.WORKSPACE_SIZE));
@@ -393,6 +610,17 @@ public class GridStoreMigrationTest {
         assertEquals("5,8", prefs.get(LauncherPrefs.WORKSPACE_SIZE));
         assertEquals(SOURCE, prefs.getBackedUpPrefs().getString("custom_grid_db", null));
         verify(TARGET, "old");
+        verify(SOURCE, "grid");
+    }
+
+    @Test
+    public void standInIsNeverThePreviewSource() throws Exception {
+        failCopyInFixedLandscape();
+        controller.getDb().execSQL("DELETE FROM favorites");
+        GridChangePlanner.Review review = controller.previewGridChange(idp);
+        assertEquals(SOURCE, review.getSource());
+        assertEquals(2, review.getStores().get(TARGET).getItems().size());
+        assertTrue(controller.isStandInStore());
         verify(SOURCE, "grid");
     }
 

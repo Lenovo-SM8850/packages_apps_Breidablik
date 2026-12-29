@@ -48,8 +48,6 @@ object HotseatOverflow {
                         }
                     }
                 }
-            if (overflow.isEmpty()) return
-
             val pages by lazy { workspace(db, columns, rows, pinned, freeLayout) }
             val cell = IntArray(2)
             for (id in overflow) {

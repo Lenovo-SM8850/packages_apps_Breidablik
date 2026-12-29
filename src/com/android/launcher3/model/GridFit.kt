@@ -16,6 +16,16 @@ import java.util.TreeMap
 object GridFit {
     data class Grid(val columns: Int, val rows: Int, val pinnedFirstRow: Boolean)
 
+    data class Minimum(val width: Int, val height: Int, val label: String)
+
+    data class Plan(
+        val changes: List<Item>,
+        val moved: Int,
+        val shrunk: Int,
+        val blocked: Map<Int, Minimum>,
+        val grown: Int = 0,
+    )
+
     data class Item(
         val id: Int,
         val page: Int,
@@ -46,7 +56,25 @@ object GridFit {
         grid: Grid,
         freeLayout: Boolean,
         lastKeptId: Int = -1,
-    ): List<Item> {
+    ): List<Item> = plan(items, grid, freeLayout, lastKeptId, emptyMap()).changes
+
+    fun plan(
+        items: List<Item>,
+        grid: Grid,
+        freeLayout: Boolean,
+        lastKeptId: Int,
+        minimums: Map<Int, Minimum>,
+    ): Plan {
+        val blocked = buildMap {
+            for (item in items) {
+                val minimum = minimums[item.id] ?: continue
+                if (minimum.width > grid.columns || minimum.height > grid.rows) {
+                    put(item.id, minimum)
+                }
+            }
+        }
+        if (blocked.isNotEmpty()) return Plan(emptyList(), 0, 0, blocked)
+
         val pages = TreeMap<Int, GridOccupancy>()
         val changes = mutableListOf<Item>()
         val pending = mutableListOf<Item>()
@@ -57,9 +85,11 @@ object GridFit {
 
         val priority = compareByDescending<Item> { it.width.toLong() * it.height }.then(order)
         for (item in items.sortedWith(priority)) {
-            val top = item.firstRow(grid, freeLayout)
-            var width = item.width.coerceIn(1, grid.columns)
-            var height = item.height.coerceIn(1, grid.rows - top)
+            // A new page can always hold a full grid. Only reserve the row during the search.
+            val minimum = minimums[item.id]
+            val top = if (minimum == null) item.firstRow(grid, freeLayout) else 0
+            var width = item.width.coerceIn(minimum?.width ?: 1, grid.columns)
+            var height = item.height.coerceIn(minimum?.height ?: 1, grid.rows - top)
             if (item.square) {
                 width = minOf(width, height)
                 height = width
@@ -116,7 +146,23 @@ object GridFit {
             reserve(fitted)
             changes.add(fitted)
         }
-        return changes
+        val original = items.associateBy { it.id }
+        return Plan(
+            changes,
+            changes.count {
+                val old = original.getValue(it.id)
+                it.page != old.page || it.x != old.x || it.y != old.y
+            },
+            changes.count {
+                val old = original.getValue(it.id)
+                it.width < old.width || it.height < old.height
+            },
+            emptyMap(),
+            changes.count {
+                val old = original.getValue(it.id)
+                it.width > old.width || it.height > old.height
+            },
+        )
     }
 
     fun fit(
@@ -156,7 +202,6 @@ object GridFit {
         freeLayout: Boolean,
         onlyOutside: Boolean,
         lastKeptId: Int = -1,
-        onUpdate: (Int, ContentValues) -> Unit = { _, _ -> },
     ) {
         val desktop = "$CONTAINER = $CONTAINER_DESKTOP"
         val items = mutableListOf<Item>()
@@ -185,7 +230,17 @@ object GridFit {
                 }
             }
         if (onlyOutside && items.all { it.fits(grid, freeLayout) }) return
-        for (item in place(items, grid, freeLayout, lastKeptId)) {
+        applyChanges(db, place(items, grid, freeLayout, lastKeptId), freeLayout)
+    }
+
+    internal fun applyChanges(
+        db: SQLiteDatabase,
+        changes: List<Item>,
+        freeLayout: Boolean,
+        onUpdate: (Int, ContentValues) -> Unit = { _, _ -> },
+    ) {
+        val desktop = "$CONTAINER = $CONTAINER_DESKTOP"
+        for (item in changes) {
             val values =
                 ContentValues().apply {
                     put(SCREEN, item.page)

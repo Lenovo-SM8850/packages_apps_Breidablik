@@ -13,8 +13,10 @@ import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.WorkspaceFreeMode.UNSET
 import com.android.launcher3.model.GridFit.Grid
 import com.android.launcher3.model.GridFit.Item
+import com.android.launcher3.model.GridFit.Minimum
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -64,6 +66,91 @@ class GridFitTest {
         val below = Item(1, 0, 2, 5, 1, 1)
         val negative = Item(2, 1, -1, -2, 1, 1)
         assertEquals(listOf(below.copy(y = 3), negative.copy(x = 0, y = 0)), place(negative, below))
+    }
+
+    @Test
+    fun widgetKeepsFourRowsOnLaterPageBeforeShrinking() {
+        val widget = Item(1, 0, 0, 1, 2, 4)
+        val later = Item(2, 3, 3, 1, 1, 1)
+        val minimums = mapOf(1 to Minimum(2, 2, "Calendar"))
+        val plan = GridFit.plan(listOf(widget, later), grid, false, 4, minimums)
+        assertEquals(listOf(widget.copy(page = 3, y = 0)), plan.changes)
+        assertEquals(1, plan.moved)
+        assertEquals(0, plan.shrunk)
+        val appended = GridFit.plan(listOf(widget), grid, false, 4, minimums)
+        assertEquals(listOf(widget.copy(page = 5, y = 0)), appended.changes)
+        assertTrue(appended.changes.single().fits(grid, false))
+    }
+
+    @Test
+    fun minimumForTargetGridAllowsShrinkOrBlocks() {
+        val widget = Item(1, 0, 0, 1, 5, 2)
+        val minimum = Minimum(3, 2, "Calendar")
+        for (free in listOf(false, true)) {
+            val plan = GridFit.plan(listOf(widget), grid, free, -1, mapOf(1 to minimum))
+            assertEquals(listOf(widget.copy(width = 4)), plan.changes)
+            assertEquals(0, plan.moved)
+            assertEquals(1, plan.shrunk)
+            val wide = minimum.copy(width = 5)
+            val blocked = GridFit.plan(listOf(widget), grid, free, -1, mapOf(1 to wide))
+            assertEquals(mapOf(widget.id to wide), blocked.blocked)
+            assertTrue(blocked.changes.isEmpty())
+        }
+    }
+
+    @Test
+    fun blockedWidgetsAreCountedByItemIdAcrossStores() {
+        val wide = Minimum(5, 2, "Calendar")
+        fun store(id: Int, free: Boolean): GridChangePlanner.Store {
+            val items = listOf(Item(id, 0, 0, 1, 5, 2))
+            val limits = mapOf(id to wide)
+            val fit = GridFit.plan(items, grid, free, -1, limits)
+            return GridChangePlanner.Store(items, limits, fit, 0)
+        }
+        val normal = store(1, false)
+        fun review(freeId: Int) = GridChangePlanner.Review(
+            "source", "grid", grid, mapOf("grid" to normal, "free" to store(freeId, true)),
+        )
+        assertEquals(listOf(wide), review(1).blocked)
+        assertEquals(listOf(wide, wide), review(2).blocked)
+    }
+
+    @Test
+    fun dockOnlyMovesStillRequireConfirmation() {
+        val fit = GridFit.plan(emptyList(), grid, false, -1, emptyMap())
+        val store = GridChangePlanner.Store(emptyList(), emptyMap(), fit, dockMoves = 2)
+        val review = GridChangePlanner.Review("source", "grid", grid, mapOf("grid" to store))
+        assertEquals(2, review.moved)
+        val ready = review.prepare(interactive = true, approved = null) {
+            error("Backup before confirmation")
+        }
+        assertFalse(ready)
+    }
+
+    @Test
+    fun smallerCellsCanRequireMoreSpans() {
+        val widget = Item(1, 0, 0, 1, 2, 2)
+        val plan = GridFit.plan(listOf(widget), grid, false, -1, mapOf(1 to Minimum(3, 4, "Clock")))
+        assertEquals(listOf(widget.copy(page = 1, y = 0, width = 3, height = 4)), plan.changes)
+        assertEquals(1, plan.grown)
+        assertEquals(0, plan.shrunk)
+    }
+
+    @Test
+    fun freeWidgetMayUseFirstRowAndOverlap() {
+        val widget = Item(1, 0, 1, 1, 2, 4)
+        val items = listOf(widget, Item(2, 0, 1, 0, 1, 1))
+        val plan = GridFit.plan(items, grid, true, -1, mapOf(1 to Minimum(2, 4, "Calendar")))
+        assertEquals(listOf(widget.copy(y = 0)), plan.changes)
+        assertEquals(0, plan.shrunk)
+    }
+
+    @Test
+    fun missingProviderUsesLegacyFit() {
+        val widget = Item(1, 0, 0, 0, 6, 7)
+        val plan = GridFit.plan(listOf(widget), grid, false, -1, emptyMap())
+        assertTrue(plan.blocked.isEmpty())
+        assertEquals(listOf(widget.copy(y = 1, width = 4, height = 3)), plan.changes)
     }
 
     @Test

@@ -469,6 +469,7 @@
     <string name="layout_backup_auto_name">Automatic backup</string>
     <!-- Name of the backup made right before a restore -->
     <string name="layout_backup_safety_name">Before restore</string>
+    <string name="layout_backup_grid_name">Before grid change</string>
     <string name="layout_backup_restore_message">Your home screen and launcher settings will be replaced. A copy is saved first.</string>
     <string name="layout_backup_grid_message">The grid will change to <xliff:g id="grid" example="5x5">%1$s</xliff:g>.</string>
     <plurals name="layout_backup_widgets_message">
@@ -522,7 +523,25 @@
     <string name="grid_size_value" translatable="false">%1$d × %2$d</string>
     <string name="grid_size_columns">Columns</string>
     <string name="grid_size_rows">Rows</string>
-    <string name="grid_size_message">Items that don\'t fit move to other pages. Large widgets get smaller.</string>
+    <string name="grid_size_message">Widgets may move to another page to keep their size.</string>
+    <string name="grid_size_blocked">%1$s needs a larger grid.</string>
+    <plurals name="grid_size_blocked_more">
+        <item quantity="one">%1$s and %2$d other widget need a larger grid.</item>
+        <item quantity="other">%1$s and %2$d other widgets need a larger grid.</item>
+    </plurals>
+    <plurals name="grid_size_moved">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> item will move.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> items will move.</item>
+    </plurals>
+    <plurals name="grid_size_shrunk">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> item will get smaller.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> items will get smaller.</item>
+    </plurals>
+    <plurals name="grid_size_grown">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> item will get larger.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> items will get larger.</item>
+    </plurals>
+    <string name="grid_size_backup">A backup will be saved before the change.</string>
     <string name="grid_size_default">Default</string>
     <string name="grid_size_unavailable">Turn off Landscape mode to change this</string>
     <string name="grid_size_failed">Could not change the grid. Nothing was moved.</string>

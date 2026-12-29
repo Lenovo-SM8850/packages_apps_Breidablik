@@ -494,9 +494,11 @@ constructor(
         grid: GridFit.Grid =
             GridFit.Grid(idp.numColumns, idp.numRows, firstPagePinnedItemEnabled(context)),
     ) {
+        // LoaderTask posts activate() behind the already queued profile update.
+        if (idp.gridUpdatePending) throw CancellationException("Waiting for saved grid")
+        val dest = synchronized(idp) { DeviceGridState(idp) }
         recoverRestore()
         val src = DeviceGridState(prefs)
-        val dest = DeviceGridState(idp)
         if (dest.dbFile == null) {
             createDbIfNotExists()
             return
@@ -516,8 +518,17 @@ constructor(
                 }
                 val populated = listOf(dest.dbFile, WorkspaceFreeMode.freeDbName(dest.dbFile))
                     .filter { prefs.get(getEmptyDbCreatedKey(it)) && hasFavorites(it) }
-                if (src.dbFile.isEmpty() || custom != wasCustom || populated.isNotEmpty()) {
+                if (src.dbFile.isEmpty() || custom != wasCustom || populated.isNotEmpty() ||
+                    pendingChange(dest.dbFile, grid)
+                ) {
                     publishGrid(dest, custom, populated)
+                } else if (src.numHotseat != dest.numHotseat) {
+                    // The grid is the same, so a full disk must not count as a failed change.
+                    try {
+                        publishGrid(dest, custom, populated)
+                    } catch (e: Exception) {
+                        FileLog.e(TAG, "Failed to publish dock size", e)
+                    }
                 }
             } else {
                 check(
@@ -554,6 +565,7 @@ constructor(
                 (src.columns != dest.columns || src.rows != dest.rows) &&
                 runCatching { idp.setGridSize(src.columns, src.rows) }.getOrDefault(false)
             ) {
+                if (pendingChange(dest.dbFile, grid)) idp.pendingGridChange = null
                 throw CancellationException("Grid migration failed").apply { initCause(e) }
             }
 
@@ -814,8 +826,11 @@ constructor(
                 state.dbFile == LauncherFiles.getGridDbFile(state.columns, state.rows)
             }.getOrDefault(false)
 
+    private fun pendingChange(file: String, grid: GridFit.Grid) =
+        idp.pendingGridChange == GridChangePlanner.Pending(file, grid.columns, grid.rows)
+
     private fun checkCurrent(dest: DeviceGridState, grid: GridFit.Grid, custom: Boolean) {
-        if (dest.columns != grid.columns || dest.rows != grid.rows ||
+        if (idp.gridUpdatePending || dest.columns != grid.columns || dest.rows != grid.rows ||
             idp.numColumns != grid.columns || idp.numRows != grid.rows ||
             idp.dbFile != dest.dbFile || idp.hasCustomGridSize != custom
         ) throw CancellationException("Grid changed during migration")
@@ -843,20 +858,50 @@ constructor(
             false
         }
 
+    private fun migrationSources(
+        src: String, dest: String, active: String,
+    ): MutableMap<String, String> {
+        val free = WorkspaceFreeMode.freeDbName(src)
+        val freeTarget = WorkspaceFreeMode.freeDbName(dest)
+        val gridExists = WorkspaceFreeMode.storeExists(context, src)
+        val freeExists = WorkspaceFreeMode.storeExists(context, free)
+        check(gridExists || freeExists)
+        val sources = mutableMapOf(dest to if (gridExists) src else free)
+        if (freeExists || active == freeTarget) {
+            sources[freeTarget] = if (freeExists) free else src
+        }
+        return sources
+    }
+
+    @Synchronized
+    @WorkerThread
+    fun previewGridChange(target: InvariantDeviceProfile): GridChangePlanner.Review {
+        check(!LayoutBackupManager.isRestoring() && !RestoreDbTask.isPending(prefs))
+        recoverRestore()
+        // A pending selection or an open stand-in does not supersede the published stores.
+        val source = DeviceGridState(prefs).dbFile
+        val dest = target.dbFile
+        check(source in LauncherFiles.GRID_DB_FILES && dest in LauncherFiles.GRID_DB_FILES)
+        val active = resolveActiveDbFile(dest)
+        val grid =
+            GridFit.Grid(target.numColumns, target.numRows, firstPagePinnedItemEnabled(context))
+        val planner = GridChangePlanner(context, target, grid, target.numDatabaseHotseatIcons)
+        val stores = migrationSources(source, dest, active).mapValues { (name, from) ->
+            val rows = readSource(from, ::snapshot)
+            planner.store(rows, WorkspaceFreeMode.isFreeDb(name), homePages.lastKept(from))
+        }
+        return GridChangePlanner.Review(source, active, grid, stores)
+    }
+
     private fun migrateStores(
         src: DeviceGridState, dest: DeviceGridState, grid: GridFit.Grid, custom: Boolean,
     ) {
         val old = if (::openHelper.isInitialized) openHelper else null
-        val free = WorkspaceFreeMode.freeDbName(src.dbFile)
         val freeTarget = WorkspaceFreeMode.freeDbName(dest.dbFile)
         val active = resolveActiveDbFile(dest.dbFile)
-        val gridExists = WorkspaceFreeMode.storeExists(context, src.dbFile)
-        val freeExists = WorkspaceFreeMode.storeExists(context, free)
-        check(gridExists || freeExists)
-        val sources = mutableMapOf(dest.dbFile to if (gridExists) src.dbFile else free)
-        if (freeExists || active == freeTarget) {
-            sources[freeTarget] = if (freeExists) free else src.dbFile
-        }
+        val sources = migrationSources(src.dbFile, dest.dbFile, active)
+        val planner = GridChangePlanner(context, idp, grid, dest.numHotseat)
+        val useMinimums = pendingChange(dest.dbFile, grid)
         // A failed copy may have left this very destination open for the previous load.
         if (old != null && old.databaseName !in sources.values) old.close()
         // Opening an old source through SQLiteOpenHelper can reset it during upgrade.
@@ -876,9 +921,12 @@ constructor(
         }.keys
         preserveUnreadableTarget(dest.dbFile)
         preserveUnreadableTarget(freeTarget)
+        var expected = copies.getValue(active)
         for ((name, rows) in copies) {
             val source = sources.getValue(name)
             val lastKept = homePages.lastKept(source)
+            val free = WorkspaceFreeMode.isFreeDb(name)
+            val plan = planner.store(rows, free, lastKept, useMinimums = useMinimums, loading = true)
             createDatabaseHelper(true, name).use { helper ->
                 val db = helper.writableDatabase
                 SQLiteTransaction(db).use { transaction ->
@@ -888,13 +936,18 @@ constructor(
                         check(db.insertOrThrow(TABLE_NAME, null, row) >= 0)
                     }
                     verifyCopy(db, rows)
-                    GridFit.fitInTransaction(
-                        db, grid, WorkspaceFreeMode.isFreeDb(name), false, lastKept,
-                    ) { id, values ->
+                    GridFit.applyChanges(db, plan.fit.changes, free) { id, values ->
                         val row = rows.getValue(id)
                         for (key in values.keySet()) row.put(key, values.getAsLong(key))
                     }
                     verifyCopy(db, rows)
+                    if (useMinimums && plan.dockMoves > 0) {
+                        HotseatOverflow.relocate(
+                            db, dest.numHotseat, grid.columns, grid.rows, grid.pinnedFirstRow,
+                            free, lastKept,
+                        )
+                        if (name == active) expected = snapshot(db)
+                    }
                     // Pages before the rows are committed, so that no copied store lacks them.
                     homePages.copy(source, name)
                     transaction.commit()
@@ -906,10 +959,11 @@ constructor(
         val next = createDatabaseHelper(true, active)
         migrationSource = old?.databaseName ?: sources.getValue(active)
         try {
-            verifyCopy(next.readableDatabase, copies.getValue(active))
+            verifyCopy(next.readableDatabase, expected)
             checkCurrent(dest, grid, custom)
             check(active == resolveActiveDbFile(dest.dbFile))
             publishGrid(dest, custom, copies.keys, defaults)
+            if (useMinimums) idp.pendingGridChange = null
             openHelper = next
         } catch (e: Exception) {
             next.close()
@@ -1002,13 +1056,26 @@ constructor(
     @Synchronized
     @WorkerThread
     fun fitWorkspace(grid: GridFit.Grid): Int {
-        GridFit.fitIfNeeded(
-            openHelper.writableDatabase,
-            grid,
-            WorkspaceFreeMode.isFreeDb(openHelper.databaseName),
-            homePages.lastKept(openHelper.databaseName),
-        )
-        return relocateHotseatOverflow(grid)
+        val db = openHelper.writableDatabase
+        val free = WorkspaceFreeMode.isFreeDb(openHelper.databaseName)
+        val lastKept = homePages.lastKept(openHelper.databaseName)
+        val count = idp.numDatabaseHotseatIcons
+        if (!isStandInStore() && pendingChange(openBase(), grid) && openBase() == idp.dbFile &&
+            grid.columns == idp.numColumns && grid.rows == idp.numRows
+        ) {
+            // A compatible resize fits only the open store. The hidden store is fitted when opened.
+            val plan = GridChangePlanner(context, idp, grid, count)
+                .store(snapshot(db), free, lastKept, loading = true)
+            SQLiteTransaction(db).use {
+                GridFit.applyChanges(db, plan.fit.changes, free)
+                relocateHotseatOverflow(grid, count)
+                it.commit()
+            }
+            idp.pendingGridChange = null
+            return count
+        }
+        GridFit.fitIfNeeded(db, grid, free, lastKept)
+        return relocateHotseatOverflow(grid, count)
     }
 
     @WorkerThread
@@ -1017,8 +1084,9 @@ constructor(
             GridFit.Grid(idp.numColumns, idp.numRows, firstPagePinnedItemEnabled(context))
         )
 
-    private fun relocateHotseatOverflow(grid: GridFit.Grid): Int {
-        val count = idp.numDatabaseHotseatIcons
+    private fun relocateHotseatOverflow(
+        grid: GridFit.Grid, count: Int = idp.numDatabaseHotseatIcons,
+    ): Int {
         HotseatOverflow.relocate(
             openHelper.writableDatabase,
             count,

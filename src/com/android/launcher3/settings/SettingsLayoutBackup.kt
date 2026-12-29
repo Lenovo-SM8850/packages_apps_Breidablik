@@ -385,6 +385,7 @@ class SettingsLayoutBackup : SettingsCategoryActivity() {
             when (manifest.kind) {
                 BackupKind.AUTOMATIC -> context.getString(R.string.layout_backup_auto_name)
                 BackupKind.SAFETY -> context.getString(R.string.layout_backup_safety_name)
+                BackupKind.GRID_CHANGE -> context.getString(R.string.layout_backup_grid_name)
                 BackupKind.MANUAL -> manifest.name.ifEmpty { formatTime(context, manifest.time) }
             }
 

@@ -10,6 +10,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Color.BLUE
 import android.graphics.Color.RED
+import android.util.Size
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.android.launcher3.InvariantDeviceProfile
@@ -24,12 +25,14 @@ import com.android.launcher3.customization.IconDatabase
 import com.android.launcher3.customization.IconPhotoStore
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.pm.UserCache
+import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.util.SandboxApplication
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -41,7 +44,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.spy
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 @MediumTest
 @RunWith(AndroidJUnit4::class)
@@ -69,6 +77,7 @@ class LayoutBackupTest {
         prefs.backedUpPrefs.edit().clear().commit()
         prefs.putSync(
             LauncherPrefs.WORKSPACE_SIZE.to("5,8"),
+            LauncherPrefs.HOTSEAT_COUNT.to(4),
             LauncherPrefs.DB_FILE.to(GRID),
             LauncherPrefs.GRID_NAME.to("grid"),
         )
@@ -590,6 +599,393 @@ class LayoutBackupTest {
                     LauncherAppWidgetInfo.FLAG_ID_NOT_VALID
             )
             .isNotEqualTo(0)
+    }
+
+    @Test
+    fun gridChangeRetriesReplaceOneBackupEvenOnFailure() {
+        insert(11, "a")
+        controller.db.execSQL("UPDATE favorites SET cellX = 4")
+        val older = List(3) { manager.beforeGridChange(idp).id }
+        val target = target(4, 6)
+        var calls = 0
+        whenever(idp.forGridChange("other", 0, 0)).thenAnswer {
+            // Invalidate the profile after each of the first two captures.
+            if (++calls == 2 || calls == 4) idp.supportedProfiles = ArrayList()
+            target
+        }
+        fun change() = GridChangePlanner.change(
+            context, idp, null, name = "other", db = controller, backups = manager,
+        )
+        assertThat(change()).isNull()
+        assertThat(calls).isEqualTo(6)
+        val saved = manager.list().map { it.id }
+        assertThat(saved).hasSize(3)
+        assertThat(saved.intersect(older.toSet())).hasSize(2)
+        manager.preview(saved.single { it !in older })
+
+        var failedCalls = 0
+        whenever(idp.forGridChange("other", 0, 0)).thenAnswer {
+            if (++failedCalls % 2 == 0) idp.supportedProfiles = ArrayList()
+            target
+        }
+        assertThrows(IllegalStateException::class.java) { change() }
+        assertThat(failedCalls).isEqualTo(6)
+        val afterFailure = manager.list().map { it.id }
+        assertThat(afterFailure).containsExactlyElementsIn(saved)
+    }
+
+    @Test
+    fun failedRotationDoesNotUndoSavedGridChange() {
+        insert(11, "a")
+        controller.db.execSQL("UPDATE favorites SET cellX = 4")
+        val approved = checkNotNull(changeSize(4, 6))
+        manager = spy(manager)
+        doAnswer { throw IllegalStateException() }.whenever(manager).finishGridChange(any())
+        assertThat(changeSize(4, 6, approved)).isNull()
+        verify(manager).finishGridChange(any())
+        assertThat(prefs.get(LauncherPrefs.GRID_COLUMNS)).isEqualTo(4)
+        assertThat(prefs.get(LauncherPrefs.GRID_ROWS)).isEqualTo(6)
+        manager.preview(manager.list().single().id)
+    }
+
+    @Test
+    fun missingPreviousCopyDoesNotDiscardVerifiedReplacement() {
+        insert(11, "a")
+        val previous = manager.beforeGridChange(idp)
+        manager.delete(previous.id)
+        val replacement = manager.beforeGridChange(idp, previous)
+        assertThat(manager.list().single().id).isEqualTo(replacement.id)
+        manager.preview(replacement.id)
+    }
+
+    @Test
+    fun failedReopenOnRetryKeepsTheVerifiedCopyAndOlderBackups() {
+        insert(11, "a")
+        val older = List(3) { manager.beforeGridChange(idp).id }
+        val verified = manager.beforeGridChange(idp, null)
+        val grids = offered
+        offered = emptyMap()
+        assertFails(BackupError.UNSUPPORTED_GRID) { manager.beforeGridChange(idp, verified) }
+        offered = grids
+        assertThat(manager.list().map { it.id }).containsExactlyElementsIn(older + verified.id)
+        manager.preview(verified.id)
+    }
+
+    @Test
+    fun changedApprovalOnRetryDiscardsOnlyThisRequestsBackup() {
+        insert(11, "a")
+        controller.db.execSQL("UPDATE favorites SET cellX = 4")
+        val older = List(3) { manager.beforeGridChange(idp).id }
+        val next = target(4, 6)
+        val approved = controller.previewGridChange(next)
+        var calls = 0
+        whenever(idp.forGridChange("grid", 4, 6)).thenAnswer {
+            if (++calls == 2) controller.db.execSQL("UPDATE favorites SET cellY = 3")
+            next
+        }
+        val refused = GridChangePlanner.change(
+            context, idp, Size(4, 6), approved, db = controller, backups = manager,
+        )
+        assertThat(checkNotNull(refused)).isNotEqualTo(approved)
+        assertThat(calls).isEqualTo(3)
+        assertThat(manager.list().map { it.id }).containsExactlyElementsIn(older)
+    }
+
+    private fun target(columns: Int, rows: Int) = mock<InvariantDeviceProfile>().also {
+        it.dbFile = getGridDbFile(columns, rows)
+        it.numColumns = columns
+        it.numRows = rows
+        it.numDatabaseHotseatIcons = 4
+    }
+
+    private fun changeSize(
+        columns: Int, rows: Int, approved: GridChangePlanner.Review? = null,
+        next: InvariantDeviceProfile = target(columns, rows), defer: Boolean = false,
+    ): GridChangePlanner.Review? {
+        whenever(idp.forGridChange("grid", columns, rows)).thenReturn(next)
+        doAnswer {
+            prefs.putSync(LauncherPrefs.GRID_COLUMNS.to(columns), LauncherPrefs.GRID_ROWS.to(rows))
+            idp.gridUpdatePending = defer
+            if (!defer) {
+                idp.dbFile = next.dbFile
+                idp.numColumns = columns
+                idp.numRows = rows
+            }
+            true
+        }.whenever(idp).setGridSize(columns, rows)
+        return GridChangePlanner.change(
+            context, idp, Size(columns, rows), approved, db = controller, backups = manager,
+        )
+    }
+
+    @Test
+    fun staleApprovalDoesNotSaveOrBackUp() {
+        insert(11, "a")
+        controller.db.execSQL("UPDATE favorites SET cellX = 4")
+        val first = checkNotNull(changeSize(4, 6))
+        controller.db.execSQL("UPDATE favorites SET cellY = 3")
+        val second = checkNotNull(changeSize(4, 6, first))
+        assertThat(second.moved).isEqualTo(first.moved)
+        assertThat(second).isNotEqualTo(first)
+        assertThat(manager.list()).isEmpty()
+        assertThat(prefs.get(LauncherPrefs.GRID_COLUMNS)).isEqualTo(0)
+        assertThat(changeSize(4, 6, second)).isNull()
+        assertThat(manager.list()).hasSize(1)
+    }
+
+    @Test
+    fun loadBeforeProfileUpdateWaitsForSameFileAndDifferentFile() {
+        insert(11, "a")
+        idp.dbFile = GRID
+        idp.numColumns = 5
+        idp.numRows = 8
+        for (file in listOf(GRID, getGridDbFile(4, 6))) {
+            val next = target(4, 6).also { it.dbFile = file }
+            assertThat(changeSize(4, 6, next = next, defer = true)).isNull()
+            assertWaitingForProfile()
+            assertThat(idp.pendingGridChange).isEqualTo(GridChangePlanner.Pending(next))
+        }
+        idp.gridUpdatePending = false
+        idp.dbFile = getGridDbFile(4, 6)
+        idp.numColumns = 4
+        idp.numRows = 6
+        controller.attemptMigrateDb(null, mock())
+        assertThat(idp.pendingGridChange).isNull()
+        assertThat(DeviceGridState(prefs).dbFile).isEqualTo(idp.dbFile)
+    }
+
+    @Test
+    fun backToPublishedWhileAnotherProfileIsStillApplied() {
+        insert(11, "a")
+        assertThat(changeSize(4, 6)).isNull()
+        assertThat(changeSize(5, 8, defer = true)).isNull()
+        assertThat(idp.pendingGridChange).isNull()
+        assertWaitingForProfile()
+        assertThat(context.getDatabasePath(idp.dbFile).exists()).isFalse()
+    }
+
+    private fun assertWaitingForProfile() {
+        val before = prefs.backedUpPrefs.all
+        assertThrows(CancellationException::class.java) { controller.attemptMigrateDb(null, mock()) }
+        assertThat(prefs.backedUpPrefs.all).isEqualTo(before)
+        assertThat(controller.databaseName).isEqualTo(GRID)
+    }
+
+    @Test
+    fun secondPickBeforeLoadUsesPublishedGridAndCanGoBack() {
+        insert(11, "a")
+        assertThat(changeSize(4, 5)).isNull()
+        assertThat(idp.pendingGridChange).isEqualTo(GridChangePlanner.Pending(target(4, 5)))
+        assertThat(changeSize(6, 8)).isNull()
+        assertThat(idp.pendingGridChange).isEqualTo(GridChangePlanner.Pending(OTHER_GRID, 6, 8))
+        assertThat(DeviceGridState(prefs).dbFile).isEqualTo(GRID)
+        assertThat(changeSize(5, 8)).isNull()
+        assertThat(idp.pendingGridChange).isNull()
+        assertThat(prefs.get(LauncherPrefs.GRID_COLUMNS)).isEqualTo(5)
+        assertThat(manager.list()).isEmpty()
+    }
+
+    @Test
+    fun sameGridDoesNotPlanRepairsOrMakeABackup() {
+        insert(11, "a")
+        controller.db.execSQL("UPDATE favorites SET cellX = 9")
+        idp.dbFile = GRID
+        idp.numColumns = 5
+        idp.numRows = 8
+        assertThat(changeSize(5, 8)).isNull()
+        val current = target(5, 8)
+        whenever(idp.forGridChange("grid", 0, 0)).thenReturn(current)
+        assertThat(GridChangePlanner.change(
+            context, idp, null, name = "grid", db = controller, backups = manager,
+        )).isNull()
+        assertThat(idp.pendingGridChange).isNull()
+        assertThat(manager.list()).isEmpty()
+    }
+
+    @Test
+    fun overlayBaseCountsPreviewTheNamedGrid() {
+        prefs.putSync(LauncherPrefs.FIXED_LANDSCAPE_MODE.to(false))
+        val profile = InvariantDeviceProfile.INSTANCE.get(context)
+        val name = profile.parseAllGridOptions(context).first().name
+        val base = profile.forGridChange(name, 0, 0)
+        // Simulate counts supplied by a partner, different from the named grid's own.
+        base.baseNumColumns = if (base.numColumns == 4) 5 else 4
+        base.baseNumRows = 6
+        val preview = base.forGridChange(name, base.baseNumColumns, base.baseNumRows)
+        assertThat(preview.hasCustomGridSize).isFalse()
+        assertThat(GridChangePlanner.Pending(preview)).isEqualTo(GridChangePlanner.Pending(base))
+    }
+
+    @Test
+    fun restartIgnoresMissingOrUnrelatedChoices() {
+        val next = target(4, 6)
+        prefs.putSync(LauncherPrefs.DEVICE_TYPE.to(next.deviceType))
+        fun pending(name: String? = "grid") = GridChangePlanner.pendingAfterRestart(prefs, next, name)
+        assertThat(pending()).isNotNull()
+        assertThat(pending(null)).isNull()
+        assertThat(pending("other")).isNull()
+        next.dbFile = null
+        assertThat(pending()).isNull()
+        next.dbFile = GRID
+        assertThat(pending()).isNull() // A display override alone.
+        next.dbFile = OTHER_GRID
+        next.isFixedLandscape = true
+        assertThat(pending()).isNull()
+        next.isFixedLandscape = false
+        prefs.putSync(LauncherPrefs.DEVICE_TYPE.to(next.deviceType + 1))
+        assertThat(pending()).isNull()
+        prefs.putSync(LauncherPrefs.DEVICE_TYPE.to(next.deviceType), LauncherPrefs.DB_FILE.to(""))
+        assertThat(pending()).isNull()
+        prefs.putSync(LauncherPrefs.DB_FILE.to(GRID))
+        RestoreDbTask.setPending(context)
+        assertThat(pending()).isNull()
+        assertThrows(IllegalStateException::class.java) { changeSize(5, 8) }
+    }
+
+    @Test
+    fun namedGridAlreadyInUseIgnoresDockChange() {
+        insert(11, "a", container = -101)
+        controller.db.execSQL("UPDATE favorites SET screen = 4")
+        prefs.putSync(LauncherPrefs.HOTSEAT_COUNT.to(5))
+        idp.dbFile = GRID
+        idp.numColumns = 5
+        idp.numRows = 8
+        idp.numDatabaseHotseatIcons = 4
+        val current = target(5, 8)
+        whenever(idp.forGridChange("grid", 0, 0)).thenReturn(current)
+        assertThat(GridChangePlanner.change(
+            context, idp, null, name = "grid", db = controller, backups = manager,
+        )).isNull()
+        assertThat(manager.list()).isEmpty()
+        assertThat(idp.pendingGridChange).isNull()
+    }
+
+    @Test
+    fun namedChoiceThatNeverLoadedKeepsItsBackupAndMark() {
+        insert(11, "a")
+        controller.db.execSQL("UPDATE favorites SET cellX = 4")
+        val next = target(4, 6)
+        whenever(idp.forGridChange("grid", 0, 0)).thenReturn(next)
+        assertThat(GridChangePlanner.change(
+            context, idp, null, name = "grid", db = controller, backups = manager,
+        )).isNull()
+        assertThat(manager.list()).hasSize(1)
+        assertThat(idp.pendingGridChange).isEqualTo(GridChangePlanner.Pending(next))
+    }
+
+    @Test
+    fun smallerDockOnThePublishedGridNeedsApprovalAndMovesTheIcon() {
+        insert(11, "a", container = -101)
+        controller.db.execSQL("UPDATE favorites SET screen = 4")
+        prefs.putSync(LauncherPrefs.HOTSEAT_COUNT.to(5))
+        idp.dbFile = GRID
+        idp.numColumns = 5
+        idp.numRows = 8
+        idp.numDatabaseHotseatIcons = 4
+        val larger = target(5, 8).also { it.numDatabaseHotseatIcons = 5 }
+        val smaller = target(5, 8)
+        whenever(idp.forGridChange("grid", 5, 8)).thenReturn(larger, smaller)
+        val review = checkNotNull(GridChangePlanner.change(
+            context, idp, Size(5, 8), db = controller, backups = manager,
+        ))
+        assertThat(review.moved).isEqualTo(1)
+        assertThat(changeSize(5, 8, review)).isNull()
+        controller.attemptMigrateDb(null, mock(), review.grid)
+        assertThat(controller.fitWorkspace(review.grid)).isEqualTo(4)
+        assertThat(number("SELECT screen FROM favorites WHERE _id=11")).isEqualTo(0L)
+        assertThat(DeviceGridState(prefs).numHotseat).isEqualTo(4)
+    }
+
+    @Test
+    fun onlyHiddenDockMovesBackUpWithoutConfirmation() {
+        insert(11, "a", container = -101)
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true))
+        controller.switchActiveStore()
+        controller.db.execSQL("UPDATE favorites SET screen = 4")
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(false))
+        controller.switchActiveStore()
+        val review = controller.previewGridChange(target(4, 6))
+        assertThat(review.moved).isEqualTo(0)
+        assertThat(review.stores.getValue(freeDbName(review.active)).dockMoves).isEqualTo(1)
+        assertThat(changeSize(4, 6)).isNull()
+        assertThat(count(BackupKind.GRID_CHANGE)).isEqualTo(1)
+        idp.numDatabaseHotseatIcons = 4
+        idp.hasCustomGridSize = true
+        controller.attemptMigrateDb(null, mock(), review.grid)
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true))
+        controller.switchActiveStore()
+        assertThat(number("SELECT screen FROM favorites WHERE _id=11")).isEqualTo(0L)
+    }
+
+    @Test
+    fun onlyInactiveLayoutMovesBackUpWithoutConfirmation() {
+        idp.dbFile = GRID
+        insert(11, "a")
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(true))
+        controller.switchActiveStore()
+        controller.db.execSQL("UPDATE favorites SET cellX = 4")
+        prefs.putSync(LauncherPrefs.WORKSPACE_FREE_MODE.to(false))
+        controller.switchActiveStore()
+
+        val target = mock<InvariantDeviceProfile>()
+        target.dbFile = getGridDbFile(4, 6)
+        target.numColumns = 4
+        target.numRows = 6
+        val review = controller.previewGridChange(target)
+        assertThat(review.moved).isEqualTo(0)
+        assertThat(review.shrunk).isEqualTo(0)
+        assertThat(review.grown).isEqualTo(0)
+        val ready = review.prepare(interactive = true, approved = null) {
+            manager.beforeGridChange(target)
+        }
+        assertThat(ready).isTrue()
+        assertThat(count(BackupKind.GRID_CHANGE)).isEqualTo(1)
+        assertThat(manager.preview(manager.list().single().id).other).isNotNull()
+    }
+
+    @Test
+    fun olderLauncherSeesManualBackupWithoutGridChangeReason() {
+        insert(11, "a")
+        val backup = manager.beforeGridChange(idp)
+        assertThat(manager.list().single().manifest!!.kind).isEqualTo(BackupKind.GRID_CHANGE)
+        val legacy = rewrite(backup) { entries ->
+            entries.editManifest {
+                assertThat(it.getString("kind")).isEqualTo("MANUAL")
+                assertThat(it.getBoolean("beforeGridChange")).isTrue()
+                it.remove("beforeGridChange")
+            }
+        }
+        file(backup).writeBytes(legacy)
+        assertThat(manager.list().single().manifest!!.kind).isEqualTo(BackupKind.MANUAL)
+    }
+
+    @Test
+    fun gridChangesKeepThreeCopiesWithoutRemovingRestoreBackups() {
+        insert(11, "a")
+        val manual = manager.create("")
+        repeat(LayoutBackupManager.MAX_SAFETY) {
+            manager.restore(manual.id)
+            newProcess()
+        }
+        fun safetyIds() = manager.list().filter { it.manifest?.kind == BackupKind.SAFETY }
+            .map { it.id }.toSet()
+        val safety = safetyIds()
+        assertThat(safety).hasSize(3)
+        repeat(5) {
+            val backup = manager.beforeGridChange(idp)
+            manager.finishGridChange(backup)
+            assertThat(manager.preview(backup.id).manifest.kind).isEqualTo(BackupKind.GRID_CHANGE)
+        }
+        assertThat(count(BackupKind.GRID_CHANGE)).isEqualTo(3)
+        assertThat(safetyIds()).isEqualTo(safety)
+    }
+
+    @Test
+    fun gridChangeRequiresAReadableBackup() {
+        insert(11, "a")
+        offered = emptyMap()
+        assertFails(BackupError.UNSUPPORTED_GRID) { manager.beforeGridChange(idp) }
+        assertThat(manager.list()).isEmpty()
     }
 
     @Test

@@ -17,17 +17,26 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.annotation.VisibleForTesting
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.deviceprofile.GridSizeRange
+import com.android.launcher3.logging.FileLog
+import com.android.launcher3.model.GridChangePlanner
+import com.android.launcher3.support.util.VibrationUtils
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.google.android.material.slider.Slider
+import java.lang.ref.WeakReference
 import java.text.NumberFormat
 import kotlin.math.min
-import com.android.launcher3.support.util.VibrationUtils
 
 /** Picks the columns and rows of the home screen. */
 open class GridSizeDialog : DialogFragment() {
@@ -51,10 +60,6 @@ open class GridSizeDialog : DialogFragment() {
     protected open fun canPickRows(context: Context) = true
 
     protected open fun hasPickedSize(idp: InvariantDeviceProfile) = idp.hasCustomGridSize
-
-    /** Saves a size, or that of the grid if it is null. Returns whether that was possible. */
-    protected open fun saveSize(idp: InvariantDeviceProfile, size: Size?) =
-        idp.setGridSize(size?.width ?: 0, size?.height ?: 0)
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
@@ -111,7 +116,9 @@ open class GridSizeDialog : DialogFragment() {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val picked = Size(columns, rows)
-                if (picked != getSize(idp)) applySize(context, idp, picked)
+                if (picked != getSize(idp) || latest != null && this !is DrawerGridDialog) {
+                    applySize(context, idp, picked)
+                }
             }
             .create()
     }
@@ -124,10 +131,93 @@ open class GridSizeDialog : DialogFragment() {
         outState.putBoolean(STATE_CHANGED_ROWS, hasChangedRows)
     }
 
-    private fun applySize(context: Context, idp: InvariantDeviceProfile, size: Size?) {
+    @VisibleForTesting
+    fun applySize(context: Context, idp: InvariantDeviceProfile, size: Size?) {
         if (!saveSize(idp, size)) {
             Toast.makeText(context, R.string.grid_size_failed, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Starts a home grid change. The drawer overrides this before any home work is scheduled. */
+    protected open fun saveSize(idp: InvariantDeviceProfile, size: Size?): Boolean {
+        // The picker dismisses on OK and Default. Its activity owns the follow-up dialog.
+        val owner = requireActivity()
+        val app = owner.applicationContext
+        fun submit(approved: GridChangePlanner.Review?) {
+            val request = Any()
+            latest = request
+            confirmation?.get()?.dismiss()
+            confirmation = null
+            MODEL_EXECUTOR.execute {
+                val review =
+                    try {
+                        GridChangePlanner.change(app, idp, size, approved) { latest === request }
+                    } catch (e: Exception) {
+                        FileLog.e("GridSizeDialog", "Failed to change grid", e)
+                        MAIN_EXECUTOR.execute {
+                            if (latest === request) {
+                                Toast.makeText(app, R.string.grid_size_failed, Toast.LENGTH_SHORT)
+                                    .show()
+                            }
+                        }
+                        null
+                    }
+                MAIN_EXECUTOR.execute show@{
+                    if (latest !== request) return@show
+                    if (review == null || owner.isFinishing || owner.isDestroyed) {
+                        latest = null
+                        return@show
+                    }
+                    val builder = AlertDialog.Builder(owner).setTitle(title)
+                    val blocked = review.blocked
+                    if (blocked.isEmpty()) {
+                        builder
+                            .setMessage(changeMessage(owner, review))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                if (latest === request) submit(review)
+                            }
+                    } else {
+                        val label = blocked.first().label
+                        val more = blocked.size - 1
+                        val reason =
+                            if (more == 0) owner.getString(R.string.grid_size_blocked, label)
+                            else
+                                owner.resources.getQuantityString(
+                                    R.plurals.grid_size_blocked_more, more, label, more,
+                                )
+                        builder.setMessage(reason).setPositiveButton(android.R.string.ok, null)
+                    }
+                    val dialog = builder.create()
+                    val observer = object : DefaultLifecycleObserver {
+                        override fun onDestroy(owner: LifecycleOwner) = dialog.dismiss()
+                    }
+                    owner.lifecycle.addObserver(observer)
+                    dialog.setOnDismissListener {
+                        if (latest === request) {
+                            latest = null
+                            confirmation = null
+                        }
+                        owner.lifecycle.removeObserver(observer)
+                    }
+                    confirmation = WeakReference(dialog)
+                    dialog.show()
+                }
+            }
+        }
+        submit(null)
+        return true
+    }
+
+    private fun changeMessage(context: Context, review: GridChangePlanner.Review): String {
+        val lines = mutableListOf<String>()
+        fun addCount(@PluralsRes id: Int, count: Int) {
+            if (count > 0) lines.add(context.resources.getQuantityString(id, count, count))
+        }
+        addCount(R.plurals.grid_size_moved, review.moved)
+        addCount(R.plurals.grid_size_shrunk, review.shrunk)
+        addCount(R.plurals.grid_size_grown, review.grown)
+        return lines.joinToString("\n") + "\n\n" + context.getString(R.string.grid_size_backup)
     }
 
     private fun bindRow(
@@ -175,6 +265,10 @@ open class GridSizeDialog : DialogFragment() {
     }
 
     private companion object {
+        // Successive picks come from different fragments. Only the model reads off main.
+        @Volatile var latest: Any? = null
+        var confirmation: WeakReference<AlertDialog>? = null
+
         const val STATE_COLUMNS = "columns"
         const val STATE_ROWS = "rows"
         const val STATE_CHANGED_COLUMNS = "changed_columns"

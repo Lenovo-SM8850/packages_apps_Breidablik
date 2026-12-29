@@ -80,6 +80,7 @@ import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.DeviceGridState;
+import com.android.launcher3.model.GridChangePlanner;
 import com.android.launcher3.model.LayoutBackupManager;
 import com.android.launcher3.provider.RestoreDbTask;
 import com.android.launcher3.testing.shared.ResourceUtils;
@@ -157,6 +158,9 @@ public class InvariantDeviceProfile {
     public int baseNumColumns;
     public int baseNumRows;
     public boolean hasCustomGridSize;
+    public volatile GridChangePlanner.Pending pendingGridChange;
+    // The model can start a load before the main thread has applied a saved choice.
+    public volatile boolean gridUpdatePending;
     public int numSearchContainerColumns;
 
     /**
@@ -317,6 +321,7 @@ public class InvariantDeviceProfile {
         String gridName = prefs.get(GRID_NAME);
         maybeDefaultToFixedLandscape(context, gridName);
         initGrid(gridName);
+        pendingGridChange = GridChangePlanner.pendingAfterRestart(prefs, this, gridName);
         mThemeManager.generateIconShape(iconBitmapSize);
 
         ListenableDiffAwareRef<LauncherDisplayInfo, Integer> listenable = dc.getListenable();
@@ -393,7 +398,35 @@ public class InvariantDeviceProfile {
         mPrefs.put(FIXED_LANDSCAPE_MODE, true);
     }
 
-    private void initGrid(String gridName) {
+    /** Builds the same profiles as a reload, without listeners or preference writes. */
+    private InvariantDeviceProfile(InvariantDeviceProfile source) {
+        mDisplayController = source.mDisplayController;
+        mWMProxy = source.mWMProxy;
+        mPrefs = source.mPrefs;
+        mThemeManager = source.mThemeManager;
+        mMainExecutor = source.mMainExecutor;
+        taskbarModeUtil = source.taskbarModeUtil;
+    }
+
+    public InvariantDeviceProfile forGridChange(String name, int columns, int rows) {
+        InvariantDeviceProfile target;
+        LauncherDisplayInfo info;
+        synchronized (this) {
+            target = new InvariantDeviceProfile(this);
+            info = displayInfo;
+            if (columns == baseNumColumns && rows == baseNumRows) {
+                columns = rows = 0;
+            }
+        }
+        DisplayOption option = resolveGrid(info, name);
+        if (!option.grid.name.equals(name)) {
+            throw new IllegalArgumentException("Grid is no longer available");
+        }
+        target.initGridForDisplayOption(info, option, columns, rows);
+        return target;
+    }
+
+    private synchronized void initGrid(String gridName) {
         if (RestoreDbTask.isPending(mPrefs) && mPrefs.has(GRID_COLUMNS, GRID_ROWS)) {
             int columns = mPrefs.get(GRID_COLUMNS);
             int rows = mPrefs.get(GRID_ROWS);
@@ -403,37 +436,14 @@ public class InvariantDeviceProfile {
             }
         }
         LauncherDisplayInfo displayInfo = mDisplayController.getInfo();
-        List<DisplayOption> allOptions = getPredefinedDeviceProfiles(
-                displayInfo,
-                gridName,
-                mPrefs.get(FIXED_LANDSCAPE_MODE)
-        );
-
-        FileLog.d(
-                "b/475447538",
-                "Fixed Landscape pref = " + mPrefs.get(FIXED_LANDSCAPE_MODE)
-                        + " all grids = " + allOptions
-                        .stream()
-                        .map(opt -> opt.grid)
-                        .collect(Collectors.toList())
-        );
-
-        // Filter out options that don't have the same number of columns as the grid
-        DeviceGridState deviceGridState = new DeviceGridState(mPrefs);
-        List<DisplayOption> allOptionsFilteredByColCount =
-                filterByColumnCount(allOptions, deviceGridState.getColumns());
-
-        DisplayOption displayOption =
-                invDistWeightedInterpolate(displayInfo, allOptionsFilteredByColCount.isEmpty()
-                                ? new ArrayList<>(allOptions)
-                                : new ArrayList<>(allOptionsFilteredByColCount),
-                        displayInfo.getDeviceType());
+        DisplayOption displayOption = resolveGrid(displayInfo, gridName);
 
         if (!displayOption.grid.name.equals(gridName)) {
             mPrefs.put(GRID_NAME, displayOption.grid.name);
         }
 
-        initGridForDisplayOption(displayInfo, displayOption);
+        initGridForDisplayOption(displayInfo, displayOption,
+                mPrefs.get(GRID_COLUMNS), mPrefs.get(GRID_ROWS));
         if (RestoreDbTask.isPending(mPrefs) && hasCustomGridSize) {
             // A backup from another device may ask for more cells than this screen holds.
             GridSizeRange range = GridSizeRange.getFitting(this);
@@ -443,7 +453,7 @@ public class InvariantDeviceProfile {
                     range.getRows().getFirst(), range.getRows().getLast());
             if (columns != numColumns || rows != numRows) {
                 mPrefs.putSync(GRID_COLUMNS.to(columns), GRID_ROWS.to(rows));
-                initGridForDisplayOption(displayInfo, displayOption);
+                initGridForDisplayOption(displayInfo, displayOption, columns, rows);
             }
         }
         FileLog.d(TAG, "After initGrid:"
@@ -465,12 +475,30 @@ public class InvariantDeviceProfile {
      * IDP, this resets it. b/332974074
      */
     @Deprecated
-    public void reset() {
+    public synchronized void reset() {
         initGrid(mPrefs.get(GRID_NAME));
     }
 
-    private void initGridForDisplayOption(
-            LauncherDisplayInfo displayInfo, DisplayOption displayOption) {
+    private DisplayOption resolveGrid(LauncherDisplayInfo displayInfo, String gridName) {
+        List<DisplayOption> allOptions = getPredefinedDeviceProfiles(
+                displayInfo, gridName, mPrefs.get(FIXED_LANDSCAPE_MODE));
+        FileLog.d(
+                "b/475447538",
+                "Fixed Landscape pref = " + mPrefs.get(FIXED_LANDSCAPE_MODE)
+                        + " all grids = " + allOptions
+                        .stream()
+                        .map(opt -> opt.grid)
+                        .collect(Collectors.toList())
+        );
+        List<DisplayOption> filtered = filterByColumnCount(
+                allOptions, new DeviceGridState(mPrefs).getColumns());
+        return invDistWeightedInterpolate(displayInfo,
+                new ArrayList<>(filtered.isEmpty() ? allOptions : filtered),
+                displayInfo.getDeviceType());
+    }
+
+    private void initGridForDisplayOption(LauncherDisplayInfo displayInfo,
+            DisplayOption displayOption, int columns, int rows) {
         Context context = displayInfo.context;
         recentsStyleLarge = mPrefs.get(RECENTS_STYLE_LARGE);
         mLocale = context.getResources().getConfiguration().locale.toString();
@@ -482,8 +510,6 @@ public class InvariantDeviceProfile {
         defaultLayoutId = closestProfile.defaultLayoutId;
         baseNumColumns = closestProfile.numColumns;
         baseNumRows = closestProfile.numRows;
-        int columns = mPrefs.get(GRID_COLUMNS);
-        int rows = mPrefs.get(GRID_ROWS);
         hasCustomGridSize = !closestProfile.isFixedLandscape
                 && displayInfo.getDeviceType() != TYPE_DESKTOP
                 && columns >= 2 && columns <= 10 && rows >= 2 && rows <= 10
@@ -741,9 +767,12 @@ public class InvariantDeviceProfile {
      * migration.
      */
     public void setCurrentGrid(String newGridName) {
-        if (TextUtils.equals(mPrefs.get(GRID_NAME), newGridName)) return;
-        mPrefs.put(GRID_NAME, newGridName);
-        mMainExecutor.execute(() -> {
+        synchronized (this) {
+            if (TextUtils.equals(mPrefs.get(GRID_NAME), newGridName)) return;
+            mPrefs.put(GRID_NAME, newGridName);
+            gridUpdatePending = true;
+        }
+        postGridUpdate(() -> {
             Trace.beginSection("InvariantDeviceProfile#setCurrentGrid");
             onConfigChanged();
             Trace.endSection();
@@ -752,16 +781,19 @@ public class InvariantDeviceProfile {
 
     /** Switches to a grid together with a chosen size, where 0 is the size of the grid. */
     public void setCurrentGrid(String newGridName, int columns, int rows) {
-        if (TextUtils.equals(mPrefs.get(GRID_NAME), newGridName)
-                && mPrefs.get(GRID_COLUMNS) == columns && mPrefs.get(GRID_ROWS) == rows) {
-            return;
+        synchronized (this) {
+            if (TextUtils.equals(mPrefs.get(GRID_NAME), newGridName)
+                    && mPrefs.get(GRID_COLUMNS) == columns && mPrefs.get(GRID_ROWS) == rows) {
+                return;
+            }
+            mPrefs.put(GRID_NAME.to(newGridName), GRID_COLUMNS.to(columns), GRID_ROWS.to(rows));
+            gridUpdatePending = true;
         }
-        mPrefs.put(GRID_NAME.to(newGridName), GRID_COLUMNS.to(columns), GRID_ROWS.to(rows));
-        mMainExecutor.execute(this::onConfigChanged);
+        postGridUpdate(this::onConfigChanged);
     }
 
     /** Returns whether the request was saved. The model reports migration failures at load. */
-    public boolean setGridSize(int columns, int rows) {
+    public synchronized boolean setGridSize(int columns, int rows) {
         boolean clear = (columns == 0 && rows == 0)
                 || (columns == baseNumColumns && rows == baseNumRows);
         if (!clear && (columns < 2 || columns > 10 || rows < 2 || rows > 10)) {
@@ -785,8 +817,18 @@ public class InvariantDeviceProfile {
             rollback.commit();
             return false;
         }
-        mMainExecutor.execute(this::onConfigChanged);
+        gridUpdatePending = true;
+        postGridUpdate(this::onConfigChanged);
         return true;
+    }
+
+    private void postGridUpdate(Runnable update) {
+        try {
+            mMainExecutor.execute(update);
+        } catch (RuntimeException | Error e) {
+            gridUpdatePending = false;
+            throw e;
+        }
     }
 
     /** Sets the columns and rows of the app drawer, where 0 is the count of the grid. */
@@ -824,8 +866,10 @@ public class InvariantDeviceProfile {
     private void onConfigChanged() {
         Object[] oldState = toModelState();
 
-        // Re-init grid
-        initGrid(mPrefs.get(GRID_NAME));
+        synchronized (this) {
+            initGrid(mPrefs.get(GRID_NAME));
+            gridUpdatePending = false;
+        }
 
         boolean modelPropsChanged = !Arrays.equals(oldState, toModelState());
         for (OnIDPChangeListener listener : mChangeListeners) {

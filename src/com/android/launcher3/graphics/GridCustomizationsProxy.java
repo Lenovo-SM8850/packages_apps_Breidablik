@@ -56,6 +56,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.deviceprofile.parser.GridOption;
 import com.android.launcher3.customization.IconDatabase;
 import com.android.launcher3.graphics.theme.ThemePreference;
+import com.android.launcher3.model.GridChangePlanner;
 import com.android.launcher3.preview.PreviewLifecycleObserver;
 import com.android.launcher3.preview.PreviewSurfaceRenderer;
 import com.android.launcher3.shapes.IconShapeModel;
@@ -363,7 +364,11 @@ public class GridCustomizationsProxy implements ProxyProvider {
                         return UPDATE_SETTING_FAILURE;
                     }
                     // The last choice wins, so the grid replaces a chosen size.
-                    mIdp.setCurrentGrid(gridName, 0, 0);
+                    if (mContext instanceof SandboxContext) {
+                        mIdp.setCurrentGrid(gridName, 0, 0);
+                    } else if (!GridChangePlanner.applyNamedGrid(mContext, mIdp, gridName)) {
+                        return UPDATE_SETTING_FAILURE;
+                    }
                 }
 
                 LauncherModel launcherModel = LauncherAppState.getInstance(mContext).getModel();
