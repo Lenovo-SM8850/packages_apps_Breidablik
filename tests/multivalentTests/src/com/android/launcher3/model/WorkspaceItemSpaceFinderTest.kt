@@ -20,6 +20,10 @@ import android.graphics.Rect
 import android.util.Size
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.launcher3.DeviceProfile
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.model.data.ItemInfo
@@ -28,10 +32,14 @@ import com.android.launcher3.util.IntSet
 import com.android.launcher3.util.ModelTestExtensions.bgDataModel
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
 
 /** Tests for [WorkspaceItemSpaceFinder] */
 @SmallTest
@@ -352,6 +360,128 @@ class WorkspaceItemSpaceFinderTest : AbstractWorkspaceModelTest() {
             assertFalse(mExistingScreens.contains(expected.screenId))
         }
     }
+
+    @Test
+    fun noStart_beginsAtTheFirstPageShown() {
+        assumeOnePanel()
+        setupWorkspacesWithSpaces(screen0 = oneCell, screen1 = oneCell, screen2 = oneCell)
+        assertThat(finder().firstScreenId).isEqualTo(FIRST_SCREEN_ID)
+        storeOrder(2, 1, 0)
+
+        assertThat(finder().firstScreenId).isEqualTo(2)
+        assertThat(findWithoutStart(IntSet()).screenId).isEqualTo(2)
+        assertThat(findWithoutStart(IntSet.wrap(2)).screenId).isEqualTo(1)
+    }
+
+    @Test
+    fun noStart_goesOnInTheOrderShown() {
+        setupWorkspacesWithSpaces(screen0 = oneCell, screen2 = fullScreenSpaces, screen3 = oneCell)
+        storeOrder(2, 3, 0)
+
+        assertThat(findWithoutStart(IntSet()).screenId).isEqualTo(3)
+        assertThat(findWithoutStart(IntSet.wrap(3)).screenId).isEqualTo(FIRST_SCREEN_ID)
+    }
+
+    @Test
+    fun explicitStart_goesOnFromItsPlace() {
+        assumeOnePanel()
+        setupWorkspacesWithSpaces(screen0 = oneCell, screen1 = fullScreenSpaces, screen2 = oneCell)
+        storeOrder(2, 1, 0)
+
+        val spaceFound = findSpace(1, 1, IntSet(), startingFrom = WorkspaceItemCoordinates(1, 0, 0))
+
+        assertThat(spaceFound.screenId).isEqualTo(FIRST_SCREEN_ID)
+    }
+
+    @Test
+    fun twoNewPagesInOneBatch_getTwoIds() {
+        assumeOnePanel()
+        setupWorkspacesWithSpaces(screen0 = oneCell)
+        val finder = finder()
+        fun addPage(): Int {
+            val spaceFound =
+                finder.findSpaceForItem(
+                    mAddedWorkspaceItems,
+                    mIdp.numColumns,
+                    mIdp.numRows,
+                    IntSet.wrap(FIRST_SCREEN_ID),
+                )
+            mAddedWorkspaceItems.add(
+                ItemInfo().apply {
+                    container = CONTAINER_DESKTOP
+                    screenId = spaceFound.screenId
+                    spanX = mIdp.numColumns
+                    spanY = mIdp.numRows
+                }
+            )
+            return spaceFound.screenId
+        }
+
+        assertThat(listOf(addPage(), addPage())).containsExactly(1, 2).inOrder()
+    }
+
+    @Test
+    fun newPage_isAfterTheReservedIds() {
+        assumeOnePanel()
+        setupWorkspacesWithSpaces(screen0 = oneCell)
+        storeOrder(8, 0)
+
+        assertThat(findWithoutStart(IntSet.wrap(FIRST_SCREEN_ID)).screenId).isEqualTo(9)
+    }
+
+    @Test
+    fun newScreenId_startsANewPairAtAnEvenId() {
+        assertThat(WorkspaceItemSpaceFinder.newScreenId(3, 8, true)).isEqualTo(10)
+        assertThat(WorkspaceItemSpaceFinder.newScreenId(3, 8, false)).isEqualTo(9)
+        // The empty half of a page that is there.
+        assertThat(WorkspaceItemSpaceFinder.newScreenId(8, 8, true)).isEqualTo(9)
+        assertThrows(ArithmeticException::class.java) {
+            WorkspaceItemSpaceFinder.newScreenId(Int.MAX_VALUE, -1, false)
+        }
+    }
+
+    @Test
+    fun newPageOfAFoldedDevice_startsANewPair() {
+        storeOrder(8, 0)
+        val properties = mIdp.supportedProfiles.first().deviceProperties
+        val idp = mock<InvariantDeviceProfile>()
+        val finder =
+            WorkspaceItemSpaceFinder(mTargetContext, mTargetContext.bgDataModel, idp, model)
+        // A mock has no list of profiles.
+        assertThat(finder.newScreenIdAfter(3)).isEqualTo(9)
+
+        idp.supportedProfiles =
+            listOf(false, true).map { twoPanels ->
+                mock<DeviceProfile> {
+                    on { deviceProperties } doReturn properties.copy(isTwoPanels = twoPanels)
+                }
+            }
+
+        assertThat(finder.newScreenIdAfter(3)).isEqualTo(10)
+    }
+
+    private val oneCell
+        get() = listOf(emptySpaceAt(2, 2))
+
+    private fun finder() =
+        WorkspaceItemSpaceFinder(
+            mTargetContext,
+            mTargetContext.bgDataModel,
+            mAppState.invariantDeviceProfile,
+            model,
+        )
+
+    private fun findWithoutStart(excludedScreens: IntSet) =
+        finder().findSpaceForItem(mAddedWorkspaceItems, 1, 1, excludedScreens)
+
+    private fun storeOrder(vararg ids: Int) {
+        val db = model.modelDbController.openStoreName
+        LauncherPrefs.get(mTargetContext)
+            .putSync(HOME_PAGES.to("""{"$db":{"order":${ids.toList()}}}"""))
+    }
+
+    private fun assumeOnePanel() =
+        assumeFalse(WorkspaceItemSpaceFinder.isTwoPanels(mTargetContext, mIdp))
 
     private fun emptySpaceAt(cellX: Int, cellY: Int) = emptySpaceAt(Point(cellX, cellY))
 

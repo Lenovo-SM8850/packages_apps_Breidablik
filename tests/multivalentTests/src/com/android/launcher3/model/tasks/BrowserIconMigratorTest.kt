@@ -20,7 +20,10 @@ import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
+import com.android.launcher3.LauncherPrefs.Companion.SHOW_AT_A_GLANCE
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.dagger.LauncherAppComponent
@@ -296,6 +299,39 @@ class BrowserIconMigratorTest {
         val browserInfo = getAddedItem(browserPkg)
         assertThat(browserInfo.container).isEqualTo(CONTAINER_DESKTOP)
         assertThat(browserInfo.screenId).isEqualTo(1)
+    }
+
+    @Test
+    fun testMigration_browserOnTheFirstPageShown() {
+        context.setModelLayout(LauncherLayoutBuilder().atWorkspace(0, 0, 2).putApp(targetPkg, null))
+        val db = LauncherAppState.getInstance(context).model.modelDbController.openStoreName
+        prefs.putSync(HOME_PAGES.to("""{"$db":{"order":[2,0]}}"""))
+
+        val changes = performMigration()
+
+        // The icon takes the place on page 2 and the other one moves to the end of that page
+        assertThat(changes).isEqualTo(2)
+        val moved = getUpdatedItem(targetPkg)
+        assertThat(moved.screenId).isEqualTo(2)
+        assertThat(moved.cellX).isEqualTo(idp.numColumns - 1)
+        assertThat(moved.cellY).isEqualTo(idp.numRows - 1)
+        assertThat(getAddedItem(browserPkg).screenId).isEqualTo(2)
+    }
+
+    @Test
+    fun testMigration_emptyPageZeroNotFirst_takesTheBrowser() {
+        context.setModelLayout(LauncherLayoutBuilder().atWorkspace(0, 0, 1).putApp(targetPkg, null))
+        val db = LauncherAppState.getInstance(context).model.modelDbController.openStoreName
+        prefs.putSync(SHOW_AT_A_GLANCE.to(true))
+        prefs.putSync(HOME_PAGES.to("""{"$db":{"keep":[2],"order":[2,0,1]}}"""))
+
+        performMigration()
+
+        // Below the reserved row of page 0
+        val browserInfo = getAddedItem(browserPkg)
+        assertThat(browserInfo.screenId).isEqualTo(0)
+        assertThat(browserInfo.cellX).isEqualTo(0)
+        assertThat(browserInfo.cellY).isEqualTo(1)
     }
 
     private fun performMigration(mockEval: Boolean = true): Int {

@@ -164,6 +164,28 @@ class AddWorkspaceItemsTaskTest {
         }
     }
 
+    @Test
+    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
+    fun givenAnotherFirstPageShown_whenExecuteTask_thenExcludeIt() {
+        whenever(workspaceItemSpaceFinder.firstScreenId).thenReturn(2)
+        givenNewItemSpaces(WorkspaceItemCoordinates(1, 0, 0))
+
+        testAddItems(listOf(0), getNewItem()) { addedItems ->
+            verify(workspaceItemSpaceFinder)
+                .findSpaceForItem(eq(ArrayList(addedItems)), eq(1), eq(1), eq(IntSet.wrap(2)))
+        }
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
+    fun givenSeveralNewItems_whenExecuteTask_thenAskForTheFirstPageOnce() {
+        givenNewItemSpaces(WorkspaceItemCoordinates(1, 0, 0), WorkspaceItemCoordinates(1, 1, 0))
+
+        testAddItems(listOf(0), getExistingItem(), getNewItem(), getNewItem()) {
+            verify(workspaceItemSpaceFinder, times(1)).firstScreenId
+        }
+    }
+
     /** Sets up the item space data that will be returned from WorkspaceItemSpaceFinder. */
     private fun givenNewItemSpaces(vararg newItemSpaces: WorkspaceItemCoordinates) {
         val spaceStack = newItemSpaces.toMutableList()

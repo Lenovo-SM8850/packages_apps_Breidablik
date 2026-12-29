@@ -16,7 +16,6 @@
 package com.android.launcher3.model.tasks;
 
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
-import static com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID;
 import static com.android.launcher3.WorkspaceLayoutManager.TAG;
 
 import android.content.Context;
@@ -78,10 +77,11 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
         }
 
         final ArrayList<ItemInfo> addedItemsFinal = new ArrayList<>();
-        final IntSet excludedScreens = IntSet.wrap(FIRST_SCREEN_ID);
         final Context context = taskController.getContext();
 
         synchronized (dataModel) {
+            // New apps leave out the first page shown, asked for when an item needs a place.
+            IntSet excludedScreens = null;
             IModelWriter writer = taskController.getModelWriter();
             for (Supplier<ItemInfo> itemProvider : mItemList) {
                 ItemInfo item = itemProvider.get();
@@ -117,6 +117,9 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                 }
 
                 // Find appropriate space for the item.
+                if (excludedScreens == null) {
+                    excludedScreens = IntSet.wrap(mItemSpaceFinder.getFirstScreenId());
+                }
                 WorkspaceItemCoordinates coords = mItemSpaceFinder.findSpaceForItem(addedItemsFinal,
                         item.spanX, item.spanY, excludedScreens);
 

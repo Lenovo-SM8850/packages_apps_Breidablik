@@ -20,8 +20,10 @@ import com.android.launcher3.Flags
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherModel.LoaderTransaction
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
 import com.android.launcher3.LauncherPrefs.Companion.IS_FIRST_LOAD_AFTER_RESTORE
 import com.android.launcher3.LauncherPrefs.Companion.RESTORE_DEVICE
+import com.android.launcher3.LauncherPrefs.Companion.SHOW_AT_A_GLANCE
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
@@ -44,6 +46,7 @@ import com.android.launcher3.model.data.AppsListData.Companion.FLAG_PRIVATE_PROF
 import com.android.launcher3.model.data.AppsListData.Companion.FLAG_QUIET_MODE_ENABLED
 import com.android.launcher3.model.data.AppsListData.Companion.FLAG_WORK_PROFILE_QUIET_MODE_ENABLED
 import com.android.launcher3.model.data.IconRequestInfo
+import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.provider.RestoreDbTask
@@ -314,6 +317,48 @@ class LoaderTaskTest {
                 .isAtLeast(4)
             assertThat(itemsIdMap.count()).isAtLeast(30)
         }
+    }
+
+    @Test
+    fun `With a stored order an empty first page sends no items of another page`() {
+        // Given: page 0 is first and has no items, and page 2 comes before page 1
+        val sourceSandbox = SandboxApplication()
+        sourceSandbox.init()
+        sourceSandbox.appComponent.idp.apply {
+            numRows = context.appComponent.idp.numRows
+            numColumns = context.appComponent.idp.numColumns
+            numDatabaseHotseatIcons = context.appComponent.idp.numDatabaseHotseatIcons
+        }
+        sourceSandbox.setModelLayout(
+            LauncherLayoutBuilder()
+                .atWorkspace(0, -1, 1)
+                .putApp(TEST_PACKAGE, TEST_ACTIVITY)
+                .atWorkspace(0, -1, 2)
+                .putApp(TEST_PACKAGE, TEST_ACTIVITY2)
+        )
+        sourceSandbox.appComponent.testableModelState.dbController
+            .query(null, null, null, null)
+            .forEveryValue { inMemoryDb.insert(TABLE_NAME, null, it) }
+        sourceSandbox.onDestroy()
+
+        doReturn("launcher.db").whenever(modelDbController).openStoreName
+        LauncherPrefs.get(context).putSync(SHOW_AT_A_GLANCE.to(false))
+        LauncherPrefs.get(context).putSync(HOME_PAGES.to("""{"launcher.db":{"order":[0,2,1]}}"""))
+
+        // When
+        testComponent
+            .getLoaderTaskFactory()
+            .newLoaderTask("test", launcherBinder)
+            .runSyncOnBackgroundThread()
+
+        // Then
+        assertThat(bgDataModel.itemsIdMap.filter { it.container == CONTAINER_DESKTOP }.size)
+            .isEqualTo(2)
+        val firstScreenItems = argumentCaptor<List<ItemInfo>>()
+        verify(broadcastHelper)
+            .createModelsForFirstScreenBroadcast(firstScreenItems.capture(), any(), any(), any())
+        assertThat(firstScreenItems.firstValue.filter { it.container == CONTAINER_DESKTOP })
+            .isEmpty()
     }
 
     @Test

@@ -23,7 +23,6 @@ import androidx.annotation.VisibleForTesting
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
-import com.android.launcher3.Workspace
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.logging.StatsLogManager
@@ -62,12 +61,13 @@ data class HomeScreenFilesUpdate(
     /**
      * Used to apply special behaviors/properties when updating the launcher model.
      *
-     * @param findSpaceStartingFrom Coords passed to [WorkspaceItemSpaceFinder] when adding items.
+     * @param findSpaceStartingFrom Coords passed to [WorkspaceItemSpaceFinder] when adding items,
+     *   or null for the first page shown.
      * @param isDelayedInit Whether this update is a delayed initialization of all file items.
      */
     data class Extras
     private constructor(
-        val findSpaceStartingFrom: WorkspaceItemCoordinates,
+        val findSpaceStartingFrom: WorkspaceItemCoordinates?,
         val isDelayedInit: Boolean,
     ) {
         companion object {
@@ -83,8 +83,7 @@ data class HomeScreenFilesUpdate(
         // would be onerous as the number of possible extras continues to grow.
         // TODO(b/449912243): Create extra for forcing page change animation when adding new items.
         class Builder {
-            var findSpaceStartingFrom: WorkspaceItemCoordinates =
-                WorkspaceItemCoordinates(screenId = Workspace.FIRST_SCREEN_ID, cellX = 0, cellY = 0)
+            var findSpaceStartingFrom: WorkspaceItemCoordinates? = null
                 private set
 
             var isDelayedInit: Boolean = false
@@ -199,6 +198,13 @@ constructor(
             return
         }
 
+        val startingFrom =
+            extras.findSpaceStartingFrom
+                ?: WorkspaceItemCoordinates(
+                    screenId = workspaceItemSpaceFinder.firstScreenId,
+                    cellX = 0,
+                    cellY = 0,
+                )
         val knownItems = ArrayList<ItemInfo>()
         addedItems
             .map { file ->
@@ -211,7 +217,7 @@ constructor(
                                 itemInfo.spanX,
                                 itemInfo.spanY,
                                 /* excludedScreens= */ IntSet(),
-                                extras.findSpaceStartingFrom,
+                                startingFrom,
                             )
                             .also { coords ->
                                 itemInfo.screenId = coords.screenId

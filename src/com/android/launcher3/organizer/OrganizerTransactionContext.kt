@@ -56,7 +56,8 @@ constructor(
     fun addScreen(items: List<ItemInfo>) {
         val screens = bgDataModel.itemsIdMap.collectWorkspaceScreens(context)
         val maxScreenId = (0 until screens.size()).maxOfOrNull { screens.get(it) } ?: -1
-        val nextScreenId = maxScreenId + 1
+        // One new page
+        val nextScreenId = spaceFinder.newScreenIdAfter(maxScreenId)
 
         for (item in items) {
             item.container = Favorites.CONTAINER_DESKTOP

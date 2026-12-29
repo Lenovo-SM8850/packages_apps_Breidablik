@@ -36,6 +36,7 @@ import junit.framework.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentCaptor
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.spy
 import org.mockito.kotlin.verify
@@ -420,5 +421,32 @@ class FirstScreenBroadcastHelperTest {
             arrayListOf("firstScreenInstalledWidgetItems", "secondaryInstalledWidgetItems"),
             argumentCaptor.value.getStringArrayListExtra("widgetInstalledItems"),
         )
+    }
+
+    @Test
+    fun `Widgets of the first page stay when there are more than the limit`() {
+        // Given: the first page shown is page 8, and page 0 comes later
+        whenever(mockPmHelper.getAppInstallerPackage(any())).thenReturn(expectedInstallerPackage)
+        fun widget(packageName: String, page: Int) =
+            LauncherAppWidgetInfo().apply {
+                providerName = ComponentName(packageName, "widgetClass")
+                container = CONTAINER_DESKTOP
+                screenId = page
+            }
+        val firstPageWidget = widget("firstPage", 8)
+        val laterWidgets = (0..MAX_BROADCAST_SIZE).map { widget("later$it", 0) }
+
+        // When
+        val actualResult =
+            FirstScreenBroadcastHelper(mockPmHelper)
+                .createModelsForFirstScreenBroadcast(
+                    firstScreenItems = listOf(firstPageWidget),
+                    userKeyToSessionMap = hashMapOf(),
+                    allWidgets = laterWidgets + firstPageWidget,
+                    shouldAttachArchivingExtras = true,
+                )
+
+        // Then
+        assertEquals("firstPage", actualResult.single().installedWidgets.first())
     }
 }

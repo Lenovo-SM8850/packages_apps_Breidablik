@@ -17,6 +17,7 @@
 package com.android.launcher3.model;
 
 import static com.android.launcher3.LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE;
+import static com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID;
 import static com.android.launcher3.icons.CacheableShortcutInfo.convertShortcutsToCacheableShortcuts;
 import static com.android.launcher3.model.FirstScreenBroadcastHelper.DISABLE_INSTALLED_APPS_BROADCAST;
 import static com.android.launcher3.model.ModelUtils.WIDGET_FILTER;
@@ -266,7 +267,17 @@ public class LoaderTask implements Runnable {
     private void sendFirstScreenActiveInstallsBroadcast() {
         // Screen set is never empty
         IntArray allScreens = mBgDataModel.itemsIdMap.collectWorkspaceScreens(mContext);
-        final int firstScreen = allScreens.get(0);
+        // The first page shown. A cursor that names no store leaves the open one.
+        HomePages homePages = new HomePages(mContext);
+        IntSet screenSet = IntSet.wrap(allScreens);
+        // The views show page 0 even without items, so with an order its place counts.
+        if (mDbName == null ? homePages.hasOrder() : homePages.hasOrder(mDbName)) {
+            screenSet.add(FIRST_SCREEN_ID);
+        }
+        boolean twoPanels = WorkspaceItemSpaceFinder.isTwoPanels(mContext, mIDP);
+        final int firstScreen = (mDbName == null
+                ? homePages.sorted(screenSet, twoPanels)
+                : homePages.sorted(screenSet, twoPanels, mDbName)).get(0);
         IntSet firstScreens = IntSet.wrap(firstScreen);
 
         List<ItemInfo> firstScreenItems =

@@ -372,6 +372,19 @@ class HomeScreenFilesUpdateTaskTest {
             user = file.user
         }
 
+    @Test
+    fun testAddedItemWithoutStartBeginsAtTheFirstPageShown() {
+        val fileToAdd = HomeScreenFile(mock(), "add.txt", "text/plain", false, user)
+        val start = WorkspaceItemCoordinates(2, /* cellX= */ 0, /* cellY= */ 0)
+        whenever(workspaceItemSpaceFinder.firstScreenId).thenReturn(2)
+        whenever(workspaceItemSpaceFinder.findSpaceForItem(any(), any(), any(), any(), eq(start)))
+            .thenReturn(start)
+
+        createTask(createUpdate(listOf(fileToAdd).associateByUri())).execute()
+
+        verify(workspaceItemSpaceFinder).findSpaceForItem(any(), any(), any(), any(), eq(start))
+    }
+
     private fun createTask(update: HomeScreenFilesUpdate) =
         HomeScreenFilesUpdateTask(
             context,

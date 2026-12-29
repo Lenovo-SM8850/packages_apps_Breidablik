@@ -69,15 +69,27 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
 
         val installingPackages = pendingItemInstallerMap.values.flatten().toSet()
 
+        // The first page is the one that the desktop items given for it are on.
+        val firstPages =
+            firstScreenItems
+                .filter { it.container == CONTAINER_DESKTOP }
+                .map { it.screenId }
+                .toSet()
+
         // Map of packageName to its installer packageName
         val installerAppCache = mutableMapOf<String, String?>()
         // installers for installed items on first screen
         val installedItemInstallerMap: Map<String, List<ItemInfo>> =
-            createInstalledItemsMap(firstScreenItems, installingPackages, installerAppCache)
+            createInstalledItemsMap(
+                firstScreenItems,
+                firstPages,
+                installingPackages,
+                installerAppCache,
+            )
 
         // installers for widgets on all screens
         val allInstalledWidgetsMap: Map<String, List<ItemInfo>> =
-            createInstalledItemsMap(allWidgets, installingPackages, installerAppCache)
+            createInstalledItemsMap(allWidgets, firstPages, installingPackages, installerAppCache)
 
         val allInstallers: Set<String> =
             pendingItemInstallerMap.keys +
@@ -95,7 +107,7 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
 
                     if (shouldAttachArchivingExtras) {
                         addInstalledItems(installer, installedItemInstallerMap)
-                        addAllScreenWidgets(installer, allInstalledWidgetsMap)
+                        addAllScreenWidgets(installer, allInstalledWidgetsMap, firstPages)
                     }
                     truncateModelForBroadcast()
                 }
@@ -119,11 +131,18 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
     /** Maps Installer packages to Set of ItemInfos. Filter out installing packages. */
     private fun createInstalledItemsMap(
         allItems: Iterable<ItemInfo>,
+        firstPages: Set<Int>,
         installingPackages: Set<String>,
         installerAppCache: MutableMap<String, String?>,
     ): Map<String, List<ItemInfo>> =
         allItems
-            .sortedBy { it.screenId }
+            // The hotseat has ranks in place of pages.
+            .sortedWith(
+                compareBy(
+                    { it.container == CONTAINER_HOTSEAT || it.screenId !in firstPages },
+                    { it.screenId },
+                )
+            )
             .groupByTo(mutableMapOf()) {
                 getPackageName(it)?.let { pkg ->
                     if (installingPackages.contains(pkg)) {
@@ -177,10 +196,11 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
     private fun FirstScreenBroadcastModel.addAllScreenWidgets(
         installer: String,
         allInstalledWidgetsMap: Map<String, List<ItemInfo>>,
+        firstPages: Set<Int>,
     ) {
         allInstalledWidgetsMap[installer]?.forEach { widget ->
             val packageName: String = getPackageName(widget) ?: return@forEach
-            if (widget.screenId == 0) {
+            if (widget.screenId in firstPages) {
                 installedWidgets.add(packageName)
             } else {
                 installedWidgets.addLast(packageName)

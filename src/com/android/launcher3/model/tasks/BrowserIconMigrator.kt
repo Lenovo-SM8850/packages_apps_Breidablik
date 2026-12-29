@@ -24,14 +24,19 @@ import com.android.launcher3.LauncherPrefs.Companion.nonRestorableItem
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
+import com.android.launcher3.Utilities
+import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.dagger.ApplicationContext
+import com.android.launcher3.model.HomePages
 import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.TransactionContext
+import com.android.launcher3.model.WorkspaceItemSpaceFinder
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfo.NO_ID
 import com.android.launcher3.model.data.WorkspaceItemCoordinates
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.util.GridOccupancy
+import com.android.launcher3.util.IntSet
 import com.android.launcher3.util.IntSparseArrayMap
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -70,36 +75,51 @@ constructor(
         val (srcBrowser, targetAppIcon) = evaluator.evaluateSourceAndTarget() ?: return false
         val targetPkg = targetAppIcon.targetPackage ?: return false
 
+        // The pages in the order shown; the first of them counts as the first page.
+        val pages = IntSet.wrap(FIRST_SCREEN_ID)
+        allModelItems.forEach { if (it.container == CONTAINER_DESKTOP) pages.add(it.screenId) }
+        pages.addAll(HomePages(context).kept())
+        val shown =
+            HomePages(context).sorted(pages, WorkspaceItemSpaceFinder.isTwoPanels(context, idp))
+        val firstPage = shown.first()
+
         //  Find the existing browser icon on the hotseat or first page
         val browserIcon =
-            getExistingIcon(srcBrowser) { it.container == CONTAINER_HOTSEAT || it.screenId == 0 }
-        val appIcon = getExistingIcon(targetPkg) { true }
+            getExistingIcon(srcBrowser, shown) {
+                it.container == CONTAINER_HOTSEAT || it.screenId == firstPage
+            }
+        val appIcon = getExistingIcon(targetPkg, shown) { true }
 
         when {
             // app icon is already at same or better location than browser, ignore
             browserIcon != null &&
                 appIcon != null &&
-                compareValuesBy(appIcon, browserIcon, { it.container }, { it.screenId }) <= 0 -> {}
+                compareValuesBy(appIcon, browserIcon, { it.container }, { it.placeIn(shown) }) <=
+                    0 -> {}
 
-            // move app icon to browser location and browser to some location starting at page 0
+            // move app icon to browser location and browser to some location starting at the first
+            // page
             browserIcon != null && appIcon != null -> {
-                val newBrowserLocation = getFirstPageEmptyLocation() ?: findNextAvailableSpace()
+                val newBrowserLocation =
+                    getFirstPageEmptyLocation(firstPage) ?: findNextAvailableSpace(shown)
                 val oldBrowserLocation = browserIcon.getLocation()
                 browserIcon.addOrMoveTo(txContext, newBrowserLocation)
                 appIcon.addOrMoveTo(txContext, oldBrowserLocation)
             }
 
-            // Add app icon to browser location and browser to some location starting at page 0
+            // Add app icon to browser location and browser to some location starting at the first
+            // page
             browserIcon != null && appIcon == null -> {
-                val newBrowserLocation = getFirstPageEmptyLocation() ?: findNextAvailableSpace()
+                val newBrowserLocation =
+                    getFirstPageEmptyLocation(firstPage) ?: findNextAvailableSpace(shown)
                 val oldBrowserLocation = browserIcon.getLocation()
                 browserIcon.addOrMoveTo(txContext, newBrowserLocation)
                 targetAppIcon.addOrMoveTo(txContext, oldBrowserLocation)
             }
 
-            // Add app to some location starting at page 1
+            // Add app to some location starting at the second page
             browserIcon == null && appIcon == null ->
-                targetAppIcon.addOrMoveTo(txContext, findNextAvailableSpace())
+                targetAppIcon.addOrMoveTo(txContext, findNextAvailableSpace(shown))
 
             // App icon already exists at some location, ignore
             // browserIcon == null && appIcon != null
@@ -133,42 +153,55 @@ constructor(
             container = container,
         )
 
-    private fun getFirstPageEmptyLocation(): WorkspaceItemCoordinates? {
+    // The hotseat has ranks in place of pages.
+    private fun ItemInfo.placeIn(shown: List<Int>) =
+        if (container == CONTAINER_DESKTOP) shown.indexOf(screenId) else screenId
+
+    private fun getFirstPageEmptyLocation(firstPage: Int): WorkspaceItemCoordinates? {
         val occupancy = GridOccupancy(idp.numColumns, idp.numRows)
         allModelItems.forEach {
-            if (it.container == CONTAINER_DESKTOP && it.screenId == 0) occupancy.markCells(it, true)
+            if (it.container == CONTAINER_DESKTOP && it.screenId == firstPage) {
+                occupancy.markCells(it, true)
+            }
         }
 
         for (y in idp.numRows - 1 downTo 0) {
             for (x in idp.numColumns - 1 downTo 0) {
-                if (!occupancy.cells[x][y]) return WorkspaceItemCoordinates(0, x, y)
+                if (!occupancy.cells[x][y]) return WorkspaceItemCoordinates(firstPage, x, y)
             }
         }
         return null
     }
 
-    private fun findNextAvailableSpace(): WorkspaceItemCoordinates {
-        val sortedItems =
-            allModelItems
-                .filter { it.container == CONTAINER_DESKTOP && it.screenId > 0 }
-                .sortedBy { it.screenId }
+    private fun findNextAvailableSpace(shown: List<Int>): WorkspaceItemCoordinates {
+        val itemsByPage =
+            allModelItems.filter { it.container == CONTAINER_DESKTOP }.groupBy { it.screenId }
 
         val foundLocation =
-            sortedItems
-                .groupBy { it.screenId }
-                .firstNotNullOfOrNull { (screenId, screenItems) ->
-                    val occupancy = GridOccupancy(idp.numColumns, idp.numRows)
-                    screenItems.forEach { occupancy.markCells(it, true) }
-
-                    val outLocation = IntArray(2)
-                    if (occupancy.findVacantCell(outLocation, 1, 1))
-                        WorkspaceItemCoordinates(screenId, outLocation[0], outLocation[1])
-                    else null
+            shown.drop(1).firstNotNullOfOrNull { screenId ->
+                // A page without items is shown too.
+                val screenItems = itemsByPage[screenId].orEmpty()
+                val occupancy = GridOccupancy(idp.numColumns, idp.numRows)
+                // Page 0 keeps its reserved row wherever it is shown.
+                if (screenId == FIRST_SCREEN_ID && Utilities.firstPagePinnedItemEnabled(context)) {
+                    occupancy.markCells(0, 0, idp.numColumns, 1, true)
                 }
+                screenItems.forEach { occupancy.markCells(it, true) }
+
+                val outLocation = IntArray(2)
+                if (occupancy.findVacantCell(outLocation, 1, 1))
+                    WorkspaceItemCoordinates(screenId, outLocation[0], outLocation[1])
+                else null
+            }
 
         if (foundLocation != null) return foundLocation
-        // Add a new screenId as max of all screen id
-        val newScreenId = ((sortedItems.lastOrNull()?.screenId ?: 0) + 1).coerceAtLeast(1)
+        // One new page, after those that are there and the reserved ids
+        val newScreenId =
+            WorkspaceItemSpaceFinder.newScreenId(
+                shown.max(),
+                HomePages(context).lastKept(),
+                WorkspaceItemSpaceFinder.hasTwoPanels(idp),
+            )
         return WorkspaceItemCoordinates(newScreenId, 0, 0)
     }
 
@@ -178,7 +211,11 @@ constructor(
      * Although [ItemInfo.cellX] and [ItemInfo.cellX] do not affect location priority including
      * those in sorting allows us to have deterministic result.
      */
-    private fun getExistingIcon(appPkg: String, predicate: (ItemInfo) -> Boolean): ItemInfo? =
+    private fun getExistingIcon(
+        appPkg: String,
+        shown: List<Int>,
+        predicate: (ItemInfo) -> Boolean,
+    ): ItemInfo? =
         allModelItems
             .filter {
                 it.itemType == ITEM_TYPE_APPLICATION &&
@@ -186,7 +223,9 @@ constructor(
                     appPkg == it.targetPackage &&
                     (it.container == CONTAINER_HOTSEAT || it.container == CONTAINER_DESKTOP)
             }
-            .sortedWith(compareBy({ it.container }, { it.screenId }, { it.cellY }, { it.cellX }))
+            .sortedWith(
+                compareBy({ it.container }, { it.placeIn(shown) }, { it.cellY }, { it.cellX })
+            )
             .firstOrNull(predicate)
 
     companion object {
