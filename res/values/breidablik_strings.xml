@@ -542,6 +542,8 @@
     <string name="page_remove_title">Remove page?</string>
     <string name="page_remove_message">{count, plural, =1{# item will be removed from the home screen. Apps stay installed.} other{# items will be removed from the home screen. Apps stay installed.}}</string>
     <string name="page_removed">Page removed</string>
+    <string name="page_tidy">Tidy up page %1$d</string>
+    <string name="page_tidied">Page tidied</string>
     <string name="page_layout_locked">Layout is locked</string>
     <string name="home_edit_wallpaper">Wallpaper</string>
     <string name="home_edit_settings">Settings</string>

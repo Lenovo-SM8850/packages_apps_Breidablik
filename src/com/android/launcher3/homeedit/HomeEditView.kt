@@ -509,6 +509,7 @@ class HomeEditView(private val launcher: Launcher) :
                 false,
             )
         val main: View = buttons.requireViewById(R.id.home_edit_main)
+        private val tidy: View = buttons.requireViewById(R.id.home_edit_tidy)
         private val remove: View = buttons.requireViewById(R.id.home_edit_remove)
         private val locked: TextView = buttons.requireViewById(R.id.home_edit_locked)
         private val plus: TextView? =
@@ -517,7 +518,7 @@ class HomeEditView(private val launcher: Launcher) :
             } else {
                 null
             }
-        val buttonViews = listOf(main, remove, locked)
+        val buttonViews = listOf(main, tidy, remove, locked)
 
         /** The side of the screen, -1 or 1, that the page was last put beyond. 0 if in sight. */
         private var side = 0
@@ -534,6 +535,7 @@ class HomeEditView(private val launcher: Launcher) :
                 controller.mode == Mode.SELECTING
             }
             main.setOnClickListener { setMain(this) }
+            tidy.setOnClickListener { if (canClick()) workspace.tidyPages(ids) }
             remove.setOnClickListener { askToRemove(this) }
             locked.setOnClickListener { if (canClick()) LockedDragNotice.openSetting(launcher) }
             locked.accessibilityDelegate =
@@ -590,6 +592,11 @@ class HomeEditView(private val launcher: Launcher) :
                         if (newState.isMain) R.string.page_is_main else R.string.page_set_main,
                         number,
                     )
+                val canTidy = newState.hasButtons && workspace.canTidyPages(ids)
+                // The focus would be lost with the button.
+                if (!canTidy && tidy.isFocused) focusLater(this)
+                tidy.isVisible = canTidy
+                tidy.contentDescription = context.getString(R.string.page_tidy, number)
                 remove.isVisible = newState.canRemove
                 remove.contentDescription = context.getString(R.string.page_remove, number)
                 locked.isVisible = newState.isLocked

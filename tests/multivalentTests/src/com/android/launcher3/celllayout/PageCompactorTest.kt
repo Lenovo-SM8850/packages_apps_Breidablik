@@ -83,6 +83,26 @@ class PageCompactorTest {
     }
 
     @Test
+    fun undoRestoresTheExactCells() {
+        // A reserved first row and an obstacle in the middle of the next one.
+        blocked.markCells(0, 0, COLUMNS, 1, true)
+        blocked.markCells(1, 1, 2, 1, true)
+        val items = listOf(Cell(3, 2), Cell(0, 1), Cell(2, 2))
+
+        for (rtl in listOf(false, true)) {
+            val moves = compact(*items.toTypedArray(), rtl = rtl)!!
+            val cells = PageCompactor.apply(items, moves).toMutableList()
+            assertThat(cells).isNotEqualTo(items)
+
+            for (move in PageCompactor.undo(items, moves)) {
+                assertThat(cells).doesNotContain(Cell(move.x, move.y))
+                cells[move.index] = Cell(move.x, move.y)
+            }
+            assertThat(cells).containsExactlyElementsIn(items).inOrder()
+        }
+    }
+
+    @Test
     fun inconsistentPageIsRejected() {
         blocked.markCells(1, 1, 1, 1, true)
 

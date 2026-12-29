@@ -49,4 +49,16 @@ object PageCompactor {
             .filter { (index, cell) -> items[index] != cell }
             .map { (index, cell) -> Move(index, cell.x, cell.y) }
     }
+
+    /** The cells of [items] once [moves] are made. */
+    @JvmStatic
+    fun apply(items: List<Cell>, moves: List<Move>): List<Cell> =
+        items.toMutableList().also { cells ->
+            moves.forEach { cells[it.index] = Cell(it.x, it.y) }
+        }
+
+    /** Takes [moves] back, in an order in which every item finds its former cell free. */
+    @JvmStatic
+    fun undo(items: List<Cell>, moves: List<Move>): List<Move> =
+        moves.asReversed().map { Move(it.index, items[it.index].x, items[it.index].y) }
 }

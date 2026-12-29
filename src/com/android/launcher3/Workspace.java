@@ -177,6 +177,7 @@ import com.android.launcher3.util.Thunk;
 import com.android.launcher3.util.TranslateEdgeEffect;
 import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.util.WallpaperOffsetInterpolator;
+import com.android.launcher3.views.Snackbar;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.NavigableAppWidgetHostView;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
@@ -189,10 +190,12 @@ import com.google.android.msdl.data.model.MSDLToken;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -4608,9 +4611,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private void compactPagesAfterModel() {
+        afterModel(this::compactPages);
+    }
+
+    private void afterModel(Runnable action) {
         // Round trip through the model thread, so that a reload or a new item already queued
         // there is bound before the pages are read.
-        MODEL_EXECUTOR.execute(() -> MAIN_EXECUTOR.execute(this::compactPages));
+        MODEL_EXECUTOR.execute(() -> MAIN_EXECUTOR.execute(action));
     }
 
     private void compactPages() {
@@ -4656,8 +4663,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         AbstractFloatingView.TYPE_TOUCH_CONTROLLER_NO_INTERCEPT) == null;
     }
 
-    /** Moves the views and the database rows of one page together, or neither. */
     private void compactPage(CellLayout page, int screenId) {
+        PagePlan plan = planPage(page, screenId);
+        if (plan != null && !plan.moves().isEmpty()) {
+            movePage(page, screenId, plan.views(), plan.cells(), plan.moves());
+        }
+    }
+
+    /** The movable items of one page and where compaction takes them. Null on a broken page. */
+    private PagePlan planPage(CellLayout page, int screenId) {
         ShortcutAndWidgetContainer container = page.getShortcutsAndWidgets();
         GridOccupancy blocked = new GridOccupancy(page.getCountX(), page.getCountY());
         List<View> views = new ArrayList<>();
@@ -4679,12 +4693,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 cells, blocked, page.getCountX(), page.getCountY(), rtl);
         if (moves == null) {
             Log.e(TAG, "Not filling empty cells, items overlap on screen " + screenId);
-            return;
+            return null;
         }
-        if (moves.isEmpty()) {
-            return;
-        }
+        return new PagePlan(views, cells, moves);
+    }
 
+    /**
+     * Moves the views and the database rows of one page together, or neither.
+     *
+     * @param views the items of the page, in the order of cells
+     * @param cells where the items are now
+     */
+    private boolean movePage(CellLayout page, int screenId, List<View> views,
+            List<PageCompactor.Cell> cells, List<PageCompactor.Move> moves) {
         int moved = 0;
         for (PageCompactor.Move move : moves) {
             if (!page.animateChildToPosition(views.get(move.getIndex()), move.getX(), move.getY(),
@@ -4695,13 +4716,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         if (moved != moves.size()) {
             Log.e(TAG, "Not filling empty cells, a move was refused on screen " + screenId);
-            for (int i = moved - 1; i >= 0; i--) {
-                int index = moves.get(i).getIndex();
-                page.animateChildToPosition(views.get(index), cells.get(index).getX(),
-                        cells.get(index).getY(), CellLayout.REORDER_ANIMATION_DURATION, 0,
-                        true, true);
+            for (PageCompactor.Move back
+                    : PageCompactor.undo(cells, moves.subList(0, moved))) {
+                page.animateChildToPosition(views.get(back.getIndex()), back.getX(), back.getY(),
+                        CellLayout.REORDER_ANIMATION_DURATION, 0, true, true);
             }
-            return;
+            return false;
         }
 
         List<ItemInfo> items = new ArrayList<>();
@@ -4712,7 +4732,102 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             items.add(info);
         }
         mLauncher.getModelWriter().moveItemsInDatabase(items, CONTAINER_DESKTOP, screenId);
+        return true;
     }
+
+    /** Whether {@link #tidyPages} would move an item of one of these pages. */
+    public boolean canTidyPages(int[] screenIds) {
+        if (!allowsTidy()) return false;
+        for (int screenId : screenIds) {
+            CellLayout page = getScreenWithId(screenId);
+            PagePlan plan = page == null ? null : planPage(page, screenId);
+            if (plan != null && !plan.moves().isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** Closes the gaps of these pages once, towards the top, and offers to undo it. */
+    public void tidyPages(int[] screenIds) {
+        afterModel(() -> {
+            if (!isAttachedToWindow() || !mLauncher.isInState(EDIT_MODE)
+                    || mLauncher.getStateManager().isInTransition() || isDraggingItem()
+                    || !canTidyPages(screenIds)) {
+                return;
+            }
+            // Undo of an earlier removal drops every write that waits behind it.
+            mLauncher.getUndoDeleteController().commit();
+            List<TidiedPage> tidied = new ArrayList<>();
+            for (int screenId : screenIds) {
+                CellLayout page = getScreenWithId(screenId);
+                PagePlan plan = page == null ? null : planPage(page, screenId);
+                if (plan != null && !plan.moves().isEmpty() && movePage(
+                        page, screenId, plan.views(), plan.cells(), plan.moves())) {
+                    int[] ids = plan.views().stream()
+                            .mapToInt(view -> ((ItemInfo) view.getTag()).id)
+                            .toArray();
+                    tidied.add(new TidiedPage(screenId, ids, plan.cells(), plan.moves()));
+                }
+            }
+            if (tidied.isEmpty()) return;
+            mLauncher.getHomeEditController().onPagesChanged();
+            Set<List<Object>> layout = storedLayout();
+            Snackbar.show(mLauncher, R.string.page_tidied, R.string.undo, null,
+                    () -> afterModel(() -> undoTidy(tidied, layout)));
+        });
+    }
+
+    /** Puts every item back, or none if the home screen has changed since it was tidied. */
+    private void undoTidy(List<TidiedPage> tidied, Set<List<Object>> layout) {
+        if (!isAttachedToWindow() || !allowsTidy() || isDraggingItem()
+                || !layout.equals(storedLayout())) {
+            return;
+        }
+        mLauncher.getUndoDeleteController().commit();
+        for (TidiedPage page : tidied) {
+            List<View> views = new ArrayList<>();
+            for (int id : page.ids()) {
+                views.add(getViewByItemId(id));
+            }
+            movePage(getScreenWithId(page.screenId()), page.screenId(), views,
+                    PageCompactor.apply(page.cells(), page.moves()),
+                    PageCompactor.undo(page.cells(), page.moves()));
+        }
+        mLauncher.getHomeEditController().onPagesChanged();
+    }
+
+    private boolean allowsTidy() {
+        return !mLauncher.isWorkspaceLocked()
+                && Utilities.isWorkspaceEditAllowed(getContext())
+                && !WorkspaceFreeMode.isEnabled(getContext());
+    }
+
+    private boolean isDraggingItem() {
+        return mDragController.isDragging() || mDragInfo != null;
+    }
+
+    /** The grid, the load and the place of every stored item, which an undo relies on. */
+    private Set<List<Object>> storedLayout() {
+        Set<List<Object>> layout = new HashSet<>();
+        InvariantDeviceProfile idp = mLauncher.getDeviceProfile().inv;
+        layout.add(List.of(mLauncher.getModel().getModelDbController().getOpenStoreName(),
+                mLauncher.getModel().getLastLoadId(), idp.numColumns, idp.numRows));
+        mapOverItems((info, view) -> {
+            // Predictions and the pinned first page item are not stored.
+            if (info != null && info.id != ItemInfo.NO_ID) {
+                layout.add(List.of(info.id, info.container, info.screenId, info.cellX,
+                        info.cellY, info.spanX, info.spanY));
+            }
+            return false;
+        });
+        return layout;
+    }
+
+    private record PagePlan(List<View> views, List<PageCompactor.Cell> cells,
+            List<PageCompactor.Move> moves) {}
+
+    /** What an undo needs of one page: the ids and former cells of its items, and the moves. */
+    private record TidiedPage(int screenId, int[] ids, List<PageCompactor.Cell> cells,
+            List<PageCompactor.Move> moves) {}
 
     private boolean isMovableByCompaction(View view, CellLayoutLayoutParams lp) {
         return view instanceof Reorderable
