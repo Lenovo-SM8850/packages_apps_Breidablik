@@ -62,6 +62,7 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.WorkspaceFreeMode;
 import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger;
@@ -314,17 +315,16 @@ public class LoaderTask implements Runnable {
         }
         logASplit("loadWorkspace finished");
 
-        // Sanitize data re-syncs widgets/shortcuts based on the workspace loaded from db.
-        // sanitizeData should not be invoked if the workspace is loaded from a db different
-        // from the main db as defined in the invariant device profile.
-        // (e.g. both grid preview and minimal device mode uses a different db)
+        // Exclude previews, minimal device mode and stores belonging to another grid.
         // TODO(b/384731096): Write Unit Test to make sure sanitizeWidgetsShortcutsAndPackages
         //  actually re-pins shortcuts that are in model but not in ShortcutManager, if possible
         //  after a simulated restore.
-        if (Objects.equals(mIDP.dbFile, mDbName) && mParams.getSanitizeData()
-                && mParams.getWorkspaceSelection().isEmpty()) {
+        boolean mainGrid = Objects.equals(mIDP.dbFile, mDbName);
+        if (mParams.getSanitizeData() && mParams.getWorkspaceSelection().isEmpty()
+                && (mainGrid || (mIDP.dbFile != null
+                        && WorkspaceFreeMode.freeDbName(mIDP.dbFile).equals(mDbName)))) {
             verifyNotStopped();
-            sanitizeWidgetsShortcutsAndPackages();
+            sanitizeWidgetsShortcutsAndPackages(mainGrid);
             logASplit("sanitizeData finished");
         }
 
@@ -669,12 +669,13 @@ public class LoaderTask implements Runnable {
     }
 
 
-    private void sanitizeWidgetsShortcutsAndPackages() {
-        // Remove any ghost widgets
+    private void sanitizeWidgetsShortcutsAndPackages(boolean mainGrid) {
+        // Widget ownership covers both stores. Pinning only sees the loaded shortcuts and
+        // would unpin those that exist only on the grid.
         mModel.getModelDbController().removeGhostWidgets();
-
-        // Update pinned state of model shortcuts
-        mBgDataModel.updateShortcutPinnedState(mContext);
+        if (mainGrid) {
+            mBgDataModel.updateShortcutPinnedState(mContext);
+        }
 
         if (!Utilities.isBootCompleted() && !mPendingPackages.isEmpty()) {
             mContext.registerReceiver(

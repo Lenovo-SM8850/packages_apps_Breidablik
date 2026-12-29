@@ -38,6 +38,7 @@ import com.android.launcher3.pm.UserCache
 import com.android.launcher3.pm.UserCache.UserChangeEvent
 import com.android.launcher3.preview.PreviewContext
 import com.android.launcher3.provider.LauncherDbUtils.selectionForWorkspaceScreen
+import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.IntSet
 import com.android.launcher3.util.LauncherLayoutBuilder
@@ -266,7 +267,12 @@ class StackLoaderTest {
                 .containsExactly(PLAIN_WIDGET, TWO_ANCHOR, FIVE_ANCHOR, HIDDEN_ANCHOR_MEMBER)
             expected.values.filter { it.itemType == ITEM_TYPE_APPWIDGET }.forEach(::checkWidget)
             assertThat(items.collectWorkspaceScreens(context).contains(7)).isFalse()
-            assertThat(releasedIds).containsExactly(gridBefore.getValue(HIDDEN_ANCHOR).widgetId)
+            val removed =
+                setOf(
+                    gridBefore.getValue(HIDDEN_ANCHOR).widgetId,
+                    before.getValue(HIDDEN_ANCHOR).widgetId,
+                )
+            assertThat(releasedIds).containsExactlyElementsIn(removed)
             verifyNoBind()
         }
 
@@ -275,7 +281,7 @@ class StackLoaderTest {
         load(true)
         assertThat(StackTestStore.rows(context, grid)).isEqualTo(gridBefore)
         assertThat(StackTestStore.rows(context, free)).isEqualTo(freeBefore.withHiddenRemoved())
-        assertThat(releasedIds).isEmpty()
+        assertThat(releasedIds).containsExactly(freeBefore.getValue(HIDDEN_ANCHOR).widgetId)
         load(true)
         assertThat(StackTestStore.rows(context, free)).isEqualTo(freeBefore.withHiddenRemoved())
         load(false)
@@ -300,6 +306,24 @@ class StackLoaderTest {
         assertThat(rows()).isEqualTo(after)
         assertThat(releasedIds).containsExactly(gridBefore.getValue(HIDDEN_ANCHOR).widgetId)
         assertThat(StackTestStore.rows(context, free)).isEqualTo(freeBefore)
+    }
+
+    @Test
+    fun freeLayoutOnlyCleansUnusedIdsOnAFullLoad() {
+        val gridId = gridBefore.getValue(FIVE_MEMBER_A).widgetId
+        val freeId = freeBefore.getValue(FIVE_MEMBER_A).widgetId
+        doReturn(intArrayOf(gridId, freeId, 9998, 9999)).whenever(holder).appWidgetIds
+        prefs.putSync(LauncherPrefs.PENDING_WIDGET_ID.to(9998))
+        whenever(params.sanitizeData).thenReturn(false)
+        load(true)
+        assertThat(releasedIds).isEmpty()
+        whenever(params.sanitizeData).thenReturn(true)
+        whenever(params.workspaceSelection).thenReturn(selectionForWorkspaceScreen(0))
+        load(true)
+        assertThat(releasedIds).isEmpty()
+        whenever(params.workspaceSelection).thenReturn("")
+        load(true)
+        assertThat(releasedIds).containsExactly(9999)
     }
 
     @Test
@@ -658,6 +682,32 @@ class StackLoaderTest {
         } finally {
             preview.onDestroy()
             AppWidgetHost(context, hostId).deleteHost()
+        }
+    }
+
+    @Test
+    fun failedRestoreRebindsAnchorAndKeepsMembersWithoutLookingUpOldIds() {
+        val provider = WidgetUtils.findWidgetProvider(false)
+        doReturn(null).whenever(widgetManager).getAppWidgetInfo(any())
+        doReturn(listOf(provider))
+            .whenever(widgetManager)
+            .getInstalledProvidersForPackage(provider.provider.packageName, Process.myUserHandle())
+        doReturn(false)
+            .whenever(widgetManager)
+            .bindAppWidgetIdIfAllowed(any(), any(), any(), anyOrNull())
+        var next = 9000
+        doAnswer { next++ }.whenever(holder).allocateAppWidgetId()
+        TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
+            RestoreDbTask.recoverFailedRestore(context.appComponent.testableModelState.dbController)
+        }
+        load(false)
+        assertThat(items.widgetStacks[FIVE_ANCHOR]).isEqualTo(ordered)
+        assertThat((items[FIVE_ANCHOR] as LauncherAppWidgetInfo).appWidgetId).isAtLeast(9000)
+        for (id in ordered) {
+            val member = items[id] as LauncherAppWidgetInfo
+            assertThat(member.isWidgetIdAllocated).isFalse()
+            assertThat(member.appWidgetId).isEqualTo(gridBefore.getValue(id).widgetId)
+            verify(widgetManager, never()).getAppWidgetInfo(member.appWidgetId)
         }
     }
 
