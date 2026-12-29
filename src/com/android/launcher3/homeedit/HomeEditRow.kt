@@ -334,7 +334,7 @@ class HomeEditRow(
             isChoosingPage = false
             isDropping = false
         }
-        if (mode != Mode.PAGES) isMovingPage = false
+        if (mode != Mode.PAGES) stopMovingPage()
         if (mode == Mode.NONE) return
         pagesBar.show(pageButtons())
         bindSelection()
@@ -375,6 +375,17 @@ class HomeEditRow(
         if (isMovingPage && pageStrip.moving?.first() == screenId) pageStrip.onPageMoved()
     }
 
+    /** Puts a page that was dropped on another place back. */
+    fun onPageNotMoved() = pageStrip.onPageNotMoved()
+
+    /** Puts a page that is held back. The strip stays open. */
+    fun cancelPageDrag() = pageStrip.cancelDrag()
+
+    private fun stopMovingPage() {
+        isMovingPage = false
+        pageStrip.stopDrag()
+    }
+
     private fun openStrip(moving: List<Int>?) {
         pageStrip.setMoving(moving)
         pageStrip.showClose(true)
@@ -387,7 +398,7 @@ class HomeEditRow(
     /** Returns whether a page or a place for one was being chosen. */
     fun closeStrip(): Boolean {
         if (isMovingPage) {
-            isMovingPage = false
+            stopMovingPage()
             showBar()
             pageStrip.moving?.let(onMoveClosed)
             return true

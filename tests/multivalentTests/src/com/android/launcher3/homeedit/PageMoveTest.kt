@@ -4,6 +4,9 @@
 
 package com.android.launcher3.homeedit
 
+import android.graphics.PointF
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.view.children
@@ -239,6 +242,240 @@ class PageMoveTest {
             assertThat(launcher.row.buttons.first().contentDescription)
                 .isEqualTo(launcher.getString(android.R.string.cancel))
             assertThat(launcher.tiles.single { it.isSelected }.screenIds).containsExactly(2)
+        }
+    }
+
+    /** The middle of a tile in the small view. */
+    private fun Launcher.middleOf(tile: View): PointF {
+        val point = floatArrayOf(tile.width / 2f, tile.height / 2f)
+        dragLayer.getDescendantCoordRelativeToSelf(tile, point)
+        dragLayer.mapCoordInSelfToDescendant(view, point)
+        return PointF(point[0], point[1])
+    }
+
+    private fun Launcher.touch(action: Int, vararg fingers: PointF) {
+        val now = SystemClock.uptimeMillis()
+        val ids = Array(fingers.size) { i -> MotionEvent.PointerProperties().apply { id = i } }
+        val places =
+            Array(fingers.size) { i ->
+                MotionEvent.PointerCoords().apply {
+                    x = fingers[i].x
+                    y = fingers[i].y
+                }
+            }
+        val event =
+            MotionEvent.obtain(
+                now,
+                now,
+                action,
+                fingers.size,
+                ids,
+                places,
+                0,
+                0,
+                1f,
+                1f,
+                0,
+                0,
+                0,
+                0,
+            )
+        view.dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    /** Lifts a tile, and moves it to the place of the tile [to]. */
+    private fun Launcher.drag(from: Int, to: Int): PointF {
+        val tile = tiles[from - 1]
+        val target = middleOf(tiles[to - 1])
+        assertThat(target).isNotEqualTo(PointF())
+        touch(MotionEvent.ACTION_DOWN, middleOf(tile))
+        assertThat(tile.performLongClick()).isTrue()
+        assertThat(tile.isActivated).isTrue()
+        touch(MotionEvent.ACTION_MOVE, target)
+        return target
+    }
+
+    private fun List<PageStripTile>.areAtRest() = all {
+        it.translationX == 0f && it.translationY == 0f && it.translationZ == 0f && !it.isActivated
+    }
+
+    private fun waitForTiles() =
+        activity.waitUntil("The tiles are not at rest") {
+            it.tiles.all(View::isLaidOut) && it.tiles.areAtRest()
+        }
+
+    @Test
+    fun draggedPageIsMovedToWhereItIsDropped() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            val target = launcher.drag(from = 2, to = 3)
+            // It is the page that is moved now.
+            assertThat(launcher.tiles.single { it.isSelected }.screenIds).containsExactly(1)
+            assertThat(launcher.tiles[1].contentDescription)
+                .isEqualTo(launcher.getString(R.string.page_moving, 2))
+            assertThat(launcher.realPages).containsExactly(0, 1, 2).inOrder()
+            launcher.touch(MotionEvent.ACTION_UP, target)
+        }
+        waitForOrder(0, 2, 1)
+        waitForTiles()
+        activity.executeOnLauncher { it.checkStrip(moving = 1, done = true) }
+        waitForPages()
+        activity.executeOnLauncher { launcher ->
+            launcher.touch(MotionEvent.ACTION_UP, launcher.drag(from = 3, to = 1))
+        }
+        waitForOrder(1, 0, 2)
+        waitForTiles()
+    }
+
+    @Test
+    fun pageDroppedOnItsOwnPlaceIsNotMoved() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            val own = launcher.middleOf(launcher.tiles[0])
+            launcher.drag(from = 1, to = 2)
+            launcher.touch(MotionEvent.ACTION_MOVE, own)
+            launcher.touch(MotionEvent.ACTION_UP, own)
+        }
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            assertThat(launcher.homePageActions.canMove(0)).isTrue()
+            launcher.checkStrip(moving = 0, done = false)
+            assertThat(launcher.realPages).containsExactly(0, 1, 2).inOrder()
+        }
+    }
+
+    /** Checks that nothing is moved if [cancel] is run while a tile is held at another place. */
+    private fun checkCancel(closes: Boolean, cancel: (Launcher, PointF) -> Unit) {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            val tiles = launcher.tiles
+            val target = launcher.drag(from = 1, to = 3)
+            cancel(launcher, target)
+            // The rest of the gesture does nothing.
+            launcher.touch(MotionEvent.ACTION_MOVE, target)
+            launcher.touch(MotionEvent.ACTION_UP, target)
+            if (closes) {
+                assertThat(launcher.tiles).isEmpty()
+                assertThat(tiles.areAtRest()).isTrue()
+            }
+        }
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            assertThat(launcher.realPages).containsExactly(0, 1, 2).inOrder()
+            if (!closes) launcher.checkStrip(moving = 0, done = false)
+        }
+    }
+
+    @Test
+    fun canceledTouchEndsTheDrag() =
+        checkCancel(closes = false) { launcher, target ->
+            launcher.touch(MotionEvent.ACTION_CANCEL, target)
+        }
+
+    @Test
+    fun secondFingerEndsTheDrag() =
+        checkCancel(closes = false) { launcher, target ->
+            val action =
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+            launcher.touch(action, target, PointF(1f, 1f))
+        }
+
+    @Test
+    fun backEndsTheDrag() =
+        checkCancel(closes = true) { launcher, _ -> launcher.homeEditController.onBackInvoked() }
+
+    @Test
+    fun selectingEndsTheDrag() =
+        checkCancel(closes = true) { launcher, _ -> launcher.homeEditController.startSelecting() }
+
+    @Test
+    fun lockEndsTheDrag() =
+        checkCancel(closes = true) { launcher, _ ->
+            LauncherPrefs.get(launcher).putSync(LauncherPrefs.WORKSPACE_LOCK.to(true))
+            launcher.homeEditController.onPagesChanged()
+        }
+
+    @Test
+    fun removedStripEndsTheDrag() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            val row = launcher.row
+            val tiles = launcher.tiles
+            launcher.drag(from = 1, to = 3)
+            launcher.view.removeView(row)
+            assertThat(tiles.areAtRest()).isTrue()
+        }
+    }
+
+    @Test
+    fun removedPageEndsTheDrag() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            launcher.drag(from = 1, to = 3)
+            launcher.homePageActions.remove(1)
+        }
+        waitForOrder(0, 2)
+        waitForTiles()
+    }
+
+    @Test
+    fun secondFingerBeforeTheLongPressPreventsTheDrag() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            val tile = launcher.tiles[0]
+            val finger = launcher.middleOf(tile)
+            val beside = PointF(1f, 1f)
+            val index = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            launcher.touch(MotionEvent.ACTION_DOWN, finger)
+            launcher.touch(MotionEvent.ACTION_POINTER_DOWN or index, finger, beside)
+            launcher.touch(MotionEvent.ACTION_POINTER_UP or index, finger, beside)
+            launcher.touch(MotionEvent.ACTION_MOVE, finger)
+            assertThat(tile.performLongClick()).isFalse()
+            assertThat(tile.isActivated).isFalse()
+            launcher.touch(MotionEvent.ACTION_CANCEL, finger)
+        }
+    }
+
+    @Test
+    fun resultOfAnEarlierTapLeavesTheHeldPage() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            launcher.drag(from = 1, to = 3)
+            launcher.row.onPageNotMoved()
+            assertThat(launcher.tiles[0].isActivated).isTrue()
+            launcher.touch(MotionEvent.ACTION_CANCEL, PointF())
+        }
+    }
+
+    @Test
+    fun longPressWithoutAFingerDoesNothing() {
+        startEditing()
+        openStrip(1)
+        waitForTiles()
+        activity.executeOnLauncher { launcher ->
+            val tile = launcher.tiles[1]
+            assertThat(tile.performLongClick()).isFalse()
+            assertThat(launcher.tiles.areAtRest()).isTrue()
+            assertThat(launcher.tiles.single { it.isSelected }.screenIds).containsExactly(0)
+            assertThat(tile.nodeActions().map { it.id })
+                .doesNotContain(AccessibilityNodeInfo.ACTION_LONG_CLICK)
+            assertThat(tile.nodeActions().map { it.id })
+                .contains(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
 

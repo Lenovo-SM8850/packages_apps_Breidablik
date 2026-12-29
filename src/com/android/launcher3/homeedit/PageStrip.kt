@@ -14,9 +14,12 @@ import android.icu.text.NumberFormat
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -24,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
@@ -84,7 +88,7 @@ internal fun scrollSpeed(position: Float, size: Int, edge: Float): Float {
 /**
  * The pages that the selected items can be moved to, or the places that a page can be moved to,
  * beside each other, or below each other in a column. Stands in the place of the buttons and
- * scrolls if the pages need more.
+ * scrolls if the pages need more. A page can also be held and dragged to its new place.
  */
 @SuppressLint("ViewConstructor")
 internal class PageStrip(
@@ -137,6 +141,8 @@ internal class PageStrip(
     var moving: List<Int>? = null
         private set
 
+    private var pages: List<HomeEditPage> = emptyList()
+
     var tiles: List<PageStripTile> = emptyList()
         private set
 
@@ -152,6 +158,27 @@ internal class PageStrip(
     /** Which way the strip scrolls under the finger, -1 or 1, and up to when it did or waits. */
     private var scrollSide = 0
     private var scrollTime = 0L
+
+    private val drag =
+        PageDrag(
+            scroller,
+            cells,
+            vertical,
+            scrollNear = {
+                scrollNear(it)
+                scrollSide != 0
+            },
+            onDrop = { choose(tiles[it].screenIds) },
+        )
+
+    /** Whether a long press can lift a tile: one finger, and the tiles are where it found them. */
+    private var canLift = false
+
+    /** Where the finger is along [scroller]. */
+    private var fingerPosition = 0f
+
+    /** From when a tile is lifted until the last finger is up, also if the drag ends before. */
+    private var isDragGesture = false
 
     /** What can be focused, in order. */
     val buttons: List<View>
@@ -172,7 +199,12 @@ internal class PageStrip(
             )
         } else {
             scroller.addView(cells, LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
-            addView(close, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            addView(
+                close,
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = gap / 2
+                },
+            )
             addView(scroller, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         }
         setDone(false)
@@ -180,6 +212,8 @@ internal class PageStrip(
 
     /** Sets what the tiles are for, before [bind]. */
     fun setMoving(screenIds: List<Int>?) {
+        drag.reset()
+        scrollSide = 0
         moving = screenIds
         setDone(false)
     }
@@ -204,6 +238,8 @@ internal class PageStrip(
 
     /** [aspect] is the width of a page, or of both beside each other, as a part of its height. */
     fun resize(width: Int, height: Int, aspect: Float) {
+        drag.reset()
+        canLift = false
         val side = gap / 2
         areaWidth = width
         areaHeight = height
@@ -239,9 +275,11 @@ internal class PageStrip(
     fun bind(newPages: List<HomeEditPage>) {
         val hadFocus = hasTileFocus()
         // No page can be moved behind the one that adds pages.
-        val pages = if (moving == null) newPages else newPages.filterNot { it.isPlus }
+        pages = if (moving == null) newPages else newPages.filterNot { it.isPlus }
         val old = tiles.associateBy { it.screenIds }
         val shown = pages.map { old[it.screenIds] ?: createTile(it.screenIds) }
+        if (shown != tiles) canLift = false
+        drag.onReorder(shown)
         tiles.filterNot(shown::contains).forEach(cells::removeView)
         tiles = shown
         if (target !in shown) target = null
@@ -256,6 +294,8 @@ internal class PageStrip(
             val ids = pages[i].screenIds
             val isFull = moving == null && actions.planFor(ids)?.isFull == true
             tile.bind(pages[i], isFull, itemsOn(tile), isMoving = ids == moving)
+            // The items that are selected have no use for it.
+            tile.isLongClickable = moving != null
         }
         markPage()
         if (hadFocus && !hasTileFocus()) post { if (isShown) focusPage() }
@@ -272,7 +312,10 @@ internal class PageStrip(
         tile.updateLayoutParams {
             if (vertical) width = LayoutParams.MATCH_PARENT else height = LayoutParams.MATCH_PARENT
         }
-        tile.setOnClickListener { if (isReady()) choose(screenIds) }
+        // The room between the tiles belongs to them, so that a held item is always over one.
+        if (!vertical) tile.updatePadding(left = gap, right = gap)
+        tile.setOnClickListener { if (isReady() && !drag.isBusy) choose(screenIds) }
+        tile.setOnLongClickListener { lift(tile) }
         resize(tile)
         return tile
     }
@@ -281,6 +324,77 @@ internal class PageStrip(
         val page = moving
         if (page == null) actions.moveToPage(screenIds)
         else if (page != screenIds) onMovePage(page, screenIds)
+    }
+
+    /** Makes a page the one that is moved, and lets it follow the finger. */
+    private fun lift(tile: PageStripTile): Boolean {
+        // A long press of a key or of a screen reader has no finger that could move the tile.
+        if (moving == null || !canLift || drag.isBusy || !isReady()) return false
+        isDragGesture = true
+        parent.requestDisallowInterceptTouchEvent(true)
+        moving = tile.screenIds
+        bind(pages)
+        scrollSide = 0
+        drag.lift(tile, fingerPosition)
+        return true
+    }
+
+    /** Lets the tiles slide back after a drop. A tile that is held now has no part in it. */
+    fun onPageNotMoved() {
+        if (!drag.isHeld) drag.cancel()
+    }
+
+    /** Lets the tiles slide back if one is held. After a drop the pages can still follow. */
+    fun cancelDrag() {
+        canLift = false
+        if (drag.isHeld) drag.cancel()
+    }
+
+    /** The same at once. */
+    fun stopDrag() {
+        if (drag.isHeld) drag.reset()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            isDragGesture = false
+            canLift = true
+            stopDrag()
+        }
+        fingerPosition = if (vertical) ev.y - scroller.top else ev.x - scroller.left
+        if (isDragGesture && drag.isHeld) dragBy(ev)
+        val isHandled = super.dispatchTouchEvent(ev)
+        val isOver = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+        if (!isHandled || isOver || action == MotionEvent.ACTION_POINTER_DOWN) canLift = false
+        return isHandled
+    }
+
+    private fun dragBy(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> drag.moveTo(fingerPosition)
+            MotionEvent.ACTION_UP ->
+                // Such as a palm.
+                if ((ev.flags and MotionEvent.FLAG_CANCELED) != 0) {
+                    drag.cancel()
+                } else {
+                    drag.moveTo(fingerPosition)
+                    drag.drop()
+                }
+            else -> drag.cancel()
+        }
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent) =
+        isDragGesture || super.onInterceptTouchEvent(ev)
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: MotionEvent) = isDragGesture || super.onTouchEvent(ev)
+
+    override fun onDetachedFromWindow() {
+        drag.reset()
+        isDragGesture = false
+        super.onDetachedFromWindow()
     }
 
     /** Marks the page that is moved, or the page in sight. Called for every frame. */
@@ -396,6 +510,13 @@ internal class PageStripTile(context: Context, attrs: AttributeSet?) :
 
     override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
+    // A long press does nothing without a finger that moves the tile.
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isLongClickable = false
+        info.removeAction(AccessibilityAction.ACTION_LONG_CLICK)
+    }
+
     fun bind(
         page: HomeEditPage,
         isFull: Boolean,
@@ -481,7 +602,7 @@ internal class PagePreview(context: Context, attrs: AttributeSet?) : View(contex
         paint.color = content
         val isPressed = android.R.attr.state_pressed in drawableState
         val isFocused = android.R.attr.state_focused in drawableState
-        // The held items would go here. The finger hides all but the edge.
+        // The held items would go here, or it is held itself. The finger hides all but the edge.
         val isTarget = isActivated
         if (isTarget && !isSelected) paint.color = context.getColor(R.color.materialColorPrimary)
         if (isTarget || isPressed || isFocused || android.R.attr.state_hovered in drawableState) {

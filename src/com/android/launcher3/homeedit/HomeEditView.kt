@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
@@ -249,8 +250,12 @@ class HomeEditView(private val launcher: Launcher) :
         if (controller.mode == Mode.PAGES) pageAt(workspace.nextPage)?.let(::focus)
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
-        (ev.actionMasked != MotionEvent.ACTION_DOWN || isStable()) && super.dispatchTouchEvent(ev)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val action = ev.actionMasked
+        // The second finger can be beside the row.
+        if (action == MotionEvent.ACTION_POINTER_DOWN) row.cancelPageDrag()
+        return (action != MotionEvent.ACTION_DOWN || isStable()) && super.dispatchTouchEvent(ev)
+    }
 
     // It is only seen while fading, when the few parts over each other do not stand out.
     override fun hasOverlappingRendering() = false
@@ -310,12 +315,15 @@ class HomeEditView(private val launcher: Launcher) :
         fade(card, controller.hasSidePage)
     }
 
-    private fun createRow() =
+    private fun createRow(): HomeEditRow =
         HomeEditRow(
             launcher,
             launcher.deviceProfile.isVerticalBarLayout,
             ::isStable,
-            { page, place -> movePage(page[0], workspace.getPageIndexForScreenId(place[0])) },
+            { page, place ->
+                val index = workspace.getPageIndexForScreenId(place[0])
+                movePage(page[0], index) { row.onPageNotMoved() }
+            },
             ::focusMoveButton,
         )
 
@@ -426,16 +434,22 @@ class HomeEditView(private val launcher: Launcher) :
     }
 
     /** Moves the page of [screenId] to the place of the page at [toIndex]. */
-    private fun movePage(screenId: Int, toIndex: Int) {
+    private fun movePage(screenId: Int, toIndex: Int, onNotMoved: () -> Unit = {}) {
         val index = workspace.getPageIndexForScreenId(screenId)
-        if (!canClick() || index < 0) return
+        if (!canClick() || index < 0) {
+            onNotMoved()
+            return
+        }
         val position = toIndex / workspace.panelCount + 1
         actions.move(index, toIndex) { result ->
             if (!isAttachedToWindow) return@move
             if (result == MoveResult.FAILED) {
                 Snackbar.show(launcher, R.string.something_went_wrong, /* onDismissed= */ {})
             }
-            if (result != MoveResult.STORED) return@move
+            if (result != MoveResult.STORED) {
+                onNotMoved()
+                return@move
+            }
             showPage(screenId)
             row.onPageMoved(screenId)
             pages
@@ -697,8 +711,7 @@ class HomeEditView(private val launcher: Launcher) :
             tile.contentDescription =
                 if (newState.isPlus) context.getString(R.string.page_add)
                 else context.getString(R.string.page_open, number)
-            tile.canMoveBack = newState.canMoveBack
-            tile.canMoveForward = newState.canMoveForward
+            tile.setMoves(newState.canMoveBack, newState.canMoveForward)
 
             val shown = newState.hasButtons || newState.isLocked
             // What is there stays while it fades out.
@@ -786,8 +799,8 @@ class HomeEditView(private val launcher: Launcher) :
                 color = context.getColor(R.color.materialColorPrimary)
             }
         var radius = 0f
-        var canMoveBack = false
-        var canMoveForward = false
+        private var canMoveBack = false
+        private var canMoveForward = false
 
         init {
             defaultFocusHighlightEnabled = false
@@ -812,6 +825,14 @@ class HomeEditView(private val launcher: Launcher) :
                     context.getString(R.string.select_items),
                 )
             )
+        }
+
+        fun setMoves(back: Boolean, forward: Boolean) {
+            if (canMoveBack == back && canMoveForward == forward) return
+            canMoveBack = back
+            canMoveForward = forward
+            // A screen reader keeps the old actions otherwise.
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         }
 
         private fun moveAction(id: Int, label: Int) =
