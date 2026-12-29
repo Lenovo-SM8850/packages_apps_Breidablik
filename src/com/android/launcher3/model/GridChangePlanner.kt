@@ -4,6 +4,8 @@
 
 package com.android.launcher3.model
 
+import android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL
+import android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
@@ -17,6 +19,7 @@ import com.android.launcher3.pm.UserCache
 import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.PackageUserKey
+import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.WidgetManagerHelper
 import com.android.launcher3.widget.custom.CustomWidgetManager
@@ -24,14 +27,27 @@ import com.google.common.util.concurrent.Uninterruptibles
 
 /** One provider lookup per component and user for both layout stores. */
 class GridChangePlanner internal constructor(
-    private val context: Context,
-    private val target: InvariantDeviceProfile,
     private val grid: GridFit.Grid,
     private val hotseat: Int,
+    private val lookup: (ComponentName, Long, Int) -> ProviderMinimum?,
 ) {
-    private val users by lazy { UserCache.INSTANCE.get(context).userManagerState }
-    private val widgets by lazy { WidgetManagerHelper(context) }
-    private val minimums = mutableMapOf<Pair<ComponentName, Long>, GridFit.Minimum?>()
+    internal constructor(
+        context: Context, target: InvariantDeviceProfile, grid: GridFit.Grid, hotseat: Int,
+    ) : this(grid, hotseat, Providers(context, target)::lookup)
+
+    internal class ProviderMinimum(val minimum: GridFit.Minimum, val resizeMode: Int)
+
+    private val minimums = mutableMapOf<Pair<ComponentName, Long>, ProviderMinimum?>()
+
+    internal class Source(val rows: Map<Int, ContentValues>, table: SQLiteTable) {
+        val members =
+            if (rows.values.any {
+                it.getAsInteger(ITEM_TYPE) == ITEM_TYPE_APPWIDGET &&
+                    (it.getAsInteger(CONTAINER) ?: 0) > 0
+            }) {
+                WidgetStackRows.read(table).members
+            } else emptyMap()
+    }
 
     data class Pending(val file: String, val columns: Int, val rows: Int) {
         constructor(target: InvariantDeviceProfile) :
@@ -71,7 +87,7 @@ class GridChangePlanner internal constructor(
     }
 
     internal fun store(
-        rows: Map<Int, ContentValues>,
+        source: Source,
         free: Boolean,
         lastKept: Int,
         useMinimums: Boolean = true,
@@ -81,7 +97,7 @@ class GridChangePlanner internal constructor(
         val limits = mutableMapOf<Int, GridFit.Minimum>()
         val slots = mutableSetOf<Int>()
         var dockMoves = 0
-        for ((id, row) in rows) {
+        for ((id, row) in source.rows) {
             val page = row.getAsInteger(SCREEN) ?: 0
             val container = row.getAsInteger(CONTAINER)
             if (container == CONTAINER_HOTSEAT &&
@@ -89,61 +105,107 @@ class GridChangePlanner internal constructor(
             ) dockMoves++
             if (container != CONTAINER_DESKTOP) continue
             val type = row.getAsInteger(ITEM_TYPE) ?: 0
-            items.add(
-                GridFit.Item(
-                    id, page, row.getAsInteger(CELLX) ?: 0, row.getAsInteger(CELLY) ?: 0,
-                    row.getAsInteger(SPANX) ?: 0, row.getAsInteger(SPANY) ?: 0,
-                    HomeIconSpan.isIconType(type),
-                )
+            val item = GridFit.Item(
+                id, page, row.getAsInteger(CELLX) ?: 0, row.getAsInteger(CELLY) ?: 0,
+                row.getAsInteger(SPANX) ?: 0, row.getAsInteger(SPANY) ?: 0,
+                HomeIconSpan.isIconType(type),
             )
+            items.add(item)
             if (!useMinimums || type != ITEM_TYPE_APPWIDGET && type != ITEM_TYPE_CUSTOM_APPWIDGET) {
                 continue
             }
+            val members = source.members[id]
             val minimum =
-                try {
-                    minimum(row, type) ?: continue
-                } catch (e: Exception) {
-                    if (!loading) throw e
-                    FileLog.e(TAG, "Widget unavailable during migration", e)
-                    continue
-                }
+                if (members == null) {
+                    minimum(row, type, loading)?.minimum
+                } else {
+                    val providers = (sequenceOf(id) + members.asSequence()).mapNotNull {
+                        minimum(source.rows.getValue(it), ITEM_TYPE_APPWIDGET, loading)
+                    }
+                    stackMinimum(item, providers, loading)
+                } ?: continue
             // A different display or provider at startup must never prevent loading.
-            if (!loading || minimum.width <= grid.columns && minimum.height <= grid.rows) {
-                limits[id] = minimum
-            }
+            if (!loading || minimum.fits()) limits[id] = minimum
         }
-        return Store(items, limits, GridFit.plan(items, grid, free, lastKept, limits), dockMoves)
+        val fit = GridFit.plan(items, grid, free, lastKept, limits, source.members.keys)
+        return Store(items, limits, fit, dockMoves)
     }
 
-    private fun minimum(row: ContentValues, type: Int): GridFit.Minimum? {
-        val name = row.getAsString(APPWIDGET_PROVIDER) ?: return null
-        val component = ComponentName.unflattenFromString(name) ?: return null
-        val serial = row.getAsLong(PROFILE_ID) ?: return null
-        val key = component to serial
-        if (key !in minimums) minimums[key] = lookup(component, serial, type)
-        return minimums[key]
+    private fun GridFit.Minimum.fits() = width <= grid.columns && height <= grid.rows
+
+    private fun stackMinimum(
+        anchor: GridFit.Item,
+        providers: Sequence<ProviderMinimum>,
+        loading: Boolean,
+    ): GridFit.Minimum? {
+        var result: GridFit.Minimum? = null
+        for (provider in providers) {
+            val (x, y, label) = provider.minimum
+            val fixedX = provider.resizeMode and RESIZE_HORIZONTAL == 0
+            val fixedY = provider.resizeMode and RESIZE_VERTICAL == 0
+            val member = GridFit.Minimum(
+                if (fixedX) anchor.width.coerceAtLeast(1) else x,
+                if (fixedY) anchor.height.coerceAtLeast(1) else y,
+                label,
+            )
+            if (loading && !member.fits()) continue
+            val previous = result
+            result = if (previous == null) member else GridFit.Minimum(
+                maxOf(previous.width, member.width),
+                maxOf(previous.height, member.height),
+                if (previous.fits() && !member.fits()) label else previous.label,
+            )
+        }
+        return result
     }
 
-    private fun lookup(component: ComponentName, serial: Long, type: Int): GridFit.Minimum? {
-        val user = users.getUser(serial)
-        if (users.getUserInfo(user).userSerial != serial || users.isUserQuiet(user) ||
-            !users.isUserUnlocked(user)
-        ) return null
-        val info =
-            if (type == ITEM_TYPE_CUSTOM_APPWIDGET) {
-                // Custom providers already specify their minimums in cells.
-                CustomWidgetManager.INSTANCE.get(context).stream()
-                    .filter { it.provider == component }.findFirst().orElse(null) ?: return null
-            } else {
-                val raw = widgets.getAllProviders(PackageUserKey(component.packageName, user))
-                    .find { it.provider == component } ?: return null
-                LauncherAppWidgetProviderInfo.forGrid(context, raw, target)
-            }
-        return GridFit.Minimum(
-            info.minSpanX.coerceAtLeast(1),
-            info.minSpanY.coerceAtLeast(1),
-            info.getLabel()?.toString()?.takeIf { it.isNotBlank() } ?: component.shortClassName,
-        )
+    private fun minimum(row: ContentValues, type: Int, loading: Boolean): ProviderMinimum? {
+        try {
+            val name = row.getAsString(APPWIDGET_PROVIDER) ?: return null
+            val component = ComponentName.unflattenFromString(name) ?: return null
+            val serial = row.getAsLong(PROFILE_ID) ?: return null
+            val key = component to serial
+            if (key !in minimums) minimums[key] = lookup(component, serial, type)
+            return minimums[key]
+        } catch (e: Exception) {
+            if (!loading) throw e
+            FileLog.e(TAG, "Widget unavailable during migration", e)
+            return null
+        }
+    }
+
+    private class Providers(
+        private val context: Context,
+        private val target: InvariantDeviceProfile,
+    ) {
+        private val users by lazy { UserCache.INSTANCE.get(context).userManagerState }
+        private val widgets by lazy { WidgetManagerHelper(context) }
+
+        fun lookup(component: ComponentName, serial: Long, type: Int): ProviderMinimum? {
+            val user = users.getUser(serial)
+            if (users.getUserInfo(user).userSerial != serial || users.isUserQuiet(user) ||
+                !users.isUserUnlocked(user)
+            ) return null
+            val info =
+                if (type == ITEM_TYPE_CUSTOM_APPWIDGET) {
+                    // Custom providers already specify their minimums in cells.
+                    CustomWidgetManager.INSTANCE.get(context).stream()
+                        .filter { it.provider == component }.findFirst().orElse(null) ?: return null
+                } else {
+                    val raw = widgets.getAllProviders(PackageUserKey(component.packageName, user))
+                        .find { it.provider == component } ?: return null
+                    LauncherAppWidgetProviderInfo.forGrid(context, raw, target)
+                }
+            return ProviderMinimum(
+                GridFit.Minimum(
+                    info.minSpanX.coerceAtLeast(1),
+                    info.minSpanY.coerceAtLeast(1),
+                    info.getLabel()?.toString()?.takeIf { it.isNotBlank() }
+                        ?: component.shortClassName,
+                ),
+                info.resizeMode,
+            )
+        }
     }
 
     companion object {

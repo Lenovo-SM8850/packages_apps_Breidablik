@@ -16,6 +16,7 @@
 
 package com.android.launcher3.widget.resize
 
+import android.appwidget.AppWidgetProviderInfo.RESIZE_BOTH
 import android.content.Context
 import android.content.res.Resources
 import android.view.ViewGroup
@@ -24,7 +25,9 @@ import androidx.test.filters.SmallTest
 import com.android.launcher3.CellLayout
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherApplication
+import com.android.launcher3.LauncherModel
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dagger.LauncherAppComponent
@@ -36,6 +39,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.custom.CustomWidgetManager
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -112,6 +116,39 @@ class ResizeManagerTest {
         // Setup LayoutParams
         cellLayoutLayoutParams = CellLayoutLayoutParams(1, 1, 2, 2)
         whenever(mockWidgetView.layoutParams).thenReturn(cellLayoutLayoutParams)
+    }
+
+    @Test
+    fun stackHasNoHandlesOrKeyboardResizeWhilePlainWidgetCanShrink() {
+        val state = mock(LauncherAppState::class.java)
+        val model = mock(LauncherModel::class.java)
+        whenever(mockAppComponent.launcherAppState).thenReturn(state)
+        whenever(state.model).thenReturn(model)
+        widgetInfo.id = 1
+        val plain = LauncherAppWidgetInfo().apply {
+            id = 2
+            spanX = 2
+            spanY = 2
+        }
+        whenever(model.isWidgetStackAnchor(widgetInfo)).thenReturn(true)
+        val provider = mockWidgetView.appWidgetInfo as LauncherAppWidgetProviderInfo
+        provider.resizeMode = RESIZE_BOTH
+        provider.maxSpanX = 4
+        provider.maxSpanY = 4
+        for (item in listOf(widgetInfo, plain)) {
+            whenever(mockWidgetView.tag).thenReturn(item)
+            val manager = ResizeManager(
+                mockWidgetView, mockCellLayout, CellPosMapper.DEFAULT, mockDragLayer,
+                mockDeviceProfile, mockStatsLogManager, 0,
+            )
+            val limits = manager.resizeConstraints
+            assertEquals(item === plain, limits.horizontalResizeModeEnabled)
+            assertEquals(item === plain, limits.verticalResizeModeEnabled)
+            assertEquals(item === plain, manager.canShrink(true))
+            assertEquals(item === plain, manager.canShrink(false))
+            assertEquals(if (item === plain) 4 else 2, limits.maxHSpan)
+            assertEquals(if (item === plain) 4 else 2, limits.maxVSpan)
+        }
     }
 
     @Test

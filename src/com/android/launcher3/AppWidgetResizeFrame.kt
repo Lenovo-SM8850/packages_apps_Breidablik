@@ -106,7 +106,7 @@ abstract class AppWidgetResizeFrameBase(
     }
 }
 
-private interface ResizeTarget {
+internal interface ResizeTarget {
     val view: View
     val itemInfo: ItemInfo
     val minSpanX: Int
@@ -136,7 +136,7 @@ private interface ResizeTarget {
     fun getResizeAnnouncement(context: Context, spanX: Int, spanY: Int): CharSequence? = null
 }
 
-private class WidgetResizeTarget(
+internal class WidgetResizeTarget(
     val widgetView: LauncherAppWidgetHostView,
     providerInfo: LauncherAppWidgetProviderInfo,
     private val launcher: Launcher,
@@ -149,6 +149,7 @@ private class WidgetResizeTarget(
 
     override val view: View = widgetView
     override val itemInfo: ItemInfo = widgetView.tag as LauncherAppWidgetInfo
+    val fixedSize = launcher.model.isWidgetStackAnchor(itemInfo)
     override val minSpanX: Int = providerInfo.minSpanX
     override val minSpanY: Int = providerInfo.minSpanY
     override val maxSpanX: Int = providerInfo.maxSpanX
@@ -157,7 +158,8 @@ private class WidgetResizeTarget(
         get() = widgetView.scaleToFit
 
     override fun canResizeTo(cellX: Int, cellY: Int, spanX: Int, spanY: Int): Boolean =
-        widgetView !is PendingAppWidgetHostView
+        widgetView !is PendingAppWidgetHostView &&
+            (!fixedSize || (spanX == itemInfo.spanX && spanY == itemInfo.spanY))
 
     override fun onResizeApplied(spanX: Int, spanY: Int, committed: Boolean) {
         if (!committed) {
@@ -750,6 +752,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 updateFrameAppearance = { setCornerRadiusFromWidget(widgetView) },
             )
 
+        if (target.fixedSize) dragHandles.all.forEach { it.visibility = GONE }
+
         if (!Flags.homeScreenEditImprovements() && info.isReconfigurable) {
             initializeReconfigureButton()
         }
@@ -827,6 +831,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
      * Additionally, evaluates & saves the resize bounds / ranges necessary for the active resize.
      */
     private fun beginResizeIfPointInRegion(x: Int, y: Int): Boolean {
+        if ((resizeTarget as? WidgetResizeTarget)?.fixedSize == true) return false
         updateActiveResizeBorders(x, y)
 
         val anyBordersActive =

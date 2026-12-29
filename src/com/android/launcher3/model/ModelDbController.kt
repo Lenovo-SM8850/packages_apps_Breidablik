@@ -898,8 +898,8 @@ constructor(
             GridFit.Grid(target.numColumns, target.numRows, firstPagePinnedItemEnabled(context))
         val planner = GridChangePlanner(context, target, grid, target.numDatabaseHotseatIcons)
         val stores = migrationSources(source, dest, active).mapValues { (name, from) ->
-            val rows = readSource(from, ::snapshot)
-            planner.store(rows, WorkspaceFreeMode.isFreeDb(name), homePages.lastKept(from))
+            val snapshot = readSource(from, ::gridSnapshot)
+            planner.store(snapshot, WorkspaceFreeMode.isFreeDb(name), homePages.lastKept(from))
         }
         return GridChangePlanner.Review(source, active, grid, stores)
     }
@@ -919,25 +919,26 @@ constructor(
         val primary = sources.getValue(active)
         val copies = sources.toMap().mapValues { (target, source) ->
             try {
-                readSource(source, ::snapshot)
+                readSource(source, ::gridSnapshot)
             } catch (e: UnavailableSource) {
                 if (source == primary) throw e
                 // GridFit changes its snapshot, so each target needs its own rows.
                 sources[target] = primary
-                readSource(primary, ::snapshot)
+                readSource(primary, ::gridSnapshot)
             }
         }
         val defaults = sources.filter { (target, source) ->
-            copies.getValue(target).isEmpty() && prefs.get(getEmptyDbCreatedKey(source))
+            copies.getValue(target).rows.isEmpty() && prefs.get(getEmptyDbCreatedKey(source))
         }.keys
         preserveUnreadableTarget(dest.dbFile)
         preserveUnreadableTarget(freeTarget)
-        var expected = copies.getValue(active)
-        for ((name, rows) in copies) {
+        var expected = copies.getValue(active).rows
+        for ((name, snapshot) in copies) {
+            val rows = snapshot.rows
             val source = sources.getValue(name)
             val lastKept = homePages.lastKept(source)
             val free = WorkspaceFreeMode.isFreeDb(name)
-            val plan = planner.store(rows, free, lastKept, useMinimums = useMinimums, loading = true)
+            val plan = planner.store(snapshot, free, lastKept, useMinimums, loading = true)
             createDatabaseHelper(true, name).use { helper ->
                 val db = helper.writableDatabase
                 SQLiteTransaction(db).use { transaction ->
@@ -988,6 +989,9 @@ constructor(
             FileLog.e(TAG, "Failed to close previous grid", e)
         }
     }
+
+    private fun gridSnapshot(db: SQLiteDatabase) =
+        GridChangePlanner.Source(snapshot(db), SQLiteTable(db, TABLE_NAME))
 
     private fun snapshot(db: SQLiteDatabase): Map<Int, ContentValues> {
         val rows = mutableMapOf<Int, ContentValues>()
@@ -1076,7 +1080,7 @@ constructor(
         ) {
             // A compatible resize fits only the open store. The hidden store is fitted when opened.
             val plan = GridChangePlanner(context, idp, grid, count)
-                .store(snapshot(db), free, lastKept, loading = true)
+                .store(gridSnapshot(db), free, lastKept, loading = true)
             SQLiteTransaction(db).use {
                 GridFit.applyChanges(db, plan.fit.changes, free)
                 relocateHotseatOverflow(grid, count)

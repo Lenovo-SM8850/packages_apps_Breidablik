@@ -97,6 +97,7 @@ object WidgetResizePopupDataSource {
         info: ItemInfo,
         host: View,
     ) {
+        if ((context as? Launcher)?.model?.isWidgetStackAnchor(info) == true) return
         val lp = host.layoutParams as CellLayoutLayoutParams
         val layout = host.parent.parent as CellLayout
         layout.markCellsAsUnoccupiedForView(host)

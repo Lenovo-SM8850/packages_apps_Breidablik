@@ -253,6 +253,10 @@ class StackLoaderTest {
             assertThat(items.widgetStacks)
                 .containsExactly(TWO_ANCHOR, listOf(TWO_MEMBER), FIVE_ANCHOR, ordered)
             assertThat(items.copy().widgetStacks).isEqualTo(items.widgetStacks)
+            val model = context.appComponent.testableModelState.model
+            assertThat(model.isWidgetStackAnchor(items[TWO_ANCHOR]!!)).isTrue()
+            assertThat(model.isWidgetStackAnchor(items[TWO_MEMBER]!!)).isFalse()
+            assertThat(model.isWidgetStackAnchor(items[PLAIN_WIDGET]!!)).isFalse()
             val onPage = ModelUtils.currentScreenContentFilter(IntSet.wrap(0))
             assertThat(
                     items.filterIsInstance<LauncherAppWidgetInfo>().filter(onPage::test).map {

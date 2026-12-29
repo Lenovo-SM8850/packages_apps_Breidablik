@@ -41,6 +41,8 @@ import com.android.launcher3.model.ModelInitializer
 import com.android.launcher3.model.ModelLauncherCallbacks
 import com.android.launcher3.model.ModelTaskController
 import com.android.launcher3.model.ModelWriterFactory
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.model.tasks.CacheDataUpdatedTask
 import com.android.launcher3.model.tasks.CustomAppNameChangedTask
@@ -126,6 +128,9 @@ constructor(
     }
 
     fun newModelCallbacks() = ModelLauncherCallbacks(this::enqueueModelUpdateTask)
+
+    fun isWidgetStackAnchor(item: ItemInfo): Boolean =
+        item is LauncherAppWidgetInfo && item.id in mBgDataModel.itemsIdMap.widgetStacks
 
     fun getWriter(
         verifyChanges: Boolean,

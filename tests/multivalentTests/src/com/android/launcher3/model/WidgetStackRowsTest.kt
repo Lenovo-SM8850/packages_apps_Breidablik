@@ -11,11 +11,14 @@ import android.net.Uri
 import android.util.SparseArray
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
+import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.*
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.WorkspaceFreeMode.freeDbName
 import com.android.launcher3.celllayout.CellPosMapper
+import com.android.launcher3.logging.DumpManager
+import com.android.launcher3.model.BgDataModel.ModificationSource.ModelTask
 import com.android.launcher3.model.StackTestStore.APP_PAIR
 import com.android.launcher3.model.StackTestStore.FIVE_ANCHOR
 import com.android.launcher3.model.StackTestStore.FIVE_EARLY_MEMBER
@@ -538,6 +541,81 @@ class WidgetStackStorageTest {
         }
         assertThat(table.query(arrayOf(_ID)) { count }).isEqualTo(6)
         assertThat(WidgetStackRows.read(table).members).containsExactly(2, listOf(3, 4))
+    }
+
+    @Test
+    fun resizeUsesLastCompletedLoadUntilReplacementOrDeleteAll() {
+        val dump = DumpManager()
+        val bg = BgDataModel(mock(), { mock() }, dump, mock())
+        val model =
+            LauncherModel(
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                null,
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                bg,
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                dump,
+            )
+        val anchor =
+            LauncherAppWidgetInfo().apply {
+                id = 1
+                container = CONTAINER_DESKTOP
+            }
+        val member =
+            LauncherAppWidgetInfo().apply {
+                id = 2
+                container = anchor.id
+                options = POSITION_MASK
+            }
+        val stack =
+            SparseArray<ItemInfo>().apply {
+                put(anchor.id, anchor)
+                put(member.id, member)
+            }
+        bg.dataLoadComplete(stack, "initial")
+        bg.clear(forReload = true)
+        assertThat(bg.itemsIdMap.count()).isEqualTo(0)
+        assertThat(model.isWidgetStackAnchor(anchor)).isTrue()
+        bg.updateItems(listOf(anchor), ModelTask)
+        assertThat(model.isWidgetStackAnchor(anchor)).isTrue()
+        bg.clear(forReload = true) // Stopped load.
+        bg.updateAndDispatchItem(anchor, ModelTask)
+        assertThat(model.isWidgetStackAnchor(anchor)).isTrue()
+        bg.dataLoadComplete(SparseArray<ItemInfo>().apply { put(anchor.id, anchor) }, "plain")
+        assertThat(model.isWidgetStackAnchor(anchor)).isFalse()
+        bg.addItems(mock(), listOf(member), ModelTask)
+        assertThat(model.isWidgetStackAnchor(anchor)).isTrue()
+        (bg.itemsIdMap as MutableWorkspaceData).modifyItems { remove(member.id) }
+        assertThat(model.isWidgetStackAnchor(anchor)).isFalse()
+
+        bg.dataLoadComplete(stack, "again")
+        bg.clear(forReload = true)
+        ModelWriter(
+                mock(),
+                model,
+                bg,
+                CellPosMapper.DEFAULT,
+                ModelTask,
+                mock(),
+                null,
+                Runnable::run,
+            )
+            .createTransactionContext(IModelWriter.ChangeLog())
+            .deleteAllItems()
+        assertThat(model.isWidgetStackAnchor(anchor)).isFalse()
+        bg.addItems(mock(), listOf(anchor, member), ModelTask)
+        assertThat(model.isWidgetStackAnchor(anchor)).isTrue()
+        bg.dataLoadComplete(SparseArray(), "empty")
+        assertThat(model.isWidgetStackAnchor(anchor)).isFalse()
     }
 
     @Test

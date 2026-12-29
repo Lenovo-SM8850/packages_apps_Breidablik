@@ -11,6 +11,7 @@ import com.android.launcher3.WorkspaceFreeMode.UNSET
 import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.util.GridOccupancy
+import com.android.launcher3.util.SQLiteTable
 import java.util.TreeMap
 
 object GridFit {
@@ -64,6 +65,15 @@ object GridFit {
         freeLayout: Boolean,
         lastKeptId: Int,
         minimums: Map<Int, Minimum>,
+    ): Plan = plan(items, grid, freeLayout, lastKeptId, minimums, emptySet())
+
+    internal fun plan(
+        items: List<Item>,
+        grid: Grid,
+        freeLayout: Boolean,
+        lastKeptId: Int,
+        minimums: Map<Int, Minimum>,
+        stackAnchors: Set<Int>,
     ): Plan {
         val blocked = buildMap {
             for (item in items) {
@@ -87,7 +97,9 @@ object GridFit {
         for (item in items.sortedWith(priority)) {
             // A new page can always hold a full grid. Only reserve the row during the search.
             val minimum = minimums[item.id]
-            val top = if (minimum == null) item.firstRow(grid, freeLayout) else 0
+            val top =
+                if (minimum != null || item.id in stackAnchors) 0
+                else item.firstRow(grid, freeLayout)
             var width = item.width.coerceIn(minimum?.width ?: 1, grid.columns)
             var height = item.height.coerceIn(minimum?.height ?: 1, grid.rows - top)
             if (item.square) {
@@ -230,7 +242,14 @@ object GridFit {
                 }
             }
         if (onlyOutside && items.all { it.fits(grid, freeLayout) }) return
-        applyChanges(db, place(items, grid, freeLayout, lastKeptId), freeLayout)
+        // A hidden store can first be fitted after the grid change. Move a full-height stack
+        // off the pinned page instead of shrinking it to make room for the first row.
+        val anchors =
+            if (items.any { it.firstRow(grid, freeLayout) > 0 && it.height >= grid.rows }) {
+                WidgetStackRows.read(SQLiteTable(db, TABLE_NAME)).members.keys
+            } else emptySet()
+        val fit = plan(items, grid, freeLayout, lastKeptId, emptyMap(), anchors)
+        applyChanges(db, fit.changes, freeLayout)
     }
 
     internal fun applyChanges(

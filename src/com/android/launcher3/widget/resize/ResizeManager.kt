@@ -81,15 +81,18 @@ class ResizeManager(
     init {
         val itemInfo = widgetView.tag as LauncherAppWidgetInfo
 
+        val app = cellLayout.context.appComponent
+        val fixedSize =
+            itemInfo.id != ItemInfo.NO_ID &&
+                app.launcherAppState.model.isWidgetStackAnchor(itemInfo)
         val widgetProviderInfo =
-            if (itemInfo.isCustomWidget)
-                cellLayout.context.appComponent.customWidgetManager.getWidgetProvider(
-                    itemInfo.providerName
-                )
+            if (fixedSize) null
+            else if (itemInfo.isCustomWidget)
+                app.customWidgetManager.getWidgetProvider(itemInfo.providerName)
             else widgetView.appWidgetInfo as? LauncherAppWidgetProviderInfo
 
         val resizeMode = widgetProviderInfo?.resizeMode ?: 0
-        val idp = cellLayout.context.appComponent.idp
+        val idp = app.idp
         resizeConstraints =
             ResizeConstraints(
                 minHSpan = widgetProviderInfo?.minSpanX ?: itemInfo.spanX,

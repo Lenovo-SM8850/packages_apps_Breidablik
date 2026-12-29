@@ -532,7 +532,7 @@ public class LoaderTask implements Runnable {
         final int hotseatCount = dbController.fitWorkspace(grid);
 
         synchronized (mBgDataModel) {
-            mBgDataModel.clear();
+            mBgDataModel.clear(/* forReload= */ true);
             mPendingPackages.clear();
 
             final HashMap<PackageUserKey, SessionInfo> installingPkgs =
@@ -586,7 +586,7 @@ public class LoaderTask implements Runnable {
 
             // Break early if we've stopped loading
             if (mStopped) {
-                mBgDataModel.clear();
+                mBgDataModel.clear(/* forReload= */ true);
                 return;
             }
 

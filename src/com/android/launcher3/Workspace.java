@@ -3302,7 +3302,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ItemInfo item = d.dragInfo;
                 int minSpanX = spanX;
                 int minSpanY = spanY;
-                if (!collapseFolder && !largeIcon && item.minSpanX > 0 && item.minSpanY > 0) {
+                if (!collapseFolder && !largeIcon && canUseMinSpan(mLauncher.getModel(), item)) {
                     minSpanX = item.minSpanX;
                     minSpanY = item.minSpanY;
                 }
@@ -3520,6 +3520,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (d.stateAnnouncer != null && !droppedOnOriginalCell) {
             d.stateAnnouncer.completeAction(R.string.item_moved);
         }
+    }
+
+    @VisibleForTesting
+    static boolean canUseMinSpan(LauncherModel model, ItemInfo item) {
+        return item.minSpanX > 0 && item.minSpanY > 0 && !model.isWidgetStackAnchor(item);
     }
 
     @Nullable
@@ -3791,7 +3796,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int minSpanX = spanX;
             int minSpanY = spanY;
             boolean largeIcon = spanX > 1 && HomeIconSpan.isLarge(item);
-            if (!collapseFolder && !largeIcon && item.minSpanX > 0 && item.minSpanY > 0) {
+            if (!collapseFolder && !largeIcon && canUseMinSpan(mLauncher.getModel(), item)) {
                 minSpanX = item.minSpanX;
                 minSpanY = item.minSpanY;
             }
@@ -4327,7 +4332,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (findNearestVacantCell) {
                 int minSpanX = item.spanX;
                 int minSpanY = item.spanY;
-                if (item.minSpanX > 0 && item.minSpanY > 0) {
+                if (canUseMinSpan(mLauncher.getModel(), item)) {
                     minSpanX = item.minSpanX;
                     minSpanY = item.minSpanY;
                 }

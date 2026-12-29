@@ -99,6 +99,8 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
 
         val itemsIdMap = SparseArray<ItemInfo>()
 
+        private var awaitingLoad = false
+
         @Volatile
         override var widgetStacks: Map<Int, List<Int>> = emptyMap()
             private set
@@ -111,19 +113,26 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
 
         override fun get(id: Int): ItemInfo? = itemsIdMap.get(id)
 
-        /** Replaces the existing dataset with [items] */
-        fun replaceDataMap(items: SparseArray<ItemInfo>) {
+        /** Keep the published stacks even if the loader stops and queued writes follow. */
+        internal fun clearForReload() {
+            awaitingLoad = true
             itemsIdMap.clear()
-            itemsIdMap.putAll(items)
-            widgetStacks = collectWidgetStacks()
             version = VERSION_COUNTER.incrementAndGet()
             modificationId = 0
+        }
+
+        /** Replaces the existing dataset with [items] */
+        fun replaceDataMap(items: SparseArray<ItemInfo>) {
+            clearForReload()
+            itemsIdMap.putAll(items)
+            widgetStacks = collectWidgetStacks()
+            awaitingLoad = false
         }
 
         /** Performs some modification on the dataset and updates the [modificationId] */
         fun modifyItems(block: SparseArray<ItemInfo>.() -> Unit) {
             block.invoke(itemsIdMap)
-            widgetStacks = collectWidgetStacks()
+            if (!awaitingLoad) widgetStacks = collectWidgetStacks()
             modificationId++
         }
 

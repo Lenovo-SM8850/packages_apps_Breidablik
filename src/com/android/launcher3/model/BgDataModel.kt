@@ -111,12 +111,14 @@ constructor(
         lifeCycle.addCloseable(dumpManager.register(this))
     }
 
-    /** Clears all the data */
+    /** A loader reset leaves the previous views usable until the next completed load. */
+    @JvmOverloads
     @Synchronized
-    fun clear() {
+    fun clear(forReload: Boolean = false) {
         deepShortcutMap = emptyMap()
         extraItems.clear()
-        mutableWorkspaceData.replaceDataMap(SparseArray())
+        if (forReload) mutableWorkspaceData.clearForReload()
+        else mutableWorkspaceData.replaceDataMap(SparseArray())
     }
 
     @Synchronized

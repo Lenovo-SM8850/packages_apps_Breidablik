@@ -216,6 +216,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         } else if (action == MOVE_TO_WORKSPACE) {
             return moveToWorkspace(item);
         } else if (action == RESIZE) {
+            if (mContext.getModel().isWidgetStackAnchor(item)) return false;
             final View itemView = (host instanceof AppWidgetResizeFrameBase)
                     ? ((AppWidgetResizeFrameBase) host).getViewForAccessibility() : host;
             List<PopupData> actions = item instanceof LauncherAppWidgetInfo info
@@ -277,6 +278,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     }
 
     private List<PopupData> getSupportedResizeActions(View host, LauncherAppWidgetInfo info) {
+        if (mContext.getModel().isWidgetStackAnchor(info)) return List.of();
         List<PopupData> actions = new ArrayList<>();
         if (host instanceof AppWidgetResizeFrameBase) {
             return getSupportedResizeActions(
