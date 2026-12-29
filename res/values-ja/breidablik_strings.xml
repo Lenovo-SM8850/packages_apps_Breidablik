@@ -7,41 +7,37 @@
 
     <!-- Categories -->
     <string name="home_category_title">ホーム画面</string>
-    <string name="home_category_summary">Google Now パネルとその他の設定をします</string>
-    <string name="icons_category_title">アイコン</string>
-    <string name="icons_category_summary">アイコンサイズとその他を設定します</string>
-    <string name="app_drawer_category_title">アプリドロワー</string>
-    <string name="app_drawer_category_summary">アプリドロワーのカスタマイズが行えます</string>
+    <string name="home_category_summary">ホームパネルなどを設定します。</string>
+    <string name="icons_category_title">アイコンとフォルダ</string>
+    <string name="icons_category_summary">アイコンのサイズなどを設定します。</string>
+    <string name="app_drawer_category_title">アプリ一覧</string>
+    <string name="app_drawer_category_summary">アプリ一覧をカスタマイズします。</string>
     <string name="recents_category_title">最近</string>
-    <string name="recents_category_summary">概要画面を更新します</string>
-    <string name="misc_category_title">その他</string>
-    <string name="misc_category_summary">その他のオプション</string>
-    <string name="general_category_title">一般</string>
-    <string name="interface_category_title">インターフェース</string>
+    <string name="recents_category_summary">最近使ったアプリ画面をカスタマイズします。</string>
     <string name="search_bar_category_title">検索バー</string>
     <string name="actions_category_title">クイックアクション</string>
 
     <!-- Developer options -->
-    <string name="dev_options_title">開発者オプション</string>
-    <string name="dev_options_summary">隠された機能を有効化 (自己責任)</string>
+    <string name="dev_options_title">開発者向けオプション</string>
+    <string name="dev_options_summary">一部の隠し機能を有効にします（自己責任でご利用ください）。</string>
 
     <!-- Edit workspace -->
     <string name="settings_lock_layout_title">レイアウトをロック</string>
-    <string name="settings_lock_layout_summary_on">アイコンやウィジェットの追加、削除、移動を許可しない</string>
-    <string name="settings_lock_layout_summary_off">アイコンやウィジェットの追加、削除、移動を許可します</string>
-    <string name="settings_edit_widgets_error">ホーム画面にウィジェットを追加することはできません</string>
+    <string name="settings_lock_layout_summary_on">ホーム画面でアイコンやウィジェットを追加、削除、移動できません。</string>
+    <string name="settings_lock_layout_summary_off">ホーム画面でアイコンやウィジェットを追加、削除、移動できます。</string>
+    <string name="lock_layout_is_on">使用するには、「レイアウトをロック」をオフにしてください。</string>
+    <string name="settings_edit_widgets_error">ホーム画面にウィジェットを追加できません。</string>
 
     <!-- Open keyboard -->
-    <string name="drawer_open_keyboard_title">上にスワイプして検索を開始</string>
-    <string name="drawer_open_keyboard_summary">ドロワーを表示する際にキーボードを表示し素早く検索します</string>
+    <string name="drawer_open_keyboard_title">キーボードを自動表示</string>
+    <string name="drawer_open_keyboard_summary">アプリ一覧を開くときに自動でキーボードを表示します。</string>
 
     <!-- Google Feed -->
-    <string name="msg_minus_one_on_left">メインホーム画面から右にスワイプして表示</string>
-    <string name="msg_minus_one_on_right">メインホーム画面から左にスワイプして表示</string>
+    <string name="msg_minus_one_on_left">メインのホーム画面から右にスワイプしたときに表示します。</string>
+    <string name="msg_minus_one_on_right">メインのホーム画面から左にスワイプしたときに表示します。</string>
 
     <!-- Suggestions -->
-    <string name="suggestion_pref_screen_title">提案</string>
-    <string name="suggestion_pref_screen_desc">全てのアプリとホーム画面の候補</string>
+    <string name="suggestion_pref_screen_title">候補</string>
 
     <!-- Hotseat QSB -->
     <string name="label_search">検索</string>
@@ -49,41 +45,44 @@
     <string name="label_lens">Google レンズ</string>
 
     <!-- At a Glance / search bar -->
-    <string name="qsb_outer_opacity_title">外側のレイヤーの透明度</string>
+    <string name="qsb_outer_opacity_title">検索バー外枠の不透明度</string>
 
     <!-- Hotseat Background -->
-    <string name="hotseat_bg_title">ホットシートの背景</string>
-    <string name="hotseat_bg_summary">アプリドックに半透明の背景を追加する</string>
+    <string name="hotseat_bg_title">下部固定エリアの背景</string>
 
     <!-- Wallpaper scrolling -->
-    <string name="allow_wallpaper_scrolling">壁紙をスクロール</string>
-    <string name="allow_wallpaper_scrolling_summary">複数ページでの壁紙のスクロール効果</string>
+    <string name="allow_wallpaper_scrolling">壁紙のスクロール</string>
 
     <!-- Wallpaper carousel -->
 
     <!-- Wallpaper zooming -->
-    <string name="allow_wallpaper_zooming">壁紙の拡大</string>
+    <string name="allow_wallpaper_zooming">壁紙のズーム</string>
+    <string name="wallpaper_zoom_summary">オフにすると、余分なズームなしで壁紙が表示されます。</string>
+    <string name="wallpaper_effects_title">壁紙のエフェクト</string>
+    <string name="wallpaper_effects_summary">ぼかし、視覚効果、減光</string>
+    <string name="wallpaper_glymps_title">壁紙の自動切り替え</string>
+    <string name="wallpaper_glymps_summary">壁紙を自動で変更します。</string>
 
     <!-- Homescreen Statusbar -->
-    <string name="show_statusbar_title">ステータスバー</string>
+    <string name="show_statusbar_title">ステータスバーを表示</string>
 
     <!-- Icon pack -->
     <string name="icon_pack_default_label">デフォルト</string>
 
     <!-- Icon size -->
-    <string name="icon_size_title">アイコンのサイズ</string>
+    <string name="icon_size_title">アイコンサイズ</string>
 
     <!-- Font size -->
-    <string name="font_size_title">フォントのサイズ</string>
+    <string name="font_size_title">アプリラベルのサイズ</string>
 
     <!-- Kill App recents action shortcut -->
-    <string name="recent_task_option_kill_app">強制停止</string>
+    <string name="recent_task_option_kill_app">強制終了</string>
 
     <!-- Gestures -->
-    <string name="restarting_launcher_changes">変更を適用するためにランチャーを再起動しています...</string>
+    <string name="restarting_launcher_changes">変更を適用するためランチャーを再起動しています…</string>
 
     <!-- Recents layout -->
-    <string name="recents_style_title">レイアウトスタイル</string>
+    <string name="recents_style_title">「最近」画面のレイアウト</string>
     <string name="recents_style_default">デフォルト</string>
     <string name="recents_style_stock">スケール効果</string>
 
@@ -93,47 +92,64 @@
     <string name="recents_lens_title">レンズ</string>
 
     <!-- Memory info -->
-    <string name="recents_meminfo_title">メモリ情報</string>
+    <string name="recents_meminfo_title">「最近」画面のメモリ情報</string>
 
     <!-- App drawer searchbar -->
-    <string name="drawer_search_title">アプリ検索バーの位置</string>
+    <string name="drawer_search_title">アプリ検索バー</string>
 
     <!-- Dark app drawer text -->
-    <string name="all_apps_dark_text_title">暗いアプリラベル</string>
-    <string name="all_apps_dark_text_summary">アプリドロワーのアプリラベルには常に暗いテキストを使用します</string>
 
     <!-- App drawer styles -->
-    <string name="drawer_style_title">アプリドロワーのスタイル</string>
+    <string name="drawer_style_title">アプリ一覧のスタイル</string>
+    <string name="drawer_shape_sheet">ボトムシート</string>
+    <string name="drawer_shape_full_screen">全画面</string>
+    <string name="drawer_shape_list">リスト</string>
+    <string name="drawer_shape_pages">ページ</string>
+    <string name="drawer_grid_title">アプリ一覧のグリッド</string>
+    <string name="drawer_grid_follows_home_title">ホーム画面のグリッドに合わせる</string>
+    <string name="drawer_grid_follows_home_is_on">変更するには、「ホーム画面のグリッドに合わせる」をオフにしてください。</string>
+    <plurals name="drawer_grid_columns">
+        <item quantity="other">%1$d 列</item>
+    </plurals>
+    <plurals name="drawer_grid_rows_shown">
+        <item quantity="other"><xliff:g id="size" example="5 × 6">%1$s</xliff:g>（<xliff:g id="count" example="4">%2$d</xliff:g> 行表示）</item>
+    </plurals>
 
     <!-- App drawer sorting -->
-    <string name="app_drawer_sort_mode_title">アプリドロワーの並び替え</string>
-    <string name="app_drawer_sort_alphabetical">アルファベット順に並べ替え</string>
-    <string name="app_drawer_sort_install_date">インストール日付順</string>
-    <string name="app_drawer_sort_usage">使用頻度順</string>
+    <string name="app_drawer_sort_mode_title">アプリ一覧の並び替え</string>
+    <string name="app_drawer_sort_alphabetical">アルファベット順</string>
+    <string name="app_drawer_sort_install_date">インストール日順</string>
+    <string name="app_drawer_sort_update_date">更新日順</string>
+    <string name="app_drawer_sort_usage">使用時間順</string>
+    <string name="app_drawer_sort_color">色順に並べ替え</string>
+    <string name="app_drawer_sort_color_unavailable">使用するには、「テーマアイコン」をオフにしてください。</string>
+    <string name="drawer_background_title">背景色</string>
+    <string name="drawer_background_default">デフォルト</string>
+    <string name="drawer_background_wallpaper">システムカラー</string>
+    <string name="drawer_background_custom">カスタム</string>
 
     <!-- App drawer background color -->
-    <string name="pref_app_drawer_custom_color_summary">アプリドロワーの背景にカスタム色を使用する</string>
-    <string name="pref_app_drawer_custom_color_light_title">ライトモードの色</string>
-    <string name="pref_app_drawer_custom_color_dark_title">ダークモードの色</string>
+    <string name="pref_app_drawer_custom_color_light_title">ライトテーマの色</string>
+    <string name="pref_app_drawer_custom_color_dark_title">ダークテーマの色</string>
 
     <!-- Parallax -->
-    <string name="short_parallax_title">短い視差を許可</string>
-    <string name="short_parallax_summary">壁紙をトリミングする代わりにページ数の少ない場合は壁紙全体のスクロール効果を有効にする</string>
-    <string name="single_page_center_title">単一ページを中央にする</string>
-    <string name="single_page_center_summary">ホーム画面が単一ページの場合は壁紙を中央に表示します</string>
+    <string name="short_parallax_title">壁紙全体をスクロール</string>
+    <string name="short_parallax_summary">ページ数が少なくても、壁紙全体をスクロールします。</string>
+    <string name="single_page_center_title">単一ページで壁紙を中央揃え</string>
+    <string name="single_page_center_summary">ホーム画面が 1 ページのみの場合、壁紙を中央に表示します。</string>
 
     <!-- Dark Status Bar -->
-    <string name="perf_dark_status_bar_title">暗いステータスバー</string>
-    <string name="perf_dark_status_bar_summary">ドロワーのアプリラベルに常に暗いテキストを使用する</string>
 
     <!-- Background blur -->
     <string name="background_blur_title">背景のぼかし度合い</string>
+    <string name="dock_bg_opacity_title">下部固定エリアの背景不透明度</string>
+    <string name="drawer_bg_opacity_title">アプリ一覧の背景不透明度</string>
+    <string name="recents_bg_opacity_title">「最近」画面の背景不透明度</string>
 
     <!-- Background opacity -->
-    <string name="background_opacity_title">背景の透明度</string>
 
     <!-- label for Meow shape option in customization picker -->
-    <string name="meow_shape_title">ニャー🐈</string>
+    <string name="meow_shape_title">ニャー</string>
 
     <!-- label for Flower shape option in customization picker -->
     <string name="flower_shape_title">花</string>
@@ -142,16 +158,16 @@
     <string name="heart_shape_title">ハート</string>
 
     <!-- label for Hexagon shape option in customization picker -->
-    <string name="hexagon_shape_title">六角形</string>
+    <string name="hexagon_shape_title">正六角形</string>
 
     <!-- label for Leaf shape option in customization picker -->
-    <string name="leaf_shape_title">葉っぱ</string>
+    <string name="leaf_shape_title">リーフ</string>
 
     <!-- label for Cloudy shape option in customization picker -->
-    <string name="cloudy_shape_title">曇り</string>
+    <string name="cloudy_shape_title">雲</string>
 
     <!-- label for Cylindrical shape option in customization picker -->
-    <string name="cylindrical_shape_title">円筒</string>
+    <string name="cylindrical_shape_title">円筒形</string>
 
     <!-- label for Stretched shape option in customization picker -->
     <string name="stretched_shape_title">ストレッチ</string>
@@ -160,38 +176,371 @@
     <string name="pebble_shape_title">小石</string>
 
     <!-- label for Pure square shape option in customization picker -->
-    <string name="pure_square_shape_title">正方形</string>
+    <string name="pure_square_shape_title">完全な正方形</string>
 
     <!-- label for Rounded Rectangle shape option in customization picker -->
     <string name="rounded_rect_shape_title">角丸長方形</string>
 
     <!-- label for Squircle shape option in customization picker -->
-    <string name="squircle_shape_title">角丸四角形</string>
+    <string name="squircle_shape_title">スクワークル</string>
 
     <!-- label for Tapered Rect shape option in customization picker -->
-    <string name="tapered_rect_shape_title">先が細い長方形</string>
+    <string name="tapered_rect_shape_title">先細りの長方形</string>
 
     <!-- label for Teardrop shape option in customization picker -->
-    <string name="teardrop_shape_title">涙</string>
+    <string name="teardrop_shape_title">しずく形</string>
 
     <!-- label for Vessel shape option in customization picker -->
-    <string name="vessel_shape_title">容器</string>
+    <string name="vessel_shape_title">器</string>
 
     <!-- label for Rounded Hexagon shape option in customization picker -->
     <string name="rounded_hexagon_shape_title">角丸六角形</string>
 
     <!-- Auto-hide page indicator dots -->
     <string name="auto_hide_dots">ページインジケーターの自動非表示</string>
-    <string name="auto_hide_dots_summary">ページインジケーターの点を自動的に隠す</string>
 
     <!-- Rename app shortcut -->
     <string name="rename_app_label">名前を変更</string>
-    <string name="rename_app_title">アプリ名を入力</string>
+    <string name="rename_app_title">アプリ名を変更</string>
     <string name="rename_app_reset">リセット</string>
 
     <!-- Custom icon -->
-    <string name="app_info_custom_icon_title">カスタム アイコン</string>
+    <string name="app_info_custom_icon_title">カスタムアイコン</string>
     <string name="icon_picker_search_hint">アイコンを検索</string>
+    <string name="icon_photo_choose">写真から選択</string>
+    <string name="icon_photo_description">写真</string>
+    <string name="icon_photo_zoom">ズーム</string>
+    <string name="icon_photo_zoom_in">拡大</string>
+    <string name="icon_photo_zoom_out">縮小</string>
+    <string name="icon_photo_move_left">左に移動</string>
+    <string name="icon_photo_move_right">右に移動</string>
+    <string name="icon_photo_move_up">上に移動</string>
+    <string name="icon_photo_move_down">下に移動</string>
+    <string name="icon_photo_rotate">右に回転</string>
+    <string name="icon_photo_apply">適用</string>
+    <string name="icon_photo_open_failed">写真を開けませんでした。</string>
+    <string name="icon_photo_save_failed">アイコンを変更できませんでした。</string>
 
     <!-- Hidden apps -->
+    <string name="dock_category_title">下部固定エリア</string>
+    <string name="dock_and_taskbar_title">下部固定エリアとタスクバー</string>
+    <string name="folders_category_title">フォルダ</string>
+    <string name="layout_category_title">レイアウト</string>
+    <string name="settings_home_screen_summary">レイアウト、グリッド、スナップショット</string>
+    <string name="settings_dock_summary">アイコン、背景、検索バー</string>
+    <string name="settings_app_drawer_summary">スタイル、検索、非表示のアプリ</string>
+    <string name="settings_recents_summary">レイアウト、クイックアクション</string>
+    <string name="settings_gestures_summary">2 本指でダブルタップ、下にスワイプ</string>
+    <string name="settings_suggestions_summary">アプリとコンテンツ</string>
+    <string name="settings_about_summary">謝辞</string>
+    <string name="settings_icons_summary">アイコンパック、サイズ、フォルダ、通知ドット</string>
+    <string name="settings_wallpaper_page_summary">スクロール、ズーム、ぼかし</string>
+    <string name="settings_grid_state">グリッド: %1$s</string>
+    <string name="settings_swipe_down_state">下にスワイプ: %1$s</string>
+    <string name="settings_two_finger_double_tap_state">2 本指でダブルタップ: %1$s</string>
+    <string name="settings_backup_state">前回のバックアップ: %1$s</string>
+    <string name="home_content_category_title">ホーム画面の表示項目</string>
+    <string name="status_bar_category_title">ステータスバー</string>
+    <string name="taskbar_category_title">タスクバー</string>
+    <string name="use_taskbar_title">タスクバーを使用</string>
+    <string name="search_category_title">検索</string>
+    <string name="appearance_category_title">外観</string>
+    <string name="home_pages_category_title">ページ</string>
+    <string name="organize_category_title">整理</string>
+    <string name="wallpaper_category_title">壁紙</string>
+    <string name="workspace_free_mode_title">フリーレイアウト</string>
+    <string name="workspace_free_mode_description">グリッドに合わせず、ホーム画面上の任意の場所にアイコンやウィジェットを配置します。</string>
+    <string name="workspace_free_mode_clear_title">フリーレイアウトのデータをクリア</string>
+    <string name="workspace_free_mode_clear_description">フリーレイアウトでの変更をすべてクリアします。通常のホーム画面には影響しません。</string>
+    <string name="workspace_free_mode_clear_warning">フリーレイアウトの変更はすべて削除され、元に戻せません。通常のホーム画面には影響しません。</string>
+    <string name="workspace_free_mode_clear_confirm">クリア</string>
+    <string name="notification_badge_counts_title">通知件数</string>
+    <string name="notification_badge_counts_summary">アプリアイコンにドットの代わりに通知件数を表示します。</string>
+    <string name="label_ai_mode">アシスタント検索</string>
+    <string name="first_page_pinned_item_title">スナップショット</string>
+    <string name="first_page_pinned_item_subtitle">コンパニオン ウィジェットがここに表示されます。</string>
+    <string name="pref_enable_smartspacer_title">Smartspacer を使用</string>
+    <string name="pref_enable_smartspacer_summary">スナップショットの代わりに Smartspacer を表示します。</string>
+    <string name="pref_install_smartspacer_summary">この機能を使用するには、Smartspacer をインストールしてください。</string>
+    <string name="pref_show_at_a_glance_title">スナップショットを表示</string>
+    <string name="pref_show_at_a_glance_summary">ホーム画面 1 ページ目の上部にステータス ウィジェットを表示します。</string>
+    <string name="pref_show_search_bar_title">検索バーを表示</string>
+    <string name="pref_show_search_bar_summary">下部の固定エリアに Google 検索バーを表示します。</string>
+    <string name="search_bar_above_dock_title">横向き時に検索バーを下部固定エリアの上に表示</string>
+    <string name="dock_ai_music_search_title">音楽検索</string>
+    <string name="dock_ai_music_search_summary">AI モードボタンを音楽検索ボタンに置き換えます。</string>
+    <string name="dock_all_apps_button_title">アプリ一覧ボタン</string>
+    <string name="dock_all_apps_button_no_room">下部固定エリアに空きがありません。</string>
+    <string name="show_top_shadow_title">上部の影を表示</string>
+    <string name="show_top_shadow_summary">ステータスバーの下に影を追加します。</string>
+    <string name="about_app_subtitle">AOSP Launcher3 ベース</string>
+    <string name="about_app_version_text">バージョン</string>
+    <string name="about_thanks_cat">謝辞</string>
+    <string name="about">情報</string>
+    <string name="app_icon_pack_title">アプリのアイコンパック</string>
+    <string name="app_icon_pack_apply_failed">アプリのアイコンパックを適用できません。</string>
+    <string name="folder_follows_icon_shape_title">フォルダをアイコンの形状に合わせる</string>
+    <string name="folder_follows_icon_shape_unavailable">アイコンの形状が円の場合は利用できません。</string>
+    <string name="recents_app_killed" formatted="false">%s を終了しました。</string>
+    <string name="gestures_category_title">ジェスチャー</string>
+    <string name="pref_homescreen_swipe_down_gestures_title">下にスワイプ</string>
+    <string name="pref_swipe_down_side_title">下スワイプの反応エリア</string>
+    <string name="pref_swipe_down_side_both">両側</string>
+    <string name="pref_swipe_down_side_left">左側のみ</string>
+    <string name="pref_swipe_down_side_right">右側のみ</string>
+    <string name="pref_two_finger_double_tap_title">2 本指でダブルタップ</string>
+    <string name="pref_homescreen_gestures_none">なし</string>
+    <string name="recents_shake_clear_all_title" product="default">スマートフォンを振ってタスクをすべてクリア</string>
+    <string name="recents_shake_clear_all_title" product="tablet">タブレットを振ってタスクをすべてクリア</string>
+    <string name="recents_layout_stack">スタック</string>
+    <string name="recents_layout_side_stack">サイドスタック</string>
+    <string name="recents_layout_overlap">重ねて表示</string>
+    <string name="recents_buttons_page_title">最近のアプリ画面のボタン</string>
+    <string name="recents_chips_title">コンパクトな操作ボタンを使用</string>
+    <string name="recents_chips_summary">一度に表示できる操作ボタンが増えます。</string>
+    <string name="recents_chips_unavailable">使用するには、操作ボタンを 1 つ以上オンにしてください。</string>
+    <plurals name="recents_max_actions">
+        <item quantity="other">オンにできる操作ボタンは %1$d 個までです。</item>
+    </plurals>
+    <plurals name="recents_chips_needed">
+        <item quantity="other">コンパクトな操作ボタンを使用しない場合、表示できるのは %1$d 個までです。先にほかのボタンをオフにしてください。</item>
+    </plurals>
+    <string name="recents_select_title">選択</string>
+    <string name="recents_select_pick">選択するアプリをタップ</string>
+    <string name="recents_select_blocked">このアプリからは選択できません。</string>
+    <string name="recents_select_empty">選択できるテキストや画像はありません。</string>
+    <string name="recents_select_image_description">画像</string>
+    <string name="recents_split_screen_title">分割</string>
+    <string name="meminfo_text">空き %1$s | %2$s</string>
+    <string name="recents_meminfo_summary">画面下部に空きメモリと合計メモリを表示します。</string>
+    <string name="drawer_search_summary">アプリ一覧の上部に検索バーを表示します。</string>
+    <string name="app_drawer_menu">アプリ一覧のメニュー</string>
+    <string name="close_app_drawer">アプリ一覧を閉じる</string>
+    <string name="app_drawer_settings">アプリ一覧の設定</string>
+    <string name="show_new_apps_first_title">新しいアプリを優先的に候補表示</string>
+    <string name="widget_category_battery">バッテリー</string>
+    <string name="widget_category_bubbles">ふきだし</string>
+    <string name="widget_category_snapshot">スナップショット</string>
+    <string name="widget_category_weather">天気</string>
+    <string name="ios_rounded_square_shape_title">iOS の角丸四角形</string>
+    <string name="rice_balls_shape_title">おにぎり</string>
+    <string name="diamond_shape_title">ひし形</string>
+    <string name="egg_shape_title">たまご形</string>
+    <string name="very_sunny_shape_title">太陽</string>
+    <string name="complex_clover_shape_title">四つ葉のクローバー</string>
+    <string name="system_apps_category_label">システムアプリ</string>
+    <string name="google_apps_category_label">Google アプリ</string>
+    <string name="category_art_and_design">アート＆デザイン</string>
+    <string name="category_auto_and_vehicles">自動車</string>
+    <string name="category_beauty">美容</string>
+    <string name="category_books_and_reference">書籍＆参考書</string>
+    <string name="category_business">ビジネス</string>
+    <string name="category_comics">コミック</string>
+    <string name="category_communication">通信</string>
+    <string name="category_dating">出会い</string>
+    <string name="category_education">教育</string>
+    <string name="category_entertainment">エンタメ</string>
+    <string name="category_events">イベント</string>
+    <string name="category_finance">ファイナンス</string>
+    <string name="category_food_and_drink">フード＆ドリンク</string>
+    <string name="category_game">ゲーム</string>
+    <string name="category_health_and_fitness">健康＆フィットネス</string>
+    <string name="category_house_and_home">住まい＆インテリア</string>
+    <string name="category_libraries_and_demo">ライブラリ＆デモ</string>
+    <string name="category_lifestyle">ライフスタイル</string>
+    <string name="category_maps_and_navigation">地図＆ナビ</string>
+    <string name="category_medical">医療</string>
+    <string name="category_music">音楽</string>
+    <string name="category_news">ニュース</string>
+    <string name="category_parenting">出産＆育児</string>
+    <string name="category_personalization">カスタマイズ</string>
+    <string name="category_photography">写真</string>
+    <string name="category_productivity">仕事効率化</string>
+    <string name="category_shopping">ショッピング</string>
+    <string name="category_social">ソーシャル</string>
+    <string name="category_sports">スポーツ</string>
+    <string name="category_tools">ツール</string>
+    <string name="category_video">動画</string>
+    <string name="category_weather">天気</string>
+    <string name="rename_app_pair_title">アプリのペア名を変更</string>
+    <string name="hidden_apps_title">非表示のアプリ</string>
+    <string name="task_menu_item_unlock">アプリの固定を解除</string>
+    <string name="task_menu_item_lock">アプリを固定</string>
+    <string name="folder_resized">フォルダのサイズを幅 %1$d、高さ %2$d に変更しました。</string>
+    <string name="folder_frame_name">フォルダ「%1$s」のサイズを変更</string>
+    <string name="loop_pages_title">ホーム画面のページをループ</string>
+    <string name="loop_pages_summary">最後のページからさらにスワイプすると、最初のページに戻ります。</string>
+    <string name="folder_popup_title">ポップアップフォルダ</string>
+    <string name="folder_popup_summary">画面の中央にフォルダを開きます。</string>
+    <string name="folder_size_title">フォルダのサイズ</string>
+    <string name="folder_size_default">デフォルト（%1$s）</string>
+    <string name="folder_badge_style_title">通知バッジのスタイル</string>
+    <string name="folder_badge_style_none">表示しない</string>
+    <string name="folder_badge_style_number">数字</string>
+    <string name="folder_badge_style_name_dot">ラベル横のドット</string>
+    <string name="fill_empty_cells_title">空きスペースを詰める</string>
+    <string name="fill_empty_cells_summary">ページに空きができると、アイコンを前に詰めます。</string>
+    <string name="fill_empty_cells_warning">すべてのホーム画面ページで、アイコンが移動して空きスペースを詰めます。ウィジェットの位置は変わりません。</string>
+    <string name="fill_empty_cells_unavailable">フリーレイアウトでは利用できません。</string>
+    <string name="hotseat_icons_title">下部固定エリアのアイコン</string>
+    <string name="hotseat_icons_default">グリッドのデフォルト</string>
+    <string name="taskbar_show_recents_title">最近使ったアプリを表示</string>
+    <string name="taskbar_alignment_title">横向きでのアイコンの位置</string>
+    <string name="taskbar_alignment_center">中央</string>
+    <string name="taskbar_alignment_left">左</string>
+    <string name="home_button_category_title">ホームボタン</string>
+    <string name="home_button_action_title">メインページで押したとき</string>
+    <string name="layout_backup_title">バックアップと復元</string>
+    <string name="layout_backup_create">今すぐバックアップ</string>
+    <string name="layout_backup_name_hint">名前</string>
+    <string name="layout_backup_import">ファイルからインポート</string>
+    <string name="layout_backup_export">ファイルにエクスポート</string>
+    <string name="layout_backup_restore">復元</string>
+    <string name="layout_backup_delete">削除</string>
+    <string name="layout_backup_empty">バックアップはまだありません。</string>
+    <string name="layout_backup_auto_title">自動バックアップ</string>
+    <string name="layout_backup_auto_off">オフ</string>
+    <string name="layout_backup_auto_daily">毎日</string>
+    <string name="layout_backup_auto_weekly">毎週</string>
+    <string name="layout_backup_auto_name">自動バックアップ</string>
+    <string name="layout_backup_safety_name">復元前</string>
+    <string name="layout_backup_grid_name">グリッド変更前</string>
+    <string name="layout_backup_restore_message">現在のホーム画面とランチャーの設定は置き換えられます。先にコピーが保存されます。</string>
+    <string name="layout_backup_grid_message">グリッドは <xliff:g id="grid" example="5x5">%1$s</xliff:g> に変更されます。</string>
+    <string name="layout_backup_error_damaged">このファイルは破損しているか、バックアップではありません。</string>
+    <string name="layout_backup_error_newer">このバックアップは新しいバージョンで作成されています。</string>
+    <string name="layout_backup_error_grid">このデバイスは、このバックアップのグリッドに対応していません。</string>
+    <string name="layout_backup_error_failed">問題が発生しました。もう一度お試しください。</string>
+    <string name="folder_color">フォルダの色</string>
+    <string name="folder_color_default">デフォルト</string>
+    <string name="folder_scroll">スクロール</string>
+    <string name="folder_show_app_names">アプリ名を表示</string>
+    <string name="select_items">アイテムを選択</string>
+    <string name="move_here">ここに移動</string>
+    <string name="move_to_page">ページに移動</string>
+    <string name="create_folder">フォルダを作成</string>
+    <string name="page_full">このページには十分な空きがありません。</string>
+    <string name="search_section_settings">設定</string>
+    <string name="recents_layout_grid">グリッド</string>
+    <string name="recents_layout_small_grid">小さいグリッド</string>
+    <string name="recents_layout_row">1 行</string>
+    <string name="grid_size_title">ホーム画面のグリッド</string>
+    <string name="grid_size_columns">列</string>
+    <string name="grid_size_rows">行</string>
+    <string name="grid_size_message">ウィジェットはサイズを維持するため、別のページに移動する場合があります。</string>
+    <string name="grid_size_blocked">「%1$s」には、より大きいグリッドが必要です。</string>
+    <plurals name="grid_size_blocked_more">
+        <item quantity="other">「%1$s」と他 %2$d 件のウィジェットには、より大きいグリッドが必要です。</item>
+    </plurals>
+    <plurals name="grid_size_moved">
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> 件のアイテムが移動します。</item>
+    </plurals>
+    <plurals name="grid_size_shrunk">
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> 件のアイテムが小さくなります。</item>
+    </plurals>
+    <plurals name="grid_size_grown">
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> 件のアイテムが大きくなります。</item>
+    </plurals>
+    <string name="grid_size_backup">変更前にバックアップが保存されます。</string>
+    <string name="grid_size_default">デフォルト</string>
+    <string name="grid_size_unavailable">変更するには、「横表示」をオフにしてください。</string>
+    <string name="grid_size_failed">グリッドを変更できませんでした。何も移動されていません。</string>
+    <string name="home_rotation_title">ホーム画面の回転</string>
+    <string name="home_rotation_system">システム設定に従う</string>
+    <string name="home_rotation_portrait">縦向き</string>
+    <string name="home_rotation_landscape">横向き</string>
+    <string name="replace_widget">ウィジェットを置き換え</string>
+    <string name="replace_widget_description">新しいウィジェットが元のウィジェットの位置に配置されます。</string>
+    <string name="replace_widget_done">ウィジェットを置き換えました。</string>
+    <string name="replace_widget_moved">ウィジェットを置き換えました。より広いスペースが必要なため、別のページに配置しました。</string>
+    <string name="replace_widget_failed">ウィジェットを置き換えられませんでした。</string>
+    <string name="next_widget">次のウィジェット</string>
+    <string name="previous_widget">前のウィジェット</string>
+    <string name="widget_stack_description"><xliff:g id="widget" example="Clock">%1$s</xliff:g>、ウィジェットスタック、<xliff:g id="count" example="4">%3$d</xliff:g> 件中 <xliff:g id="position" example="2">%2$d</xliff:g> 件目</string>
+    <string name="widget_stack_position">ウィジェットスタック、<xliff:g id="count" example="4">%2$d</xliff:g> 件中 <xliff:g id="position" example="2">%1$d</xliff:g> 件目</string>
+    <string name="widget_stacks_title">ウィジェットスタック</string>
+    <string name="widget_stacks_summary">複数のウィジェットを 1 か所に重ねて、スワイプで切り替えます。</string>
+    <string name="widget_stack">ウィジェットスタック</string>
+    <string name="widget_stack_edit">スタックを編集</string>
+    <string name="widget_stack_create">スタックを作成</string>
+    <string name="widget_stack_shown">表示中</string>
+    <string name="widget_stack_add">ウィジェットを追加</string>
+    <string name="widget_stack_from_home">ホーム画面に配置済み</string>
+    <string name="widget_stack_full">スタックがいっぱい</string>
+    <string name="widget_stack_needs_size">サイズ <xliff:g id="size" example="4 × 2">%1$s</xliff:g> が必要</string>
+    <string name="widget_stack_no_common_size">共通のサイズなし</string>
+    <string name="widget_stack_other_profile">別のプロファイル</string>
+    <string name="widget_stack_not_ready">まだ準備中</string>
+    <string name="widget_stack_unavailable">利用不可</string>
+    <string name="widget_stack_unsupported">スタックに追加不可</string>
+    <string name="widget_stack_too_many">ウィジェットが多すぎる</string>
+    <string name="page_add">ページを追加</string>
+    <string name="page_open">%1$d ページ目を開く</string>
+    <string name="page_set_main">%1$d ページ目をメインページに設定</string>
+    <string name="page_is_main">%1$d ページ目はメインページです。</string>
+    <string name="page_main_set">メインページを変更しました。</string>
+    <string name="page_remove">%1$d ページ目を削除</string>
+    <string name="page_remove_title">ページを削除しますか？</string>
+    <string name="page_remove_message">{count, plural, =1{ホーム画面から # 件のアイテムが削除されます。アプリはインストールされたままです。} other{ホーム画面から # 件のアイテムが削除されます。アプリはインストールされたままです。}}</string>
+    <string name="page_removed">ページを削除しました。</string>
+    <string name="page_tidy">%1$d ページ目を整理</string>
+    <string name="page_tidied">ページを整理しました。</string>
+    <string name="page_move_to">%1$d ページ目に移動</string>
+    <string name="page_move_new">新しいページに移動</string>
+    <string name="page_move">%1$d ページ目を移動</string>
+    <string name="page_moving">%1$d ページ目、移動中</string>
+    <string name="page_move_back">ページを 1 つ前に移動</string>
+    <string name="page_move_forward">ページを 1 つ後ろに移動</string>
+    <string name="page_moved">ページを %1$d 番目の位置に移動しました。</string>
+    <string name="page_layout_locked">レイアウトはロックされています。</string>
+    <string name="home_edit_wallpaper">壁紙</string>
+    <string name="home_edit_settings">設定</string>
+    <string name="home_edit_more">その他</string>
+    <string name="home_edit_done">完了</string>
+    <string name="left_page_switch">%1$s のページを表示</string>
+    <string name="drawer_add_to_folder">フォルダに追加</string>
+    <string name="drawer_remove_from_folder">フォルダから削除</string>
+    <string name="drawer_added_to_folder">「%1$s」に追加しました。</string>
+    <string name="drawer_folder_removed">フォルダを削除しました。</string>
+    <string name="folder_add_apps">アプリを追加</string>
+    <string name="folder_apps_save">保存</string>
+    <string name="folder_apps_selected">{count, plural, =0{アプリは未選択} =1{# 個のアプリを選択中} other{# 個のアプリを選択中}}</string>
+    <string name="folder_apps_in_folder">「%1$s」内</string>
+    <string name="folder_apps_none_note">フォルダは削除されます。</string>
+    <string name="related_navigation_mode_title">ナビゲーション モード</string>
+    <string name="related_shade_panels_title">通知とクイック設定</string>
+    <string name="related_multi_window_title">マルチウィンドウ</string>
+    <string name="related_aspect_ratio_title">アスペクト比</string>
+    <string name="show_on_home_screen">ホーム画面で表示</string>
+    <string name="drawer_category_folders_title">カテゴリ別の自動フォルダ</string>
+    <string name="drawer_category_folders_summary">アプリ一覧でアプリをカテゴリ別にまとめます。</string>
+    <string name="drawer_move_to_folder">別のフォルダに移動</string>
+    <string name="category_travel_and_local">旅行＆地域</string>
+    <string name="all_apps_label_color_title">アプリラベルの色</string>
+    <string name="status_bar_icon_color_title">ステータスバーアイコンの色</string>
+    <string name="content_color_auto">自動</string>
+    <string name="content_color_dark">ダーク</string>
+    <string name="content_color_light">ライト</string>
+    <string name="disable_app_label">アプリを無効にする</string>
+    <string name="disable_app_message">このアプリを無効にすると、Android などの他のアプリが正しく動作しなくなる恐れがあります。このアプリはデバイスにプリインストールされているため削除できません。無効にすることで、このアプリが OFF になり、デバイスで非表示になります。</string>
+    <string name="disable_app_failed">アプリを無効にできませんでした。</string>
+    <string name="icon_resized">アイコンのサイズを幅 %1$d、高さ %2$d に変更しました。</string>
+    <string name="icon_frame_name">%1$s のアイコンのサイズ変更フレーム</string>
+    <string name="action_increase_size">サイズを大きくする</string>
+    <string name="action_decrease_size">サイズを小さくする</string>
+    <plurals name="layout_backup_widgets_message">
+        <item quantity="other">%1$d 個のウィジェットを再設定する必要があります。</item>
+    </plurals>
+    <plurals name="layout_backup_left_out_message">
+        <item quantity="other">このデバイスにないプロファイルの項目 %1$d 件は除外されます。</item>
+    </plurals>
+    <string name="layout_backup_error_too_many">手動バックアップは最大 %1$d 件まで保存できます。先に 1 件削除してください。</string>
+    <string name="layout_backup_list_title">保存済みのバックアップ</string>
+    <string name="layout_backup_delete_title">このバックアップを削除しますか？</string>
+    <string name="layout_backup_exported">バックアップをエクスポートしました。</string>
+    <string name="layout_backup_exported_without_hidden">非表示のアプリを除いてバックアップをエクスポートしました。</string>
+    <string name="folder_appearance">フォルダの外観</string>
+    <string name="folder_settings">フォルダの設定</string>
+    <string name="folder_shape">フォルダの形状</string>
+    <string name="rename_folder_default">デフォルト</string>
 </resources>

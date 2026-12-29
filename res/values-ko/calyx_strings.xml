@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="paused_apps_dialog_message">%1$s 앱은 런처에서 일시정지 되었습니다</string>
-    <string name="pause">일시정지</string>
-    <string name="pause_apps_dialog_title">%1$s 앱을 일시정지 하시겠습니까\?</string>
-    <string name="pause_apps_dialog_message">%1$s 앱의 알림이 비활성화 됩니다</string>
-    <string name="paused_apps_dialog_title">일시정지된 앱</string>
-    <string name="paused_apps_drop_target_label">앱 일시정지</string>
+    <string name="paused_apps_dialog_message">런처에서 %1$s 앱을 직접 일시중지했습니다.</string>
+    <string name="pause">일시중지</string>
+    <string name="pause_apps_dialog_title">%1$s 앱을 일시중지하시겠습니까?</string>
+    <string name="pause_apps_dialog_message">%1$s 앱의 알림이 일시중지됩니다.</string>
+    <string name="paused_apps_dialog_title">앱 일시중지됨</string>
+    <string name="paused_apps_drop_target_label">앱 일시중지</string>
+    <string name="work_apps_paused_title_calyx">직장 앱이 사용 중지됨</string>
+    <string name="work_apps_pause_btn_text_calyx">직장 앱 사용 중지</string>
+    <string name="work_apps_enable_btn_text_calyx">직장 앱 사용 설정</string>
+    <string name="work_apps_paused_info_body_calyx">직장 앱에서 알림을 보내거나 배터리를 사용하거나 위치 정보에 액세스할 수 없습니다.</string>
+    <string name="work_apps_paused_telephony_unavailable_body_calyx">직장 앱에서 전화나 문자 메시지를 수신하거나 알림을 보내고 배터리를 사용하거나 위치 정보에 액세스할 수 없습니다.</string>
 </resources>

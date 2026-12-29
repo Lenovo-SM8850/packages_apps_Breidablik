@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string-array name="folder_color_names">
+        <item>@string/folder_color_default</item>
+        <item>빨간색</item>
+        <item>주황색</item>
+        <item>노란색</item>
+        <item>초록색</item>
+        <item>청록색</item>
+        <item>파란색</item>
+        <item>보라색</item>
+        <item>분홍색</item>
+    </string-array>
+</resources>

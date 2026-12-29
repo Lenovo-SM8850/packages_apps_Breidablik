@@ -6,97 +6,89 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- General -->
-    <string name="settings_title">主屏幕设置</string>
 
     <!-- Categories -->
     <string name="home_category_title">主屏幕</string>
-    <string name="home_category_summary">设置 Google Now 面板等</string>
-    <string name="icons_category_title">图标</string>
+    <string name="home_category_summary">设置主屏幕面板等</string>
+    <string name="icons_category_title">图标和文件夹</string>
     <string name="icons_category_summary">设置图标大小等</string>
-    <string name="app_drawer_category_title">应用抽屉</string>
-    <string name="app_drawer_category_summary">自定义应用抽屉</string>
-    <string name="recents_category_title">最近任务</string>
-    <string name="recents_category_summary">重构概览界面</string>
-    <string name="misc_category_title">杂项</string>
-    <string name="misc_category_summary">其他选项</string>
-    <string name="general_category_title">通用</string>
-    <string name="interface_category_title">界面</string>
-    <string name="quickspace_category_title">资讯一览</string>
+    <string name="app_drawer_category_title">应用列表</string>
+    <string name="app_drawer_category_summary">自定义应用列表</string>
+    <string name="recents_category_title">最近用过</string>
+    <string name="recents_category_summary">焕新“概览”界面</string>
     <string name="search_bar_category_title">搜索栏</string>
     <string name="actions_category_title">快捷操作</string>
 
     <!-- Developer options -->
     <string name="dev_options_title">开发者选项</string>
-    <string name="dev_options_summary">启用某些隐藏功能，风险自负</string>
+    <string name="dev_options_summary">启用部分隐藏功能，风险自负</string>
 
     <!-- Edit workspace -->
     <string name="settings_lock_layout_title">锁定布局</string>
-    <string name="settings_lock_layout_summary_on">无法在主屏幕上添加，移除或移动图标与微件</string>
-    <string name="settings_lock_layout_summary_off">可以在主屏幕上添加，移除或移动图标与微件</string>
-    <string name="settings_edit_widgets_error">无法向主屏幕添加微件</string>
+    <string name="settings_lock_layout_summary_on">无法在主屏幕上添加、移除和移动图标与微件</string>
+    <string name="settings_lock_layout_summary_off">可以在主屏幕上添加、移除和移动图标与微件</string>
+    <string name="lock_layout_is_on">关闭“锁定布局”后即可使用</string>
+    <string name="settings_edit_widgets_error">无法将微件添加到主屏幕</string>
 
     <!-- Free layout -->
-    <string name="workspace_free_mode_title">自由模式</string>
-    <string name="workspace_free_mode_description">打开后，所有小组件与桌面图标将可以不受网格限制的任意摆放</string>
-    <string name="workspace_free_mode_clear_title">清空自由模式数据</string>
-    <string name="workspace_free_mode_clear_description">清空在自由模式下所做的所有更改，不会影响普通模式下的桌面哦</string>
-    <string name="workspace_free_mode_clear_warning">自由模式下的桌面布局将被删除，且无法恢复。普通模式的桌面不会受到影响。</string>
-    <string name="workspace_free_mode_clear_confirm">清空</string>
+    <string name="workspace_free_mode_title">自由布局</string>
+    <string name="workspace_free_mode_description">将微件和主屏幕图标放在任意位置，无需对齐网格</string>
+    <string name="workspace_free_mode_clear_title">清除自由布局数据</string>
+    <string name="workspace_free_mode_clear_description">清除在自由布局中所做的全部更改。普通主屏幕保持原样。</string>
+    <string name="workspace_free_mode_clear_warning">自由布局中的更改将被删除，且无法撤销。普通主屏幕不受影响。</string>
+    <string name="workspace_free_mode_clear_confirm">清除</string>
 
     <!-- Settings title to show Google Now at -1 screen on launcher. [CHAR LIMIT=50] -->
     <!-- Settings message explaining when the -1 screen is available on an LTR device. [CHAR LIMIT=100] -->
-    <string name="msg_minus_one_on_left">当您从主屏幕右滑时</string>
+    <string name="msg_minus_one_on_left">在主屏幕首页上向右滑动时</string>
     <!-- Settings message explaining when the -1 screen is available on an RTL device. [CHAR LIMIT=100] -->
-    <string name="msg_minus_one_on_right">当您从主屏幕左滑时</string>
+    <string name="msg_minus_one_on_right">在主屏幕首页上向左滑动时</string>
 
     <!-- All apps themed icons -->
 
     <!-- Open keyboard -->
-    <string name="drawer_open_keyboard_title">滑动即搜</string>
-    <string name="drawer_open_keyboard_summary">当应用抽屉可见时自动打开键盘</string>
+    <string name="drawer_open_keyboard_title">自动打开键盘</string>
+    <string name="drawer_open_keyboard_summary">每当应用列表显示时打开键盘</string>
 
     <!-- Trust apps -->
     
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">建议</string>
-    <string name="suggestion_pref_screen_desc">在“所有应用”列表中和主屏幕上显示建议</string>
 
     <!-- Icon size -->
     <string name="icon_size_title">图标大小</string>
 
     <!-- Font size -->
-    <string name="font_size_title">字体大小</string>
+    <string name="font_size_title">应用标签大小</string>
 
     <!-- Hotseat searchbar -->
     <string name="label_search">搜索</string>
     <string name="label_lens">Google 智能镜头</string>
     <string name="label_voice_search">语音搜索</string>
-    <string name="label_ai_mode">AI 模式</string>
-    <string name="ai_mode_not_available">AI 功能不可用</string>
-    <string name="dock_ai_music_search_title">歌曲搜索</string>
-    <string name="dock_ai_music_search_summary">在点击“AI 模式”按钮时启动歌曲搜索</string>
-    <string name="dock_search_title">Google 搜索栏</string>
-    <string name="dock_search_summary">在底部应用坞下方显示搜索栏</string>
-    <string name="qsb_outer_opacity_title">搜索栏外边框不透明度</string>
-    <string name="qsb_outer_opacity_summary">调整搜索栏外边框的不透明度</string>
+    <string name="label_ai_mode">助理搜索</string>
+    <string name="dock_ai_music_search_title">音乐搜索</string>
+    <string name="dock_ai_music_search_summary">将“AI 模式”按钮换成音乐搜索按钮</string>
+    <string name="qsb_outer_opacity_title">搜索栏外框不透明度</string>
 
     <!-- Kill App recents action shortcut -->
     <string name="recent_task_option_kill_app">强行停止</string>
     <string name="recents_app_killed" formatted="false">已关闭 %s</string>
     <!-- Hotseat Background -->
-    <string name="hotseat_bg_title">应用坞背景</string>
-    <string name="hotseat_bg_summary">为应用坞添加半透明背景</string>
+    <string name="hotseat_bg_title">收藏栏背景</string>
 
     <!-- Wallpaper scrolling -->
     <string name="allow_wallpaper_scrolling">壁纸滚动</string>
-    <string name="allow_wallpaper_scrolling_summary">在不同页面间滑动时使壁纸随之滚动</string>
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">壁纸缩放</string>
+    <string name="wallpaper_zoom_summary">关闭后将不对壁纸进行额外缩放</string>
+    <string name="wallpaper_effects_title">壁纸效果</string>
+    <string name="wallpaper_effects_summary">模糊、视觉效果、变暗</string>
+    <string name="wallpaper_glymps_title">壁纸轮播</string>
+    <string name="wallpaper_glymps_summary">自动更换壁纸</string>
 
     <!-- Homescreen Statusbar -->
     <string name="show_statusbar_title">显示状态栏</string>
-    <string name="show_statusbar_summary">在主屏幕显示状态栏</string>
 
     <!-- Top shadow -->
     <string name="show_top_shadow_title">显示顶部阴影</string>
@@ -105,21 +97,22 @@
     <!-- About info -->
     <string name="about_app_subtitle">基于 AOSP Launcher3</string>
     <string name="about_app_version_text">版本</string>
-    <string name="about_thanks_cat">特别感谢</string>
+    <string name="about_thanks_cat">特别鸣谢</string>
     <string name="about">关于</string>
 
 
 
     <!-- Swipe down side control -->
-    <string name="pref_swipe_down_side_title">下滑位置</string>
-    <string name="pref_swipe_down_side_summary">选择从屏幕的哪一侧下滑时响应手势</string>
+    <string name="pref_swipe_down_side_title">向下滑动的响应侧</string>
     <string name="pref_swipe_down_side_both">两侧</string>
     <string name="pref_swipe_down_side_left">仅左侧</string>
     <string name="pref_swipe_down_side_right">仅右侧</string>
+    <string name="pref_two_finger_double_tap_title">双指点按两次</string>
 
     <!-- Recents icons -->
-    <string name="recents_chips_title">使用紧凑设计的操作按钮图标</string>
-    <string name="recents_chips_summary">在需要展示很多操作按钮时可能需要</string>
+    <string name="recents_chips_title">使用紧凑型操作按钮</string>
+    <string name="recents_chips_summary">可同时显示更多操作按钮</string>
+    <string name="recents_chips_unavailable">开启至少一个按钮后即可使用</string>
     <string name="recents_screenshot_title">屏幕截图</string>
     <string name="recents_clear_all_title">全部清除</string>
     <string name="recents_lens_title">智能镜头</string>
@@ -127,38 +120,24 @@
 
     <!-- Memory info -->
     <string name="meminfo_text">%1$s 可用 | %2$s</string>
-    <string name="recents_meminfo_title">内存信息</string>
-    <string name="recents_meminfo_summary">在底部显示内存用量</string>
+    <string name="recents_meminfo_title">“最近用过”内存信息</string>
+    <string name="recents_meminfo_summary">在底部显示可用内存和总内存</string>
 
     <!-- Background opacity -->
-    <string name="background_opacity_title">背景不透明度</string>
 
     <!-- App drawer searchbar -->
     <string name="drawer_search_title">应用搜索栏</string>
-    <string name="drawer_search_summary">应用抽屉顶部的搜索栏</string>
+    <string name="drawer_search_summary">应用列表顶部的搜索栏</string>
 
     <!-- Parallax -->
-    <string name="short_parallax_title">允许短视差滚动效果</string>
-    <string name="short_parallax_summary">在页面数量较少时启用完整壁纸滚动效果，而不是裁剪壁纸</string>
-    <string name="single_page_center_title">单页面居中</string>
-    <string name="single_page_center_summary">如果仅有一个页面，则将壁纸居中</string>
+    <string name="short_parallax_title">完整滚动壁纸</string>
+    <string name="short_parallax_summary">即使页面较少，也滚动显示整张壁纸</string>
+    <string name="single_page_center_title">单页居中</string>
+    <string name="single_page_center_summary">仅使用一个页面时将壁纸居中</string>
 
     <!-- Dark Status Bar -->
-    <string name="perf_dark_status_bar_title">深色状态栏</string>
-    <string name="perf_dark_status_bar_summary">在主屏幕上使用深色状态栏</string>
 
     <!-- Pause apps shortcut -->
-    <string name="pause">暂停</string>
-    <string name="pause_apps_dialog_title">暂停 %1$s？</string>
-    <string name="pause_apps_dialog_message">来自 %1$s 的通知将被暂停</string>
-    <string name="paused_apps_dialog_title">应用已暂停</string>
-    <string name="paused_apps_dialog_message">%1$s 已直接从启动器暂停</string>
-    <string name="paused_apps_drop_target_label">暂停应用</string>
-    <string name="work_apps_paused_title_custom">工作应用已停用</string>
-    <string name="work_apps_pause_btn_text_custom">停用工作应用</string>
-    <string name="work_apps_enable_btn_text_custom">启用工作应用</string>
-    <string name="work_apps_paused_info_body_custom">工作应用将无法发送通知、使用电量或访问位置信息</string>
-    <string name="work_apps_paused_telephony_unavailable_body_custom">工作应用将无法接打电话和短信、发送通知、使用电量或访问位置信息</string>
 
     <!-- App pinning -->
     <string name="task_menu_item_unlock">取消固定应用</string>
@@ -168,7 +147,7 @@
     <string name="widget_category_battery">电池</string>
 
     <!-- A widget category label for grouping widgets related to bubbles. [CHAR_LIMIT=30] -->
-    <string name="widget_category_bubbles">气泡</string>
+    <string name="widget_category_bubbles">消息气泡</string>
 
     <!-- A widget category label for grouping widgets related to snapshot. [CHAR_LIMIT=30] -->
     <string name="widget_category_snapshot">快照</string>
@@ -177,213 +156,54 @@
     <string name="widget_category_weather">天气</string>
 
     <!-- Icon pack -->
-    <string name="icon_pack_title">图标包</string>
     <string name="icon_pack_default_label">默认</string>
-    <string name="icon_pack_add">安装更多</string>
-    <string name="icon_pack_no_market">没有可用的应用商店</string>
 
     <!-- QuickSpace -->
-    <string name="show_quickspace_title">资讯一览</string>
-    <string name="show_quickspace_summary">在主屏幕顶端显示</string>
 
     <!-- Background blur -->
     <string name="background_blur_title">背景模糊深度</string>
+    <string name="dock_bg_opacity_title">收藏栏背景不透明度</string>
+    <string name="drawer_bg_opacity_title">应用列表背景不透明度</string>
+    <string name="recents_bg_opacity_title">“最近用过”背景不透明度</string>
 
     <!-- QuickSpace: QuickEvent: Device Intro Event -->
-    <string name="quick_event_rom_intro_welcome">欢迎使用 DerpFest！</string>
-    <string name="quick_event_rom_intro_learn">点击此处，尽享乐趣！</string>
 
     <!-- QuickSpace: QuickEvent: Ambient Play -->
-    <string name="quick_event_ambient_now_playing">正在播放</string>
-    <string name="quick_event_ambient_song_artist">《%1$s》· %2$s</string>
 
     <!-- Quickspace Now Playing -->
-    <string name="quickspace_now_playing_title">显示“正在播放”</string>
-    <string name="quickspace_now_playing_summary">在资讯一览显示正在播放的歌曲。警告：并非与所有媒体播放器完全兼容！</string>
-    <string name="quickspace_now_playing_showdate_title">...显示日期作为替代</string>
-    <string name="quickspace_now_playing_showdate_summary">在第一行显示日期而不是“正在播放”</string>
 
     <!-- Quickspace PSA - Custom messages for the glance -->
-    <string name="quickspace_psa_title">显示随机消息</string>
-    <string name="quickspace_psa_summary">偶尔在资讯一览显示趣味消息</string>
 
-    <string-array name="quickspace_psa_morning">
-        <item>早上好！</item>
-        <item>早安，玩家！</item>
-        <item>今天天气真不错！</item>
-        <item>祝你今天愉快！</item>
-        <item>要不要眯个 5 分钟？</item>
-        <item>这醒来的方式挺别致。</item>
-        <item>你的闹铃该换了。</item>
-        <item>今天天气超棒，对吧？</item>
-        <item>开工大吉！</item>
-        <item>记得看一眼天气预报</item>
-        <item>还困着呢？</item>
-        <item>看过窗外了吗？</item>
-        <item>开始干活吧。</item>
-    </string-array>
-    <string-array name="quickspace_psa_evening">
-        <item>晚安！</item>
-        <item>睡个好觉！</item>
-        <item>明天见！</item>
-        <item>做个好梦！</item>
-        <item>别熬夜太久哦</item>
-        <item>看看日落吧...</item>
-        <item>祝你睡个好觉</item>
-        <item>该休息啦</item>
-        <item>放松时间到</item>
-        <item>享受夜晚吧！</item>
-        <item>该充电啦！</item>
-        <item>明天会是美好的一天</item>
-        <item>为明天养精蓄锐吧</item>
-        <item>有点困了吗？</item>
-        <item>今天很漫长吧？</item>
-    </string-array>
-    <string-array name="quickspace_psa_midnight">
-        <item>呃...晚安？</item>
-        <item>现在有点晚了哦</item>
-        <item>你该调整作息了</item>
-        <item>你这个时候效率更高吗？</item>
-    </string-array>
-    <string-array name="quickspace_psa_random">
-        <item>It do be like that sometimes</item>
-        <item>Is it time to flash another ROM already?</item>
-        <item>Enjoying Android 16?</item>
-        <item>Hyped about Android 16 QPR3?</item>
-        <item>Oh hey, what\'s up?</item>
-        <item>Time to brag my #setup</item>
-        <item>Focus on your tasks</item>
-        <item>Did you checkout all the tweaks?</item>
-        <item>How many screenshots do you take?</item>
-        <item>Spread love not havoc</item>
-        <item>Is your device derped?</item>
-        <item>I wish I could use VoLTE</item>
-        <item>Have fun!</item>
-        <item>Let\'s get this grind, gamer!</item>
-        <item>\u003C\u003C\u003C\u003C\u003C\u003C\u003C HEAD</item>
-        <item>You need DerpLauncher Premium to see this</item>
-        <item>You need DerpFest Premium to see this</item>
-        <item>A carbonized owl statue</item>
-        <item>...cause 404 sucks!</item>
-        <item>Eat your veggies and send logs</item>
-        <item>Oh no, it\'s updog again</item>
-        <item>I\'ve come to make an announcement</item>
-        <item>Lots of options!</item>
-        <item>I am not your F1 button</item>
-        <item>Don\'t pass me!</item>
-        <item>Did you finish your homework? ツ</item>
-        <item>Stay Home, Stay Safe</item>
-        <item>Do something nice today</item>
-        <item>This is best ROM Experience, isn\'t it?</item>
-        <item>How is everything going?</item>
-        <item>No illusions, welcome to reality!</item>
-        <item>Well done! You have earned a bonus feature</item>
-        <item>That\'s enough, stop tapping me!</item>
-        <item>Only for pro users</item>
-        <item>You are what you flash, don\'t be a potato</item>
-        <item>Thank you for your support</item>
-        <item>One of the buildbot\'s best picks</item>
-        <item>If you love an app, please, support it by purchasing it</item>
-        <item>What a lovely experience, isn\'t it?</item>
-        <item>nice</item>
-        <item>ツ</item>
-        <item>#StayDerped \m/</item>
-        <item>DerpFest FTW \m/</item>
-        <item>What\'s on your mind?</item>
-        <item>Got an issue? Don\'t forget a logcat</item>
-        <item>Get Derped</item>
-        <item>#StayDerped</item>
-        <item>Charlie Watts is dead and you are alive</item>
-        <item>rm -rf \/</item>
-    </string-array>
-    <string-array name="quickspace_psa_blaze_it">
-        <item>420</item>
-        <item>#420 blaze it</item>
-        <item>Let\'s roll one up...</item>
-        <item>Enjoying the herbs, are ya?</item>
-        <item>Ever been to Amsterdam?</item>
-    </string-array>
-    <string-array name="quickspace_psa_encouraged_apps_messages">
-        <item>Enjoying §...?</item>
-        <item>Great choice in §!</item>
-        <item>§... Love to see it!</item>
-        <item>§? Cool.</item>
-        <item>Using §? Nice!</item>
-        <item>§ is amazing indeed.</item>
-    </string-array>
-    <string-array name="quickspace_psa_discouraged_apps_messages">
-        <item>Confident in §...?</item>
-        <item>Not so sure about §...</item>
-        <item>Uhm... using §?</item>
-        <item>§? You can do better than that.</item>
-        <item>Are you sure about §?</item>
-        <item>So you\'re still using §...</item>
-    </string-array>
-    <string-array name="quickspace_psa_encouraged_apps_keywords">
-        <item>viper</item>
-        <item>wavelet</item>
-        <item>telegram</item>
-    <!--<item>youtube</item>
-        <item>metrolist</item>
-    -->
-    </string-array>
-    <string-array name="quickspace_psa_discouraged_apps_keywords">
-    <!--<item>musically</item> //that's tiktok btw -->
-        <item>discord</item>
-    <!--<item>snapchat</item>
-        <item>reddit</item>
-        <item>twitter</item>
-        <item>facebook</item>
-        <item>instagram</item>
-        <item>whatsapp</item>
-        <item>pinterest</item>
-    -->
-    </string-array>
-
-    <!-- Quickspace Memory Info -->
-    <string name="quickspace_memory_info_title">显示内存信息</string>
-    <string name="quickspace_memory_info_summary">在消息中显示“资讯一览”内存使用量</string>
-    <string name="quickspace_app_memory_info_title">显示应用内存信息</string>
-    <string name="quickspace_app_memory_info_summary">在消息中显示推荐/不推荐使用的应用内存使用量</string>
-    <string name="quickspace_accent_tint_title">使用系统强调色着色元素</string>
-    <string name="quickspace_accent_tint_summary">对所有“资讯一览”元素应用系统强调色</string>
 
     <!-- App drawer categories -->
-    <string name="others_category_label">其他</string>
     <string name="system_apps_category_label">系统应用</string>
     <string name="google_apps_category_label">Google 应用</string>
-    <string name="productivity_category_label">生产力</string>
-    <string name="news_category_label">新闻</string>
-    <string name="social_category_label">社交</string>
-    <string name="audio_category_label">音乐</string>
-    <string name="video_category_label">视频</string>
-    <string name="image_category_label">图像</string>
     <string name="category_art_and_design">艺术与设计</string>
-    <string name="category_auto_and_vehicles">汽车与交通</string>
-    <string name="category_beauty">美容</string>
-    <string name="category_books_and_reference">图书与参考</string>
+    <string name="category_auto_and_vehicles">汽车与交通工具</string>
+    <string name="category_beauty">美容时尚</string>
+    <string name="category_books_and_reference">图书与工具书</string>
     <string name="category_business">商务</string>
-    <string name="category_comics">漫画</string>
+    <string name="category_comics">动漫</string>
     <string name="category_communication">通讯</string>
-    <string name="category_dating">约会</string>
+    <string name="category_dating">交友</string>
     <string name="category_education">教育</string>
     <string name="category_entertainment">娱乐</string>
     <string name="category_events">活动</string>
     <string name="category_finance">财经</string>
-    <string name="category_food_and_drink">美食</string>
+    <string name="category_food_and_drink">食品与饮料</string>
     <string name="category_game">游戏</string>
     <string name="category_health_and_fitness">健康与健身</string>
     <string name="category_house_and_home">家居</string>
-    <string name="category_libraries_and_demo">程序库与演示</string>
-    <string name="category_lifestyle">生活方式</string>
-    <string name="category_maps_and_navigation">地图与导航</string>
+    <string name="category_libraries_and_demo">软件库与演示</string>
+    <string name="category_lifestyle">生活时尚</string>
+    <string name="category_maps_and_navigation">地图和导航</string>
     <string name="category_medical">医疗</string>
     <string name="category_music">音乐</string>
     <string name="category_news">新闻</string>
     <string name="category_parenting">育儿</string>
     <string name="category_personalization">个性化</string>
     <string name="category_photography">摄影</string>
-    <string name="category_productivity">生产力</string>
+    <string name="category_productivity">工作效率</string>
     <string name="category_shopping">购物</string>
     <string name="category_social">社交</string>
     <string name="category_sports">体育</string>
@@ -392,66 +212,65 @@
     <string name="category_weather">天气</string>
 
     <!-- Drawer list preference -->
-    <string name="drawer_list_title">布局</string>
-    <string name="drawer_list_summary">选择默认列表视图或分类文件夹（分类匣）</string>
-    <string name="feed_default">默认</string>
-    <string name="caddy_beta">分类匣 (Beta)</string>
 
     <!-- Auto-hide page indicator dots -->
     <string name="auto_hide_dots">自动隐藏页面指示点</string>
-    <string name="auto_hide_dots_summary">自动隐藏页面底部的指示点</string>
 
     <!-- Restart launcher -->
-    <string name="restarting_launcher_changes">正在重启启动器以应用更改...</string>
+    <string name="restarting_launcher_changes">正在重启启动器以应用更改…</string>
 
     <!-- Gestures -->
     <string name="gestures_category_title">手势</string>
-    <string name="pref_homescreen_dt_gestures_title">双击</string>
-    <string name="pref_homescreen_dt_gestures_summary">选择在主屏幕上双击时的行为</string>
 
     <!-- Swipe down gestures -->
-    <string name="pref_homescreen_swipe_down_gestures_title">下滑</string>
-    <string name="pref_homescreen_swipe_down_gestures_summary">配置在主屏幕上的下滑手势</string>
+    <string name="pref_homescreen_swipe_down_gestures_title">向下滑动</string>
 
     <!-- Gesture actions -->
     <string name="pref_homescreen_gestures_none">无</string>
-    <string name="pref_homescreen_gestures_sleep">关闭屏幕</string>
-    <string name="pref_homescreen_gestures_torch">手电筒</string>
-    <string name="pref_homescreen_gestures_volume_panel">音量面板</string>
-    <string name="pref_homescreen_gestures_clear_notifications">清除通知</string>
-    <string name="pref_homescreen_gestures_screenshot">屏幕截图</string>
-    <string name="pref_homescreen_gestures_notifications">通知面板</string>
-    <string name="pref_homescreen_gestures_qs_panel">快速设置面板</string>
-    <string name="pref_homescreen_gestures_powermenu">电源菜单</string>
-    <string name="pref_homescreen_gestures_clear_all_apps">清除全部应用</string>
 
     <!-- Shake Clear Recents -->
-    <string name="recents_shake_clear_all_title">摇动手机清理全部任务</string>
 
     <!-- Wallpaper carousel -->
 
     <!-- Recents layout -->
-    <string name="recents_style_title">最近任务样式</string>
+    <string name="recents_style_title">“最近用过”布局样式</string>
     <string name="recents_style_default">默认</string>
     <string name="recents_style_stock">缩放效果</string>
 
     <!-- Dark app drawer text -->
-    <string name="all_apps_dark_text_title">暗色应用标签</string>
-    <string name="all_apps_dark_text_summary">应用抽屉里的应用标签总是使用暗色文本</string>
 
     <!-- App drawer styles -->
-    <string name="drawer_style_title">应用抽屉样式</string>
+    <string name="drawer_style_title">应用列表样式</string>
+    <string name="drawer_shape_sheet">底部动作条</string>
+    <string name="drawer_shape_full_screen">全屏</string>
+    <string name="drawer_shape_list">列表</string>
+    <string name="drawer_shape_pages">分页</string>
+    <string name="drawer_grid_title">应用列表网格</string>
+    <string name="drawer_grid_follows_home_title">沿用主屏幕网格</string>
+    <string name="drawer_grid_follows_home_is_on">关闭“沿用主屏幕网格”后即可更改</string>
+    <plurals name="drawer_grid_columns">
+        <item quantity="other">%1$d 列</item>
+    </plurals>
+    <plurals name="drawer_grid_rows_shown">
+        <item quantity="other"><xliff:g id="size" example="5 × 6">%1$s</xliff:g>（显示 <xliff:g id="count" example="4">%2$d</xliff:g> 行）</item>
+    </plurals>
 
     <!-- App drawer sorting -->
-    <string name="app_drawer_sort_mode_title">应用抽屉排序</string>
+    <string name="app_drawer_sort_mode_title">应用列表排序</string>
     <string name="app_drawer_sort_alphabetical">按字母顺序排序</string>
     <string name="app_drawer_sort_install_date">按安装日期排序</string>
+    <string name="app_drawer_sort_update_date">按更新日期排序</string>
     <string name="app_drawer_sort_usage">按使用情况排序</string>
+    <string name="app_drawer_sort_color">按颜色排序</string>
+    <string name="app_drawer_sort_color_unavailable">关闭“图标匹配主题”后即可使用</string>
+    <string name="drawer_background_title">背景颜色</string>
+    <string name="drawer_background_default">默认</string>
+    <string name="drawer_background_wallpaper">系统颜色</string>
+    <string name="drawer_background_custom">自定义</string>
 
     <!-- App drawer background color -->
-    <string name="pref_app_drawer_custom_color_summary">为应用抽屉背景使用自定义颜色</string>
-    <string name="pref_app_drawer_custom_color_light_title">亮色模式颜色</string>
-    <string name="pref_app_drawer_custom_color_dark_title">暗色模式颜色</string>
+    <string name="pref_app_drawer_custom_color_light_title">浅色主题颜色</string>
+    <string name="pref_app_drawer_custom_color_dark_title">深色主题颜色</string>
 
     <!-- label for Meow shape option in customization picker -->
     <string name="meow_shape_title">喵喵</string>
@@ -469,19 +288,19 @@
     <string name="leaf_shape_title">叶形</string>
 
     <!-- label for Cloudy shape option in customization picker -->
-    <string name="cloudy_shape_title">云彩</string>
+    <string name="cloudy_shape_title">云朵形</string>
 
     <!-- label for Cylindrical shape option in customization picker -->
     <string name="cylindrical_shape_title">圆柱形</string>
 
     <!-- label for Stretched shape option in customization picker -->
-    <string name="stretched_shape_title">拉伸</string>
+    <string name="stretched_shape_title">拉伸形</string>
 
     <!-- label for Pebble shape option in customization picker -->
-    <string name="pebble_shape_title">鹅卵石</string>
+    <string name="pebble_shape_title">鹅卵石形</string>
 
     <!-- label for Pure square shape option in customization picker -->
-    <string name="pure_square_shape_title">纯正方形</string>
+    <string name="pure_square_shape_title">纯方形</string>
 
     <!-- label for Rounded Rectangle shape option in customization picker -->
     <string name="rounded_rect_shape_title">圆角矩形</string>
@@ -490,23 +309,286 @@
     <string name="squircle_shape_title">方圆形</string>
 
     <!-- label for Tapered Rect shape option in customization picker -->
-    <string name="tapered_rect_shape_title">八边形</string>
+    <string name="tapered_rect_shape_title">锥形矩形</string>
 
     <!-- label for Teardrop shape option in customization picker -->
     <string name="teardrop_shape_title">泪滴形</string>
 
     <!-- label for Vessel shape option in customization picker -->
-    <string name="vessel_shape_title">船</string>
+    <string name="vessel_shape_title">容器形</string>
 
     <!-- label for Rounded Hexagon shape option in customization picker -->
     <string name="rounded_hexagon_shape_title">圆角六边形</string>
 
     <!-- Rename app shortcut -->
     <string name="rename_app_label">重命名</string>
-    <string name="rename_app_title">输入应用名称</string>
+    <string name="rename_app_title">重命名应用</string>
     <string name="rename_app_reset">重置</string>
 
     <!-- Custom icon -->
     <string name="app_info_custom_icon_title">自定义图标</string>
     <string name="icon_picker_search_hint">搜索图标</string>
+    <string name="icon_photo_choose">从照片中选择</string>
+    <string name="icon_photo_description">照片</string>
+    <string name="icon_photo_zoom">缩放</string>
+    <string name="icon_photo_zoom_in">放大</string>
+    <string name="icon_photo_zoom_out">缩小</string>
+    <string name="icon_photo_move_left">左移</string>
+    <string name="icon_photo_move_right">右移</string>
+    <string name="icon_photo_move_up">上移</string>
+    <string name="icon_photo_move_down">下移</string>
+    <string name="icon_photo_rotate">向右旋转</string>
+    <string name="icon_photo_apply">应用</string>
+    <string name="icon_photo_open_failed">无法打开照片</string>
+    <string name="icon_photo_save_failed">无法更改图标</string>
+    <string name="dock_category_title">收藏栏</string>
+    <string name="dock_and_taskbar_title">收藏栏和任务栏</string>
+    <string name="folders_category_title">文件夹</string>
+    <string name="layout_category_title">布局</string>
+    <string name="settings_home_screen_summary">布局、网格、资讯一览</string>
+    <string name="settings_dock_summary">图标、背景、搜索栏</string>
+    <string name="settings_app_drawer_summary">样式、搜索、隐藏的应用</string>
+    <string name="settings_recents_summary">布局样式、快捷操作</string>
+    <string name="settings_gestures_summary">双指点按两次、向下滑动</string>
+    <string name="settings_suggestions_summary">应用和内容</string>
+    <string name="settings_about_summary">特别鸣谢</string>
+    <string name="settings_icons_summary">图标包、大小、文件夹、通知圆点</string>
+    <string name="settings_wallpaper_page_summary">滚动、缩放、模糊效果</string>
+    <string name="settings_grid_state">网格：%1$s</string>
+    <string name="settings_swipe_down_state">向下滑动：%1$s</string>
+    <string name="settings_two_finger_double_tap_state">双指点按两次：%1$s</string>
+    <string name="settings_backup_state">上次备份：%1$s</string>
+    <string name="home_content_category_title">主屏幕显示内容</string>
+    <string name="status_bar_category_title">状态栏</string>
+    <string name="taskbar_category_title">任务栏</string>
+    <string name="use_taskbar_title">使用任务栏</string>
+    <string name="search_category_title">搜索</string>
+    <string name="appearance_category_title">外观</string>
+    <string name="home_pages_category_title">页面</string>
+    <string name="organize_category_title">整理</string>
+    <string name="wallpaper_category_title">壁纸</string>
+    <string name="notification_badge_counts_title">通知数量</string>
+    <string name="notification_badge_counts_summary">在应用图标上显示通知数量，而不是圆点</string>
+    <string name="first_page_pinned_item_title">资讯一览</string>
+    <string name="first_page_pinned_item_subtitle">配套微件将显示在此处</string>
+    <string name="pref_enable_smartspacer_title">使用 Smartspacer</string>
+    <string name="pref_enable_smartspacer_summary">用 Smartspacer 代替资讯一览</string>
+    <string name="pref_install_smartspacer_summary">要使用此功能，请安装 Smartspacer。</string>
+    <string name="pref_show_at_a_glance_title">显示资讯一览</string>
+    <string name="pref_show_at_a_glance_summary">在主屏幕首页顶部显示状态微件</string>
+    <string name="pref_show_search_bar_title">显示搜索栏</string>
+    <string name="pref_show_search_bar_summary">在收藏栏中显示 Google 搜索栏</string>
+    <string name="search_bar_above_dock_title">横屏时将搜索栏显示在收藏栏上方</string>
+    <string name="dock_all_apps_button_title">应用列表按钮</string>
+    <string name="dock_all_apps_button_no_room">收藏栏空间不足</string>
+    <string name="app_icon_pack_title">应用图标包</string>
+    <string name="app_icon_pack_apply_failed">无法应用图标包</string>
+    <string name="folder_follows_icon_shape_title">文件夹沿用图标形状</string>
+    <string name="folder_follows_icon_shape_unavailable">图标形状为圆形时无法使用</string>
+    <string name="recents_shake_clear_all_title" product="default">摇晃手机清除所有任务</string>
+    <string name="recents_shake_clear_all_title" product="tablet">摇晃平板电脑清除所有任务</string>
+    <string name="recents_layout_stack">堆叠</string>
+    <string name="recents_layout_side_stack">侧边堆叠</string>
+    <string name="recents_layout_overlap">重叠</string>
+    <string name="recents_buttons_page_title">“最近用过”按钮</string>
+    <plurals name="recents_max_actions">
+        <item quantity="other">最多只能开启 %1$d 项操作</item>
+    </plurals>
+    <plurals name="recents_chips_needed">
+        <item quantity="other">不使用紧凑型操作按钮时，只能显示 %1$d 项操作。请先关闭其他操作。</item>
+    </plurals>
+    <string name="recents_select_title">选择</string>
+    <string name="recents_select_pick">点按要选择内容的应用</string>
+    <string name="recents_select_blocked">无法从此应用中选择内容</string>
+    <string name="recents_select_empty">没有可选择的文字或图片</string>
+    <string name="recents_select_image_description">图片</string>
+    <string name="app_drawer_menu">应用列表菜单</string>
+    <string name="close_app_drawer">关闭应用列表</string>
+    <string name="app_drawer_settings">应用列表设置</string>
+    <string name="show_new_apps_first_title">优先推荐新应用</string>
+    <string name="ios_rounded_square_shape_title">iOS 圆角方形</string>
+    <string name="rice_balls_shape_title">饭团形</string>
+    <string name="diamond_shape_title">菱形</string>
+    <string name="egg_shape_title">蛋形</string>
+    <string name="very_sunny_shape_title">艳阳形</string>
+    <string name="complex_clover_shape_title">复杂四叶草形</string>
+    <string name="rename_app_pair_title">重命名应用对</string>
+    <string name="hidden_apps_title">隐藏的应用</string>
+    <string name="folder_resized">文件夹大小已调整为宽 %1$d，高 %2$d</string>
+    <string name="folder_frame_name">调整文件夹“%1$s”的大小</string>
+    <string name="loop_pages_title">循环切换主屏幕页面</string>
+    <string name="loop_pages_summary">滑过最后一页后返回第一页</string>
+    <string name="folder_popup_title">弹出式文件夹</string>
+    <string name="folder_popup_summary">在屏幕中央打开文件夹</string>
+    <string name="folder_size_title">文件夹大小</string>
+    <string name="folder_size_default">默认（%1$s）</string>
+    <string name="folder_badge_style_title">通知角标样式</string>
+    <string name="folder_badge_style_none">不显示</string>
+    <string name="folder_badge_style_number">数字</string>
+    <string name="folder_badge_style_name_dot">标签旁圆点</string>
+    <string name="fill_empty_cells_title">自动填补空位</string>
+    <string name="fill_empty_cells_summary">页面上出现空位时，将图标依次前移填补</string>
+    <string name="fill_empty_cells_warning">所有主屏幕页面上的图标都会移动以填补空位。微件保持原位。</string>
+    <string name="fill_empty_cells_unavailable">自由布局下无法使用</string>
+    <string name="hotseat_icons_title">收藏栏图标</string>
+    <string name="hotseat_icons_default">网格默认值</string>
+    <string name="taskbar_show_recents_title">显示最近用过的应用</string>
+    <string name="taskbar_alignment_title">横屏时的图标位置</string>
+    <string name="taskbar_alignment_center">居中</string>
+    <string name="taskbar_alignment_left">靠左</string>
+    <string name="home_button_category_title">主屏幕按钮</string>
+    <string name="home_button_action_title">在首页按下</string>
+    <string name="layout_backup_title">备份和恢复</string>
+    <string name="layout_backup_create">立即备份</string>
+    <string name="layout_backup_name_hint">名称</string>
+    <string name="layout_backup_import">从文件导入</string>
+    <string name="layout_backup_export">导出到文件</string>
+    <string name="layout_backup_restore">恢复</string>
+    <string name="layout_backup_delete">删除</string>
+    <string name="layout_backup_empty">暂无备份</string>
+    <string name="layout_backup_auto_title">自动备份</string>
+    <string name="layout_backup_auto_off">关闭</string>
+    <string name="layout_backup_auto_daily">每天</string>
+    <string name="layout_backup_auto_weekly">每周</string>
+    <string name="layout_backup_auto_name">自动备份</string>
+    <string name="layout_backup_safety_name">恢复前</string>
+    <string name="layout_backup_grid_name">更改网格前</string>
+    <string name="layout_backup_restore_message">当前的主屏幕和启动器设置将被替换。系统会先保存一份副本。</string>
+    <string name="layout_backup_grid_message">网格将更改为 <xliff:g id="grid" example="5x5">%1$s</xliff:g>。</string>
+    <string name="layout_backup_error_damaged">文件已损坏或不是备份文件</string>
+    <string name="layout_backup_error_newer">此备份由较新的版本创建</string>
+    <string name="layout_backup_error_grid">此设备不支持该备份中的网格</string>
+    <string name="layout_backup_error_failed">出了点问题，请重试</string>
+    <string name="folder_color">文件夹颜色</string>
+    <string name="folder_color_default">默认</string>
+    <string name="folder_scroll">滚动</string>
+    <string name="folder_show_app_names">显示应用名称</string>
+    <string name="select_items">选择项目</string>
+    <string name="move_here">移至此处</string>
+    <string name="move_to_page">移至页面</string>
+    <string name="create_folder">创建文件夹</string>
+    <string name="page_full">此页面空间不足</string>
+    <string name="search_section_settings">设置</string>
+    <string name="recents_layout_grid">网格</string>
+    <string name="recents_layout_small_grid">小网格</string>
+    <string name="recents_layout_row">单行</string>
+    <string name="grid_size_title">主屏幕网格</string>
+    <string name="grid_size_columns">列数</string>
+    <string name="grid_size_rows">行数</string>
+    <string name="grid_size_message">为保持原有大小，微件可能会移至其他页面。</string>
+    <string name="grid_size_blocked">“%1$s”需要更大的网格。</string>
+    <plurals name="grid_size_blocked_more">
+        <item quantity="other">“%1$s”和其他 %2$d 个微件需要更大的网格。</item>
+    </plurals>
+    <plurals name="grid_size_moved">
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> 个项目将移动。</item>
+    </plurals>
+    <plurals name="grid_size_shrunk">
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> 个项目将变小。</item>
+    </plurals>
+    <plurals name="grid_size_grown">
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> 个项目将变大。</item>
+    </plurals>
+    <string name="grid_size_backup">更改前会先保存一份备份。</string>
+    <string name="grid_size_default">默认</string>
+    <string name="grid_size_unavailable">关闭“横屏模式”后即可更改</string>
+    <string name="grid_size_failed">无法更改网格。未移动任何项目。</string>
+    <string name="home_rotation_title">主屏幕旋转</string>
+    <string name="home_rotation_system">跟随系统设置</string>
+    <string name="home_rotation_portrait">竖屏</string>
+    <string name="home_rotation_landscape">横屏</string>
+    <string name="replace_widget">替换微件</string>
+    <string name="replace_widget_description">新微件将放在旧微件的位置</string>
+    <string name="replace_widget_done">微件已替换</string>
+    <string name="replace_widget_moved">微件已替换。它需要更多空间，因此放在了另一个页面上。</string>
+    <string name="replace_widget_failed">无法替换微件</string>
+    <string name="next_widget">下一个微件</string>
+    <string name="previous_widget">上一个微件</string>
+    <string name="widget_stack_description"><xliff:g id="widget" example="Clock">%1$s</xliff:g>，微件堆叠，第 <xliff:g id="position" example="2">%2$d</xliff:g> 个，共 <xliff:g id="count" example="4">%3$d</xliff:g> 个</string>
+    <string name="widget_stack_position">微件堆叠，第 <xliff:g id="position" example="2">%1$d</xliff:g> 个，共 <xliff:g id="count" example="4">%2$d</xliff:g> 个</string>
+    <string name="widget_stacks_title">微件堆叠</string>
+    <string name="widget_stacks_summary">将多个微件叠放在同一位置，滑动即可切换</string>
+    <string name="widget_stack">微件堆叠</string>
+    <string name="widget_stack_edit">编辑堆叠</string>
+    <string name="widget_stack_create">创建堆叠</string>
+    <string name="widget_stack_shown">当前显示</string>
+    <string name="widget_stack_add">添加微件</string>
+    <string name="widget_stack_from_home">主屏幕上</string>
+    <string name="widget_stack_full">堆叠已满</string>
+    <string name="widget_stack_needs_size">需要 <xliff:g id="size" example="4 × 2">%1$s</xliff:g> 大小</string>
+    <string name="widget_stack_no_common_size">没有共同大小</string>
+    <string name="widget_stack_other_profile">属于其他个人资料</string>
+    <string name="widget_stack_not_ready">尚未就绪</string>
+    <string name="widget_stack_unavailable">不可用</string>
+    <string name="widget_stack_unsupported">无法放入堆叠</string>
+    <string name="widget_stack_too_many">微件过多</string>
+    <string name="page_add">添加页面</string>
+    <string name="page_open">打开第 %1$d 页</string>
+    <string name="page_set_main">将第 %1$d 页设为首页</string>
+    <string name="page_is_main">第 %1$d 页是首页</string>
+    <string name="page_main_set">首页已更改</string>
+    <string name="page_remove">移除第 %1$d 页</string>
+    <string name="page_remove_title">要移除页面吗？</string>
+    <string name="page_remove_message">{count, plural, =1{将从主屏幕中移除 # 个项目。应用不会被卸载。} other{将从主屏幕中移除 # 个项目。应用不会被卸载。}}</string>
+    <string name="page_removed">页面已移除</string>
+    <string name="page_tidy">整理第 %1$d 页</string>
+    <string name="page_tidied">页面已整理</string>
+    <string name="page_move_to">移至第 %1$d 页</string>
+    <string name="page_move_new">移至新页面</string>
+    <string name="page_move">移动第 %1$d 页</string>
+    <string name="page_moving">第 %1$d 页，正在移动</string>
+    <string name="page_move_back">将页面前移一位</string>
+    <string name="page_move_forward">将页面后移一位</string>
+    <string name="page_moved">页面已移至第 %1$d 个位置</string>
+    <string name="page_layout_locked">布局已锁定</string>
+    <string name="home_edit_wallpaper">壁纸</string>
+    <string name="home_edit_settings">设置</string>
+    <string name="home_edit_more">更多</string>
+    <string name="home_edit_done">完成</string>
+    <string name="left_page_switch">显示 %1$s 页面</string>
+    <string name="drawer_add_to_folder">添加到文件夹</string>
+    <string name="drawer_remove_from_folder">从文件夹中移除</string>
+    <string name="drawer_added_to_folder">已添加到“%1$s”</string>
+    <string name="drawer_folder_removed">文件夹已移除</string>
+    <string name="folder_add_apps">添加应用</string>
+    <string name="folder_apps_save">保存</string>
+    <string name="folder_apps_selected">{count, plural, =0{未选择任何应用} =1{已选择 # 个应用} other{已选择 # 个应用}}</string>
+    <string name="folder_apps_in_folder">位于“%1$s”</string>
+    <string name="folder_apps_none_note">该文件夹将被移除</string>
+    <string name="related_navigation_mode_title">导航模式</string>
+    <string name="related_shade_panels_title">通知和快捷设置</string>
+    <string name="related_multi_window_title">多窗口</string>
+    <string name="related_aspect_ratio_title">宽高比</string>
+    <string name="show_on_home_screen">在主屏幕上查看</string>
+    <string name="drawer_category_folders_title">自动分类文件夹</string>
+    <string name="drawer_category_folders_summary">在应用列表中按类别对应用分组</string>
+    <string name="drawer_move_to_folder">移至其他文件夹</string>
+    <string name="category_travel_and_local">旅游与本地出行</string>
+    <string name="all_apps_label_color_title">应用标签颜色</string>
+    <string name="status_bar_icon_color_title">状态栏图标颜色</string>
+    <string name="content_color_auto">自动</string>
+    <string name="content_color_dark">深色</string>
+    <string name="content_color_light">浅色</string>
+    <string name="disable_app_label">停用应用</string>
+    <string name="disable_app_message">如果停用此应用，Android 及其他应用可能无法再正常运行。请注意，此应用属于设备预装应用，无法删除。停用后，系统将关闭此应用，并在设备上将其隐藏。</string>
+    <string name="disable_app_failed">无法停用应用</string>
+    <string name="icon_resized">图标尺寸已调整为：宽度 %1$d，高度 %2$d</string>
+    <string name="icon_frame_name">%1$s 的图标调整大小框架</string>
+    <string name="action_increase_size">增大尺寸</string>
+    <string name="action_decrease_size">减小尺寸</string>
+    <plurals name="layout_backup_widgets_message">
+        <item quantity="other">有 %1$d 个微件需要重新设置。</item>
+    </plurals>
+    <plurals name="layout_backup_left_out_message">
+        <item quantity="other">有 %1$d 个项目所属的个人资料不在此设备上，将被忽略。</item>
+    </plurals>
+    <string name="layout_backup_error_too_many">手动备份最多可保留 %1$d 个。请先删除一个。</string>
+    <string name="layout_backup_list_title">已保存的备份</string>
+    <string name="layout_backup_delete_title">要删除此备份吗？</string>
+    <string name="layout_backup_exported">备份已导出</string>
+    <string name="layout_backup_exported_without_hidden">备份已导出，不含隐藏的应用</string>
+    <string name="folder_appearance">文件夹外观</string>
+    <string name="folder_settings">文件夹设置</string>
+    <string name="folder_shape">文件夹形状</string>
+    <string name="rename_folder_default">默认</string>
 </resources>

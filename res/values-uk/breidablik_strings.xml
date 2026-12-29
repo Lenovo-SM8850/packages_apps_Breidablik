@@ -14,6 +14,11 @@
     <string name="allow_wallpaper_scrolling_summary">Ефект прокручування шпалер для кількох екранів</string>
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Масштабування шпалер</string>
+    <string name="wallpaper_zoom_summary">Вимкніть фоновий малюнок без додаткового масштабу</string>
+    <string name="wallpaper_effects_title">Стиль шпалер</string>
+    <string name="wallpaper_effects_summary">Налаштувати стилі та ефекти шпалер</string>
+    <string name="wallpaper_glymps_title">Шпалери Glymps</string>
+    <string name="wallpaper_glymps_summary">Змінювати шпалери кожного разу, коли екран вмикає</string>
     <string name="app_drawer_category_summary">Налаштувати панель програм</string>
     <string name="app_drawer_category_title">Панель програм</string>
     <!-- Auto-hide page indicator dots -->
@@ -23,7 +28,6 @@
     <string name="background_blur_title">Рівень розмиття шпалер</string>
     <!-- Background opacity -->
     <string name="background_opacity_title">Непрозорість фону</string>
-    <string name="caddy_beta">Caddy (бета-версія)</string>
     <string name="category_art_and_design">Мистецтво та дизайн</string>
     <string name="category_auto_and_vehicles">Авто та транспорт</string>
     <string name="category_beauty">Краса</string>
@@ -63,16 +67,13 @@
     <string name="dock_ai_music_search_title">Пошук музики</string>
     <string name="dock_search_summary">Рядок пошуку в нижній доці</string>
     <string name="dock_search_title">Рядок пошуку Google</string>
-    <string name="drawer_list_summary">Вибір між списком за замовчуванням або папками за категоріями (Caddy)</string>
     <!-- Drawer list preference -->
-    <string name="drawer_list_title">Макет</string>
     <string name="drawer_open_keyboard_summary">Відкривати клавіатуру щоразу, коли панель програм стає видимою</string>
     <!-- Open keyboard -->
     <string name="drawer_open_keyboard_title">Свайпніть, щоб розпочати пошук</string>
     <string name="drawer_search_summary">Панель пошуку у верхній частині панелі програм</string>
     <!-- App drawer searchbar -->
     <string name="drawer_search_title">Панель пошуку програм</string>
-    <string name="feed_default">За замовчуванням</string>
     <!-- Font size -->
     <string name="font_size_title">Розмір шрифту</string>
     <string name="general_category_title">Загальне</string>
@@ -122,18 +123,8 @@
     <!-- Dark Status Bar -->
     <string name="perf_dark_status_bar_title">Темний рядок стану</string>
     <string name="pref_homescreen_dt_gestures_summary">Обрати дію жесту подвійного дотику на головному екрані</string>
-    <string name="pref_homescreen_dt_gestures_title">Подвійний дотик</string>
-    <string name="pref_homescreen_gestures_clear_all_apps">Очистити всі програми</string>
-    <string name="pref_homescreen_gestures_clear_notifications">Очистити сповіщення</string>
     <!-- Gesture actions -->
     <string name="pref_homescreen_gestures_none">Жодних</string>
-    <string name="pref_homescreen_gestures_notifications">Сповіщення</string>
-    <string name="pref_homescreen_gestures_powermenu">Меню живлення</string>
-    <string name="pref_homescreen_gestures_qs_panel">Швидкі налаштування</string>
-    <string name="pref_homescreen_gestures_screenshot">Скріншот</string>
-    <string name="pref_homescreen_gestures_sleep">Вимкнути екран</string>
-    <string name="pref_homescreen_gestures_torch">Ліхтарик</string>
-    <string name="pref_homescreen_gestures_volume_panel">Панель гучності</string>
     <string name="pref_homescreen_swipe_down_gestures_summary">Налаштування жесту свайпу вниз на головному екрані</string>
     <!-- Swipe down gestures -->
     <string name="pref_homescreen_swipe_down_gestures_title">Свайп вниз</string>

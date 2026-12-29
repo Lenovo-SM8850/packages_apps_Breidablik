@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="paused_apps_dialog_title">アプリは一時停止されました</string>
-    <string name="paused_apps_dialog_message">%1$s はランチャーから直接一時停止されました</string>
+    <string name="paused_apps_dialog_title">アプリは一時停止中</string>
+    <string name="paused_apps_dialog_message">%1$s はランチャーから直接一時停止されました。</string>
     <string name="paused_apps_drop_target_label">アプリを一時停止</string>
     <string name="pause">一時停止</string>
-    <string name="pause_apps_dialog_message">%1$s からの通知は一時停止されます</string>
+    <string name="pause_apps_dialog_message">%1$s からの通知が一時停止されます。</string>
     <string name="pause_apps_dialog_title">%1$s を一時停止しますか？</string>
-    <string name="work_apps_paused_title_calyx">アプリがアクティブではありません</string>
-    <string name="work_apps_pause_btn_text_calyx">アプリを停止する</string>
-    <string name="work_apps_enable_btn_text_calyx">アプリをアクティブにする</string>
+    <string name="work_apps_paused_title_calyx">仕事用アプリは OFF</string>
+    <string name="work_apps_pause_btn_text_calyx">仕事用アプリを OFF にする</string>
+    <string name="work_apps_enable_btn_text_calyx">仕事用アプリを ON にする</string>
+    <string name="work_apps_paused_info_body_calyx">仕事用アプリでは、通知の送信、バッテリーの使用、位置情報の取得が無効になっています。</string>
+    <string name="work_apps_paused_telephony_unavailable_body_calyx">仕事用アプリでは、通話やテキスト メッセージの受信、通知の送信、バッテリーの使用、位置情報の取得が無効になっています。</string>
 </resources>

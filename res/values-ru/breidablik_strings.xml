@@ -6,42 +6,38 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- Categories -->
-    <string name="home_category_title">Рабочий стол</string>
-    <string name="home_category_summary">Панель Google now и другое</string>
-    <string name="icons_category_title">Значки</string>
-    <string name="icons_category_summary">Установить размер значков и прочее</string>
-    <string name="app_drawer_category_title">Меню приложений</string>
-    <string name="app_drawer_category_summary">Настроить меню приложений</string>
+    <string name="home_category_title">Главный экран</string>
+    <string name="home_category_summary">Настройка главного экрана и другие параметры</string>
+    <string name="icons_category_title">Значки и папки</string>
+    <string name="icons_category_summary">Размер значков и другие параметры</string>
+    <string name="app_drawer_category_title">Список приложений</string>
+    <string name="app_drawer_category_summary">Настройка списка приложений</string>
     <string name="recents_category_title">Недавние</string>
-    <string name="recents_category_summary">Настройки экрана недавних приложений</string>
-    <string name="misc_category_title">Разное</string>
-    <string name="misc_category_summary">Прочие настройки</string>
-    <string name="general_category_title">Общие</string>
-    <string name="interface_category_title">Интерфейс</string>
+    <string name="recents_category_summary">Настройка экрана обзора</string>
     <string name="search_bar_category_title">Панель поиска</string>
     <string name="actions_category_title">Быстрые действия</string>
 
     <!-- Developer options -->
-    <string name="dev_options_title">Параметры разработчика</string>
-    <string name="dev_options_summary">Включить некоторые скрытые функции на свой страх и риск</string>
+    <string name="dev_options_title">Для разработчиков</string>
+    <string name="dev_options_summary">Включение скрытых функций на свой страх и риск</string>
 
     <!-- Edit workspace -->
-    <string name="settings_lock_layout_title">Блокировка изменений</string>
-    <string name="settings_lock_layout_summary_on">Значки и виджеты не могут быть добавлены, удалены или перемещены на рабочий стол</string>
-    <string name="settings_lock_layout_summary_off">Значки и виджеты могут быть добавлены, удалены и перемещены на рабочем столе</string>
-    <string name="settings_edit_widgets_error">Невозможно добавить виджеты на рабочий стол</string>
+    <string name="settings_lock_layout_title">Блокировка расположения</string>
+    <string name="settings_lock_layout_summary_on">Значки и виджеты на главном экране нельзя добавлять, удалять и перемещать</string>
+    <string name="settings_lock_layout_summary_off">Значки и виджеты на главном экране можно добавлять, удалять и перемещать</string>
+    <string name="lock_layout_is_on">Чтобы использовать, отключите «Блокировка расположения»</string>
+    <string name="settings_edit_widgets_error">Невозможно добавить виджеты на главный экран</string>
 
     <!-- Open keyboard -->
-    <string name="drawer_open_keyboard_title">Автоматическая клавиатура</string>
-    <string name="drawer_open_keyboard_summary">Показать клавиатуру, при открытии меню приложений</string>
+    <string name="drawer_open_keyboard_title">Открывать клавиатуру автоматически</string>
+    <string name="drawer_open_keyboard_summary">Открывать клавиатуру при открытии списка приложений</string>
 
     <!-- Google Feed -->
-    <string name="msg_minus_one_on_left">Когда открываете рабочий стол слева</string>
-    <string name="msg_minus_one_on_right">Когда открываете рабочий стол справа</string>
+    <string name="msg_minus_one_on_left">Если провести вправо на основном главном экране</string>
+    <string name="msg_minus_one_on_right">Если провести влево на основном главном экране</string>
 
     <!-- Suggestions -->
     <string name="suggestion_pref_screen_title">Рекомендации</string>
-    <string name="suggestion_pref_screen_desc">Рекомендации в меню приложений и на рабочем столе</string>
 
     <!-- Hotseat QSB -->
     <string name="label_search">Поиск</string>
@@ -49,89 +45,115 @@
     <string name="label_lens">Google Объектив</string>
 
     <!-- At a Glance / search bar -->
-    <string name="qsb_outer_opacity_title">Прозрачность внешнего слоя</string>
+    <string name="qsb_outer_opacity_title">Непрозрачность внешнего слоя панели поиска</string>
 
     <!-- Hotseat Background -->
-    <string name="hotseat_bg_title">Фон нижней панели</string>
-    <string name="hotseat_bg_summary">Полупрозрачный фон нижней панели приложений</string>
+    <string name="hotseat_bg_title">Фон нижней закреплённой панели</string>
 
     <!-- Wallpaper scrolling -->
     <string name="allow_wallpaper_scrolling">Прокрутка обоев</string>
-    <string name="allow_wallpaper_scrolling_summary">Эффект прокрутки обоев для нескольких экранов</string>
 
     <!-- Wallpaper carousel -->
 
     <!-- Wallpaper zooming -->
     <string name="allow_wallpaper_zooming">Масштабирование обоев</string>
+    <string name="wallpaper_zoom_summary">Отключите, чтобы обои отображались без дополнительного увеличения</string>
+    <string name="wallpaper_effects_title">Эффекты обоев</string>
+    <string name="wallpaper_effects_summary">Размытие, визуальные эффекты, затемнение</string>
+    <string name="wallpaper_glymps_title">Обои Glymps</string>
+    <string name="wallpaper_glymps_summary">Менять обои автоматически</string>
 
     <!-- Homescreen Statusbar -->
-    <string name="show_statusbar_title">Строка состояния</string>
+    <string name="show_statusbar_title">Показывать строку состояния</string>
 
     <!-- Icon pack -->
     <string name="icon_pack_default_label">По умолчанию</string>
 
     <!-- Icon size -->
-    <string name="icon_size_title">Размер значка</string>
+    <string name="icon_size_title">Размер значков</string>
 
     <!-- Font size -->
-    <string name="font_size_title">Размер шрифта</string>
+    <string name="font_size_title">Размер подписей приложений</string>
 
     <!-- Kill App recents action shortcut -->
-    <string name="recent_task_option_kill_app">Завершить</string>
+    <string name="recent_task_option_kill_app">Принудительно закрыть</string>
 
     <!-- Gestures -->
-    <string name="restarting_launcher_changes">Перезапуск главного экрана для применения изменений...</string>
+    <string name="restarting_launcher_changes">Перезапуск главного экрана для применения изменений…</string>
 
     <!-- Recents layout -->
-    <string name="recents_style_title">Стиль недавних приложений</string>
+    <string name="recents_style_title">Стиль экрана «Недавние»</string>
     <string name="recents_style_default">По умолчанию</string>
     <string name="recents_style_stock">Эффект масштабирования</string>
 
     <!-- Recents icons -->
-    <string name="recents_screenshot_title">Снимок экрана</string>
-    <string name="recents_clear_all_title">Очистить всё</string>
+    <string name="recents_screenshot_title">Скриншот</string>
+    <string name="recents_clear_all_title">Очистить все</string>
     <string name="recents_lens_title">Объектив</string>
 
     <!-- Memory info -->
-    <string name="meminfo_text">Доступно: %1$s | Всего: %2$s</string>
-    <string name="recents_meminfo_title">Информация о памяти</string>
+    <string name="meminfo_text">Доступно %1$s | %2$s</string>
+    <string name="recents_meminfo_title">Сведения о памяти на экране «Недавние»</string>
 
     <!-- App drawer searchbar -->
-    <string name="drawer_search_title">Положение строки поиска</string>
+    <string name="drawer_search_title">Панель поиска приложений</string>
 
     <!-- Dark app drawer text -->
-    <string name="all_apps_dark_text_title">Тёмные названия приложений</string>
-    <string name="all_apps_dark_text_summary">Использовать тёмный текст для названия приложений</string>
 
     <!-- App drawer styles -->
-    <string name="drawer_style_title">Стиль меню приложений</string>
+    <string name="drawer_style_title">Стиль списка приложений</string>
+    <string name="drawer_shape_sheet">Нижний экран</string>
+    <string name="drawer_shape_full_screen">Во весь экран</string>
+    <string name="drawer_shape_list">Список</string>
+    <string name="drawer_shape_pages">Страницы</string>
+    <string name="drawer_grid_title">Сетка списка приложений</string>
+    <string name="drawer_grid_follows_home_title">Сетка как на главном экране</string>
+    <string name="drawer_grid_follows_home_is_on">Чтобы изменить, отключите «Сетка как на главном экране»</string>
+    <plurals name="drawer_grid_columns">
+        <item quantity="one">%1$d столбец</item>
+        <item quantity="few">%1$d столбца</item>
+        <item quantity="many">%1$d столбцов</item>
+        <item quantity="other">%1$d столбца</item>
+    </plurals>
+    <plurals name="drawer_grid_rows_shown">
+        <item quantity="one"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (показана <xliff:g id="count" example="1">%2$d</xliff:g> строка)</item>
+        <item quantity="few"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (показаны <xliff:g id="count" example="4">%2$d</xliff:g> строки)</item>
+        <item quantity="many"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (показано <xliff:g id="count" example="4">%2$d</xliff:g> строк)</item>
+        <item quantity="other"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (показано <xliff:g id="count" example="4">%2$d</xliff:g> строки)</item>
+    </plurals>
 
     <!-- App drawer sorting -->
-    <string name="app_drawer_sort_mode_title">Сортировка меню приложений</string>
-    <string name="app_drawer_sort_alphabetical">Сортировать по алфавиту</string>
-    <string name="app_drawer_sort_install_date">Сортировать по дате установки</string>
-    <string name="app_drawer_sort_usage">По частоте использования</string>
+    <string name="app_drawer_sort_mode_title">Сортировка списка приложений</string>
+    <string name="app_drawer_sort_alphabetical">По алфавиту</string>
+    <string name="app_drawer_sort_install_date">По дате установки</string>
+    <string name="app_drawer_sort_update_date">По дате обновления</string>
+    <string name="app_drawer_sort_usage">По времени использования</string>
+    <string name="app_drawer_sort_color">Сортировать по цвету</string>
+    <string name="app_drawer_sort_color_unavailable">Чтобы использовать, отключите «Тематические значки»</string>
+    <string name="drawer_background_title">Цвет фона</string>
+    <string name="drawer_background_default">По умолчанию</string>
+    <string name="drawer_background_wallpaper">Системная палитра</string>
+    <string name="drawer_background_custom">Свой</string>
 
     <!-- App drawer background color -->
-    <string name="pref_app_drawer_custom_color_summary">Использовать свой цвет фона для меню приложений</string>
-    <string name="pref_app_drawer_custom_color_light_title">Цвет светлого режима</string>
-    <string name="pref_app_drawer_custom_color_dark_title">Цвет тёмного режима</string>
+    <string name="pref_app_drawer_custom_color_light_title">Цвет для светлой темы</string>
+    <string name="pref_app_drawer_custom_color_dark_title">Цвет для тёмной темы</string>
 
     <!-- Parallax -->
-    <string name="short_parallax_title">Разрешить короткое смещение</string>
-    <string name="short_parallax_summary">Включить эффект полной прокрутки обоев на меньшем количестве страниц вместо обрезки обоев</string>
-    <string name="single_page_center_title">Центр, если одна страница</string>
+    <string name="short_parallax_title">Полная прокрутка обоев</string>
+    <string name="short_parallax_summary">Прокручивать обои целиком, даже если страниц мало</string>
+    <string name="single_page_center_title">Центрирование при одной странице</string>
     <string name="single_page_center_summary">Центрировать обои, если используется только одна страница</string>
 
     <!-- Dark Status Bar -->
-    <string name="perf_dark_status_bar_title">Тёмная строка состояния</string>
-    <string name="perf_dark_status_bar_summary">Использовать тёмную строку состояния на главном экране</string>
 
     <!-- Background blur -->
     <string name="background_blur_title">Глубина размытия фона</string>
+    <string name="dock_bg_opacity_title">Непрозрачность фона нижней закреплённой панели</string>
+    <string name="drawer_bg_opacity_title">Непрозрачность фона списка приложений</string>
+    <string name="recents_bg_opacity_title">Непрозрачность фона экрана «Недавние»</string>
 
     <!-- Background opacity -->
-    <string name="background_opacity_title">Прозрачность фона</string>
 
     <!-- label for Meow shape option in customization picker -->
     <string name="meow_shape_title">Мяу</string>
@@ -149,19 +171,19 @@
     <string name="leaf_shape_title">Лист</string>
 
     <!-- label for Cloudy shape option in customization picker -->
-    <string name="cloudy_shape_title">Пасмурно</string>
+    <string name="cloudy_shape_title">Облако</string>
 
     <!-- label for Cylindrical shape option in customization picker -->
     <string name="cylindrical_shape_title">Цилиндр</string>
 
     <!-- label for Stretched shape option in customization picker -->
-    <string name="stretched_shape_title">Растянутый</string>
+    <string name="stretched_shape_title">Вытянутый</string>
 
     <!-- label for Pebble shape option in customization picker -->
     <string name="pebble_shape_title">Галька</string>
 
     <!-- label for Pure square shape option in customization picker -->
-    <string name="pure_square_shape_title">Чистый квадрат</string>
+    <string name="pure_square_shape_title">Строгий квадрат</string>
 
     <!-- label for Rounded Rectangle shape option in customization picker -->
     <string name="rounded_rect_shape_title">Скруглённый прямоугольник</string>
@@ -170,29 +192,385 @@
     <string name="squircle_shape_title">Квадрокруг</string>
 
     <!-- label for Tapered Rect shape option in customization picker -->
-    <string name="tapered_rect_shape_title">Заострённый прямоугольник</string>
+    <string name="tapered_rect_shape_title">Суженный прямоугольник</string>
 
     <!-- label for Teardrop shape option in customization picker -->
     <string name="teardrop_shape_title">Капля</string>
 
     <!-- label for Vessel shape option in customization picker -->
-    <string name="vessel_shape_title">Ёмкость</string>
+    <string name="vessel_shape_title">Сосуд</string>
 
     <!-- label for Rounded Hexagon shape option in customization picker -->
     <string name="rounded_hexagon_shape_title">Скруглённый шестиугольник</string>
 
     <!-- Auto-hide page indicator dots -->
-    <string name="auto_hide_dots">Автоскрытие индикатора страницы</string>
-    <string name="auto_hide_dots_summary">Автоматически скрывать точки индикатора страницы</string>
+    <string name="auto_hide_dots">Автоскрытие индикатора страниц</string>
 
     <!-- Rename app shortcut -->
     <string name="rename_app_label">Переименовать</string>
-    <string name="rename_app_title">Введите название приложения</string>
-    <string name="rename_app_reset">Сброс</string>
+    <string name="rename_app_title">Переименовать приложение</string>
+    <string name="rename_app_reset">Сбросить</string>
 
     <!-- Custom icon -->
     <string name="app_info_custom_icon_title">Свой значок</string>
     <string name="icon_picker_search_hint">Поиск значков</string>
+    <string name="icon_photo_choose">Выбрать из фото</string>
+    <string name="icon_photo_description">Фото</string>
+    <string name="icon_photo_zoom">Масштаб</string>
+    <string name="icon_photo_zoom_in">Увеличить</string>
+    <string name="icon_photo_zoom_out">Уменьшить</string>
+    <string name="icon_photo_move_left">Переместить влево</string>
+    <string name="icon_photo_move_right">Переместить вправо</string>
+    <string name="icon_photo_move_up">Переместить вверх</string>
+    <string name="icon_photo_move_down">Переместить вниз</string>
+    <string name="icon_photo_rotate">Повернуть вправо</string>
+    <string name="icon_photo_apply">Применить</string>
+    <string name="icon_photo_open_failed">Не удалось открыть фото</string>
+    <string name="icon_photo_save_failed">Не удалось изменить значок</string>
 
     <!-- Hidden apps -->
+    <string name="dock_category_title">Нижняя закреплённая панель</string>
+    <string name="dock_and_taskbar_title">Нижняя закреплённая панель и панель задач</string>
+    <string name="folders_category_title">Папки</string>
+    <string name="layout_category_title">Макет</string>
+    <string name="settings_home_screen_summary">Макет, сетка, «Самое главное»</string>
+    <string name="settings_dock_summary">Значки, фон, панель поиска</string>
+    <string name="settings_app_drawer_summary">Стиль, поиск, скрытые приложения</string>
+    <string name="settings_recents_summary">Стиль экрана, быстрые действия</string>
+    <string name="settings_gestures_summary">Двойное нажатие двумя пальцами, провести вниз</string>
+    <string name="settings_suggestions_summary">Приложения и контент</string>
+    <string name="settings_about_summary">Особая благодарность</string>
+    <string name="settings_icons_summary">Набор значков, размер, папки, значки уведомлений</string>
+    <string name="settings_wallpaper_page_summary">Прокрутка, масштабирование, размытие</string>
+    <string name="settings_grid_state">Сетка: %1$s</string>
+    <string name="settings_swipe_down_state">Провести вниз: %1$s</string>
+    <string name="settings_two_finger_double_tap_state">Двойное нажатие двумя пальцами: %1$s</string>
+    <string name="settings_backup_state">Последняя резервная копия: %1$s</string>
+    <string name="home_content_category_title">На главном экране</string>
+    <string name="status_bar_category_title">Строка состояния</string>
+    <string name="taskbar_category_title">Панель задач</string>
+    <string name="use_taskbar_title">Использовать панель задач</string>
+    <string name="search_category_title">Поиск</string>
+    <string name="appearance_category_title">Оформление</string>
+    <string name="home_pages_category_title">Страницы</string>
+    <string name="organize_category_title">Упорядочивание</string>
+    <string name="wallpaper_category_title">Обои</string>
+    <string name="workspace_free_mode_title">Свободное размещение</string>
+    <string name="workspace_free_mode_description">Размещать виджеты и значки на главном экране в любом месте без привязки к сетке</string>
+    <string name="workspace_free_mode_clear_title">Очистить данные свободного размещения</string>
+    <string name="workspace_free_mode_clear_description">Удаляет все изменения, сделанные в режиме свободного размещения. Обычный главный экран останется без изменений.</string>
+    <string name="workspace_free_mode_clear_warning">Изменения свободного размещения будут удалены без возможности восстановления. Обычный главный экран не будет затронут.</string>
+    <string name="workspace_free_mode_clear_confirm">Очистить</string>
+    <string name="notification_badge_counts_title">Счётчик уведомлений</string>
+    <string name="notification_badge_counts_summary">Показывать на значках приложений число уведомлений вместо точек</string>
+    <string name="label_ai_mode">Поиск с Ассистентом</string>
+    <string name="first_page_pinned_item_title">Самое главное</string>
+    <string name="first_page_pinned_item_subtitle">Здесь появится сопутствующий виджет</string>
+    <string name="pref_enable_smartspacer_title">Использовать Smartspacer</string>
+    <string name="pref_enable_smartspacer_summary">Показывать Smartspacer вместо виджета «Самое главное»</string>
+    <string name="pref_install_smartspacer_summary">Чтобы использовать эту функцию, установите Smartspacer.</string>
+    <string name="pref_show_at_a_glance_title">Показывать «Самое главное»</string>
+    <string name="pref_show_at_a_glance_summary">Показывать информационный виджет в верхней части первого главного экрана</string>
+    <string name="pref_show_search_bar_title">Показывать панель поиска</string>
+    <string name="pref_show_search_bar_summary">Показывать панель поиска Google на нижней закреплённой панели</string>
+    <string name="search_bar_above_dock_title">Панель поиска над нижней закреплённой панелью в горизонтальном режиме</string>
+    <string name="dock_ai_music_search_title">Поиск музыки</string>
+    <string name="dock_ai_music_search_summary">Заменять кнопку режима ИИ кнопкой поиска музыки</string>
+    <string name="dock_all_apps_button_title">Кнопка списка приложений</string>
+    <string name="dock_all_apps_button_no_room">На нижней закреплённой панели нет места</string>
+    <string name="show_top_shadow_title">Показывать верхнюю тень</string>
+    <string name="show_top_shadow_summary">Добавлять тень под строкой состояния</string>
+    <string name="about_app_subtitle">На основе AOSP Launcher3</string>
+    <string name="about_app_version_text">Версия</string>
+    <string name="about_thanks_cat">Особая благодарность</string>
+    <string name="about">О приложении</string>
+    <string name="app_icon_pack_title">Набор значков приложений</string>
+    <string name="app_icon_pack_apply_failed">Не удалось применить набор значков приложений</string>
+    <string name="folder_follows_icon_shape_title">Форма папок как у значков</string>
+    <string name="folder_follows_icon_shape_unavailable">Недоступно, если для значков выбрана форма «Круг»</string>
+    <string name="recents_app_killed" formatted="false">Приложение «%s» закрыто</string>
+    <string name="gestures_category_title">Жесты</string>
+    <string name="pref_homescreen_swipe_down_gestures_title">Провести вниз</string>
+    <string name="pref_swipe_down_side_title">Сторона для жеста «провести вниз»</string>
+    <string name="pref_swipe_down_side_both">Обе стороны</string>
+    <string name="pref_swipe_down_side_left">Только левая сторона</string>
+    <string name="pref_swipe_down_side_right">Только правая сторона</string>
+    <string name="pref_two_finger_double_tap_title">Двойное нажатие двумя пальцами</string>
+    <string name="pref_homescreen_gestures_none">Нет</string>
+    <string name="recents_shake_clear_all_title" product="default">Очистка задач встряхиванием телефона</string>
+    <string name="recents_shake_clear_all_title" product="tablet">Очистка задач встряхиванием планшета</string>
+    <string name="recents_layout_stack">Стопка</string>
+    <string name="recents_layout_side_stack">Боковая стопка</string>
+    <string name="recents_layout_overlap">Внахлёст</string>
+    <string name="recents_buttons_page_title">Кнопки экрана недавних приложений</string>
+    <string name="recents_chips_title">Компактный вид действий</string>
+    <string name="recents_chips_summary">Позволяет уместить больше кнопок</string>
+    <string name="recents_chips_unavailable">Чтобы использовать, включите хотя бы одну кнопку</string>
+    <plurals name="recents_max_actions">
+        <item quantity="one">Можно включить не более %1$d кнопки действий.</item>
+        <item quantity="few">Можно включить не более %1$d кнопок действий.</item>
+        <item quantity="many">Можно включить не более %1$d кнопок действий.</item>
+        <item quantity="other">Можно включить не более %1$d кнопки действий.</item>
+    </plurals>
+    <plurals name="recents_chips_needed">
+        <item quantity="one">Без компактного вида помещается только %1$d кнопка. Сначала отключите остальные.</item>
+        <item quantity="few">Без компактного вида помещаются только %1$d кнопки. Сначала отключите лишние.</item>
+        <item quantity="many">Без компактного вида помещается только %1$d кнопок. Сначала отключите лишние.</item>
+        <item quantity="other">Без компактного вида помещается только %1$d кнопки. Сначала отключите лишние.</item>
+    </plurals>
+    <string name="recents_select_title">Выбрать</string>
+    <string name="recents_select_pick">Выберите приложение</string>
+    <string name="recents_select_blocked">В этом приложении выбор недоступен.</string>
+    <string name="recents_select_empty">Нет текста или изображения для выбора.</string>
+    <string name="recents_select_image_description">Изображение</string>
+    <string name="recents_split_screen_title">Разделить</string>
+    <string name="recents_meminfo_summary">Показывать внизу экрана доступный и общий объём памяти</string>
+    <string name="drawer_search_summary">Показывать панель поиска в верхней части списка приложений</string>
+    <string name="app_drawer_menu">Меню списка приложений</string>
+    <string name="close_app_drawer">Закрыть список приложений</string>
+    <string name="app_drawer_settings">Настройки списка приложений</string>
+    <string name="show_new_apps_first_title">Сначала предлагать новые приложения</string>
+    <string name="widget_category_battery">Батарея</string>
+    <string name="widget_category_bubbles">Всплывающие окна</string>
+    <string name="widget_category_snapshot">Снимок</string>
+    <string name="widget_category_weather">Погода</string>
+    <string name="ios_rounded_square_shape_title">Скруглённый квадрат iOS</string>
+    <string name="rice_balls_shape_title">Рисовые шарики</string>
+    <string name="diamond_shape_title">Ромб</string>
+    <string name="egg_shape_title">Яйцо</string>
+    <string name="very_sunny_shape_title">Солнце</string>
+    <string name="complex_clover_shape_title">Сложный клевер</string>
+    <string name="system_apps_category_label">Системные приложения</string>
+    <string name="google_apps_category_label">Приложения Google</string>
+    <string name="category_art_and_design">Искусство и дизайн</string>
+    <string name="category_auto_and_vehicles">Автомобили и транспорт</string>
+    <string name="category_beauty">Красота</string>
+    <string name="category_books_and_reference">Книги и справочники</string>
+    <string name="category_business">Бизнес</string>
+    <string name="category_comics">Комиксы</string>
+    <string name="category_communication">Связь</string>
+    <string name="category_dating">Знакомства</string>
+    <string name="category_education">Образование</string>
+    <string name="category_entertainment">Развлечения</string>
+    <string name="category_events">Мероприятия</string>
+    <string name="category_finance">Финансы</string>
+    <string name="category_food_and_drink">Еда и напитки</string>
+    <string name="category_game">Игры</string>
+    <string name="category_health_and_fitness">Здоровье и фитнес</string>
+    <string name="category_house_and_home">Жильё и дом</string>
+    <string name="category_libraries_and_demo">Библиотеки и демо</string>
+    <string name="category_lifestyle">Стиль жизни</string>
+    <string name="category_maps_and_navigation">Карты и навигация</string>
+    <string name="category_medical">Медицина</string>
+    <string name="category_music">Музыка</string>
+    <string name="category_news">Новости</string>
+    <string name="category_parenting">Материнство и детство</string>
+    <string name="category_personalization">Персонализация</string>
+    <string name="category_photography">Фотография</string>
+    <string name="category_productivity">Работа</string>
+    <string name="category_shopping">Покупки</string>
+    <string name="category_social">Общение</string>
+    <string name="category_sports">Спорт</string>
+    <string name="category_tools">Инструменты</string>
+    <string name="category_video">Видео</string>
+    <string name="category_weather">Погода</string>
+    <string name="rename_app_pair_title">Переименовать пару приложений</string>
+    <string name="hidden_apps_title">Скрытые приложения</string>
+    <string name="task_menu_item_unlock">Открепить приложение</string>
+    <string name="task_menu_item_lock">Закрепить приложение</string>
+    <string name="folder_resized">Изменён размер папки: до %1$d в ширину и %2$d в высоту</string>
+    <string name="folder_frame_name">Изменить размер папки «%1$s»</string>
+    <string name="loop_pages_title">Прокрутка страниц по кругу</string>
+    <string name="loop_pages_summary">Переходить к первой странице при пролистывании после последней</string>
+    <string name="folder_popup_title">Всплывающие папки</string>
+    <string name="folder_popup_summary">Открывать папки в центре экрана</string>
+    <string name="folder_size_title">Размер папки</string>
+    <string name="folder_size_default">По умолчанию (%1$s)</string>
+    <string name="folder_badge_style_title">Стиль значка уведомлений</string>
+    <string name="folder_badge_style_none">Не показывать</string>
+    <string name="folder_badge_style_number">Число</string>
+    <string name="folder_badge_style_name_dot">Точка рядом с подписью</string>
+    <string name="fill_empty_cells_title">Заполнять пустые места</string>
+    <string name="fill_empty_cells_summary">Сдвигать значки, заполняя освободившиеся на странице места</string>
+    <string name="fill_empty_cells_warning">Значки на всех страницах главного экрана переместятся, чтобы заполнить пустые места. Виджеты останутся на своих местах.</string>
+    <string name="fill_empty_cells_unavailable">Недоступно при свободном размещении</string>
+    <string name="hotseat_icons_title">Значки на нижней закреплённой панели</string>
+    <string name="hotseat_icons_default">По умолчанию для сетки</string>
+    <string name="taskbar_show_recents_title">Показывать недавние приложения</string>
+    <string name="taskbar_alignment_title">Положение значков в горизонтальном режиме</string>
+    <string name="taskbar_alignment_center">По центру</string>
+    <string name="taskbar_alignment_left">Слева</string>
+    <string name="home_button_category_title">Кнопка главного экрана</string>
+    <string name="home_button_action_title">Нажатие на основной странице</string>
+    <string name="layout_backup_title">Резервное копирование и восстановление</string>
+    <string name="layout_backup_create">Создать резервную копию</string>
+    <string name="layout_backup_name_hint">Название</string>
+    <string name="layout_backup_import">Импортировать из файла</string>
+    <string name="layout_backup_export">Экспортировать в файл</string>
+    <string name="layout_backup_restore">Восстановить</string>
+    <string name="layout_backup_delete">Удалить</string>
+    <string name="layout_backup_empty">Резервных копий пока нет</string>
+    <string name="layout_backup_auto_title">Автоматическое резервное копирование</string>
+    <string name="layout_backup_auto_off">Отключено</string>
+    <string name="layout_backup_auto_daily">Ежедневно</string>
+    <string name="layout_backup_auto_weekly">Еженедельно</string>
+    <string name="layout_backup_auto_name">Автоматическая копия</string>
+    <string name="layout_backup_safety_name">Перед восстановлением</string>
+    <string name="layout_backup_grid_name">Перед изменением сетки</string>
+    <string name="layout_backup_restore_message">Текущий главный экран и настройки лаунчера будут заменены. Сначала будет сохранена копия.</string>
+    <string name="layout_backup_grid_message">Размер сетки изменится на <xliff:g id="grid" example="5x5">%1$s</xliff:g>.</string>
+    <string name="layout_backup_error_damaged">Файл повреждён или не является резервной копией</string>
+    <string name="layout_backup_error_newer">Эта резервная копия создана в более новой версии</string>
+    <string name="layout_backup_error_grid">Это устройство не поддерживает сетку из этой резервной копии</string>
+    <string name="layout_backup_error_failed">Произошла ошибка. Повторите попытку.</string>
+    <string name="folder_color">Цвет папки</string>
+    <string name="folder_color_default">По умолчанию</string>
+    <string name="folder_scroll">Прокрутка</string>
+    <string name="folder_show_app_names">Показывать названия приложений</string>
+    <string name="select_items">Выбрать элементы</string>
+    <string name="move_here">Переместить сюда</string>
+    <string name="move_to_page">Переместить на страницу</string>
+    <string name="create_folder">Создать папку</string>
+    <string name="page_full">На этой странице не хватает места</string>
+    <string name="search_section_settings">Настройки</string>
+    <string name="recents_layout_grid">Сетка</string>
+    <string name="recents_layout_small_grid">Мелкая сетка</string>
+    <string name="recents_layout_row">Один ряд</string>
+    <string name="grid_size_title">Сетка главного экрана</string>
+    <string name="grid_size_columns">Столбцы</string>
+    <string name="grid_size_rows">Строки</string>
+    <string name="grid_size_message">Виджеты могут переместиться на другую страницу, чтобы сохранить размер.</string>
+    <string name="grid_size_blocked">Виджету «%1$s» требуется сетка большего размера.</string>
+    <plurals name="grid_size_blocked_more">
+        <item quantity="one">Виджету «%1$s» и ещё %2$d виджету требуется сетка большего размера.</item>
+        <item quantity="few">Виджету «%1$s» и ещё %2$d виджетам требуется сетка большего размера.</item>
+        <item quantity="many">Виджету «%1$s» и ещё %2$d виджетам требуется сетка большего размера.</item>
+        <item quantity="other">Виджету «%1$s» и ещё %2$d виджетам требуется сетка большего размера.</item>
+    </plurals>
+    <plurals name="grid_size_moved">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> элемент переместится.</item>
+        <item quantity="few"><xliff:g id="count" example="3">%1$d</xliff:g> элемента переместятся.</item>
+        <item quantity="many"><xliff:g id="count" example="3">%1$d</xliff:g> элементов переместится.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> элемента переместится.</item>
+    </plurals>
+    <plurals name="grid_size_shrunk">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> элемент станет меньше.</item>
+        <item quantity="few"><xliff:g id="count" example="3">%1$d</xliff:g> элемента станут меньше.</item>
+        <item quantity="many"><xliff:g id="count" example="3">%1$d</xliff:g> элементов станет меньше.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> элемента станет меньше.</item>
+    </plurals>
+    <plurals name="grid_size_grown">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> элемент станет больше.</item>
+        <item quantity="few"><xliff:g id="count" example="3">%1$d</xliff:g> элемента станут больше.</item>
+        <item quantity="many"><xliff:g id="count" example="3">%1$d</xliff:g> элементов станет больше.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> элемента станет больше.</item>
+    </plurals>
+    <string name="grid_size_backup">Перед изменением будет сохранена резервная копия.</string>
+    <string name="grid_size_default">По умолчанию</string>
+    <string name="grid_size_unavailable">Чтобы изменить, отключите «Горизонтальный режим»</string>
+    <string name="grid_size_failed">Не удалось изменить сетку. Ничего не перемещено.</string>
+    <string name="home_rotation_title">Поворот главного экрана</string>
+    <string name="home_rotation_system">Как в настройках системы</string>
+    <string name="home_rotation_portrait">Вертикально</string>
+    <string name="home_rotation_landscape">Горизонтально</string>
+    <string name="replace_widget">Заменить виджет</string>
+    <string name="replace_widget_description">Новый виджет займёт место старого</string>
+    <string name="replace_widget_done">Виджет заменён</string>
+    <string name="replace_widget_moved">Виджет заменён. Ему нужно больше места, поэтому он находится на другой странице.</string>
+    <string name="replace_widget_failed">Не удалось заменить виджет</string>
+    <string name="next_widget">Следующий виджет</string>
+    <string name="previous_widget">Предыдущий виджет</string>
+    <string name="widget_stack_description"><xliff:g id="widget" example="Clock">%1$s</xliff:g>, стопка виджетов, <xliff:g id="position" example="2">%2$d</xliff:g> из <xliff:g id="count" example="4">%3$d</xliff:g></string>
+    <string name="widget_stack_position">Стопка виджетов, <xliff:g id="position" example="2">%1$d</xliff:g> из <xliff:g id="count" example="4">%2$d</xliff:g></string>
+    <string name="widget_stacks_title">Стопки виджетов</string>
+    <string name="widget_stacks_summary">Размещать несколько виджетов в одном месте и перелистывать их</string>
+    <string name="widget_stack">Стопка виджетов</string>
+    <string name="widget_stack_edit">Изменить стопку</string>
+    <string name="widget_stack_create">Создать стопку</string>
+    <string name="widget_stack_shown">Показан сейчас</string>
+    <string name="widget_stack_add">Добавить виджет</string>
+    <string name="widget_stack_from_home">На главном экране</string>
+    <string name="widget_stack_full">Стопка заполнена</string>
+    <string name="widget_stack_needs_size">Нужен размер <xliff:g id="size" example="4 × 2">%1$s</xliff:g></string>
+    <string name="widget_stack_no_common_size">Нет общего размера</string>
+    <string name="widget_stack_other_profile">Другой профиль</string>
+    <string name="widget_stack_not_ready">Ещё не готов</string>
+    <string name="widget_stack_unavailable">Недоступен</string>
+    <string name="widget_stack_unsupported">Нельзя добавить в стопку</string>
+    <string name="widget_stack_too_many">Слишком много виджетов</string>
+    <string name="page_add">Добавить страницу</string>
+    <string name="page_open">Открыть страницу %1$d</string>
+    <string name="page_set_main">Сделать страницу %1$d основной</string>
+    <string name="page_is_main">Страница %1$d — основная</string>
+    <string name="page_main_set">Основная страница изменена</string>
+    <string name="page_remove">Удалить страницу %1$d</string>
+    <string name="page_remove_title">Удалить страницу?</string>
+    <string name="page_remove_message">{count, plural, =1{# элемент будет удалён с главного экрана. Приложения останутся установленными.} one{# элемент будет удалён с главного экрана. Приложения останутся установленными.} few{# элемента будут удалены с главного экрана. Приложения останутся установленными.} many{# элементов будет удалено с главного экрана. Приложения останутся установленными.} other{# элемента будет удалено с главного экрана. Приложения останутся установленными.}}</string>
+    <string name="page_removed">Страница удалена</string>
+    <string name="page_tidy">Упорядочить страницу %1$d</string>
+    <string name="page_tidied">Страница упорядочена</string>
+    <string name="page_move_to">Переместить на страницу %1$d</string>
+    <string name="page_move_new">Переместить на новую страницу</string>
+    <string name="page_move">Переместить страницу %1$d</string>
+    <string name="page_moving">Страница %1$d, перемещение</string>
+    <string name="page_move_back">Переместить страницу назад</string>
+    <string name="page_move_forward">Переместить страницу вперёд</string>
+    <string name="page_moved">Страница перемещена на позицию %1$d</string>
+    <string name="page_layout_locked">Расположение заблокировано</string>
+    <string name="home_edit_wallpaper">Обои</string>
+    <string name="home_edit_settings">Настройки</string>
+    <string name="home_edit_more">Ещё</string>
+    <string name="home_edit_done">Готово</string>
+    <string name="left_page_switch">Показывать страницу «%1$s»</string>
+    <string name="drawer_add_to_folder">Добавить в папку</string>
+    <string name="drawer_remove_from_folder">Убрать из папки</string>
+    <string name="drawer_added_to_folder">Добавлено в папку «%1$s»</string>
+    <string name="drawer_folder_removed">Папка удалена</string>
+    <string name="folder_add_apps">Добавить приложения</string>
+    <string name="folder_apps_save">Сохранить</string>
+    <string name="folder_apps_selected">{count, plural, =0{Приложения не выбраны} =1{Выбрано # приложение} one{Выбрано # приложение} few{Выбрано # приложения} many{Выбрано # приложений} other{Выбрано # приложения}}</string>
+    <string name="folder_apps_in_folder">В папке «%1$s»</string>
+    <string name="folder_apps_none_note">Папка будет удалена</string>
+    <string name="related_navigation_mode_title">Режим навигации</string>
+    <string name="related_shade_panels_title">Уведомления и быстрые настройки</string>
+    <string name="related_multi_window_title">Многооконный режим</string>
+    <string name="related_aspect_ratio_title">Соотношение сторон</string>
+    <string name="show_on_home_screen">Показать на главном экране</string>
+    <string name="drawer_category_folders_title">Автоматические папки по категориям</string>
+    <string name="drawer_category_folders_summary">Группировать приложения по категориям в списке приложений</string>
+    <string name="drawer_move_to_folder">Переместить в другую папку</string>
+    <string name="category_travel_and_local">Путешествия и места</string>
+    <string name="all_apps_label_color_title">Цвет подписей приложений</string>
+    <string name="status_bar_icon_color_title">Цвет значков строки состояния</string>
+    <string name="content_color_auto">Автоматически</string>
+    <string name="content_color_dark">Тёмные</string>
+    <string name="content_color_light">Светлые</string>
+    <string name="disable_app_label">Отключить приложение</string>
+    <string name="disable_app_message">Если вы отключите это приложение, система и другие программы могут работать неправильно. Приложение установлено производителем, поэтому его нельзя удалить с устройства. После отключения оно перестанет работать и будет скрыто.</string>
+    <string name="disable_app_failed">Не удалось отключить приложение</string>
+    <string name="icon_resized">Изменён размер значка: до %1$d в ширину и %2$d в высоту</string>
+    <string name="icon_frame_name">Рамка изменения размеров значка «%1$s»</string>
+    <string name="action_increase_size">Увеличить размер</string>
+    <string name="action_decrease_size">Уменьшить размер</string>
+    <plurals name="layout_backup_widgets_message">
+        <item quantity="one">Нужно заново настроить %1$d виджет.</item>
+        <item quantity="few">Нужно заново настроить %1$d виджета.</item>
+        <item quantity="many">Нужно заново настроить %1$d виджетов.</item>
+        <item quantity="other">Нужно заново настроить %1$d виджета.</item>
+    </plurals>
+    <plurals name="layout_backup_left_out_message">
+        <item quantity="one">Будет пропущен %1$d элемент из профиля, которого нет на этом устройстве.</item>
+        <item quantity="few">Будут пропущены %1$d элемента из профиля, которого нет на этом устройстве.</item>
+        <item quantity="many">Будет пропущено %1$d элементов из профиля, которого нет на этом устройстве.</item>
+        <item quantity="other">Будет пропущено %1$d элемента из профиля, которого нет на этом устройстве.</item>
+    </plurals>
+    <string name="layout_backup_error_too_many">Можно сохранить не более %1$d резервных копий, созданных вручную. Сначала удалите одну из них.</string>
+    <string name="layout_backup_list_title">Сохранённые резервные копии</string>
+    <string name="layout_backup_delete_title">Удалить эту резервную копию?</string>
+    <string name="layout_backup_exported">Резервная копия экспортирована</string>
+    <string name="layout_backup_exported_without_hidden">Резервная копия экспортирована без скрытых приложений</string>
+    <string name="folder_appearance">Оформление папки</string>
+    <string name="folder_settings">Настройки папок</string>
+    <string name="folder_shape">Форма папки</string>
+    <string name="rename_folder_default">По умолчанию</string>
 </resources>

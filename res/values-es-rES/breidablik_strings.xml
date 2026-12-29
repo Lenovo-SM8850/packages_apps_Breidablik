@@ -47,6 +47,11 @@
     <string name="allow_wallpaper_scrolling">Desplazamiento del fondo de pantalla</string>
     <string name="allow_wallpaper_scrolling_summary">Permite el desplazamiento del fondo de pantalla entre varias pantallas</string>
     <string name="allow_wallpaper_zooming">Ampliación del fondo de pantalla</string>
+    <string name="wallpaper_zoom_summary">Desactívalo para mostrar el fondo sin zoom adicional</string>
+    <string name="wallpaper_effects_title">Estilos de fondo de pantalla</string>
+    <string name="wallpaper_effects_summary">Configurar los estilos y ajustes del fondo de pantalla</string>
+    <string name="wallpaper_glymps_title">Glymps de fondos de pantalla</string>
+    <string name="wallpaper_glymps_summary">Cambia el fondo de pantalla cada vez que se enciende la pantalla</string>
     <string name="show_statusbar_title">Mostrar barra de estado</string>
     <string name="show_statusbar_summary">Muestra la barra de estado en la pantalla de inicio</string>
     <string name="show_top_shadow_title">Mostrar sombra superior</string>
@@ -61,7 +66,6 @@
     <string name="recent_task_option_kill_app">Forzar cierre</string>
     <string name="recents_app_killed" formatted="false">Se ha cerrado %s</string>
     <string name="gestures_category_title">Gestos</string>
-    <string name="pref_homescreen_dt_gestures_title">Doble toque</string>
     <string name="pref_homescreen_dt_gestures_summary">Selecciona la acción del gesto de doble toque en la pantalla de inicio</string>
     <string name="pref_homescreen_swipe_down_gestures_title">Deslizar hacia abajo</string>
     <string name="pref_homescreen_swipe_down_gestures_summary">Configura el gesto de deslizar hacia abajo en la pantalla de inicio</string>
@@ -71,15 +75,6 @@
     <string name="pref_swipe_down_side_left">Solo el lado izquierdo</string>
     <string name="pref_swipe_down_side_right">Solo el lado derecho</string>
     <string name="pref_homescreen_gestures_none">Ninguna</string>
-    <string name="pref_homescreen_gestures_sleep">Apagar pantalla</string>
-    <string name="pref_homescreen_gestures_torch">Linterna</string>
-    <string name="pref_homescreen_gestures_volume_panel">Panel de volumen</string>
-    <string name="pref_homescreen_gestures_clear_notifications">Borrar notificaciones</string>
-    <string name="pref_homescreen_gestures_screenshot">Captura de pantalla</string>
-    <string name="pref_homescreen_gestures_notifications">Notificaciones</string>
-    <string name="pref_homescreen_gestures_qs_panel">Panel de ajustes rápidos</string>
-    <string name="pref_homescreen_gestures_powermenu">Menú de apagado</string>
-    <string name="pref_homescreen_gestures_clear_all_apps">Cerrar todas las aplicaciones</string>
     <string name="recents_shake_clear_all_title">Agitar el teléfono para cerrar todas las tareas</string>
     <string name="restarting_launcher_changes">Reiniciando el launcher para aplicar los cambios…</string>
     <string name="recents_style_title">Estilo de aplicaciones recientes</string>
@@ -170,10 +165,6 @@
     <string name="category_tools">Herramientas</string>
     <string name="category_video">Vídeo</string>
     <string name="category_weather">Tiempo</string>
-    <string name="drawer_list_title">Diseño</string>
-    <string name="drawer_list_summary">Elige entre la vista de lista predeterminada o las carpetas por categorías (Caddy)</string>
-    <string name="feed_default">Predeterminado</string>
-    <string name="caddy_beta">Caddy (Beta)</string>
     <string name="auto_hide_dots">Ocultar automáticamente el indicador de páginas</string>
     <string name="auto_hide_dots_summary">Oculta automáticamente los puntos del indicador de páginas</string>
     <string name="rename_app_label">Renombrar</string>
