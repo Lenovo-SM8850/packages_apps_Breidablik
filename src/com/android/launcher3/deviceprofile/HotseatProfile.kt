@@ -69,37 +69,71 @@ data class HotseatProfile(
     /** For grids that are not scalable, where leaving the button out changes nothing else. */
     fun withoutAllAppsButton(): HotseatProfile = copy(hasAllAppsButton = false)
 
+    /**
+     * The icons, their spacing and the search bar width that [count] chosen dock icons would get.
+     * This profile stays as it is.
+     */
+    fun withChosenIcons(
+        inv: InvariantDeviceProfile,
+        deviceProfile: DeviceProfile,
+        isScalableGrid: Boolean,
+        count: Int,
+    ): HotseatProfile {
+        val icons =
+            Factory.recalculateHotseatWidthAndBorderSpace(
+                inv = inv,
+                hotseatProfileInitialValues = initialValues(),
+                workspaceProfile = deviceProfile.workspaceProfile,
+                deviceProperties = deviceProfile.deviceProperties,
+                panelCount = deviceProfile.panelCount,
+                isScalableGrid = isScalableGrid,
+                isVerticalBarLayout = deviceProfile.isVerticalBarLayout,
+                numShownHotseatIconsParam = count,
+                // A chosen count is also the size of the dock in the database.
+                numDatabaseHotseatIcons = count,
+            )
+        return copy(
+            widthPx = icons.widthPx,
+            numShownIcons = icons.numShownIcons,
+            columnSpan = icons.columnSpan,
+            qsbWidth = icons.qsbWidth,
+            borderSpace = icons.borderSpace,
+            iconsBorderSpace = icons.borderSpace,
+            hasAllAppsButton = false,
+        )
+    }
+
+    private fun initialValues() =
+        HotseatProfileInitialValues(
+            areNavButtonsInline = areNavButtonsInline,
+            navButtonsLayoutWidthPx = navButtonsLayoutWidthPx,
+            inlineNavButtonsEndSpacingPx = inlineNavButtonsEndSpacingPx,
+            barEndOffset = barEndOffset,
+            springLoadedBarTopMarginPx = springLoadedBarTopMarginPx,
+            barEdgePaddingPx = barEdgePaddingPx,
+            barWorkspaceSpacePx = barWorkspaceSpacePx,
+            qsbHeight = qsbHeight,
+            qsbShadowHeight = qsbShadowHeight,
+            qsbVisualHeight = qsbVisualHeight,
+            minIconSpacePx = minIconSpacePx,
+            minQsbWidthPx = minQsbWidthPx,
+            maxIconSpacePx = maxIconSpacePx,
+            barBottomSpacePx = barBottomSpacePx,
+            qsbSpace = qsbSpace,
+            barSizePx = barSizePx,
+            isQsbInline = isQsbInline,
+        )
+
     fun recalculateHotseatWidthAndBorderSpace(
         inv: InvariantDeviceProfile,
         deviceProfile: DeviceProfile,
         numShownHotseatIconsParam: Int,
     ): HotseatProfile {
 
-        val hotseatProfileInitialValues =
-            HotseatProfileInitialValues(
-                areNavButtonsInline = areNavButtonsInline,
-                navButtonsLayoutWidthPx = navButtonsLayoutWidthPx,
-                inlineNavButtonsEndSpacingPx = inlineNavButtonsEndSpacingPx,
-                barEndOffset = barEndOffset,
-                springLoadedBarTopMarginPx = springLoadedBarTopMarginPx,
-                barEdgePaddingPx = barEdgePaddingPx,
-                barWorkspaceSpacePx = barWorkspaceSpacePx,
-                qsbHeight = qsbHeight,
-                qsbShadowHeight = qsbShadowHeight,
-                qsbVisualHeight = qsbVisualHeight,
-                minIconSpacePx = minIconSpacePx,
-                minQsbWidthPx = minQsbWidthPx,
-                maxIconSpacePx = maxIconSpacePx,
-                barBottomSpacePx = barBottomSpacePx,
-                qsbSpace = qsbSpace,
-                barSizePx = barSizePx,
-                isQsbInline = isQsbInline,
-            )
-
         val hotseatWithBorderAndSpace =
             Factory.recalculateHotseatWidthAndBorderSpace(
                 inv = inv,
-                hotseatProfileInitialValues = hotseatProfileInitialValues,
+                hotseatProfileInitialValues = initialValues(),
                 workspaceProfile = deviceProfile.workspaceProfile,
                 deviceProperties = deviceProfile.deviceProperties,
                 panelCount = deviceProfile.panelCount,
@@ -154,6 +188,7 @@ data class HotseatProfile(
             isScalableGrid: Boolean,
             isVerticalBarLayout: Boolean,
             numShownHotseatIconsParam: Int,
+            numDatabaseHotseatIcons: Int = inv.numDatabaseHotseatIcons,
         ): HotseatWithBorderAndSpace {
             if (!isScalableGrid)
                 return HotseatWithBorderAndSpace(
@@ -176,7 +211,7 @@ data class HotseatProfile(
             if (deviceProperties.isTwoPanels) {
                 borderAndSpace =
                     updateHotseatWidthAndBorderSpace(
-                        inv.numDatabaseHotseatIcons,
+                        numDatabaseHotseatIcons,
                         workspaceProfile = workspaceProfile,
                         numShownHotseatIcons = numShownHotseatIcons,
                         maxIconSpacePx = hotseatProfileInitialValues.maxIconSpacePx,

@@ -1006,8 +1006,50 @@ public class DeviceProfile {
 
     /** Returns the padding the hotseat would have without the all apps button. */
     public Rect getHotseatIconsPadding(Context context) {
-        return getHotseatSlotsPadding(context, mHotseatProfile.getNumShownIcons(),
-                mHotseatProfile.getIconsBorderSpace());
+        return getHotseatIconsPadding(context, mHotseatProfile);
+    }
+
+    /** The same for a profile of {@link #getHotseatProfileFor}. */
+    public Rect getHotseatIconsPadding(Context context, HotseatProfile hotseat) {
+        return getHotseatSlotsPadding(context, hotseat.getNumShownIcons(),
+                hotseat.getIconsBorderSpace());
+    }
+
+    /** The dock profile that {@code count} chosen icons would get. Changes nothing. */
+    public HotseatProfile getHotseatProfileFor(int count) {
+        return mHotseatProfile.withChosenIcons(inv, this, mIsScalableGrid, count);
+    }
+
+    /**
+     * Returns the width of the dock search bar.
+     *
+     * @param dockWidth width of the dock
+     * @param dockPadding sum of the left and right padding of the dock
+     * @param edgeMargin least space on each side of the search bar
+     */
+    public int getDockQsbWidth(Context context, int dockWidth, int dockPadding, int edgeMargin) {
+        if (mHotseatProfile.getHasAllAppsButton()) {
+            // The button must not change the width of the search bar.
+            Rect iconsPadding = getHotseatIconsPadding(context);
+            dockPadding = iconsPadding.left + iconsPadding.right;
+        }
+        if (mDeviceProperties.getTaskbarConfiguration().isTaskbarPresent()) {
+            // The icons share their row with the navigation buttons, or are few on a wide screen.
+            // The search bar above them is as wide as the grid.
+            dockPadding = 0;
+        }
+        // The padding is negative where the grid is wider than the screen. The bar is centered,
+        // so the larger inset counts on both sides.
+        Rect insets = mDeviceProperties.getInsets();
+        dockPadding = max(dockPadding, 2 * max(insets.left, insets.right));
+        int maxWidth = max(0, dockWidth - dockPadding - 2 * edgeMargin);
+        int width = mHotseatProfile.getQsbWidth() > 0 ? mHotseatProfile.getQsbWidth() : maxWidth;
+        // An inline search bar lies beside the icons, in space the profile already took out of
+        // theirs, so the width of the icons says nothing about the room it has.
+        if (maxWidth > 0 && !mHotseatProfile.isQsbInline()) {
+            width = Math.min(width, maxWidth);
+        }
+        return width;
     }
 
     /**

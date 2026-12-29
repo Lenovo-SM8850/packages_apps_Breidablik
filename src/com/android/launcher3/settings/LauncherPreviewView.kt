@@ -134,7 +134,7 @@ constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs
             SCENE_HOME_GRID -> {
                 columns = idp.numColumns
                 rows = idp.numRows
-                dockIcons = idp.numShownHotseatIcons
+                dockIcons = idp.getShownHotseatIcons(context)
             }
             SCENE_DRAWER_GRID -> {
                 val size = DrawerGridDialog.getDrawerGridSize(context, idp)

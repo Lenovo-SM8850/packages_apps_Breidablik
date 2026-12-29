@@ -519,22 +519,9 @@ public class Hotseat extends CellLayout implements Insettable {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
         DeviceProfile dp = mActivity.getDeviceProfile();
-        int horizontalPadding = getPaddingLeft() + getPaddingRight();
-        if (dp.getHotseatProfile().getHasAllAppsButton()) {
-            // The button must not change the width of the search bar.
-            Rect iconsPadding = dp.getHotseatIconsPadding(getContext());
-            horizontalPadding = iconsPadding.left + iconsPadding.right;
-        }
-        int availableWidth = Math.max(0, getMeasuredWidth() - horizontalPadding);
-        int qsbEdgeMargin = getResources().getDimensionPixelSize(R.dimen.hotseat_qsb_edge_margin);
-        int maxQsbWidth = Math.max(0, availableWidth - 2 * qsbEdgeMargin);
-        int qsbWidth = dp.getHotseatProfile().getQsbWidth() > 0
-                ? dp.getHotseatProfile().getQsbWidth() : maxQsbWidth;
-        // An inline search bar lies beside the icons, in space the profile already took out of
-        // theirs, so the width of the icons says nothing about the room it has.
-        if (maxQsbWidth > 0 && !dp.getHotseatProfile().isQsbInline()) {
-            qsbWidth = Math.min(qsbWidth, maxQsbWidth);
-        }
+        int qsbWidth = dp.getDockQsbWidth(getContext(), getMeasuredWidth(),
+                getPaddingLeft() + getPaddingRight(),
+                getResources().getDimensionPixelSize(R.dimen.hotseat_qsb_edge_margin));
         mQsb.measure(makeMeasureSpec(qsbWidth, MeasureSpec.EXACTLY),
                 makeMeasureSpec(dp.getHotseatProfile().getQsbHeight(), MeasureSpec.EXACTLY));
         measureAllAppsButton(dp);

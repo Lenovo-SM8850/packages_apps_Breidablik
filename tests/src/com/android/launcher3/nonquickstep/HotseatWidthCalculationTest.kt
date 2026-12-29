@@ -240,6 +240,85 @@ class HotseatWidthCalculationTest : FakeInvariantDeviceProfileTest() {
     }
 
     @Test
+    fun dock_search_bar_stays_on_360dp_screen_with_6_columns_3_icons() {
+        // 360dp at 420dpi.
+        assertDockSearchBarOnScreen(widthPx = 945, columns = 6, icons = 3)
+    }
+
+    @Test
+    fun dock_search_bar_stays_on_430dp_screen_with_7_columns_3_icons() {
+        // 430dp at 420dpi.
+        assertDockSearchBarOnScreen(widthPx = 1129, columns = 7, icons = 3)
+    }
+
+    private fun assertDockSearchBarOnScreen(widthPx: Int, columns: Int, icons: Int) {
+        initializeVarsForPhone()
+        inv.numColumns = columns
+        inv.numSearchContainerColumns = columns
+        inv.numShownHotseatIcons = icons
+        inv.numDatabaseHotseatIcons = icons
+        windowBounds = WindowBounds(Rect(0, 0, widthPx, 2100), Rect(0, 118, 0, 63))
+        val dp = newDP()
+        val padding = dp.getHotseatLayoutPadding(context)
+
+        val width = dp.getDockQsbWidth(context, widthPx, padding.left + padding.right, 0)
+
+        assertThat(width).isGreaterThan(0)
+        assertThat(width).isAtMost(widthPx)
+    }
+
+    @Test
+    fun negative_dock_padding_does_not_widen_search_bar() {
+        initializeVarsForPhone()
+        windowBounds = WindowBounds(Rect(0, 0, 1080, 2400), Rect(0, 118, 0, 63))
+        val dp = newDP()
+        val qsbWidth = dp.hotseatProfile.qsbWidth
+        // A dock narrower than the bar of the profile.
+        val dockWidth = qsbWidth / 2
+
+        assertThat(dp.getDockQsbWidth(context, dockWidth, -100, 0)).isEqualTo(dockWidth)
+    }
+
+    @Test
+    fun tablet_dock_search_bar_is_as_wide_as_the_grid() {
+        initializeVarsForTablet(isGestureMode = false)
+        windowBounds = WindowBounds(Rect(0, 0, 1800, 2560), Rect(0, 104, 0, 0))
+        val dp = newDP()
+        val padding = dp.getHotseatLayoutPadding(context)
+
+        assertThat(dp.getDockQsbWidth(context, 1800, padding.left + padding.right, 0))
+            .isEqualTo(1435)
+    }
+
+    @Test
+    fun dock_count_shown_is_the_count_of_the_hotseat_profile() {
+        initializeVarsForTablet(isGestureMode = false)
+        windowBounds = WindowBounds(Rect(0, 0, 1800, 2560), Rect(0, 104, 0, 0))
+        val dp = newDP()
+        inv.supportedProfiles = listOf(dp)
+        inv.numShownHotseatIcons = 8
+
+        assertThat(inv.getShownHotseatIcons(context)).isEqualTo(dp.hotseatProfile.numShownIcons)
+        assertThat(inv.getShownHotseatIcons(context)).isEqualTo(6)
+    }
+
+    @Test
+    fun dock_counts_offered_fit_without_changing_the_profile() {
+        initializeVarsForTablet(isGestureMode = false)
+        windowBounds = WindowBounds(Rect(0, 0, 1800, 2560), Rect(0, 104, 0, 0))
+        val dp = newDP()
+        inv.supportedProfiles = listOf(dp)
+        val before = dp.hotseatProfile
+
+        val same = dp.getHotseatProfileFor(6)
+        assertThat(same.numShownIcons).isEqualTo(before.numShownIcons)
+        assertThat(same.iconsBorderSpace).isEqualTo(before.iconsBorderSpace)
+        assertThat(inv.canShowHotseatIcons(context, 6)).isTrue()
+        assertThat(inv.canShowHotseatIcons(context, 30)).isFalse()
+        assertThat(dp.hotseatProfile).isSameInstanceAs(before)
+    }
+
+    @Test
     fun all_apps_button_fits_wide_dock() {
         val padding = Rect(100, 0, 100, 0)
         assertThat(fits(isVerticalBar = false, width = 1800, height = 2560, padding)).isTrue()

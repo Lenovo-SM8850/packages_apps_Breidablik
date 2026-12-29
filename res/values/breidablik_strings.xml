@@ -108,6 +108,7 @@
 
     <!-- App drawer button in the dock -->
     <string name="dock_all_apps_button_title">App drawer button</string>
+    <string name="dock_all_apps_button_no_room">No room in the dock</string>
 
     <!-- Dock background -->
     <string name="hotseat_bg_title">Dock background</string>

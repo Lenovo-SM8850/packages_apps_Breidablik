@@ -72,6 +72,7 @@ import com.android.launcher3.dagger.LauncherAppComponent;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.deviceprofile.FolderSize;
 import com.android.launcher3.deviceprofile.GridSizeRange;
+import com.android.launcher3.deviceprofile.HotseatProfile;
 import com.android.launcher3.deviceprofile.parser.DisplayOption;
 import com.android.launcher3.deviceprofile.parser.GridOption;
 import com.android.launcher3.display.DisplayController;
@@ -623,17 +624,14 @@ public class InvariantDeviceProfile {
             int minIconSize = new IconSizeSteps(context.getResources()).minimumIconSize();
             int capacity = numDatabaseHotseatIcons;
             for (DeviceProfile dp : profiles) {
-                var properties = dp.getDeviceProperties();
-                int span = dp.isVerticalBarLayout() ? properties.getHeightPx()
-                        : properties.getWidthPx();
-                int gap = dp.getHotseatProfile().getMinIconSpacePx();
-                capacity = Math.min(capacity, Math.max(1, (span + gap) / (minIconSize + gap)));
+                capacity = Math.min(capacity, hotseatCapacity(dp, minIconSize));
             }
             numDatabaseHotseatIcons = capacity;
             while (numShownHotseatIcons > 1) {
                 int count = capacity;
                 for (DeviceProfile dp : profiles) {
-                    count = Math.min(count, fittingHotseatCount(context, dp));
+                    count = Math.min(count,
+                            fittingHotseatCount(context, dp, dp.getHotseatProfile()));
                 }
                 if (count >= numShownHotseatIcons) break;
                 numDatabaseHotseatIcons = numShownHotseatIcons = count;
@@ -653,8 +651,32 @@ public class InvariantDeviceProfile {
                 : Utilities.boundToRange(count, range.getFirst(), range.getLast());
     }
 
-    private int fittingHotseatCount(Context context, DeviceProfile dp) {
-        var hotseat = dp.getHotseatProfile();
+    /** The number of icons that the dock shows on the current screen. */
+    public int getShownHotseatIcons(Context context) {
+        return getDeviceProfile(context).getHotseatProfile().getNumShownIcons();
+    }
+
+    /** Whether {@code count} chosen dock icons can be shown in every orientation. */
+    public boolean canShowHotseatIcons(Context context, int count) {
+        int minIconSize = new IconSizeSteps(context.getResources()).minimumIconSize();
+        for (DeviceProfile dp : supportedProfiles) {
+            if (hotseatCapacity(dp, minIconSize) < count || fittingHotseatCount(
+                    context, dp, dp.getHotseatProfileFor(count)) < count) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The most icons of the smallest size that the dock axis of the screen holds. */
+    private static int hotseatCapacity(DeviceProfile dp, int minIconSize) {
+        var properties = dp.getDeviceProperties();
+        int span = dp.isVerticalBarLayout() ? properties.getHeightPx() : properties.getWidthPx();
+        int gap = dp.getHotseatProfile().getMinIconSpacePx();
+        return Math.max(1, (span + gap) / (minIconSize + gap));
+    }
+
+    private int fittingHotseatCount(Context context, DeviceProfile dp, HotseatProfile hotseat) {
         int count = hotseat.getNumShownIcons();
         var properties = dp.getDeviceProperties();
         if (!dp.isVerticalBarLayout() && isScalable
@@ -663,7 +685,7 @@ public class InvariantDeviceProfile {
                     ? Math.max(1, count - 1) : count;
         }
         // Non-scalable layouts distribute space through the cells, with zero border.
-        Rect padding = dp.getHotseatIconsPadding(context);
+        Rect padding = dp.getHotseatIconsPadding(context, hotseat);
         int span = dp.isVerticalBarLayout()
                 ? properties.getHeightPx() - padding.top - padding.bottom
                 : properties.getWidthPx() - padding.left - padding.right;

@@ -4,14 +4,20 @@
 
 package com.android.launcher3.settings;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 
+import androidx.preference.ListPreference;
 import androidx.preference.Preference;
+import androidx.preference.TwoStatePreference;
 
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Settings activity for dock and taskbar preferences.
@@ -25,6 +31,9 @@ public class SettingsDock extends SettingsCategoryActivity {
 
     public static class DockSettingsFragment extends CategorySettingsFragment
             implements SharedPreferences.OnSharedPreferenceChangeListener {
+
+        private final InvariantDeviceProfile.OnIDPChangeListener mIdpListener =
+                modelPropertiesChanged -> updateDockRows();
 
         @Override
         protected int getPreferencesXmlResId() {
@@ -40,25 +49,54 @@ public class SettingsDock extends SettingsCategoryActivity {
         }
 
         @Override
-        protected boolean initPreference(Preference preference) {
-            if (LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey().equals(preference.getKey())) {
-                preference.setSummaryProvider(pref -> Integer.toString(
-                        InvariantDeviceProfile.INSTANCE.get(pref.getContext()).numShownHotseatIcons));
-                return true;
-            }
-            return super.initPreference(preference);
-        }
-
-        @Override
         public void onStart() {
             super.onStart();
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
+            InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mIdpListener);
+            updateDockRows();
         }
 
         @Override
         public void onStop() {
             super.onStop();
             LauncherPrefs.getPrefs(getContext()).unregisterOnSharedPreferenceChangeListener(this);
+            InvariantDeviceProfile.INSTANCE.get(getContext()).removeOnChangeListener(mIdpListener);
+        }
+
+        /** Shows what the dock does with the chosen values. */
+        private void updateDockRows() {
+            Context context = getContext();
+            InvariantDeviceProfile idp = InvariantDeviceProfile.INSTANCE.get(context);
+            ListPreference icons =
+                    findPreference(LauncherPrefs.HOTSEAT_ICONS.getSharedPrefKey());
+            if (icons != null) {
+                CharSequence[] names =
+                        getResources().getTextArray(R.array.hotseat_icons_names);
+                CharSequence[] values =
+                        getResources().getTextArray(R.array.hotseat_icons_values);
+                List<CharSequence> entries = new ArrayList<>();
+                List<CharSequence> entryValues = new ArrayList<>();
+                for (int i = 0; i < values.length; i++) {
+                    String value = values[i].toString();
+                    // The default and the stored count are offered in any case.
+                    if (value.equals("0") || value.equals(icons.getValue())
+                            || idp.canShowHotseatIcons(context, Integer.parseInt(value))) {
+                        entries.add(names[i]);
+                        entryValues.add(values[i]);
+                    }
+                }
+                icons.setEntries(entries.toArray(new CharSequence[0]));
+                icons.setEntryValues(entryValues.toArray(new CharSequence[0]));
+                icons.setSummary(Integer.toString(idp.getShownHotseatIcons(context)));
+            }
+            TwoStatePreference button =
+                    findPreference(LauncherPrefs.DOCK_ALL_APPS_BUTTON.getSharedPrefKey());
+            if (button != null) {
+                boolean hasNoRoom = button.isChecked() && !idp.getDeviceProfile(context)
+                        .getHotseatProfile().getHasAllAppsButton();
+                button.setSummary(hasNoRoom
+                        ? getString(R.string.dock_all_apps_button_no_room) : null);
+            }
         }
 
         @Override
