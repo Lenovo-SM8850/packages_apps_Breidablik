@@ -591,6 +591,8 @@ class WorkspaceItemProcessor(
         appWidgetInfo.spanX = c.spanX
         appWidgetInfo.spanY = c.spanY
         appWidgetInfo.options = c.options
+        // The free layout draws by it.
+        appWidgetInfo.rank = c.rank
         appWidgetInfo.user = c.user
         appWidgetInfo.sourceContainer = c.appWidgetSource
         appWidgetInfo.restoreStatus = c.restoreFlag
