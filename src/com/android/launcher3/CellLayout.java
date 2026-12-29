@@ -80,7 +80,10 @@ import com.android.launcher3.util.ParcelableSparseArray;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.ActivityContext;
+import com.android.launcher3.widget.Cells;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackResize;
+import com.android.launcher3.widget.WidgetStackView;
 
 import com.google.android.msdl.data.model.MSDLToken;
 
@@ -1517,10 +1520,15 @@ public class CellLayout extends ViewGroup {
     }
 
     private void commitTempPlacement(View dragView) {
+        commitTempPlacement(dragView, null);
+    }
+
+    private void commitTempPlacement(View dragView, Cells resize) {
         if (WorkspaceFreeMode.isActive(this)) {
             return;
         }
         mTmpOccupied.copyTo(mOccupied);
+        Map<ItemInfo, Cells> moved = resize == null ? null : new HashMap<>();
 
         int screenId = mCellLayoutContainer.getCellLayoutId(this);
         int container = Favorites.CONTAINER_DESKTOP;
@@ -1545,12 +1553,27 @@ public class CellLayout extends ViewGroup {
 
                 lp.setCellX(lp.getTmpCellX());
                 lp.setCellY(lp.getTmpCellY());
-                if (requiresDbUpdate) {
+                if (requiresDbUpdate && moved != null) {
+                    moved.put(info, new Cells(screenId, lp.getCellX(), lp.getCellY(),
+                            lp.cellHSpan, lp.cellVSpan));
+                } else if (requiresDbUpdate) {
                     mActivity.getModelWriter().modifyItemInDatabase(info, container,
                             screenId, lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan);
                 }
             }
         }
+        if (resize != null) {
+            ((WidgetStackView) dragView).getResize().commit(mActivity.getModelWriter(),
+                    resize, moved);
+        }
+    }
+
+    private Cells stackResize(View view, int x, int y, int spanX, int spanY) {
+        if (view instanceof WidgetStackView stack && stack.getResize() != null
+                && stack.getResize().changes(spanX, spanY)) {
+            return new Cells(mCellLayoutContainer.getCellLayoutId(this), x, y, spanX, spanY);
+        }
+        return null;
     }
 
     private void setUseTempCoords(boolean useTempCoords) {
@@ -1627,6 +1650,9 @@ public class CellLayout extends ViewGroup {
     /** Returns true if there exists an arrangement to support the given resizing needs. */
     public boolean hasAreaForResize(int cellX, int cellY, int spanX, int spanY,
             View dragView, int[] direction) {
+        if (dragView instanceof WidgetStackView && WorkspaceFreeMode.isActive(this)) {
+            return cellX >= 0 && cellY >= 0 && cellX + spanX <= mCountX && cellY + spanY <= mCountY;
+        }
         ItemConfiguration swapSolution = checkAreaForResize(cellX, cellY, spanX, spanY, dragView,
                 direction);
         return swapSolution != null && swapSolution.isSolution;
@@ -1646,8 +1672,19 @@ public class CellLayout extends ViewGroup {
     /** Create area for resizing the widget in given the direction. */
     public boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY,
             View dragView, int[] direction, boolean commit) {
+        WidgetStackResize session = dragView instanceof WidgetStackView stack
+                ? stack.getResize() : null;
+        if (dragView instanceof WidgetStackView
+                && (session == null || !session.allows(spanX, spanY))) return false;
         if (WorkspaceFreeMode.isActive(this)) {
-            if (commit && dragView != null && dragView.getTag() instanceof ItemInfo info) {
+            Cells resize = commit ? stackResize(dragView, cellX, cellY, spanX, spanY) : null;
+            if (resize != null) {
+                CellLayoutLayoutParams lp = (CellLayoutLayoutParams) dragView.getLayoutParams();
+                lp.setCellX(cellX);
+                lp.setCellY(cellY);
+                session.commit(mActivity.getModelWriter(), resize, Map.of());
+            } else if (commit && session == null && dragView != null
+                    && dragView.getTag() instanceof ItemInfo info) {
                 info.spanX = spanX;
                 info.spanY = spanY;
                 mActivity.getModelWriter().updateItemInDatabase(info);
@@ -1668,7 +1705,25 @@ public class CellLayout extends ViewGroup {
             animateItemsToSolution(swapSolution, dragView, commit);
 
             if (commit) {
-                commitTempPlacement(null);
+                if (session != null) {
+                    CellLayoutLayoutParams lp = (CellLayoutLayoutParams) dragView.getLayoutParams();
+                    // The solution has already removed the two-panel layout's temporary seam.
+                    Cells resize = stackResize(dragView, swapSolution.cellX,
+                            swapSolution.cellY, spanX, spanY);
+                    boolean moved = lp.getCellX() != swapSolution.cellX
+                            || lp.getCellY() != swapSolution.cellY;
+                    lp.setCellX(swapSolution.cellX);
+                    lp.setCellY(swapSolution.cellY);
+                    commitTempPlacement(dragView, resize);
+                    if (resize == null && moved) {
+                        mActivity.getModelWriter().modifyItemInDatabase(
+                                (ItemInfo) dragView.getTag(), Favorites.CONTAINER_DESKTOP,
+                                mCellLayoutContainer.getCellLayoutId(this), lp.getCellX(),
+                                lp.getCellY(), spanX, spanY);
+                    }
+                } else {
+                    commitTempPlacement(null);
+                }
                 completeAndClearReorderPreviewAnimations();
                 setItemPlacementDirty(false);
             } else {
@@ -1913,6 +1968,11 @@ public class CellLayout extends ViewGroup {
             }
         }
 
+        if (dragView instanceof WidgetStackView stack && finalSolution != null
+                && stack.getResize() != null
+                && !stack.getResize().allows(finalSolution.spanX, finalSolution.spanY)) {
+            finalSolution = null;
+        }
         if (finalSolution == null || !finalSolution.isSolution) {
             result[0] = result[1] = resultSpan[0] = resultSpan[1] = -1;
         } else {
@@ -1960,7 +2020,8 @@ public class CellLayout extends ViewGroup {
             if (!DESTRUCTIVE_REORDER
                     && (mode == MODE_ON_DROP || mode == MODE_ON_DROP_EXTERNAL)) {
                 // Since the temp solution didn't update dragView, don't commit it either
-                commitTempPlacement(dragView);
+                commitTempPlacement(dragView, stackResize(dragView, solution.cellX,
+                        solution.cellY, solution.spanX, solution.spanY));
                 completeAndClearReorderPreviewAnimations();
                 setItemPlacementDirty(false);
             } else {
@@ -2107,6 +2168,12 @@ public class CellLayout extends ViewGroup {
     }
 
     public void markCellsAsOccupiedForView(View view) {
+        if (view instanceof WidgetStackView
+                && view.getLayoutParams() instanceof CellLayoutLayoutParams lp) {
+            // A resize can still be waiting for the writer to publish its destination.
+            mOccupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, true);
+            return;
+        }
         if (view instanceof LauncherAppWidgetHostView
                 && view.getTag() instanceof LauncherAppWidgetInfo info) {
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
@@ -2120,7 +2187,10 @@ public class CellLayout extends ViewGroup {
     }
 
     public void markCellsAsUnoccupiedForView(View view) {
-        if (view instanceof LauncherAppWidgetHostView
+        if (view instanceof WidgetStackView
+                && view.getLayoutParams() instanceof CellLayoutLayoutParams lp) {
+            mOccupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, false);
+        } else if (view instanceof LauncherAppWidgetHostView
                 && view.getTag() instanceof LauncherAppWidgetInfo info) {
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
             mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, false);

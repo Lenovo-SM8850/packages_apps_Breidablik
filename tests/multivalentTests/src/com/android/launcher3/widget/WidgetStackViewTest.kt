@@ -3,6 +3,7 @@
 package com.android.launcher3.widget
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Resources
 import android.graphics.drawable.ColorDrawable
@@ -13,10 +14,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherAppState
+import com.android.launcher3.LauncherApplication
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.ModelCallbacks
+import com.android.launcher3.WidgetResizeTarget
 import com.android.launcher3.Workspace
+import com.android.launcher3.WorkspaceFreeMode
+import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
@@ -26,6 +32,8 @@ import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator
 import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.util.WidgetSizeHandler
+import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 import com.google.common.truth.Truth.assertThat
 import org.junit.After
 import org.junit.Test
@@ -37,10 +45,21 @@ class WidgetStackViewTest {
     private val originalState = LauncherAppState.INSTANCE
     private val pages = WidgetStackPages()
     private val app = InstrumentationRegistry.getInstrumentation().targetContext
+    private val sizes = mock<WidgetSizeHandler>()
+    private val prefs = mock<LauncherPrefs>()
+    private val component =
+        mock<LauncherAppComponent>().also {
+            whenever(it.widgetSizeHandler).thenReturn(sizes)
+            whenever(it.launcherPrefs).thenReturn(prefs)
+        }
+    private val application =
+        mock<LauncherApplication>().also { whenever(it.appComponent).thenReturn(component) }
     private val context =
         object :
             ContextWrapper(app),
             ActivityContext by mock(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS) {
+            override fun getApplicationContext(): Context = application
+
             override fun closeOnDestroy(closeable: SafeCloseable) {}
 
             // The standalone runner has framework resources only.
@@ -124,6 +143,85 @@ class WidgetStackViewTest {
     }
 
     @Test
+    fun containerOwnsTransformAndUsesOnlyShownBackground() {
+        val rows = rows(2)
+        val stack = stack(rows)
+        stack.showMember(1)
+        val hosts = rows.map { stack.viewForId(it.appWidgetId)!! }
+        val backgrounds =
+            hosts.map { host ->
+                View(context).apply {
+                    id = android.R.id.background
+                    host.addView(this)
+                }
+            }
+        assertThat(RoundedCornerEnforcement.findBackground(stack)).isSameInstanceAs(backgrounds[1])
+        stack.showMember(0)
+        assertThat(RoundedCornerEnforcement.findBackground(stack)).isSameInstanceAs(backgrounds[0])
+        whenever(prefs.get(LauncherPrefs.WORKSPACE_FREE_MODE)).thenReturn(true)
+        rows.first().freeRotation = 30f
+        stack.layout(0, 0, 240, 180)
+        stack.scaleToFit = 0.75f
+        WorkspaceFreeMode.applyWidgetRotation(stack)
+        assertThat(stack.rotation).isEqualTo(30f)
+        assertThat(stack.scaleX).isEqualTo(0.75f)
+        for (host in hosts) {
+            assertThat(host.rotation).isEqualTo(0f)
+            assertThat(host.scaleX).isEqualTo(1f)
+        }
+    }
+
+    @Test
+    fun moveAndResizeKeepHostsAndNotifyEachBoundChild() {
+        val rows = rows(5)
+        val stack = stack(rows)
+        stack.showMember(1)
+        stack.showMember(2)
+        val first = stack.viewForId(101)
+        val shown = stack.shownHost
+        rows.first().screenId++
+        stack.rebind(rows, listOf(rows.first()))
+        rows.first().spanX++
+        stack.rebind(rows, listOf(rows.first()))
+        stack.updateSizeRanges(4, 2)
+        for (id in 101..103) verify(sizes).updateSizeRangesAsync(eq(id), eq(4), eq(2), any())
+        assertThat(stack.shownHost).isSameInstanceAs(shown)
+        assertThat(stack.viewForId(101)).isSameInstanceAs(first)
+        assertThat(inflations).isEqualTo(3)
+    }
+
+    @Test
+    fun framePreviewsAndFailedWritesNeverSendSizes() {
+        val rows = rows(2)
+        val stack = stack(rows)
+        stack.showMember(1)
+        provider.resizeMode = android.appwidget.AppWidgetProviderInfo.RESIZE_BOTH
+        provider.minSpanX = 1
+        provider.minSpanY = 1
+        provider.maxSpanX = 5
+        provider.maxSpanY = 5
+        val limits = stack.sizeLimits()
+        val frame = WidgetResizeTarget(stack, limits, mock()) {}
+        frame.onResizeApplied(2, 2, false)
+        frame.onResizeApplied(4, 2, false)
+        frame.onResizeApplied(4, 2, true)
+        verifyNoInteractions(sizes)
+        val session = WidgetStackResize(stack, "home.db", limits)
+        val writer = mock<IModelWriter>()
+        val callback = argumentCaptor<(Boolean, Unit?) -> Unit>()
+        session.commit(writer, Cells(1, 1, 2, 4, 2), emptyMap())
+        assertThat(session.changes(4, 2)).isFalse()
+        verify(writer).scheduleTransaction(callback.capture(), any())
+        callback.firstValue(false, null)
+        verifyNoInteractions(sizes)
+        val successful = WidgetStackResize(stack, "home.db", limits)
+        successful.commit(writer, Cells(1, 1, 2, 4, 2), emptyMap())
+        verify(writer, times(2)).scheduleTransaction(callback.capture(), any())
+        callback.lastValue(true, Unit)
+        for (id in 101..102) verify(sizes).updateSizeRangesAsync(eq(id), eq(4), eq(2), any())
+    }
+
+    @Test
     fun fivePages_lookupAndDropOnlyTheOldBinding() {
         val stack = stack(rows(5))
         val workspace = mock<Workspace<*>>()
@@ -188,10 +286,17 @@ class WidgetStackViewTest {
             }
         stack.bind()
         stack.showMember(1)
+        provider.resizeMode = android.appwidget.AppWidgetProviderInfo.RESIZE_BOTH
+        provider.minSpanX = 1
+        provider.minSpanY = 1
+        provider.maxSpanX = 5
+        provider.maxSpanY = 5
+        assertThat(stack.sizeLimits().resizeMode).isEqualTo(0)
         val old = stack.viewForId(102)!!
         assertThat(old).isInstanceOf(PendingAppWidgetHostView::class.java)
         pending = false
         stack.reinflate(old)
+        assertThat(stack.sizeLimits().resizeMode).isEqualTo(provider.resizeMode)
         assertThat(stack.viewForId(102)).isNotSameInstanceAs(old)
         assertThat(stack.viewForId(102)!!.parent).isSameInstanceAs(stack)
         assertThat(stack.shownIndex).isEqualTo(1)
@@ -305,7 +410,9 @@ class WidgetStackViewTest {
         val full = inflater.inflateItem(anchor, workspace = data.copy()) as WidgetStackView
         full.bind()
         assertThat(inflations).isEqualTo(1)
+        anchor.spanX = 4
         full.showMember(3)
+        verify(sizes).updateSizeRangesAsync(eq(104), eq(4), eq(2), any())
         full.release()
         whenever(model.hasWidgetStacks).thenReturn(true)
         whenever(model.isWidgetStackAnchor(anchor)).thenReturn(true)

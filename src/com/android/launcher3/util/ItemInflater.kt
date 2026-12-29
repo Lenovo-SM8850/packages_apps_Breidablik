@@ -47,6 +47,7 @@ import com.android.launcher3.widget.LauncherWidgetHolder
 import com.android.launcher3.widget.PendingAppWidgetHostView
 import com.android.launcher3.widget.WidgetInflater
 import com.android.launcher3.widget.WidgetStackView
+import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 
 /** Utility class to inflate View for a model item */
 class ItemInflater<T>(
@@ -199,6 +200,9 @@ class ItemInflater<T>(
                 if (type == WidgetInflater.TYPE_PENDING || widgetInfo == null)
                     PendingAppWidgetHostView(context, widgetHolder, item, widgetInfo)
                 else widgetHolder.createView(item.appWidgetId, widgetInfo)
+            if (place != null && type == WidgetInflater.TYPE_REAL) {
+                view.updateSizeRanges(place.spanX, place.spanY)
+            }
             prepareAppWidget(view, item)
             return view
         } finally {

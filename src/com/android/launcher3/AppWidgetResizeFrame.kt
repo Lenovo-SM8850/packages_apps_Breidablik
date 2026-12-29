@@ -66,6 +66,8 @@ import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.PendingAppWidgetHostView
+import com.android.launcher3.widget.StackSize
+import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.resize.AppWidgetResizeFrameCompose
 import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 import kotlin.math.abs
@@ -149,7 +151,9 @@ internal class WidgetResizeTarget(
 
     override val view: View = widgetView
     override val itemInfo: ItemInfo = widgetView.tag as LauncherAppWidgetInfo
-    val fixedSize = launcher.model.isWidgetStackAnchor(itemInfo)
+    private val stackSize = providerInfo as? StackSize
+    val fixedSize = if (stackSize == null) launcher.model.isWidgetStackAnchor(itemInfo)
+        else stackSize.resizeMode == AppWidgetProviderInfo.RESIZE_NONE
     override val minSpanX: Int = providerInfo.minSpanX
     override val minSpanY: Int = providerInfo.minSpanY
     override val maxSpanX: Int = providerInfo.maxSpanX
@@ -159,10 +163,11 @@ internal class WidgetResizeTarget(
 
     override fun canResizeTo(cellX: Int, cellY: Int, spanX: Int, spanY: Int): Boolean =
         widgetView !is PendingAppWidgetHostView &&
-            (!fixedSize || (spanX == itemInfo.spanX && spanY == itemInfo.spanY))
+            (stackSize?.allows(spanX, spanY)
+                ?: (!fixedSize || (spanX == itemInfo.spanX && spanY == itemInfo.spanY)))
 
     override fun onResizeApplied(spanX: Int, spanY: Int, committed: Boolean) {
-        if (!committed) {
+        if (!committed && widgetView !is WidgetStackView) {
             widgetView.updateSizeRanges(spanX, spanY)
         }
     }
@@ -687,7 +692,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         this.dragLayer = dragLayer
 
         val itemInfo = target.itemInfo
-        if (!WorkspaceFreeMode.isActive(cellLayout)) {
+        if (target.view !is WidgetStackView && !WorkspaceFreeMode.isActive(cellLayout)) {
             val presenterPos = launcher.cellPosMapper.mapModelToPresenter(itemInfo)
             (target.view.layoutParams as CellLayoutLayoutParams).apply {
                 cellX = presenterPos.cellX
@@ -743,7 +748,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             }
         }
 
-        val info = widgetView.appWidgetInfo as LauncherAppWidgetProviderInfo
+        val info = if (widgetView is WidgetStackView) widgetView.beginResize(launcher.model).limits
+            else widgetView.appWidgetInfo as LauncherAppWidgetProviderInfo
         val target =
             WidgetResizeTarget(
                 widgetView = widgetView,
@@ -753,6 +759,16 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             )
 
         if (target.fixedSize) dragHandles.all.forEach { it.visibility = GONE }
+        if (widgetView is WidgetStackView) {
+            if (!info.hasHorizontalResizeModeEnabled()) {
+                dragHandles.left.visibility = GONE
+                dragHandles.right.visibility = GONE
+            }
+            if (!info.hasVerticalResizeModeEnabled()) {
+                dragHandles.top.visibility = GONE
+                dragHandles.bottom.visibility = GONE
+            }
+        }
 
         if (!Flags.homeScreenEditImprovements() && info.isReconfigurable) {
             initializeReconfigureButton()
@@ -833,6 +849,16 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private fun beginResizeIfPointInRegion(x: Int, y: Int): Boolean {
         if ((resizeTarget as? WidgetResizeTarget)?.fixedSize == true) return false
         updateActiveResizeBorders(x, y)
+        if (resizeTarget.view is WidgetStackView) {
+            if (dragHandles.left.visibility == GONE) {
+                isLeftBorderActive = false
+                isRightBorderActive = false
+            }
+            if (dragHandles.top.visibility == GONE) {
+                isTopBorderActive = false
+                isBottomBorderActive = false
+            }
+        }
 
         val anyBordersActive =
             isLeftBorderActive || isRightBorderActive || isTopBorderActive || isBottomBorderActive

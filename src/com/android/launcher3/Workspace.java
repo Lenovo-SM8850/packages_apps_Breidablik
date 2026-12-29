@@ -649,6 +649,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             CellLayout layout = (CellLayout) (mDragInfo.cell instanceof LauncherAppWidgetHostView
                     ? dragObject.dragView.getContentViewParent().getParent()
                     : mDragInfo.cell.getParent().getParent());
+            if (mDragInfo.cell instanceof WidgetStackView stack) {
+                stack.beginResize(mLauncher.getModel());
+            }
             layout.markCellsAsUnoccupiedForView(mDragInfo.cell);
             // A move within the page removes no view, so note the page the item leaves.
             if (mDragInfo.container == CONTAINER_DESKTOP) {
@@ -3206,6 +3209,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         boolean snappedToNewPage = false;
         boolean resizeOnDrop = false;
+        ItemInfo resizedStack = null;
         Runnable onCompleteRunnable = null;
         if (d.dragSource != this || mDragInfo == null) {
             final int[] touchXY = new int[]{(int) mDragViewVisualCenter[0],
@@ -3303,7 +3307,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ItemInfo item = d.dragInfo;
                 int minSpanX = spanX;
                 int minSpanY = spanY;
-                if (!collapseFolder && !largeIcon && canUseMinSpan(mLauncher.getModel(), item)) {
+                if (cell instanceof WidgetStackView stack && stack.getResize() != null) {
+                    minSpanX = stack.getResize().getLimits().minSpanX;
+                    minSpanY = stack.getResize().getLimits().minSpanY;
+                } else if (!collapseFolder && !largeIcon
+                        && canUseMinSpan(mLauncher.getModel(), item)) {
                     minSpanX = item.minSpanX;
                     minSpanY = item.minSpanY;
                 }
@@ -3342,6 +3350,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     }
                     mTargetCell[0] = item.cellX;
                     mTargetCell[1] = item.cellY;
+                } else if (cell instanceof WidgetStackView && mTargetCell[0] >= 0
+                        && (resultSpan[0] != spanX || resultSpan[1] != spanY)) {
+                    // CellLayout submitted the resize with the other placements. Animate the
+                    // destination without changing the model row before the transaction commits.
+                    resizedStack = item.makeShallowCopy();
+                    resizedStack.spanX = resultSpan[0];
+                    resizedStack.spanY = resultSpan[1];
+                    resizeOnDrop = true;
                 } else {
                     item.clearFreePosition();
                 }
@@ -3349,7 +3365,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 boolean foundCell = mTargetCell[0] >= 0 && mTargetCell[1] >= 0;
 
                 // if the widget resizes on drop
-                if (foundCell && (cell instanceof AppWidgetHostView) &&
+                if (foundCell && resizedStack == null && (cell instanceof AppWidgetHostView) &&
                         (resultSpan[0] != item.spanX || resultSpan[1] != item.spanY)) {
                     resizeOnDrop = true;
                     item.spanX = resultSpan[0];
@@ -3376,7 +3392,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         HomeIconSpan.setSpan(item, resultSpan[0]);
                         HomeIconSpan.setSpan(info, resultSpan[0]);
                     }
-                    if (info != item) {
+                    if (info != item && resizedStack == null) {
                         info.freeX = item.freeX;
                         info.freeY = item.freeY;
                         info.freeScale = item.freeScale;
@@ -3400,8 +3416,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         } else if (FeatureFlags.IS_STUDIO_BUILD) {
                             throw new NullPointerException("mDragInfo.cell has null parent");
                         }
+                        ItemInfo size = resizedStack != null ? resizedStack : info;
                         addInScreen(cell, container, screenId, mTargetCell[0], mTargetCell[1],
-                                info.spanX, info.spanY);
+                                size.spanX, size.spanY);
                     }
                     if (freeLayout) {
                         WorkspaceFreeMode.bringDroppedToFront(dropTargetLayout, cell);
@@ -3413,8 +3430,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     lp.setCellX(mTargetCell[0]);
                     lp.setTmpCellY(mTargetCell[1]);
                     lp.setCellY(mTargetCell[1]);
-                    lp.cellHSpan = item.spanX;
-                    lp.cellVSpan = item.spanY;
+                    lp.cellHSpan = resizedStack != null ? resizedStack.spanX : item.spanX;
+                    lp.cellVSpan = resizedStack != null ? resizedStack.spanY : item.spanY;
                     lp.isLockedToGrid = true;
 
                     if (container != CONTAINER_HOTSEAT
@@ -3425,8 +3442,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         onCompleteRunnable = getWidgetResizeFrameRunnable(options,
                                 (LauncherAppWidgetHostView) cell, dropTargetLayout);
                     }
-                    mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
-                            lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
+                    if (resizedStack == null) {
+                        mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
+                                lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
+                    }
                 } else {
                     if (!returnToOriginalCellToPreventShuffling) {
                         onNoCellFound(dropTargetLayout, d.dragInfo, d.logInstanceId);
@@ -3488,7 +3507,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     // animate widget to a valid place
                     int animationType = resizeOnDrop ? ANIMATE_INTO_POSITION_AND_RESIZE :
                             ANIMATE_INTO_POSITION_AND_DISAPPEAR;
-                    animateWidgetDrop(info, parent, d.dragView, null, animationType, cell, false);
+                    animateWidgetDrop(resizedStack != null ? resizedStack : info, parent,
+                            d.dragView, null, animationType, cell, false);
                 } else if (WorkspaceFreeMode.viewIsTransformed(cell)) {
                     // The icon already sits where the finger left it.
                     d.deferDragViewCleanupPostAnimation = false;
@@ -3797,7 +3817,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int minSpanX = spanX;
             int minSpanY = spanY;
             boolean largeIcon = spanX > 1 && HomeIconSpan.isLarge(item);
-            if (!collapseFolder && !largeIcon && canUseMinSpan(mLauncher.getModel(), item)) {
+            if (child instanceof WidgetStackView stack && stack.getResize() != null) {
+                minSpanX = stack.getResize().getLimits().minSpanX;
+                minSpanY = stack.getResize().getLimits().minSpanY;
+            } else if (!collapseFolder && !largeIcon
+                    && canUseMinSpan(mLauncher.getModel(), item)) {
                 minSpanX = item.minSpanX;
                 minSpanY = item.minSpanY;
             }

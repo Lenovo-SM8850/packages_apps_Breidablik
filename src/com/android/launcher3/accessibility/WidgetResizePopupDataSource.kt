@@ -30,6 +30,8 @@ import com.android.launcher3.popup.PopupCategory.SYSTEM_SHORTCUT
 import com.android.launcher3.popup.PopupData
 import com.android.launcher3.util.CellAndSpan
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.StackSize
+import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 
 /** Various popup actions for widget resizing */
@@ -91,12 +93,87 @@ object WidgetResizePopupDataSource {
             performResizeAction(labelResId, activity, info, view)
         }
 
+    @JvmStatic
+    fun stackActions(host: WidgetStackView, layout: CellLayout, limits: StackSize) =
+        listOf(
+                increaseWidthAction(),
+                decreaseWidthAction(),
+                increaseHeightAction(),
+                decreaseHeightAction(),
+            )
+            .filter { stackTarget(it.labelResId, host, layout, limits) != null }
+
+    private fun stackTarget(
+        action: Int,
+        host: WidgetStackView,
+        layout: CellLayout,
+        limits: StackSize,
+    ): CellAndSpan? {
+        val lp = host.layoutParams as? CellLayoutLayoutParams ?: return null
+        val target = CellAndSpan(lp.cellX, lp.cellY, lp.cellHSpan, lp.cellVSpan)
+        with(target) {
+            when (action) {
+                R.string.action_increase_width -> {
+                    val right = layout.isRegionVacant(cellX + spanX, cellY, 1, spanY)
+                    val left = layout.isRegionVacant(cellX - 1, cellY, 1, spanY)
+                    if (!right && !left) return null
+                    if (!right || (left && host.layoutDirection == View.LAYOUT_DIRECTION_RTL))
+                        cellX--
+                    spanX++
+                }
+                R.string.action_decrease_width -> spanX--
+                R.string.action_increase_height -> {
+                    if (!layout.isRegionVacant(cellX, cellY + spanY, spanX, 1)) {
+                        if (!layout.isRegionVacant(cellX, cellY - 1, spanX, 1)) return null
+                        cellY--
+                    }
+                    spanY++
+                }
+                R.string.action_decrease_height -> spanY--
+                else -> return null
+            }
+            return target.takeIf { limits.allows(spanX, spanY) }
+        }
+    }
+
     private fun performResizeAction(
         action: Int,
         context: ActivityContext,
         info: ItemInfo,
         host: View,
     ) {
+        if (host is WidgetStackView) {
+            if (context !is Launcher || host.tag !== info) return
+            val layout = host.parent?.parent as? CellLayout ?: return
+            val limits = host.sizeLimits()
+            val target = stackTarget(action, host, layout, limits) ?: return
+            val lp = host.layoutParams as CellLayoutLayoutParams
+            host.beginResize(context.model, limits)
+            layout.markCellsAsUnoccupiedForView(host)
+            with(target) {
+                if (
+                    layout.createAreaForResize(
+                        cellX,
+                        cellY,
+                        spanX,
+                        spanY,
+                        host,
+                        intArrayOf(0, 0),
+                        true,
+                    )
+                ) {
+                    lp.cellX = cellX
+                    lp.cellY = cellY
+                    lp.tmpCellX = cellX
+                    lp.tmpCellY = cellY
+                    lp.cellHSpan = spanX
+                    lp.cellVSpan = spanY
+                    host.requestLayout()
+                }
+            }
+            layout.markCellsAsOccupiedForView(host)
+            return
+        }
         if ((context as? Launcher)?.model?.isWidgetStackAnchor(info) == true) return
         val lp = host.layoutParams as CellLayoutLayoutParams
         val layout = host.parent.parent as CellLayout

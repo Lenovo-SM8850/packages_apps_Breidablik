@@ -38,6 +38,9 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
+import com.android.launcher3.widget.StackSize
+import com.android.launcher3.widget.WidgetStackResize
+import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.custom.CustomWidgetManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,6 +152,42 @@ class ResizeManagerTest {
             assertEquals(if (item === plain) 4 else 2, limits.maxHSpan)
             assertEquals(if (item === plain) 4 else 2, limits.maxVSpan)
         }
+    }
+
+    @Test
+    fun stackKeyboardAndScaledFrameUseOnlyCommonAxes() {
+        val state = mock(LauncherAppState::class.java)
+        val model = mock(LauncherModel::class.java)
+        whenever(mockAppComponent.launcherAppState).thenReturn(state)
+        whenever(state.model).thenReturn(model)
+        val stack = mock(WidgetStackView::class.java)
+        val session = mock(WidgetStackResize::class.java)
+        val provider = mockWidgetView.appWidgetInfo as LauncherAppWidgetProviderInfo
+        provider.resizeMode = android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL
+        provider.maxSpanX = 4
+        provider.maxSpanY = 2
+        val limits = StackSize(2, 2, listOf(provider, provider))
+        whenever(stack.tag).thenReturn(widgetInfo)
+        whenever(stack.layoutParams).thenReturn(cellLayoutLayoutParams)
+        whenever(stack.scaleToFit).thenReturn(0.8f)
+        whenever(stack.sizeLimits()).thenReturn(limits)
+        whenever(stack.beginResize(model, limits)).thenReturn(session)
+        whenever(session.limits).thenReturn(limits)
+        org.mockito.Mockito.doAnswer {
+            it.getArgument<android.graphics.Rect>(1).set(12, 20, 212, 120)
+        }.`when`(mockDragLayer).getViewRectRelativeToSelf(
+            org.mockito.kotlin.eq(stack), org.mockito.kotlin.any(),
+        )
+        val manager = ResizeManager(
+            stack, mockCellLayout, CellPosMapper.DEFAULT, mockDragLayer,
+            mockDeviceProfile, mockStatsLogManager, 0,
+        )
+        assertFalse(manager.resizeConstraints.horizontalResizeModeEnabled)
+        assertTrue(manager.resizeConstraints.verticalResizeModeEnabled)
+        assertFalse(manager.canShrink(true))
+        assertTrue(manager.canShrink(false))
+        assertFalse(manager.canExpandInDirection(ResizeManager.DIRECTION_X_RIGHT, 0))
+        assertEquals(android.graphics.Rect(12, 20, 172, 100), manager.getCurrentWidgetBounds())
     }
 
     @Test

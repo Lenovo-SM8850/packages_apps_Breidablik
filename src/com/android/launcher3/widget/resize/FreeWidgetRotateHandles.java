@@ -37,6 +37,7 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.BaseDragLayer;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackView;
 
 /**
  * Top-left restore and bottom-right rotate handles for a free-layout widget. They sit on the
@@ -99,7 +100,9 @@ public class FreeWidgetRotateHandles extends AbstractFloatingView {
         float resizeInset = context.getResources().getDimensionPixelSize(
                 R.dimen.resize_frame_touch_target_size) / 2f;
         int resizeMode = 0;
-        AppWidgetProviderInfo provider = widget.getAppWidgetInfo();
+        AppWidgetProviderInfo provider = widget instanceof WidgetStackView stack
+                && stack.getResize() != null
+                ? stack.getResize().getLimits() : widget.getAppWidgetInfo();
         if (provider != null) {
             resizeMode = provider.resizeMode;
         }

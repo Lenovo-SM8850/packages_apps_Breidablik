@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.model
 
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -41,6 +42,8 @@ import com.android.launcher3.util.ContentWriter
 import com.android.launcher3.util.Executors
 import com.android.launcher3.widget.Cells
 import com.android.launcher3.widget.LauncherWidgetHolder
+import com.android.launcher3.widget.StackSize
+import com.android.launcher3.widget.WidgetManagerHelper
 import java.util.concurrent.Executor
 import java.util.function.Consumer
 import java.util.function.Predicate
@@ -439,7 +442,110 @@ open class ModelWriter(
             }
         }
 
+        private var publishResize: (() -> Unit)? = null
+
+        internal fun resizeWidgetStack(
+            item: LauncherAppWidgetInfo,
+            store: String,
+            fromX: Int,
+            fromY: Int,
+            target: Cells,
+            moved: Map<ItemInfo, Cells>,
+            providers: WidgetManagerHelper = WidgetManagerHelper(context),
+        ) {
+            outChangeLog.itemsModified.add(item)
+            val controller = model.modelDbController
+            if (controller.openStoreName != store || bgDataModel.itemsIdMap[item.id] !== item ||
+                (fromX == target.spanX && fromY == target.spanY) ||
+                item in moved || !storedSize(item, fromX, fromY, providers)
+                    .allows(target.spanX, target.spanY)
+            ) throw RejectedPlacement()
+
+            val table = controller.writerTable()
+            val places = (moved + (item to target)).mapValues { (row, cells) ->
+                val pos = cellPosMapper.mapPresenterToModel(
+                    cells.x, cells.y, cells.page, Favorites.CONTAINER_DESKTOP,
+                )
+                if (bgDataModel.itemsIdMap[row.id] !== row) throw RejectedPlacement()
+                if (row !== item) {
+                    val old = widgetRow(controller, row.id) ?: throw RejectedPlacement()
+                    if (old.getAsInteger(Favorites.SPANX) != cells.spanX ||
+                        old.getAsInteger(Favorites.SPANY) != cells.spanY
+                    ) throw RejectedPlacement()
+                }
+                val values = ContentValues().apply {
+                    put(Favorites.SCREEN, pos.screenId)
+                    put(Favorites.CELLX, pos.cellX)
+                    put(Favorites.CELLY, pos.cellY)
+                    if (row === item) {
+                        put(Favorites.SPANX, cells.spanX)
+                        put(Favorites.SPANY, cells.spanY)
+                    }
+                }
+                val where = itemIdMatch(row.id) +
+                    " AND ${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}"
+                if (table.update(values, where) != 1) throw RejectedPlacement()
+                cells.copy(page = pos.screenId, x = pos.cellX, y = pos.cellY)
+            }
+            if (!placesFit(controller, places.keys.map { it.id }.toSet())) throw RejectedPlacement()
+            wrote = true
+            outChangeLog.itemsModified.addAll(moved.keys)
+            publishResize = {
+                synchronized(bgDataModel) {
+                    for ((row, cells) in places) {
+                        row.screenId = cells.page
+                        row.cellX = cells.x
+                        row.cellY = cells.y
+                        row.spanX = cells.spanX
+                        row.spanY = cells.spanY
+                    }
+                    bgDataModel.updateItems(places.keys.toList(), modificationSource)
+                }
+            }
+        }
+
+        private fun storedSize(
+            item: LauncherAppWidgetInfo,
+            width: Int,
+            height: Int,
+            providers: WidgetManagerHelper,
+        ): StackSize {
+            val table = model.modelDbController.writerTable()
+            val groups = WidgetStackRows.read(table)
+            val ids = groups.members[item.id] ?: throw RejectedPlacement()
+            if (item.id in groups.brokenLinks) throw RejectedPlacement()
+            val columns = arrayOf(
+                Favorites._ID, Favorites.APPWIDGET_ID, Favorites.APPWIDGET_PROVIDER,
+                Favorites.RESTORED, Favorites.SPANX, Favorites.SPANY,
+            )
+            val rows = ids + item.id
+            val selection = "${Favorites._ID} IN (${rows.joinToString()})"
+            val infos = table.query(columns, selection) {
+                buildList {
+                    while (moveToNext()) {
+                        val id = getInt(0)
+                        val widgetId = getInt(1)
+                        if (id == item.id && (widgetId != item.appWidgetId ||
+                            getInt(4) != width || getInt(5) != height)
+                        ) throw RejectedPlacement()
+                        if (widgetId <= 0 || getInt(3) != LauncherAppWidgetInfo.RESTORE_COMPLETED ||
+                            (bgDataModel.itemsIdMap[id] as? LauncherAppWidgetInfo)
+                                ?.deferWidgetRestore == true
+                        ) throw RejectedPlacement()
+                        val name = getString(2)?.let(ComponentName::unflattenFromString)
+                            ?: throw RejectedPlacement()
+                        val info = providers.getLauncherAppWidgetInfo(widgetId, name)
+                        if (info?.provider != name) throw RejectedPlacement()
+                        add(info)
+                    }
+                }
+            }
+            if (infos.size != rows.size) throw RejectedPlacement()
+            return StackSize(width, height, infos)
+        }
+
         internal fun committed() {
+            publishResize?.invoke()
             if (wrote || cleared) model.writeReloads.writeSucceeded()
             if (cleared) model.writeReloads.promoted.clear()
             publishRemoval?.invoke()

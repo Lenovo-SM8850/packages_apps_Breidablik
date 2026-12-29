@@ -41,6 +41,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.PendingAppWidgetHostView
+import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 import kotlin.math.abs
 import kotlin.math.cos
@@ -86,7 +87,9 @@ class ResizeManager(
             itemInfo.id != ItemInfo.NO_ID &&
                 app.launcherAppState.model.isWidgetStackAnchor(itemInfo)
         val widgetProviderInfo =
-            if (fixedSize) null
+            if (widgetView is WidgetStackView)
+                widgetView.beginResize(app.launcherAppState.model).limits
+            else if (fixedSize) null
             else if (itemInfo.isCustomWidget)
                 app.customWidgetManager.getWidgetProvider(itemInfo.providerName)
             else widgetView.appWidgetInfo as? LauncherAppWidgetProviderInfo
@@ -111,7 +114,7 @@ class ResizeManager(
     }
 
     private fun initializeWidgetViewForResize(widgetInfo: ItemInfo) {
-        if (!WorkspaceFreeMode.isActive(cellLayout)) {
+        if (widgetView !is WidgetStackView && !WorkspaceFreeMode.isActive(cellLayout)) {
             val presenterPos = cellPosMapper.mapModelToPresenter(widgetInfo)
             (this.widgetView.layoutParams as CellLayoutLayoutParams).apply {
                 cellX = presenterPos.cellX
@@ -175,8 +178,11 @@ class ResizeManager(
 
         val scaledWidth = Math.round(scale * bounds.width())
         val scaledHeight = Math.round(scale * bounds.height())
-        val x = bounds.left + (bounds.width() - scaledWidth) / 2
-        val y = bounds.top + (bounds.height() - scaledHeight) / 2
+        // The stack origin already includes its pivot's scale offset.
+        val x = if (widgetView is WidgetStackView) bounds.left
+            else bounds.left + (bounds.width() - scaledWidth) / 2
+        val y = if (widgetView is WidgetStackView) bounds.top
+            else bounds.top + (bounds.height() - scaledHeight) / 2
 
         bounds.left = x
         bounds.top = y
@@ -414,7 +420,12 @@ class ResizeManager(
         if (widgetView.layoutParams !is CellLayoutLayoutParams) return
 
         val wlp = widgetView.layoutParams as CellLayoutLayoutParams
-        cellLayout.createAreaForResize(
+        if (widgetView is WidgetStackView &&
+            widgetView.resize?.changes(wlp.cellHSpan, wlp.cellVSpan) == false
+        ) {
+            // endResizeSession already committed the last gesture.
+            cellLayout.markCellsAsOccupiedForView(widgetView)
+        } else cellLayout.createAreaForResize(
             wlp.tmpCellX,
             wlp.tmpCellY,
             wlp.cellHSpan,
@@ -548,7 +559,7 @@ class ResizeManager(
             resizeSession.runningVInc += vSpanDelta
             resizeSession.runningHInc += hSpanDelta
 
-            if (!commit) {
+            if (!commit && widgetView !is WidgetStackView) {
                 widgetView.updateSizeRanges(spanX, spanY)
             }
             resizeSession.lastFailureReason = ResizeFailureReason.NONE

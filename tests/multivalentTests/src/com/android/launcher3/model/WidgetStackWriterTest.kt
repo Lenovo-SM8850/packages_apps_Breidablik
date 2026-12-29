@@ -47,10 +47,12 @@ import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.WriteProtectedSQLiteTable
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.Cells
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.LauncherWidgetHolder
 import com.android.launcher3.widget.PendingAddWidgetInfo
+import com.android.launcher3.widget.WidgetManagerHelper
 import com.android.launcher3.widget.WidgetReplaceController
 import com.android.launcher3.widget.WidgetReplacePlacement
 import com.google.common.truth.Truth.assertThat
@@ -1078,6 +1080,148 @@ class WidgetStackWriterTest {
         writer.deleteItemFromDatabase(item(1), "later")
         assertThat(reloads).containsExactly("Undo", "Widget promotion").inOrder()
         assertPromoted(2)
+    }
+
+    private val target = Cells(1, 1, 2, 4, 3)
+
+    private fun resize(
+        anchor: LauncherAppWidgetInfo = item(1),
+        to: Cells = target,
+        moved: Map<ItemInfo, Cells> = emptyMap(),
+        store: String = "home.db",
+        narrow: Int = -1,
+    ) {
+        val providers = mock<WidgetManagerHelper>()
+        whenever(providers.getLauncherAppWidgetInfo(any(), any())).thenAnswer { call ->
+            check(db.inTransaction())
+            object : LauncherAppWidgetProviderInfo() {
+                init {
+                    provider = call.getArgument(1)
+                    resizeMode = RESIZE_BOTH
+                    minSpanX = 2
+                    minSpanY = 1
+                    maxSpanX = if (call.getArgument<Int>(0) == narrow) 3 else 6
+                    maxSpanY = 6
+                }
+            }
+        }
+        writer.scheduleTransaction {
+            (it as ModelWriter.TransactionContextImpl).resizeWidgetStack(
+                anchor,
+                store,
+                3,
+                4,
+                to,
+                moved,
+                providers,
+            )
+        }
+    }
+
+    @Test
+    fun resizePublishesAfterCommitAndSurvivesLoad() {
+        val before = rows()
+        val anchor = item(1)
+        val other = item(7)
+        doAnswer { call ->
+                check(!db.inTransaction())
+                call.callRealMethod()
+            }
+            .whenever(data)
+            .updateItems(any(), any())
+        resize(moved = mapOf(other to Cells(1, 6, 2, 3, 4)))
+        assertThat(reloads).isEmpty()
+        assertThat(anchor.spanX).isEqualTo(4)
+        assertThat(other.cellX).isEqualTo(6)
+        load()
+        assertThat(item(1).spanX).isEqualTo(4)
+        assertThat(item(1).spanY).isEqualTo(3)
+        assertThat(item(7).screenId).isEqualTo(1)
+        for (id in 2..4) assertThat(rows()[id]).isEqualTo(before[id])
+    }
+
+    @Test
+    fun staleResizeCannotOverwriteTheStoredSize() {
+        db.execSQL("UPDATE $TABLE_NAME SET $SPANX = 2 WHERE $_ID = 1")
+        val before = rows()
+        resize()
+        assertThat(rows()).isEqualTo(before)
+        assertThat(item(1).spanX).isEqualTo(2)
+        assertThat(reloads).hasSize(1)
+    }
+
+    @Test
+    fun resizeReadsNewMemberFromStoreEvenBeforeRebind() {
+        db.execSQL("UPDATE $TABLE_NAME SET $CONTAINER=1, $OPTIONS=${slot * 4} WHERE $_ID=7")
+        val before = rows()
+        resize(narrow = 107)
+        assertThat(reloads).hasSize(1)
+        assertThat(rows()).isEqualTo(before)
+    }
+
+    @Test
+    fun resizeRejectsPendingMemberAndStoreSwitch() {
+        db.execSQL("UPDATE $TABLE_NAME SET $RESTORED=1 WHERE $_ID=2")
+        val before = rows()
+        resize()
+        resize(store = "home_free.db")
+        assertThat(reloads).hasSize(2)
+        assertThat(rows()).isEqualTo(before)
+    }
+
+    @Test
+    fun resizeCannotFollowPromotion() {
+        val anchor = item(1)
+        WidgetStackRows.delete(db, setOf(1))
+        val before = rows()
+        resize(anchor)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).hasSize(1)
+        assertPromoted(2)
+    }
+
+    @Test
+    fun resizeChecksFinalCellsAndRollsBackOtherMoves() {
+        val before = rows()
+        resize(moved = mapOf(item(7) to Cells(1, 4, 2, 3, 4)))
+        resize(to = Cells(0, 0, 0, 4, 3))
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).hasSize(2)
+    }
+
+    @Test
+    fun freeResizeKeepsTransformAndAllowsOverlap() {
+        whenever(controller.openStoreName).thenReturn("home_free.db")
+        val before = rows().getValue(1)
+        resize(to = Cells(5, 5, 2, 4, 3), store = "home_free.db")
+        load()
+        assertThat(reloads).isEmpty()
+        assertThat(item(1).spanX).isEqualTo(4)
+        assertThat(item(1).screenId).isEqualTo(5)
+        for (key in listOf(FREEX, FREEY, FREE_ROTATION, FREE_SCALE, RANK)) {
+            assertThat(rows().getValue(1)[key]).isEqualTo(before[key])
+        }
+    }
+
+    @Test
+    fun failedResizeCommitPublishesNothing() {
+        db.execSQL(
+            "CREATE TABLE child (owner INTEGER REFERENCES $TABLE_NAME($_ID) " +
+                "DEFERRABLE INITIALLY DEFERRED)"
+        )
+        db.execSQL(
+            "CREATE TRIGGER fail_resize AFTER UPDATE OF $SPANX ON $TABLE_NAME " +
+                "BEGIN INSERT INTO child VALUES (999); END"
+        )
+        val before = rows()
+        val anchor = item(1)
+        val other = item(7)
+        resize(moved = mapOf(other to Cells(1, 6, 2, 3, 4)))
+        assertThat(reloads).containsExactly(WriteReloads.REPAIR)
+        assertThat(anchor.spanX).isEqualTo(3)
+        assertThat(other.cellX).isEqualTo(7)
+        assertThat(rows()).isEqualTo(before)
+        verifyNoInteractions(notifier)
     }
 
     private fun changeStoredSizeAndLoad(): Map<Int, ContentValues> {

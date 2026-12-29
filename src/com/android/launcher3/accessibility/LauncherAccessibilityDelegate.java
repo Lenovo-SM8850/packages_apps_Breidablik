@@ -69,6 +69,7 @@ import com.android.launcher3.util.ShortcutUtil;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.BubbleTextHolder;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackView;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 
 import java.util.ArrayList;
@@ -217,12 +218,13 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         } else if (action == MOVE_TO_WORKSPACE) {
             return moveToWorkspace(item);
         } else if (action == RESIZE) {
-            if (mContext.getModel().isWidgetStackAnchor(item)) return false;
             final View itemView = (host instanceof AppWidgetResizeFrameBase)
                     ? ((AppWidgetResizeFrameBase) host).getViewForAccessibility() : host;
             List<PopupData> actions = item instanceof LauncherAppWidgetInfo info
                     ? getSupportedResizeActions(itemView, info)
                     : getSupportedResizeActions(itemView, item);
+            if (actions.isEmpty() && (itemView instanceof WidgetStackView
+                    || mContext.getModel().isWidgetStackAnchor(item))) return false;
             var popup = PopupContainer.Companion.showForMenuItems(mContext, itemView, actions);
             if (popup == null) {
                 return false;
@@ -280,17 +282,13 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     }
 
     private List<PopupData> getSupportedResizeActions(View host, LauncherAppWidgetInfo info) {
-        if (mContext.getModel().isWidgetStackAnchor(info)) return List.of();
         List<PopupData> actions = new ArrayList<>();
         if (host instanceof AppWidgetResizeFrameBase) {
             return getSupportedResizeActions(
                     ((AppWidgetResizeFrameBase) host).getViewForAccessibility(), info);
         }
-        AppWidgetProviderInfo providerInfo = ((LauncherAppWidgetHostView) host).getAppWidgetInfo();
-        if (providerInfo == null) {
-            return actions;
-        }
-
+        if (!(host instanceof WidgetStackView)
+                && mContext.getModel().isWidgetStackAnchor(info)) return actions;
         ViewParent contentParent = host.getParent() instanceof DragView dragView
                 ? dragView.getContentViewParent()
                 : host.getParent();
@@ -299,6 +297,13 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 && contentParent.getParent() instanceof CellLayout cl) {
             layout = cl;
         } else {
+            return actions;
+        }
+        if (host instanceof WidgetStackView stack) {
+            return WidgetResizePopupDataSource.stackActions(stack, layout, stack.sizeLimits());
+        }
+        AppWidgetProviderInfo providerInfo = ((LauncherAppWidgetHostView) host).getAppWidgetInfo();
+        if (providerInfo == null) {
             return actions;
         }
         if ((providerInfo.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0) {

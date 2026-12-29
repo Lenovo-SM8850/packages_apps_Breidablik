@@ -46,6 +46,10 @@ public class RoundedCornerEnforcement {
      */
     @Nullable
     public static View findBackground(@NonNull View appWidget) {
+        if (appWidget instanceof WidgetStackView stack) {
+            View shown = stack.getShownHost();
+            return shown == null ? null : findBackground(shown);
+        }
         List<View> backgrounds = findViewsWithId(appWidget, android.R.id.background);
         if (backgrounds.size() == 1) {
             return backgrounds.get(0);

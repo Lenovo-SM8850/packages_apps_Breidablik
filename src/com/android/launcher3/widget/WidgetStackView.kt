@@ -5,6 +5,8 @@ package com.android.launcher3.widget
 import android.content.Context
 import android.util.Log
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import com.android.launcher3.LauncherModel
+import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 
@@ -58,27 +60,80 @@ internal constructor(
     private val shown
         get() = members[shownIndex]
 
-    // The frame needs constraints even for a pending page. It must never configure a child
-    // using the anchor tag, or register a second auto-advance for the shown provider.
-    private val frameInfo =
-        object : LauncherAppWidgetProviderInfo() {
-            init {
-                autoAdvanceViewId = NO_ID
-            }
+    private val providers by lazy { WidgetManagerHelper(context) }
+    private var placement = anchor.makeShallowCopy()
+    private var restoreStatus = anchor.restoreStatus
+    private var deferred = anchor.deferWidgetRestore
+
+    var resize: WidgetStackResize? = null
+        private set
+
+    @JvmOverloads
+    fun beginResize(model: LauncherModel, limits: StackSize = sizeLimits()): WidgetStackResize {
+        // A drop can open another frame before its destination is published to the model.
+        (layoutParams as? CellLayoutLayoutParams)?.apply {
+            tmpCellX = cellX
+            tmpCellY = cellY
         }
+        resize
+            ?.takeIf { it.awaitingCommit(anchor) }
+            ?.let {
+                return it
+            }
+        return WidgetStackResize(this, model.modelDbController.openStoreName, limits).also {
+            resize = it
+        }
+    }
+
+    // Resolving off-screen providers is only needed when offering a resize, not on attach.
+    fun sizeLimits(): StackSize {
+        val infos =
+            members.map { row ->
+                val host = childFor(row)
+                when {
+                    row.deferWidgetRestore ||
+                        row.restoreStatus != LauncherAppWidgetInfo.RESTORE_COMPLETED ||
+                        row.appWidgetId <= 0 ||
+                        host is PendingAppWidgetHostView -> null
+                    host != null ->
+                        (host.appWidgetInfo as? LauncherAppWidgetProviderInfo)?.takeIf {
+                            it.provider == row.providerName
+                        }
+                    else ->
+                        try {
+                            providers
+                                .getLauncherAppWidgetInfo(row.appWidgetId, row.providerName)
+                                ?.takeIf { it.provider == row.providerName }
+                        } catch (e: RuntimeException) {
+                            Log.w("WidgetStackView", "Unable to read widget " + row.appWidgetId, e)
+                            null
+                        }
+                }
+            }
+        return StackSize(anchor.spanX, anchor.spanY, infos).apply { provider = anchor.providerName }
+    }
+
+    val shownHost: LauncherAppWidgetHostView?
+        get() = childFor(shown)
+
+    override fun hasEnforcedCornerRadius() = shownHost?.hasEnforcedCornerRadius() == true
+
+    override fun getEnforcedCornerRadius() = shownHost?.enforcedCornerRadius ?: 0f
 
     init {
         tag = anchor
         showMember(shownIndex)
     }
 
-    override fun getAppWidgetInfo(): LauncherAppWidgetProviderInfo {
-        frameInfo.provider = anchor.providerName
-        frameInfo.minSpanX = anchor.spanX
-        frameInfo.maxSpanX = anchor.spanX
-        frameInfo.minSpanY = anchor.spanY
-        frameInfo.maxSpanY = anchor.spanY
-        return frameInfo
+    override fun getAppWidgetInfo(): LauncherAppWidgetProviderInfo =
+        StackSize(anchor.spanX, anchor.spanY, emptyList()).apply { provider = anchor.providerName }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (rotation != 0f) {
+            pivotX = w / 2f
+            pivotY = h / 2f
+        }
     }
 
     override fun setUpdatesDeferred(isDeferred: Boolean) {
@@ -185,6 +240,7 @@ internal constructor(
             val child = getChildAt(i)
             child.visibility = if (child === host) VISIBLE else GONE
         }
+        requestLayout()
         contentDescription = shown.contentDescription
         if (bound) pages.remember(members, index)
     }
@@ -198,12 +254,36 @@ internal constructor(
 
     internal fun rebind(rows: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
         val index = pages.selected(rows)
+        val moved =
+            with(placement) {
+                id == anchor.id &&
+                    (screenId != anchor.screenId ||
+                        cellX != anchor.cellX ||
+                        cellY != anchor.cellY ||
+                        spanX != anchor.spanX ||
+                        spanY != anchor.spanY ||
+                        freeX != anchor.freeX ||
+                        freeY != anchor.freeY ||
+                        freeScale != anchor.freeScale ||
+                        freeRotation != anchor.freeRotation ||
+                        rank != anchor.rank)
+            }
         for (i in childCount - 1 downTo 0) {
             val host = getChildAt(i) as LauncherAppWidgetHostView
             val row = host.tag as LauncherAppWidgetInfo
             if (rows.none { it === row }) {
                 drop(host)
             } else if (changed.any { it.id == row.id }) {
+                // The writer also reports placement changes through the widget update callback.
+                if (
+                    row === anchor &&
+                        moved &&
+                        row.appWidgetId == host.appWidgetId &&
+                        row.providerName == placement.targetComponent &&
+                        row.restoreStatus == restoreStatus &&
+                        row.deferWidgetRestore == deferred
+                )
+                    continue
                 if (
                     host is PendingAppWidgetHostView &&
                         !host.isDeferredWidget &&
@@ -216,6 +296,9 @@ internal constructor(
             }
         }
         members = rows
+        placement = anchor.makeShallowCopy()
+        restoreStatus = anchor.restoreStatus
+        deferred = anchor.deferWidgetRestore
         tag = anchor
         id = anchor.viewId
         showMember(index)

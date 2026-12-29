@@ -38,6 +38,7 @@ import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.util.MultiTranslateDelegate;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackView;
 import com.android.launcher3.util.IntSet;
 
 import java.io.File;
@@ -829,7 +830,9 @@ public final class WorkspaceFreeMode {
             return;
         }
         sWidgetPivot.set(0, 0, width, height);
-        applyTransformToView(child, sWidgetPivot, DEFAULT_ICON_SCALE, rotation);
+        float scale = child instanceof WidgetStackView stack
+                ? stack.getScaleToFit() : DEFAULT_ICON_SCALE;
+        applyTransformToView(child, sWidgetPivot, scale, rotation);
     }
 
     /**
