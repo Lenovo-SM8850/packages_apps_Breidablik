@@ -243,6 +243,25 @@ public class LauncherDragController extends DragController {
         }
     }
 
+    // The lock can change during a drag. Cancel before preparing a target or a fling.
+    @Override
+    public void onDriverDragEnd(float x, float y) {
+        if (Utilities.isWorkspaceEditAllowed(mLauncher)) {
+            super.onDriverDragEnd(x, y);
+        } else {
+            cancelDrag();
+        }
+    }
+
+    @Override
+    public void completeAccessibleDrag(int[] location) {
+        if (Utilities.isWorkspaceEditAllowed(mLauncher)) {
+            super.completeAccessibleDrag(location);
+        } else {
+            cancelDrag();
+        }
+    }
+
     @Override
     protected boolean endWithFlingAnimation() {
         Runnable flingAnimation = mFlingToDeleteHelper.getFlingAnimation(mDragObject, mOptions);

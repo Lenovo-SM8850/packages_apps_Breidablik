@@ -259,7 +259,8 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     SystemShortcut<BaseTaskbarContext> createPinShortcut(BaseTaskbarContext target,
             ItemInfo itemInfo, View originalView) {
         // Predicted items use {@code HotseatPredictionController.PinPrediction} shortcut to pin.
-        if (itemInfo.container == CONTAINER_HOTSEAT_PREDICTION) {
+        if (itemInfo.container == CONTAINER_HOTSEAT_PREDICTION
+                || !TaskbarViewDragDropController.canEditHotseat(mContext)) {
             return null;
         }
 
@@ -282,8 +283,10 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
 
         int maxPinnableCount = mContext.getTaskbarSpecsEvaluator().getMaxPinnableCount();
         if (itemInfo.container == CONTAINER_HOTSEAT) {
+            // A dock folder can open this menu outside desktop mode too.
             return new PinToTaskbarShortcut<>(target, itemInfo, originalView, false,
-                    maxPinnableCount, taskbarInfoList);
+                    maxPinnableCount, taskbarInfoList, null,
+                    () -> TaskbarViewDragDropController.canEditHotseat(mContext));
         }
 
         if (itemInfo.isInAllApps()) {

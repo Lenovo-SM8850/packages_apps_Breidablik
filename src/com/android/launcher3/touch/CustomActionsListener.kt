@@ -20,6 +20,7 @@ import android.view.View
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.Launcher
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.folder.FolderIcon
@@ -138,7 +139,10 @@ object WorkspaceWidgetCustomActionsListener : CustomActionsListener {
 
             ACTION_START_DRAG -> {
                 val launcher = Launcher.getLauncher(view.context)
-                if (ItemLongClickListener.canStartDrag(launcher)) {
+                if (
+                    Utilities.isWorkspaceEditAllowed(launcher) &&
+                        ItemLongClickListener.canStartDrag(launcher)
+                ) {
                     view.beforeDragStart()
                     val options = DragOptions().apply { isMouseDrag = true }
                     val tag = view.tag as? ItemInfo ?: return
@@ -171,7 +175,10 @@ object WorkspaceItemCustomActionsListener : BaseItemCustomActionsListener() {
         val tag = viewForDrag.tag as? ItemInfo ?: return
 
         val launcher = Launcher.getLauncher(viewForDrag.context)
-        if (ItemLongClickListener.canStartDrag(launcher)) {
+        if (
+            Utilities.isWorkspaceEditAllowed(launcher) &&
+                ItemLongClickListener.canStartDrag(launcher)
+        ) {
             val options = DragOptions().apply { isMouseDrag = true }
             // TODO: To trigger a drag and not show a popup at the same time, we currently
             // rely on setting isMouseDrag to true. Refactor beginDrag code not to rely on
@@ -204,7 +211,11 @@ object AllAppsItemCustomActionsListener : BaseItemCustomActionsListener() {
         if (info?.isNotPinnable == true) return
 
         val launcher = Launcher.getLauncher(view.context)
-        if (!ItemLongClickListener.canStartAllAppsItemDrag(launcher)) return
+        if (
+            !Utilities.isWorkspaceEditAllowed(launcher) ||
+                !ItemLongClickListener.canStartAllAppsItemDrag(launcher)
+        )
+            return
 
         val dragController: DragController = launcher.dragController
         dragController.addDragSessionListener(

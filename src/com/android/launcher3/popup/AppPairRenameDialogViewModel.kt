@@ -5,7 +5,9 @@
 package com.android.launcher3.popup
 
 import androidx.compose.ui.text.input.TextFieldValue
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.views.ActivityContext
@@ -25,7 +27,7 @@ class AppPairRenameDialogViewModel(
                 viewModel = viewModel,
                 name = viewModel.name,
                 maxLength = MAX_NAME_LENGTH,
-                onReset = if (info.hasCustomTitle) ({ viewModel.setName(null) }) else null,
+                onReset = if (info.hasCustomTitle) ({ viewModel.resetName() }) else null,
             )
         },
         neutralButton =
@@ -44,11 +46,22 @@ class AppPairRenameDialogViewModel(
     val name = MutableStateFlow(TextFieldValue(text = initialName))
 
     fun submitName(): Boolean {
+        if (!canRename()) return true
         val newName = name.value.text.trim()
         if (newName.isEmpty()) return false
         // Keep following the names of the apps if nothing was changed.
         if (newName != initialName) setName(newName)
         return true
+    }
+
+    private fun canRename(): Boolean {
+        if (Utilities.isWorkspaceEditAllowed(activityContext.asContext())) return true
+        LockedDragNotice.show(activityContext)
+        return false
+    }
+
+    private fun resetName() {
+        if (canRename()) setName(null)
     }
 
     private fun setName(newName: String?) {

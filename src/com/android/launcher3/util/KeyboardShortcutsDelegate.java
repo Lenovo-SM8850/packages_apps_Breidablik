@@ -58,9 +58,11 @@ public class KeyboardShortcutsDelegate {
             shortcutInfos.add(
                     new KeyboardShortcutInfo(mLauncher.getString(R.string.all_apps_button_label),
                             KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON));
-            shortcutInfos.add(
-                    new KeyboardShortcutInfo(mLauncher.getString(R.string.widget_button_text),
-                            KeyEvent.KEYCODE_W, KeyEvent.META_CTRL_ON));
+            if (Utilities.isWorkspaceEditAllowed(mLauncher)) {
+                shortcutInfos.add(
+                        new KeyboardShortcutInfo(mLauncher.getString(R.string.widget_button_text),
+                                KeyEvent.KEYCODE_W, KeyEvent.META_CTRL_ON));
+            }
         }
         getSupportedActions(mLauncher, mLauncher.getCurrentFocus()).forEach(la ->
                 shortcutInfos.add(new KeyboardShortcutInfo(
@@ -87,7 +89,8 @@ public class KeyboardShortcutsDelegate {
                     }
                     break;
                 case KeyEvent.KEYCODE_W:
-                    if (mLauncher.isInState(NORMAL)) {
+                    if (mLauncher.isInState(NORMAL)
+                            && Utilities.isWorkspaceEditAllowed(mLauncher)) {
                         WorkspaceLongPressOptions.openWidgetPicker(mLauncher.asContext());
                         return true;
                     }

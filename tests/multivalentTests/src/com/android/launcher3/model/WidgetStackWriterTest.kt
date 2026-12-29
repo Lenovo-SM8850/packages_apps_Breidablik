@@ -578,10 +578,14 @@ class WidgetStackWriterTest {
     }
 
     private inner class QueuedHome : WidgetStackHosts() {
-        fun realEditChecks() {
-            useDragChecks()
+        fun useLayoutPrefs() {
             whenever(launcher.applicationContext).thenReturn(context.applicationContext)
             whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(false)
+        }
+
+        fun realEditChecks() {
+            useDragChecks()
+            useLayoutPrefs()
             whenever(prefs.get(LauncherPrefs.WIDGET_STACKS)).thenReturn(true)
             whenever(model.isModelLoaded()).thenReturn(true)
             val actions = edits
@@ -1140,6 +1144,7 @@ class WidgetStackWriterTest {
 
     @Test
     fun cancelledAccessibleDropReleasesPageAndReportsFailureOnce() = queuedHome {
+        useLayoutPrefs()
         val states = mock<StateManager<LauncherState, Launcher>>()
         whenever(launcher.stateManager).thenReturn(states)
         doReturn(mock<com.android.launcher3.dragndrop.DragLayer>()).whenever(launcher).dragLayer

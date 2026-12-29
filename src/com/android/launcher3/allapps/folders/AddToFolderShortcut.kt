@@ -14,6 +14,7 @@ import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.AbstractFloatingView.TYPE_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.folder.Folder
@@ -101,6 +102,7 @@ private constructor(
     itemInfo: ItemInfo,
     originalView: View,
     private val folderId: String,
+    private val fromList: Boolean,
     private val app: ComponentKey,
     private val store: DrawerFolderStore,
 ) :
@@ -114,6 +116,7 @@ private constructor(
     ) {
 
     override fun onClick(view: View) {
+        if (!canMove()) return
         // The open folder holds the icon that the chooser is shown at.
         AbstractFloatingView.closeAllOpenViewsExcept(mTarget, TYPE_FOLDER)
         DrawerFolderChooser(
@@ -123,9 +126,16 @@ private constructor(
                 R.string.drawer_move_to_folder,
                 folders(),
             ) {
-                moveToFolder(mTarget, store, app, folderId, it)
+                if (canMove()) moveToFolder(mTarget, store, app, folderId, it)
             }
             .show()
+    }
+
+    private fun canMove(): Boolean {
+        if (fromList || Utilities.isWorkspaceEditAllowed(mTarget.asContext())) return true
+        AbstractFloatingView.closeAllOpenViewsExcept(mTarget, TYPE_FOLDER)
+        LockedDragNotice.show(mTarget)
+        return false
     }
 
     /** The folders to choose from. One that has the app already keeps it. */
@@ -161,7 +171,15 @@ private constructor(
                         context.supportsDrawerFolders() && store.canHold(itemInfo)
                     }) ?: return null
             if (store.foldersOf(app).none { it.id == folderId }) return null
-            return MoveToFolderShortcut(context, itemInfo, originalView, folderId, app, store)
+            return MoveToFolderShortcut(
+                context,
+                itemInfo,
+                originalView,
+                folderId,
+                list != null,
+                app,
+                store,
+            )
         }
     }
 }

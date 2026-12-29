@@ -5,6 +5,7 @@
 package com.android.launcher3.folder
 
 import androidx.compose.ui.text.input.TextFieldValue
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.popup.ResettableRenameView
@@ -13,7 +14,10 @@ import com.android.launcher3.views.DialogViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Changes the name of the open [folder], or gives it its automatic name back. */
-class FolderRenameDialogViewModel(activityContext: ActivityContext, private val folder: Folder) :
+class FolderRenameDialogViewModel(
+    private val activityContext: ActivityContext,
+    private val folder: Folder,
+) :
     DialogViewModel<FolderRenameDialogViewModel>(
         title =
             activityContext
@@ -52,6 +56,7 @@ class FolderRenameDialogViewModel(activityContext: ActivityContext, private val 
         )
 
     fun submitName(): Boolean {
+        if (!canRename()) return true
         val newName = name.value.text.trim()
         if (newName.isEmpty()) return false
         if (newName != info.title?.toString()) folder.setTitle(newName)
@@ -59,7 +64,15 @@ class FolderRenameDialogViewModel(activityContext: ActivityContext, private val 
     }
 
     // The store knows the automatic name of the folders it has.
-    private fun resetName() = folder.setTitle(if (folder.hasSource()) "" else suggestion)
+    private fun resetName() {
+        if (canRename()) folder.setTitle(if (folder.hasSource()) "" else suggestion)
+    }
+
+    private fun canRename(): Boolean {
+        if (FolderColors.canEdit(info)) return true
+        LockedDragNotice.show(activityContext)
+        return false
+    }
 
     companion object {
         private const val MAX_NAME_LENGTH = 64

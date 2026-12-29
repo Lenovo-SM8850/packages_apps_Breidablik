@@ -4,7 +4,6 @@
 
 package com.android.launcher3.folder
 
-import android.app.ActivityThread
 import android.content.Context
 import android.graphics.Color
 import android.icu.text.ListFormatter
@@ -32,8 +31,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.Launcher
-import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
-import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.allapps.AllAppsStore
@@ -219,6 +217,12 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         if (!isOpen) return
         val launcher = mActivityContext
         close(true)
+        if (
+            state.kind == FolderAppsState.Kind.HOME && !Utilities.isWorkspaceEditAllowed(launcher)
+        ) {
+            LockedDragNotice.show(launcher)
+            return
+        }
         folderApps.apply(state.atOpen, state.ticked) { result -> showResult(launcher, result) }
     }
 
@@ -476,10 +480,7 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         fun canEdit(folder: FolderInfo): Boolean =
             // A folder of the app list is no part of the home layout, so the lock leaves it. The
             // apps of a linked home folder are those of such a folder.
-            folder is DrawerFolderInfo ||
-                ((folder.container == CONTAINER_DESKTOP || folder.container == CONTAINER_HOTSEAT) &&
-                    (folder.sourceId != null ||
-                        Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())))
+            FolderColors.canEdit(folder)
 
         fun show(launcher: Launcher, folder: FolderInfo) {
             val sourceId = folder.sourceId

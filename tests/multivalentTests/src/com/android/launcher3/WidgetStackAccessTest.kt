@@ -126,6 +126,8 @@ class WidgetStackAccessTest : WidgetStackHosts() {
     @Before
     fun setUp() {
         setAnimationScale(0f)
+        whenever(launcher.applicationContext).thenReturn(context.applicationContext)
+        whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(false)
         whenever(launcher.isInState(NORMAL)).thenReturn(true)
         whenever(launcher.homeEditController).thenReturn(edit)
         whenever(launcher.workspaceSelection).thenReturn(selection)
@@ -239,6 +241,23 @@ class WidgetStackAccessTest : WidgetStackHosts() {
             isAccessible = true
             get(stack.swipe) as ValueAnimator?
         }
+
+    @Test
+    fun lockedStackStillChangesPagesButCannotMove() {
+        val stack = place(2)
+        whenever(launcher.currentFocus).thenReturn(stack)
+        val move =
+            LauncherAccessibilityDelegate.getSupportedActions(launcher, stack).single {
+                it.keyCode == KeyEvent.KEYCODE_M
+            }
+        whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(true)
+        assertThat(offered(stack)).containsExactly(NEXT)
+        assertThat(move.invokeFromKeyboard(stack)).isFalse()
+        assertThat(press(KeyEvent.KEYCODE_N)).isTrue()
+        assertThat(offered(stack)).containsExactly(PREVIOUS)
+        assertThat(previous(stack)).isTrue()
+        assertThat(stack.shownIndex).isEqualTo(0)
+    }
 
     @Test
     fun actions_areOfferedOnlyTowardsAnotherWidget() {

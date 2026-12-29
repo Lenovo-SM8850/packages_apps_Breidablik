@@ -30,6 +30,7 @@ import androidx.customview.widget.ExploreByTouchHelper;
 
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
 
@@ -62,6 +63,7 @@ public abstract class DragAndDropAccessibilityDelegate extends ExploreByTouchHel
 
     @Override
     public int getVirtualViewAt(float x, float y) {
+        if (!Utilities.isWorkspaceEditAllowed(mContext)) return INVALID_ID;
         if (x < 0 || y < 0 || x > mView.getMeasuredWidth() || y > mView.getMeasuredHeight()) {
             return INVALID_ID;
         }
@@ -80,6 +82,7 @@ public abstract class DragAndDropAccessibilityDelegate extends ExploreByTouchHel
 
     @Override
     public void getVisibleVirtualViews(List<Integer> virtualViews) {
+        if (!Utilities.isWorkspaceEditAllowed(mContext)) return;
         // We create a virtual view for each cell of the grid
         // The cell ids correspond to cells in reading order.
         int nCells = mView.getCountX() * mView.getCountY();
@@ -94,6 +97,10 @@ public abstract class DragAndDropAccessibilityDelegate extends ExploreByTouchHel
     @Override
     public boolean onPerformActionForVirtualView(int viewId, int action, Bundle args) {
         if (action == AccessibilityNodeInfoCompat.ACTION_CLICK && viewId != INVALID_ID) {
+            if (!Utilities.isWorkspaceEditAllowed(mContext)) {
+                mActivityContext.getDragController().cancelDrag();
+                return false;
+            }
             mDelegate.handleAccessibleDrop(mView, getItemBounds(viewId));
             return true;
         }
@@ -135,6 +142,7 @@ public abstract class DragAndDropAccessibilityDelegate extends ExploreByTouchHel
         mTempRect.bottom = mTempCords[1] + (int) (itemBounds.bottom * scale);
         node.setBoundsInScreen(mTempRect);
 
+        if (!Utilities.isWorkspaceEditAllowed(mContext)) return;
         node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
         node.setClickable(true);
         node.setFocusable(true);

@@ -37,6 +37,7 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDG
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FILE
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.SecondaryDropTarget
 import com.android.launcher3.Utilities
@@ -71,6 +72,13 @@ import com.android.launcher3.widgetpicker.WidgetPickerConfig
 import com.android.wm.shell.shared.bubbles.logging.EntryPoint
 import javax.inject.Inject
 
+private fun closeForEdit(activity: ActivityContext): Boolean {
+    AbstractFloatingView.closeAllOpenViews(activity)
+    if (Utilities.isWorkspaceEditAllowed(activity.asContext())) return true
+    LockedDragNotice.show(activity)
+    return false
+}
+
 object PopupDataSource {
 
     // Popup data for remove shortcut.
@@ -80,7 +88,7 @@ object PopupDataSource {
             labelResId = R.string.remove_system_shortcut_label,
             category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
         ) { activityContext: ActivityContext, itemInfo: ItemInfo, view: View ->
-            AbstractFloatingView.closeAllOpenViews(activityContext)
+            if (!closeForEdit(activityContext)) return@PopupData
             val dropTargetHandler: DropTargetHandler = activityContext.dropTargetHandler
             dropTargetHandler.prepareToUndoDelete(itemInfo)
             dropTargetHandler.onDeleteComplete(itemInfo, view)
@@ -108,8 +116,7 @@ object AppPairSystemShortcuts : PopupDataMapper {
             labelResId = R.string.rename_app_label,
             category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
         ) { activityContext: ActivityContext, itemInfo: ItemInfo, view: View ->
-            if (itemInfo is AppPairInfo) {
-                AbstractFloatingView.closeAllOpenViews(activityContext)
+            if (itemInfo is AppPairInfo && closeForEdit(activityContext)) {
                 val viewModel =
                     AppPairRenameDialogViewModel(activityContext, itemInfo, view as? AppPairIcon)
                 Dialog(activityContext, viewModel).show()
@@ -208,9 +215,8 @@ object AppWidgetSystemShortcuts : PopupDataMapper {
     /** Opens the list of widgets for the one that takes the place of [itemInfo]. */
     @JvmStatic
     fun showReplacements(activityContext: ActivityContext, itemInfo: ItemInfo) {
+        if (!closeForEdit(activityContext)) return
         val context = activityContext.asContext()
-        if (!Utilities.isWorkspaceEditAllowed(context)) return
-        AbstractFloatingView.closeAllOpenViews(activityContext)
         context.startActivity(
             Intent(Intent.ACTION_PICK)
                 .setPackage(context.packageName)
@@ -229,12 +235,15 @@ object AppWidgetSystemShortcuts : PopupDataMapper {
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         if (itemInfo.itemType != ITEM_TYPE_APPWIDGET) return null
         return buildList {
-            add(PopupDataSource.removePopupData)
-            if (canReplace(itemInfo)) add(replaceWidgetPopupData)
-            if (itemInfo is LauncherAppWidgetInfo && itemInfo.isReconfigurable) {
-                add(widgetSettingsPopupData)
+                if (Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())) {
+                    add(PopupDataSource.removePopupData)
+                    if (canReplace(itemInfo)) add(replaceWidgetPopupData)
+                }
+                if (itemInfo is LauncherAppWidgetInfo && itemInfo.isReconfigurable) {
+                    add(widgetSettingsPopupData)
+                }
             }
-        }
+            .ifEmpty { null }
     }
 }
 
@@ -306,7 +315,9 @@ constructor(private val renameDialogFactory: HomeScreenFilesRenameDialogFactory)
                 if (enableHomeScreenFilesRenaming()) {
                     add(renameFileSystemItem)
                 }
-                add(deleteFileSystemItem)
+                if (Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())) {
+                    add(deleteFileSystemItem)
+                }
             }
     }
 }
@@ -314,7 +325,11 @@ constructor(private val renameDialogFactory: HomeScreenFilesRenameDialogFactory)
 object CustomWidgetSystemShortcuts : PopupDataMapper {
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? =
-        if (itemInfo.itemType == ITEM_TYPE_CUSTOM_APPWIDGET) listOf(PopupDataSource.removePopupData)
+        if (
+            itemInfo.itemType == ITEM_TYPE_CUSTOM_APPWIDGET &&
+                Utilities.isWorkspaceEditAllowed(ActivityThread.currentApplication())
+        )
+            listOf(PopupDataSource.removePopupData)
         else null
 }
 

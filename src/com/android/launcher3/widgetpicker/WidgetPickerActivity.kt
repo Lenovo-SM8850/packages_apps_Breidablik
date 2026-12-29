@@ -31,8 +31,10 @@ import androidx.lifecycle.LifecycleOwner
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.dagger.LauncherComponentProvider
 import com.android.launcher3.dragndrop.SimpleDragLayer
+import com.android.launcher3.finishForLockedLayout
 import com.android.launcher3.states.RotationHelper
 import com.android.launcher3.util.ScreenOnTracker
 import com.android.launcher3.util.SystemUiController
@@ -58,6 +60,10 @@ open class WidgetPickerActivity :
 
         // Keep the orientation of the home screen, so that the display does not turn for the list.
         if (widgetPickerConfig.isForHomeScreen) {
+            if (!Utilities.isWorkspaceEditAllowed(this)) {
+                finishForLockedLayout()
+                return
+            }
             val orientation =
                 RotationHelper.getFixedOrientation(
                     component.idp.deviceType,

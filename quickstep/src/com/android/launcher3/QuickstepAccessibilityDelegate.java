@@ -96,7 +96,8 @@ public class QuickstepAccessibilityDelegate extends LauncherAccessibilityDelegat
 
     @Override
     protected void getSupportedActions(View host, ItemInfo item, List<LauncherAction> out) {
-        if (host instanceof PredictedAppIcon && !((PredictedAppIcon) host).isPinned()) {
+        if (host instanceof PredictedAppIcon && !((PredictedAppIcon) host).isPinned()
+                && Utilities.isWorkspaceEditAllowed(mContext)) {
             out.add(new LauncherAction(PIN_PREDICTION, R.string.pin_prediction,
                     KeyEvent.KEYCODE_P));
         }
@@ -107,7 +108,8 @@ public class QuickstepAccessibilityDelegate extends LauncherAccessibilityDelegat
     protected boolean performAction(View host, ItemInfo item, int action, boolean fromKeyboard) {
         QuickstepLauncher launcher = (QuickstepLauncher) mContext;
         if (action == PIN_PREDICTION) {
-            if (launcher.getHotseatPredictionController() == null) {
+            if (!Utilities.isWorkspaceEditAllowed(launcher)
+                    || launcher.getHotseatPredictionController() == null) {
                 return false;
             }
             launcher.getHotseatPredictionController().pinPrediction(item);

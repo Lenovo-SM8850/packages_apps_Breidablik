@@ -23,7 +23,9 @@ import com.android.launcher3.AbstractFloatingView.TYPE_ACTION_POPUP
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.PopupCategory.SYSTEM_SHORTCUT
@@ -61,11 +63,19 @@ object WidgetResizePopupDataSource {
     fun decreaseSizeAction() =
         iconResizeAction(R.drawable.ic_widget_width_decrease, R.string.action_decrease_size, -1)
 
+    private fun canResize(activity: ActivityContext): Boolean {
+        if (Utilities.isWorkspaceEditAllowed(activity.asContext())) return true
+        AbstractFloatingView.closeOpenViews(activity, true, TYPE_ACTION_POPUP)
+        LockedDragNotice.show(activity)
+        return false
+    }
+
     private fun iconResizeAction(iconResId: Int, labelResId: Int, change: Int) =
         PopupData(iconResId = iconResId, labelResId = labelResId, category = SYSTEM_SHORTCUT) {
             activity,
             info,
             view ->
+            if (!canResize(activity)) return@PopupData
             val lp = view.layoutParams as CellLayoutLayoutParams
             val resized =
                 (activity as Launcher)
@@ -142,6 +152,7 @@ object WidgetResizePopupDataSource {
         info: ItemInfo,
         host: View,
     ) {
+        if (!canResize(context)) return
         if ((context as? Launcher)?.isStackEditing == true) return
         if (host is WidgetStackView) {
             if (context !is Launcher || host.tag !== info) return

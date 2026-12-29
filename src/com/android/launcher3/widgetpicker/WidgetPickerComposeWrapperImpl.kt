@@ -37,12 +37,14 @@ import com.android.launcher3.Flags
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.Utilities.shouldReduceWorkspaceBlurUsage
 import com.android.launcher3.concurrent.annotations.BackgroundContext
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.dragndrop.PinItemAddHandler
 import com.android.launcher3.dragndrop.PinItemDragListener
+import com.android.launcher3.finishForLockedLayout
 import com.android.launcher3.util.ApiWrapper
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.util.WindowBlurState
@@ -355,6 +357,11 @@ constructor(
                 }
 
                 override fun onWidgetInteraction(widgetInteractionInfo: WidgetInteractionInfo) {
+                    if ((widgetPickerConfig.isForHomeScreen || pinItemRequest != null) &&
+                        !Utilities.isWorkspaceEditAllowed(this@buildEventListeners)) {
+                        finishForLockedLayout()
+                        return
+                    }
                     if (
                         pinItemRequest != null &&
                             widgetInteractionInfo is WidgetInteractionInfo.WidgetAddInfo

@@ -30,6 +30,7 @@ import android.view.View.OnLongClickListener;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.DropTarget;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.celllayout.CellInfo;
 import com.android.launcher3.dragndrop.DragController;
@@ -189,6 +190,9 @@ public class ItemLongClickListener {
         }
 
         Popup popup = popupController.show(host);
+        // An empty locked widget menu has already shown the layout notice.
+        if (host instanceof NavigableAppWidgetHostView
+                && !Utilities.isWorkspaceEditAllowed(launcher)) return true;
         return popup != null && popup.createPreDragCondition() != null;
     }
 }

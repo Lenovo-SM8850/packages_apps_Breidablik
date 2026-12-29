@@ -55,6 +55,7 @@ class LauncherAccessibilityDelegateTest {
 
     @Before
     fun setUp() {
+        whenever(launcher.applicationContext).thenReturn(app.applicationContext)
         whenever(dropTargetBar.dropTargets).thenReturn(emptyArray())
         whenever(launcher.dropTargetBar).thenReturn(dropTargetBar)
         delegate = LauncherAccessibilityDelegate(launcher)

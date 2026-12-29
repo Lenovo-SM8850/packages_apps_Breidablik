@@ -17,6 +17,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.Launcher
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.model.data.DrawerFolderInfo
@@ -110,6 +111,10 @@ class FolderMenuPopup(context: Context, folder: Folder) : FolderPopup(context, f
             if (!isOpen) return@setOnClickListener
             // First, as the end of the opening animation takes the focus.
             close(true)
+            if (label != R.string.folder_settings && !FolderColors.canEdit(folder.info)) {
+                LockedDragNotice.show(mActivityContext)
+                return@setOnClickListener
+            }
             action()
         }
     }

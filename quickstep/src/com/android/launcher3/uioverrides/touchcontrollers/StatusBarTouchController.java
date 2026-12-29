@@ -31,9 +31,11 @@ import android.view.ViewConfiguration;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BaseActivity;
+import com.android.launcher3.CheckLongPressHelper;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.util.GestureActions;
 import com.android.launcher3.util.TouchController;
 import com.android.quickstep.SystemUiProxy;
@@ -109,6 +111,16 @@ public class StatusBarTouchController implements TouchController {
             mCustomGestureActive = false;
         }
         if (!mCanIntercept) {
+            cleanupAfterGesture();
+            return false;
+        }
+
+        // On a locked home screen a long press starts no drag that would take the gesture.
+        if (action == ACTION_MOVE
+                && ev.getEventTime() - ev.getDownTime() >= ViewConfiguration.getLongPressTimeout()
+                        * CheckLongPressHelper.DEFAULT_LONG_PRESS_TIMEOUT_FACTOR
+                && !Utilities.isWorkspaceEditAllowed(mLauncher.asContext())) {
+            mCanIntercept = false;
             cleanupAfterGesture();
             return false;
         }

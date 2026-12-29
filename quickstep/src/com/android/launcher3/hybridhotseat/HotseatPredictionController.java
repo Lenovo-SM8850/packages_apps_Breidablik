@@ -36,6 +36,7 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.logger.LauncherAtom.ContainerInfo;
 import com.android.launcher3.logger.LauncherAtom.PredictedHotseatContainer;
@@ -122,6 +123,7 @@ public class HotseatPredictionController implements
      * Pins a predicted app icon into place.
      */
     public void pinPrediction(ItemInfo info) {
+        if (!Utilities.isWorkspaceEditAllowed(mLauncher)) return;
         PredictedAppIcon icon = (PredictedAppIcon) mHotseat.getChildAt(
                 mHotseat.getCellXFromOrder(info.rank),
                 mHotseat.getCellYFromOrder(info.rank));
@@ -155,7 +157,8 @@ public class HotseatPredictionController implements
     @Override
     public SystemShortcut<QuickstepLauncher> getShortcut(QuickstepLauncher activity,
             ItemInfo itemInfo, View originalView) {
-        if (itemInfo.container != LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION) {
+        if (itemInfo.container != LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION
+                || !Utilities.isWorkspaceEditAllowed(activity)) {
             return null;
         }
         if (Flags.enablePrivateSpace() && UserCache.getInstance(

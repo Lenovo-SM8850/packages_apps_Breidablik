@@ -21,6 +21,8 @@ import android.os.Trace
 import android.view.View
 import com.android.launcher3.AppWidgetResizeFrame
 import com.android.launcher3.Launcher
+import com.android.launcher3.LockedDragNotice
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.LauncherDragController
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.data.CollectionInfo
@@ -28,6 +30,7 @@ import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.NavigableAppWidgetHostView
 import com.android.launcher3.widget.WidgetStackView
 
 /**
@@ -43,14 +46,21 @@ class PopupControllerForExtraHomeScreenItems<T>(
         val container: PopupContainer<T>
         val activityContext: T = ActivityContext.lookupContext(view.context) as T
         val itemInfo = view.tag as ItemInfo
+        val lockedWidget =
+            view is NavigableAppWidgetHostView && !Utilities.isWorkspaceEditAllowed(view.context)
         val itemData =
-            if (view is WidgetStackView) listOf(PopupDataSource.removePopupData)
-            else popupDataRepository.getAllSupportedPopupActions(itemInfo)
+            if (view is WidgetStackView) {
+                if (lockedWidget) null else listOf(PopupDataSource.removePopupData)
+            } else popupDataRepository.getAllSupportedPopupActions(itemInfo)
         val stackData =
             (activityContext as? Launcher)?.let {
                 AppWidgetSystemShortcuts.getStackPopupData(it, itemInfo, view)
             }
         val popupData = if (stackData == null) itemData else itemData.orEmpty() + stackData
+        if (lockedWidget && popupData.isNullOrEmpty()) {
+            LockedDragNotice.show(activityContext)
+            return null
+        }
         // A folder or an app pair without entries gets no menu, not even an empty one.
         if (popupData == null && itemInfo is CollectionInfo) return null
         try {
@@ -64,7 +74,7 @@ class PopupControllerForExtraHomeScreenItems<T>(
             dragController.addDragListener(container)
             popupData?.let { container.showForSystemShortcuts(it, activityContext, view) }
             if (itemInfo is DrawerFolderInfo) closeOnDetach(container, view)
-            showResizeFrameIfNeeded(activityContext, itemInfo, view)
+            if (!lockedWidget) showResizeFrameIfNeeded(activityContext, itemInfo, view)
         } finally {
             logEvent(activityContext.statsLogManager, itemInfo.itemType, PopupEvent.OPEN)
             Trace.endSection()

@@ -926,13 +926,23 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     private void handleActivityResult(
-            final int requestCode, final int resultCode, final Intent data) {
+            final int requestCode, final int activityResult, final Intent data) {
         if (isWorkspaceLoading()) {
             // process the result once the workspace has loaded.
-            mPendingActivityResult = new ActivityResultInfo(requestCode, resultCode, data);
+            mPendingActivityResult = new ActivityResultInfo(requestCode, activityResult, data);
             return;
         }
         mPendingActivityResult = null;
+
+        // A new shortcut or widget may have been waiting for another app to configure it.
+        boolean adding = requestCode == REQUEST_CREATE_SHORTCUT
+                || requestCode == REQUEST_BIND_APPWIDGET || requestCode == REQUEST_PICK_APPWIDGET
+                || requestCode == REQUEST_CREATE_APPWIDGET;
+        final int resultCode = adding && activityResult == RESULT_OK
+                && !Utilities.isWorkspaceEditAllowed(this) ? RESULT_CANCELED : activityResult;
+        if (resultCode != activityResult) {
+            LockedDragNotice.Companion.show(this);
+        }
 
         if (requestCode == REQUEST_HOME_ROLE) {
             if (resultCode != RESULT_OK) {

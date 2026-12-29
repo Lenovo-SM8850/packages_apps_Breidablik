@@ -40,6 +40,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DragSource;
 import com.android.launcher3.DropTarget.DragObject;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.util.ContextTracker.SchedulerCallback;
 import com.android.launcher3.views.ActivityContext;
@@ -168,7 +169,10 @@ public abstract class BaseItemDragListener<T extends ActivityContext>
     }
 
     protected boolean onDragStart(DragEvent event, DragOptions.PreDragCondition preDragCondition) {
-        if (mContext instanceof Launcher launcher && launcher.isStackEditing()) return false;
+        if (mContext instanceof Launcher launcher
+                && (launcher.isStackEditing() || !Utilities.isWorkspaceEditAllowed(launcher))) {
+            return false;
+        }
         ClipDescription desc =  event.getClipDescription();
         if (desc == null || !desc.hasMimeType(getMimeType())) {
             Log.e(TAG, "Someone started a dragAndDrop before us.");

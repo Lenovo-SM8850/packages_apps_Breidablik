@@ -124,7 +124,8 @@ public class TaskbarShortcutMenuAccessibilityDelegate
             out.add(mActions.get(CREATE_APPLICATION_BUBBLE));
         }
 
-        if (item.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT) {
+        if (item.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT
+                && TaskbarViewDragDropController.canEditHotseat(mContext)) {
             TaskbarViewController taskbarViewController =
                     controllers.taskbarViewController;
             IntSparseArrayMap<ItemInfo> hotseatItems = taskbarViewController.getHotseatItems();

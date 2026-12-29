@@ -1329,6 +1329,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private fun handleTouchDown(ev: MotionEvent): Boolean {
         isDraggingBorder = false
+        if (!Utilities.isWorkspaceEditAllowed(context)) return false
         val hitRect = Rect()
         val x = ev.x.toInt()
         val y = ev.y.toInt()
@@ -1675,6 +1676,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 // If widget is not added to view hierarchy, we cannot show resize frame at correct
                 // location
                 if (widget == null || widget.parent == null) return
+                if (!Utilities.isWorkspaceEditAllowed(widget.context)) return
                 val activityContext = cellLayout.mActivity
                 if ((activityContext as? Launcher)?.isStackEditing == true) return
 
@@ -1722,6 +1724,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         @JvmStatic
         fun showForFolder(folderIcon: FolderIcon?, cellLayout: CellLayout) {
             if (folderIcon == null || folderIcon.parent == null) return
+            if (!Utilities.isWorkspaceEditAllowed(folderIcon.context)) return
             val folderInfo = folderIcon.tag as? FolderInfo ?: return
             if (folderInfo.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) return
 

@@ -47,7 +47,9 @@ import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings;
+import com.android.launcher3.LockedDragNotice;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.WorkspaceSelectionManager.ItemSelectionType;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.folder.Folder;
@@ -263,17 +265,29 @@ public class ItemClickHandler {
             siFuture.thenAcceptAsync(marketLaunchAction, MAIN_EXECUTOR);
             return;
         }
-        new AlertDialog.Builder(launcher)
+        AlertDialog.Builder dialog = new AlertDialog.Builder(launcher)
                 .setTitle(R.string.abandoned_promises_title)
                 .setMessage(R.string.abandoned_promise_explanation)
                 .setPositiveButton(R.string.abandoned_search,
-                        (d, i) -> siFuture.thenAcceptAsync(marketLaunchAction, MAIN_EXECUTOR))
-                .setNeutralButton(R.string.abandoned_clean_this,
-                        (d, i) -> launcher.getWorkspace()
-                                .persistRemoveItemsByMatcher(ItemInfoMatcher.ofPackages(
-                                        Collections.singleton(packageName), item.user),
-                                        "user explicitly removes the promise app icon"))
-                .create().show();
+                        (d, i) -> siFuture.thenAcceptAsync(marketLaunchAction, MAIN_EXECUTOR));
+        showDialogWithRemoval(launcher, dialog, R.string.abandoned_clean_this,
+                () -> launcher.getWorkspace().persistRemoveItemsByMatcher(
+                        ItemInfoMatcher.ofPackages(Collections.singleton(packageName), item.user),
+                        "user explicitly removes the promise app icon"));
+    }
+
+    private static void showDialogWithRemoval(Launcher launcher, AlertDialog.Builder dialog,
+            int label, Runnable remove) {
+        if (Utilities.isWorkspaceEditAllowed(launcher)) {
+            dialog.setNeutralButton(label, (d, i) -> {
+                if (Utilities.isWorkspaceEditAllowed(launcher)) {
+                    remove.run();
+                } else {
+                    LockedDragNotice.Companion.show(launcher);
+                }
+            });
+        }
+        dialog.create().show();
     }
 
     /**
@@ -332,22 +346,18 @@ public class ItemClickHandler {
                     return false;
                 }
 
-                new AlertDialog.Builder(context)
+                AlertDialog.Builder dialog = new AlertDialog.Builder(context)
                         .setTitle(R.string.dialog_update_title)
                         .setMessage(R.string.dialog_update_message)
                         .setPositiveButton(R.string.dialog_update, (d, i) -> {
                             // Direct the user to the play store to update the app
                             context.startActivity(marketIntent);
-                        })
-                        .setNeutralButton(R.string.dialog_remove, (d, i) -> {
-                            // Remove the icon if launcher is successfully initialized
-                            launcher.getWorkspace().persistRemoveItemsByMatcher(ItemInfoMatcher
-                                    .ofShortcutKeys(Collections.singleton(ShortcutKey
-                                            .fromItemInfo(shortcut))),
-                                    "user explicitly removes disabled shortcut");
-                        })
-                        .create()
-                        .show();
+                        });
+                showDialogWithRemoval(launcher, dialog, R.string.dialog_remove,
+                        () -> launcher.getWorkspace().persistRemoveItemsByMatcher(
+                                ItemInfoMatcher.ofShortcutKeys(Collections.singleton(
+                                        ShortcutKey.fromItemInfo(shortcut))),
+                                "user explicitly removes disabled shortcut"));
                 return true;
             }
         } catch (Exception e) {

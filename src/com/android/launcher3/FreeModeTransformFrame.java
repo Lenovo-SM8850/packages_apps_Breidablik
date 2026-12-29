@@ -128,7 +128,7 @@ public class FreeModeTransformFrame extends AbstractFloatingView {
 
     /** Shows the frame for {@code icon} and closes any frame already open. */
     public static void show(Launcher launcher, View icon) {
-        if (launcher.isStackEditing()) return;
+        if (launcher.isStackEditing() || !Utilities.isWorkspaceEditAllowed(launcher)) return;
         dismiss(launcher);
         if (!(icon instanceof FreeIconTransformHost) || !icon.isAttachedToWindow()) {
             return;
@@ -184,6 +184,10 @@ public class FreeModeTransformFrame extends AbstractFloatingView {
         }
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (!Utilities.isWorkspaceEditAllowed(mLauncher)) {
+                    close(false);
+                    return true;
+                }
                 mActivePointer = ev.getPointerId(0);
                 if (!eventLocal(ev, 0)) {
                     return true;

@@ -48,6 +48,14 @@ class WidgetStackResizeTest {
         }
 
     init {
+        val app = mock<LauncherApplication>()
+        val component = mock<LauncherAppComponent>()
+        val prefs = mock<LauncherPrefs>()
+        whenever(launcher.applicationContext).thenReturn(app)
+        whenever(app.appComponent).thenReturn(component)
+        whenever(component.launcherPrefs).thenReturn(prefs)
+        whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(false)
+        whenever(launcher.asContext()).thenReturn(launcher)
         whenever(launcher.model).thenReturn(model)
         whenever(model.isWidgetStackAnchor(anchor)).thenReturn(true)
         provider.resizeMode = RESIZE_BOTH
@@ -147,13 +155,6 @@ class WidgetStackResizeTest {
 
     @Test
     fun accessibilityKeepsMoveButOnlyOffersResizeForPlainWidget() {
-        val app = mock<LauncherApplication>()
-        val component = mock<LauncherAppComponent>()
-        val prefs = mock<LauncherPrefs>()
-        whenever(launcher.applicationContext).thenReturn(app)
-        whenever(app.appComponent).thenReturn(component)
-        whenever(component.launcherPrefs).thenReturn(prefs)
-        whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(false)
         val bar = mock<DropTargetBar>()
         whenever(bar.dropTargets).thenReturn(emptyArray())
         whenever(launcher.dropTargetBar).thenReturn(bar)

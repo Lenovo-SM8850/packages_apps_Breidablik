@@ -145,17 +145,18 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             if (stack.hasNeighbour(-1)) out.add(mActions.get(PREVIOUS_WIDGET));
         }
 
+        boolean editable = Utilities.isWorkspaceEditAllowed(mContext);
         // Get all visible / non-visible drop targets so we can provide them as quick actions for
         // users of accessibility services.
         for (ButtonDropTarget target : mContext.getDropTargetBar().getDropTargets()) {
             int dropTargetAction = target.getSupportedAccessibilityAction(item, host);
-            if (dropTargetAction != INVALID) {
+            if (dropTargetAction != INVALID && (editable || dropTargetAction != REMOVE)) {
                 out.add(mActions.get(dropTargetAction));
             }
         }
 
         // Do not add move actions for keyboard request as this uses virtual nodes.
-        if (itemSupportsAccessibleDrag(item)) {
+        if (editable && itemSupportsAccessibleDrag(item)) {
             out.add(mActions.get(MOVE));
 
             if (item.container >= 0) {
@@ -169,9 +170,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             }
         }
 
-        if (AppWidgetSystemShortcuts.canReplace(item)
-                && !mContext.getModel().isWidgetStackAnchor(item)
-                && Utilities.isWorkspaceEditAllowed(mContext)) {
+        if (editable && AppWidgetSystemShortcuts.canReplace(item)
+                && !mContext.getModel().isWidgetStackAnchor(item)) {
             out.add(mActions.get(REPLACE_WIDGET));
         }
 
@@ -179,7 +179,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             out.add(mActions.get(CLOSE));
         }
 
-        if (supportAddToWorkSpace(item)) {
+        if (editable && supportAddToWorkSpace(item)) {
             out.add(mActions.get(ADD_TO_WORKSPACE));
         }
     }
@@ -218,6 +218,10 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     @Override
     protected boolean performAction(final View host, final ItemInfo item, int action,
             boolean fromKeyboard) {
+        if ((action == REMOVE || action == RESIZE || action == REPLACE_WIDGET)
+                && !Utilities.isWorkspaceEditAllowed(mContext)) {
+            return false;
+        }
         if (action == ACTION_LONG_CLICK) {
             return ItemLongClickListener.showPopupItemContextMenu(mContext, host, item);
         } else if (action == MOVE) {
@@ -352,7 +356,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
 
     @Override
     protected boolean beginAccessibleDrag(View item, ItemInfo info, boolean fromKeyboard) {
-        if (mContext.isStackEditing() || !itemSupportsAccessibleDrag(info)) {
+        if (!Utilities.isWorkspaceEditAllowed(mContext) || mContext.isStackEditing()
+                || !itemSupportsAccessibleDrag(info)) {
             return false;
         }
 
@@ -444,7 +449,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      */
     public boolean addToWorkspace(ItemInfo item, boolean accessibility,
             @Nullable Consumer<Boolean> finishCallback) {
-        if (mContext.isStackEditing()) {
+        if (!Utilities.isWorkspaceEditAllowed(mContext) || mContext.isStackEditing()) {
             if (finishCallback != null) finishCallback.accept(false);
             return false;
         }
@@ -471,6 +476,10 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         };
 
         Runnable itemBindLogic = () -> {
+            if (!Utilities.isWorkspaceEditAllowed(mContext)) {
+                wrappedDropCallback.accept(false);
+                return;
+            }
             switch (item) {
                 case WorkspaceItemFactory workspaceItemFactory -> {
                     WorkspaceItemInfo info = workspaceItemFactory.makeWorkspaceItem(mContext);
@@ -575,7 +584,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      * @return true if the item could be successfully added
      */
     public boolean moveToWorkspace(ItemInfo item) {
-        if (mContext.isStackEditing()) return false;
+        if (!Utilities.isWorkspaceEditAllowed(mContext) || mContext.isStackEditing()) return false;
         Folder folder = Folder.getOpen(mContext);
         folder.close(true);
         if (folder.getInfo().getSourceId() != null) {

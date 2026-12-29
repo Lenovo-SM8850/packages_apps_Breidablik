@@ -175,6 +175,9 @@ public class FreeWidgetRotateHandles extends AbstractFloatingView {
         if (ev.getActionMasked() != MotionEvent.ACTION_DOWN) {
             return false;
         }
+        if (!Utilities.isWorkspaceEditAllowed(getContext())) {
+            return mFrame.handleOutsideControllerTouch(ev);
+        }
         if (!toLocal(ev, 0)) {
             return false;
         }

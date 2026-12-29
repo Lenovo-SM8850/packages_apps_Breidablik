@@ -36,7 +36,9 @@ import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherAppState.Companion.getInstance
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.dagger.LauncherComponentProvider
+import com.android.launcher3.finishForLockedLayout
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.ItemInstallQueue
@@ -75,6 +77,10 @@ open class AddItemActivity :
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (!Utilities.isWorkspaceEditAllowed(this)) {
+            finishForLockedLayout()
+            return
+        }
         pinItemRequest =
             PinRequestHelper.getPinItemRequest(intent)
                 ?: run {
@@ -177,6 +183,10 @@ open class AddItemActivity :
 
     /** Called when place-automatically button is clicked. */
     fun onPlaceAutomaticallyClick(v: View?) {
+        if (!Utilities.isWorkspaceEditAllowed(this)) {
+            finishForLockedLayout()
+            return
+        }
         if (pinItemRequest.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT) {
             val shortcutInfo = checkNotNull(pinItemRequest.shortcutInfo)
             ItemInstallQueue.INSTANCE[this].queueItem(SerializedItemItem(shortcutInfo))
@@ -250,12 +260,12 @@ open class AddItemActivity :
                 data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingBindWidgetId)
                     ?: pendingBindWidgetId
 
-            if (resultCode == RESULT_OK) {
+            if (resultCode == RESULT_OK && Utilities.isWorkspaceEditAllowed(this)) {
                 acceptWidget(widgetId)
             } else {
-                // Simply wait it out.
                 appWidgetHolder?.deleteAppWidgetId(widgetId)
                 pendingBindWidgetId = -1
+                if (resultCode == RESULT_OK) finishForLockedLayout()
             }
             return
         }

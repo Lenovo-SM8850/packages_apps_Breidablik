@@ -37,6 +37,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.popup.SystemShortcut.Factory
 import com.android.launcher3.views.ActivityContext
+import java.util.function.BooleanSupplier
 
 /**
  * A single menu item shortcut to allow users to pin an item to the taskbar and unpin an item from
@@ -52,6 +53,7 @@ constructor(
     private val maxPinnableItems: Int,
     private val pinnedInfoList: SparseArray<ItemInfo?>,
     private val onClickCallback: Runnable? = null,
+    private val canChange: BooleanSupplier = BooleanSupplier { true },
 ) :
     SystemShortcut<T>(
         if (isPin) R.drawable.ic_pin else R.drawable.ic_unpin,
@@ -62,6 +64,7 @@ constructor(
     ) where T : Context?, T : ActivityContext? {
 
     override fun onClick(v: View?) {
+        if (!canChange.asBoolean) return
         if (isPin && pinnedInfoList.size >= maxPinnableItems) {
             dismissTaskMenuView()
             showNoSpaceMessage(requireNotNull(mTarget))

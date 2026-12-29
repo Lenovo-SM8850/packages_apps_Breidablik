@@ -33,6 +33,7 @@ import com.android.launcher3.BaseActivity;
 import com.android.launcher3.DropTargetHandler;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherSettings;
+import com.android.launcher3.LockedDragNotice;
 import com.android.launcher3.R;
 import com.android.launcher3.SecondaryDropTarget;
 import com.android.launcher3.Utilities;
@@ -156,6 +157,7 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
     }
 
     public static final Factory<ActivityContext> WIDGETS = (context, itemInfo, originalView) -> {
+        if (!Utilities.isWorkspaceEditAllowed(context.asContext())) return null;
         final PackageUserKey packageUserKey = PackageUserKey.fromItemInfo(itemInfo);
         if (packageUserKey == null) return null;
 
@@ -186,10 +188,11 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
 
         @Override
         public void onClick(View view) {
-            if (!Utilities.isWorkspaceEditAllowed(view.getContext())) {
+            AbstractFloatingView.closeAllOpenViews(mTarget);
+            if (!Utilities.isWorkspaceEditAllowed(mTarget.asContext())) {
+                LockedDragNotice.Companion.show(mTarget);
                 return;
             }
-            AbstractFloatingView.closeAllOpenViews(mTarget);
             Context context = view.getContext();
             Intent intent = new Intent(Intent.ACTION_PICK);
             intent.putExtra(Intent.EXTRA_PACKAGE_NAME,
@@ -282,7 +285,9 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         }
     }
 
-    public static final Factory<ActivityContext> REMOVE = RemoveApp::new;
+    public static final Factory<ActivityContext> REMOVE = (context, itemInfo, originalView) ->
+            Utilities.isWorkspaceEditAllowed(context.asContext())
+                    ? new RemoveApp<>(context, itemInfo, originalView) : null;
 
     public static class RemoveApp<T extends ActivityContext> extends SystemShortcut<T> {
 
@@ -294,6 +299,10 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         @Override
         public void onClick(View view) {
             AbstractFloatingView.closeAllOpenViewsExcept(mTarget, TYPE_FOLDER);
+            if (!Utilities.isWorkspaceEditAllowed(mTarget.asContext())) {
+                LockedDragNotice.Companion.show(mTarget);
+                return;
+            }
             DropTargetHandler dropTargetHandler =
                     ActivityContext.lookupContext(view.getContext()).getDropTargetHandler();
             dropTargetHandler.prepareToUndoDelete(mItemInfo);
@@ -304,7 +313,8 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
 
     public static final Factory<ActivityContext> ADD_TO_HOME_SCREEN =
             (activity, itemInfo, originalView) -> {
-                if (!activity.canAddWorkspaceShortcut()) {
+                if (!activity.canAddWorkspaceShortcut()
+                        || !Utilities.isWorkspaceEditAllowed(activity.asContext())) {
                     return null;
                 }
                 if (itemInfo.container != CONTAINER_ALL_APPS

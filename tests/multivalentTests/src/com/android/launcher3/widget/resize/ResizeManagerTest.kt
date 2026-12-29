@@ -19,7 +19,9 @@ package com.android.launcher3.widget.resize
 import android.appwidget.AppWidgetProviderInfo.RESIZE_BOTH
 import android.content.Context
 import android.content.res.Resources
+import android.graphics.Point
 import android.view.ViewGroup
+import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.CellLayout
@@ -28,9 +30,11 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherApplication
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dagger.LauncherAppComponent
+import com.android.launcher3.deviceprofile.WorkspaceProfile
 import com.android.launcher3.dragndrop.DragLayer
 import com.android.launcher3.logging.InstanceId
 import com.android.launcher3.logging.StatsLogManager
@@ -51,6 +55,8 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mock
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when` as whenever
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.MockitoAnnotations
@@ -68,6 +74,7 @@ class ResizeManagerTest {
     @Mock lateinit var mockContext: Context
     @Mock lateinit var mockApp: LauncherApplication
     @Mock lateinit var mockAppComponent: LauncherAppComponent
+    @Mock lateinit var prefs: LauncherPrefs
     @Mock lateinit var mockIdp: InvariantDeviceProfile
     @Mock lateinit var mockCustomWidgetManager: CustomWidgetManager
     @Mock lateinit var mockResources: Resources
@@ -83,6 +90,8 @@ class ResizeManagerTest {
         whenever(mockCellLayout.context).thenReturn(mockContext)
         whenever(mockContext.applicationContext).thenReturn(mockApp)
         whenever(mockApp.appComponent).thenReturn(mockAppComponent)
+        whenever(mockAppComponent.launcherPrefs).thenReturn(prefs)
+        whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(false)
         whenever(mockAppComponent.idp).thenReturn(mockIdp)
         whenever(mockAppComponent.customWidgetManager).thenReturn(mockCustomWidgetManager)
 
@@ -191,6 +200,18 @@ class ResizeManagerTest {
     }
 
     @Test
+    fun lockingAnOpenFrameDisablesKeyboardResize() {
+        val manager = ResizeManager(
+            mockWidgetView, mockCellLayout, CellPosMapper.DEFAULT, mockDragLayer,
+            mockDeviceProfile, mockStatsLogManager, 0,
+        )
+        assertTrue(manager.canShrink(true))
+        whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(true)
+        assertFalse(manager.canShrink(true))
+        assertFalse(manager.canExpandInDirection(ResizeManager.DIRECTION_X_RIGHT, 0))
+    }
+
+    @Test
     fun canShrink_withCellLayoutLayoutParams_returnsTrue() {
         val manager =
             ResizeManager(
@@ -249,5 +270,30 @@ class ResizeManagerTest {
                 ResizeManager.DIRECTION_NONE,
             )
         )
+    }
+
+    @Test
+    fun endingAnOpenSessionOnlyCommitsWhileUnlocked() {
+        val profile = mock(WorkspaceProfile::class.java)
+        whenever(mockDeviceProfile.workspaceProfile).thenReturn(profile)
+        whenever(profile.cellLayoutBorderSpacePx).thenReturn(Point())
+        whenever(mockCellLayout.cellWidth).thenReturn(100)
+        whenever(mockCellLayout.cellHeight).thenReturn(100)
+        whenever(mockCellLayout.countX).thenReturn(5)
+        whenever(mockCellLayout.countY).thenReturn(5)
+        val manager = ResizeManager(
+            mockWidgetView, mockCellLayout, CellPosMapper.DEFAULT, mockDragLayer,
+            mockDeviceProfile, mockStatsLogManager, 0,
+        )
+        fun end(locked: Boolean) {
+            whenever(prefs.get(LauncherPrefs.WORKSPACE_LOCK)).thenReturn(locked)
+            manager.endResizeSession(Edge.Right, null, Offset(100f, 0f))
+            verify(mockCellLayout, times(if (locked) 0 else 1))
+                .createAreaForResize(anyInt(), anyInt(), anyInt(), anyInt(),
+                    org.mockito.kotlin.eq(mockWidgetView), org.mockito.kotlin.any(),
+                    org.mockito.kotlin.eq(true))
+        }
+        end(true)
+        end(false)
     }
 }

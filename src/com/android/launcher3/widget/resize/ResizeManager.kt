@@ -26,6 +26,7 @@ import com.android.launcher3.AppWidgetResizeFrame
 import com.android.launcher3.CellLayout
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.Workspace
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
@@ -449,6 +450,7 @@ class ResizeManager(
         deltaY: Int,
         commit: Boolean,
     ) {
+        if (!Utilities.isWorkspaceEditAllowed(cellLayout.context)) return
         val wlp: ViewGroup.LayoutParams? = widgetView.layoutParams
         if (wlp == null || wlp !is CellLayoutLayoutParams) return
 
@@ -584,6 +586,7 @@ class ResizeManager(
      * further resizing down in the given direction.
      */
     fun canShrink(inHorizontalDirection: Boolean): Boolean {
+        if (!Utilities.isWorkspaceEditAllowed(cellLayout.context)) return false
         val wlp = widgetView.layoutParams as? CellLayoutLayoutParams ?: return false
 
         return if (inHorizontalDirection) {
@@ -599,6 +602,7 @@ class ResizeManager(
      * This requires us to check the surrounding area to see if we can really expand.
      */
     fun canExpandInDirection(dirX: Int, dirY: Int): Boolean {
+        if (!Utilities.isWorkspaceEditAllowed(cellLayout.context)) return false
         if (dirX == DIRECTION_NONE && dirY == DIRECTION_NONE) return false // no resize
         check(dirX == DIRECTION_NONE || dirY == DIRECTION_NONE) {
             "Can resize in only one direction"

@@ -27,6 +27,7 @@ import com.android.launcher3.LauncherModel.Companion.useModelRepositoryBinding
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.OnAlarmListener
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.model.data.ItemInfo
@@ -48,6 +49,11 @@ class TaskbarViewDragDropController(
     private val taskbarView: TaskbarView,
 ) {
     companion object {
+        // Desktop taskbar pins remain editable from the taskbar's context menu.
+        @JvmStatic
+        fun canEditHotseat(context: TaskbarActivityContext) =
+            context.isTaskbarShowingDesktopTasks || Utilities.isWorkspaceEditAllowed(context)
+
         private const val OPEN_OVERFLOW_DELAY_MS = 800L
         private const val CLOSE_OVERFLOW_DELAY_MS = OPEN_OVERFLOW_DELAY_MS
     }
@@ -91,6 +97,7 @@ class TaskbarViewDragDropController(
      * @return true if item is moved
      */
     fun moveHotseatItem(item: ItemInfo, moveLeft: Boolean): Boolean {
+        if (!canEditHotseat(activityContext)) return false
         val hotseatItems = modelCallbacks?.hotseatItems ?: return false
         val currentIndex =
             activityContext.controllers.taskbarViewController.getHotseatItemIndex(item)
@@ -351,9 +358,7 @@ class TaskbarViewDragDropController(
      */
     inner class UnpinDropTarget() : DropTarget {
 
-        override fun isDropEnabled(): Boolean {
-            return true
-        }
+        override fun isDropEnabled() = canEditHotseat(activityContext)
 
         override fun getDropView(): View? {
             return null
@@ -393,9 +398,7 @@ class TaskbarViewDragDropController(
             tooltipController.hide()
         }
 
-        override fun acceptDrop(dragObject: DropTarget.DragObject?): Boolean {
-            return true
-        }
+        override fun acceptDrop(dragObject: DropTarget.DragObject?) = isDropEnabled()
 
         override fun prepareAccessibilityDrop() {
             TODO("Not yet implemented")
@@ -502,9 +505,7 @@ class TaskbarViewDragDropController(
                 return hotseatItems.size < activityContext.taskbarSpecsEvaluator.maxPinnableCount
             }
 
-        override fun isDropEnabled(): Boolean {
-            return true
-        }
+        override fun isDropEnabled() = canEditHotseat(activityContext)
 
         override fun getDropView(): View? {
             return null
@@ -578,7 +579,7 @@ class TaskbarViewDragDropController(
             // TODO(b/447444838): For now, only accept drops when the number of pinned items has
             // not reached limit. This will probably be modified after dropping to hotseat overflow
             // folder UX finalized.
-            return targetPinIndex >= 0 && canPinMoreItems
+            return isDropEnabled() && targetPinIndex >= 0 && canPinMoreItems
         }
 
         override fun prepareAccessibilityDrop() {
