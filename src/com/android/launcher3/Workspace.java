@@ -234,6 +234,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private final int mAllAppsIconSize;
 
     private LayoutTransition mLayoutTransition;
+    private boolean mPageSortPending;
+    private final Runnable mSortPagesRunnable = this::sortPendingPages;
     @Thunk
     final WallpaperManager mWallpaperManager;
 
@@ -731,6 +733,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         mDragInfo = null;
         mDragSourceInternal = null;
+        sortPagesIfPending();
     }
 
     /**
@@ -787,6 +790,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             requestA11yFocusOnMovedItem();
             Utilities.debugLog(TAG, "Requested talkback focus after layout transition ends");
         }
+        sortPagesIfPending();
     }
 
     private void requestA11yFocusOnMovedItem() {
@@ -821,6 +825,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     public void onViewRemoved(View child) {
         cancelLoop();
+        // A replacement before layout can restore the old count with a different current page.
+        mPageScrolls = null;
         super.onViewRemoved(child);
     }
 
@@ -858,14 +864,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     public void removeAllWorkspaceScreens() {
+        mPageSortPending = false;
         mLauncher.getHomeEditController().beforeRebind();
         // Disable all layout transitions before removing all pages to ensure that we don't get the
         // transition animations competing with us changing the scroll when we add pages
         disableLayoutTransitions();
 
         // Recycle the first page pinned item
-        if (mFirstPagePinnedItem != null) {
-            ((ViewGroup) mFirstPagePinnedItem.getParent()).removeView(mFirstPagePinnedItem);
+        if (mFirstPagePinnedItem != null
+                && mFirstPagePinnedItem.getParent() instanceof ViewGroup parent) {
+            parent.removeView(mFirstPagePinnedItem);
         }
 
         // Remove the pages and clear the screen models
@@ -873,21 +881,113 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mScreenOrder.clear();
         mWorkspaceScreens.clear();
 
-        // Ensure that the first page is always present
-        bindAndInitFirstWorkspaceScreen();
-
         // Re-enable the layout transitions
         enableLayoutTransitions();
     }
 
     public void insertNewWorkspaceScreenBeforeEmptyScreen(int screenId) {
-        // Find the index to insert this view into.  If the empty screen exists, then
-        // insert it before that.
-        int insertIndex = mScreenOrder.indexOf(EXTRA_EMPTY_SCREEN_ID);
-        if (insertIndex < 0) {
-            insertIndex = mScreenOrder.size();
+        insertNewWorkspaceScreens(IntSet.wrap(screenId));
+    }
+
+    private List<Integer> orderedPages(IntSet ids) {
+        boolean pairs = mLauncher.getDeviceProfile().getDeviceProperties().isTwoPanels();
+        return new HomePages(getContext()).sorted(ids, pairs);
+    }
+
+    public void insertNewWorkspaceScreens(IntSet additions) {
+        // Appending invalidates the scrolls used to detect the side page.
+        boolean onSidePage = isPartlyOnSidePage();
+        IntSet ids = new IntSet().addAll(additions);
+        if (isTwoPanelEnabled()) {
+            for (int id : additions) ids.add(getScreenPair(id));
         }
-        insertNewWorkspaceScreen(screenId, insertIndex);
+        int index = mScreenOrder.indexOf(EXTRA_EMPTY_SCREEN_ID);
+        if (index < 0) index = mScreenOrder.size();
+        int firstNew = index;
+        boolean onPlusPage = mNextPage == INVALID_PAGE
+                && EXTRA_EMPTY_SCREEN_IDS.contains(getScreenIdForPageIndex(mCurrentPage));
+        for (int id : orderedPages(ids)) {
+            if (id >= 0 && !containsScreenId(id)) insertNewWorkspaceScreen(id, index++);
+        }
+        if (onPlusPage) {
+            // It moved behind the new pages. The next layout sets the scroll.
+            mCurrentPage += index - firstNew;
+            mCurrentScrollOverPage = mCurrentPage;
+        }
+        mPageSortPending = true;
+        if (!onSidePage) sortPages();
+    }
+
+    /** Posted, as the callers can still hold page indices. */
+    void sortPagesIfPending() {
+        if (!mPageSortPending) return;
+        removeCallbacks(mSortPagesRunnable);
+        post(mSortPagesRunnable);
+    }
+
+    private void sortPendingPages() {
+        if (!mPageSortPending) return;
+        if (isPageScrollsInitialized()) {
+            sortPages();
+        } else {
+            // A snap to an index can wait for the same layout.
+            runOnPageScrollsInitialized(this::sortPagesIfPending);
+        }
+    }
+
+    public boolean sortPages() {
+        LayoutTransition transition = getLayoutTransition();
+        if (mLauncher.isWorkspaceLoading() || isDraggingItem() || isPageInTransition()
+                || isHandlingTouch() || isSwitchingState()
+                || mLauncher.getStateManager().isInTransition()
+                || mOverlayShown || mOverlayProgress > 0 || isPartlyOnSidePage()
+                || (transition != null && transition.isRunning())) {
+            return false;
+        }
+        mPageSortPending = false;
+        // A finger can still rest where the side page was.
+        mIsDownOnSidePage = false;
+        cancelLoop();
+        IntSet ids = new IntSet();
+        for (int id : mScreenOrder) {
+            if (id >= 0) ids.add(id);
+        }
+        IntArray order = new IntArray();
+        orderedPages(ids).forEach(order::add);
+        for (int id : mScreenOrder) {
+            if (EXTRA_EMPTY_SCREEN_IDS.contains(id)) order.add(id);
+        }
+        if (order.equals(mScreenOrder)) return true;
+
+        int currentId = getScreenIdForPageIndex(getNextPage());
+        disableLayoutTransitions();
+        try {
+            // Keep the pages and their widgets attached. No item hierarchy changes.
+            for (int id : order) {
+                bringChildToFront(mWorkspaceScreens.get(id));
+            }
+            mScreenOrder.copyFrom(order);
+            // Wallpaper offsets use the actual child coordinates as well as the page scrolls.
+            if (isPageScrollsInitialized()) {
+                getPageScrolls(mPageScrolls, true, SIMPLE_SCROLL_LOGIC);
+                updateMinAndMaxScrollX();
+            }
+            int page = getPageIndexForScreenId(currentId);
+            setCurrentPage(page, page);
+            for (int i = 0; i < getChildCount(); i++) {
+                mStateTransitionAnimation.applyChildState(
+                        mLauncher.getStateManager().getState(), (CellLayout) getChildAt(i), i);
+            }
+            updatePageAlphaValues();
+            updatePageScrollValues();
+            showPageIndicatorAtCurrentScroll();
+            mWallpaperOffset.syncWithScroll();
+            updateAccessibilityViewPageDescription();
+        } finally {
+            setLayoutTransition(transition);
+        }
+        mLauncher.getHomeEditController().onPagesChanged();
+        return true;
     }
 
     public void insertNewWorkspaceScreen(int screenId) {
@@ -1012,11 +1112,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private boolean canRemoveEmptyScreen(int screenId, CellLayout screen) {
-        // FIRST_SCREEN_ID can never be removed.
-        return screenId > FIRST_SCREEN_ID
-                && screen.getShortcutsAndWidgets().getChildCount() == 0
-                && !screen.isDropPending()
-                && !new HomePages(getContext()).kept().contains(screenId);
+        if (screenId <= FIRST_SCREEN_ID || screen.getShortcutsAndWidgets().getChildCount() != 0
+                || screen.isDropPending()) {
+            return false;
+        }
+        HomePages pages = new HomePages(getContext());
+        IntSet kept = pages.kept();
+        if (kept.contains(screenId)) return false;
+        if (getCellPosMapper() instanceof CellPosMapper.TwoPanelCellPosMapper) {
+            return !kept.contains(getScreenPair(screenId));
+        }
+        return true;
     }
 
     /**
@@ -1169,42 +1275,41 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * Returns an empty IntSet in case we cannot commit any new screens.
      */
     public IntSet commitExtraEmptyScreens() {
-        if (mLauncher.isWorkspaceLoading()) {
-            // Invalid and dangerous operation if workspace is loading
+        if (mLauncher.isWorkspaceLoading() || !hasExtraEmptyScreens()) {
             return new IntSet();
         }
 
-        IntSet extraEmptyPageIds = new IntSet();
-        forEachExtraEmptyPageId(extraEmptyPageId ->
-                extraEmptyPageIds.add(commitExtraEmptyScreen(extraEmptyPageId)));
+        // Check the whole allocation before changing either half of the plus page.
+        int next = LauncherAppState.getInstance(getContext())
+                .getModel().getModelDbController().getNewScreenId();
+        if (next < 0) return new IntSet();
+        int highest = Math.max(mWorkspaceScreens.keyAt(mWorkspaceScreens.size() - 1),
+                new HomePages(getContext()).lastKept());
+        try {
+            next = Math.max(next, Math.addExact(highest, 1));
+            if (mLauncher.getDeviceProfile().getDeviceProperties().isTwoPanels()) {
+                next = Math.addExact(next, next % 2);
+            }
+        } catch (ArithmeticException exhausted) {
+            return new IntSet();
+        }
 
-        return extraEmptyPageIds;
+        IntSet committed = new IntSet();
+        commitExtraEmptyScreen(EXTRA_EMPTY_SCREEN_ID, next);
+        committed.add(next);
+        if (isTwoPanelEnabled()) {
+            int right = Math.addExact(next, 1);
+            commitExtraEmptyScreen(EXTRA_EMPTY_SCREEN_SECOND_ID, right);
+            committed.add(right);
+        }
+        return committed;
     }
 
-    private int commitExtraEmptyScreen(int emptyScreenId) {
-        CellLayout cl = mWorkspaceScreens.get(emptyScreenId);
+    private void commitExtraEmptyScreen(int emptyScreenId, int newScreenId) {
+        CellLayout screen = mWorkspaceScreens.get(emptyScreenId);
         mWorkspaceScreens.remove(emptyScreenId);
-        mScreenOrder.removeValue(emptyScreenId);
-
-        int newScreenId = LauncherAppState.getInstance(getContext())
-                .getModel().getModelDbController().getNewScreenId();
-        // Launcher database isn't aware of empty pages that are already bound. The new page
-        // has to be after them, or it moves in front of a kept one at the next bind.
-        if (!mWorkspaceScreens.isEmpty()) {
-            newScreenId = Math.max(newScreenId,
-                    mWorkspaceScreens.keyAt(mWorkspaceScreens.size() - 1) + 1);
-        }
-        // Nor does it know that a main page which is gone now would give its mark to the new one.
-        newScreenId = Math.max(newScreenId, new HomePages(getContext()).main() + 1);
-
-        // A merged page uses the even id and reserves the next id for its right half.
-        if (getCellPosMapper() instanceof CellPosMapper.TwoPanelCellPosMapper) {
-            newScreenId += newScreenId % 2;
-        }
-        mWorkspaceScreens.put(newScreenId, cl);
-        mScreenOrder.add(newScreenId);
-
-        return newScreenId;
+        mWorkspaceScreens.put(newScreenId, screen);
+        mScreenOrder.set(mScreenOrder.indexOf(emptyScreenId), newScreenId);
     }
 
     @Override
@@ -1233,6 +1338,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     public int getPageIndexForScreenId(int screenId) {
         return indexOfChild(mWorkspaceScreens.get(screenId));
+    }
+
+    public int getPageIndexForModelScreenId(int screenId) {
+        if (screenId >= 0 && getCellPosMapper() instanceof CellPosMapper.TwoPanelCellPosMapper) {
+            screenId -= screenId % 2;
+        }
+        return getPageIndexForScreenId(screenId);
     }
 
     @Override
@@ -1369,7 +1481,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
             if (getChildCount() > minScreens) {
                 // If this isn't the last page, just remove it
-                if (indexOfChild(cl) < currentPage) {
+                if (indexOfChild(cl) < currentPage - pageShift) {
                     pageShift++;
                 }
                 removeView(cl);
@@ -1667,6 +1779,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mStripScreensOnPageStopMoving = false;
         }
 
+        sortPagesIfPending();
         // Inform the Launcher activity that the page transition ended so that it can react to the
         // newly visible page if it wants to.
         mLauncher.onPageEndTransition();
@@ -1933,6 +2046,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mNextPage == INVALID_PAGE) {
             cancelLoop();
         }
+        sortPagesIfPending();
     }
 
     private void cancelLoop() {
@@ -1948,7 +2062,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             setCurrentPage(nearest);
         } else {
             mCurrentPage = Math.max(0, Math.min(nearest, getChildCount() - 1));
-            scrollTo(mPageScrolls[mCurrentPage], getScrollY());
+            // Without them the next layout sets the scroll.
+            if (mPageScrolls != null && mCurrentPage < mPageScrolls.length) {
+                scrollTo(mPageScrolls[mCurrentPage], getScrollY());
+            }
         }
     }
 
@@ -2047,6 +2164,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         for (int i = 0; i < count; i++) {
             mOverlayCallbacks.get(i).onOverlayScrollChanged(mOverlayProgress);
         }
+        if (mOverlayProgress == 0) sortPagesIfPending();
     }
 
     /**
@@ -2090,6 +2208,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                                             .setPageIndex(prevPage)).build())
                     .log(event);
         }
+        // Leaving the side page with setCurrentPage has no transition end.
+        if (!isPageInTransition()) sortPagesIfPending();
     }
 
     protected void setWallpaperDimension() {
@@ -2315,6 +2435,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         updateChildrenLayersEnabled();
         updateAccessibilityFlags();
+        sortPagesIfPending();
     }
 
     /**
@@ -2742,7 +2863,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         int screenId = getCellLayoutId(dropTargetLayout);
         if (Workspace.EXTRA_EMPTY_SCREEN_IDS.contains(screenId)) {
-            commitExtraEmptyScreens();
+            return !commitExtraEmptyScreens().isEmpty();
         }
 
         return true;
@@ -3997,8 +4118,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             setDragMode(DRAG_MODE_CREATE_FOLDER);
 
             if (dragObject.stateAnnouncer != null) {
-                ItemInfo dropOverInfo = (ItemInfo) mDragOverView.getTag();
-                String pageDescription = getPageDescription(dropOverInfo.screenId);
+                String pageDescription = getDropPageDescription();
                 dragObject.stateAnnouncer.announce(WorkspaceAccessibilityHelper
                         .getDescriptionForDropOver(mDragOverView, getContext(), pageDescription));
             }
@@ -4035,8 +4155,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             setDragMode(DRAG_MODE_ADD_TO_FOLDER);
 
             if (dragObject.stateAnnouncer != null) {
-                ItemInfo dropOverInfo = (ItemInfo) mDragOverView.getTag();
-                String pageDescription = getPageDescription(dropOverInfo.screenId);
+                String pageDescription = getDropPageDescription();
                 dragObject.stateAnnouncer.announce(WorkspaceAccessibilityHelper
                         .getDescriptionForDropOver(mDragOverView, getContext(), pageDescription));
             }
@@ -4593,15 +4712,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
         } else if (mDragInfo != null) {
             WorkspaceFreeMode.cancelTransformedDrag(mDragInfo.cell);
-            // When drag is cancelled, reattach content view back to its original parent.
+            // Reattach the widget before finding its page. A merged page can hold two screen ids.
             if (mDragInfo.cell instanceof LauncherAppWidgetHostView && d.dragView != null) {
                 d.dragView.detachContentView(/* reattachToPreviousParent= */ true);
             }
-            final CellLayout cellLayout = mLauncher.getCellLayout(
-                    mDragInfo.container, mDragInfo.screenId);
+            final CellLayout cellLayout = getParentCellLayoutForView(mDragInfo.cell);
             if (cellLayout != null) {
                 cellLayout.onDropChild(mDragInfo.cell);
-            } else if (FeatureFlags.IS_STUDIO_BUILD) {
+                if (target == this || target == null) {
+                    mDragInfo.cell.setVisibility(VISIBLE);
+                }
+            } else if (!d.cancelled && FeatureFlags.IS_STUDIO_BUILD) {
                 throw new RuntimeException("Invalid state: cellLayout == null in "
                         + "Workspace#onDropCompleted. Please file a bug. ");
             }
@@ -5481,15 +5602,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     public View mapOverVisibleItems(@NonNull ItemOperator op) {
-        IntSet visibleScreenIds = getVisiblePageIndices();
-        View result = mapOverItems((info, view) -> {
-            // The first page pinned item (At a Glance / Smartspacer) has no ItemInfo tag.
-            if (info != null && visibleScreenIds.contains(info.screenId)) {
-                return op.evaluate(info, view);
-            }
-            return false; // Continue iterating if not on a visible screen
-        });
-        return result;
+        for (int index : getVisiblePageIndices()) {
+            CellLayout page = (CellLayout) getChildAt(index);
+            // The first page pinned item has no ItemInfo tag.
+            View result = page.mapOverItems((info, view) -> info != null && op.evaluate(info, view));
+            if (result != null) return result;
+        }
+        return null;
     }
 
     /**
@@ -5607,6 +5726,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     protected String getCurrentPageDescription() {
         int pageIndex = (mNextPage != INVALID_PAGE) ? mNextPage : mCurrentPage;
         return getPageDescription(pageIndex);
+    }
+
+    private String getDropPageDescription() {
+        int page = indexOfChild(mDragTargetLayout);
+        return page < 0 ? getCurrentPageDescription() : getPageDescription(page);
     }
 
     /**

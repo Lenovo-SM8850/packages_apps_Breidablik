@@ -238,8 +238,6 @@ constructor(
     fun moveHere() {
         val loadId = launcher.model.lastLoadId
         if (!ready() || !showMove) return
-        // Undo of an earlier removal drops every write that waits behind it.
-        launcher.undoDeleteController.commit()
         val page = workspace.getPageAt(workspace.currentPage) as? CellLayout ?: return
         val views = selectedViews()
         if (views.isEmpty()) return
@@ -259,13 +257,10 @@ constructor(
         val views = selectedViews()
         if (views.isEmpty()) return
         val plan = plan(views, pages)
-        if (plan.isFull) {
+        if (plan.isFull || !move(views, pages, plan, loadId)) {
             showPageFull()
             return
         }
-        // Undo of an earlier removal drops every write that waits behind it.
-        if (plan.places.isNotEmpty()) launcher.undoDeleteController.commit()
-        move(views, pages, plan, loadId)
         // Pages were added or removed if there is no scroll position before the next layout.
         workspace.runOnPageScrollsInitialized {
             val index = workspace.indexOfChild(pages[0])
@@ -303,13 +298,21 @@ constructor(
         )
     }
 
-    private fun move(views: List<View>, pages: List<CellLayout>, plan: PagePlan, loadId: Int) {
-        ids.removeAll(plan.staying)
-        views.filter { (it.tag as ItemInfo).id in plan.staying }.forEach(::bind)
-        moveTo(views, plan.places.mapValues { pages[it.value.first] }, loadId) { item, _ ->
+    private fun move(
+        views: List<View>,
+        pages: List<CellLayout>,
+        plan: PagePlan,
+        loadId: Int,
+    ): Boolean {
+        val targets = plan.places.mapValues { pages[it.value.first] }
+        val moved = moveTo(views, targets, loadId) { item, _ ->
             item.clearFreePosition()
             plan.places.getValue(item.id).second
         }
+        if (!moved) return false
+        ids.removeAll(plan.staying)
+        views.filter { (it.tag as ItemInfo).id in plan.staying }.forEach(::bind)
+        return true
     }
 
     /** Leaves the selecting mode if everything found a place. */
@@ -327,17 +330,17 @@ constructor(
         pages: Map<Int, CellLayout>,
         loadId: Int,
         place: (ItemInfo, CellLayout) -> Point,
-    ) {
-        if (pages.isEmpty()) return
-        if (
+    ): Boolean {
+        if (pages.isEmpty()) return true
+        val needsPage =
             pages.values.any {
                 WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS.contains(
                     workspace.getCellLayoutId(it)
                 )
             }
-        ) {
-            workspace.commitExtraEmptyScreens()
-        }
+        if (needsPage && workspace.commitExtraEmptyScreens().isEmpty) return false
+        // Undo of an earlier removal drops every write that waits behind it.
+        launcher.undoDeleteController.commit()
         val moving = views.filter { (it.tag as ItemInfo).id in pages }
         // An item can go to the cells of another one that moves too.
         moving.forEach(workspace::detachWorkspaceItem)
@@ -367,6 +370,7 @@ constructor(
             it.moveItemsInDatabase(moved, CONTAINER_DESKTOP, moved.first().screenId)
         }
         workspace.stripEmptyScreens()
+        return true
     }
 
     /** Where the items that are held go when they are let go. */
@@ -485,8 +489,6 @@ constructor(
                             place.y == lp.cellY
                     }
                 if (stays) return
-                // Undo of an earlier removal drops every write that waits behind it.
-                launcher.undoDeleteController.commit()
                 moveTo(views, drop.places.mapValues { drop.panels[it.value.panel] }, loadId) {
                     item,
                     _ ->
@@ -496,7 +498,6 @@ constructor(
                 }
             }
             is Drop.Free -> {
-                launcher.undoDeleteController.commit()
                 val corners =
                     views.indices.associate { (views[it].tag as ItemInfo).id to drop.corners[it] }
                 moveTo(views, corners.mapValues { drop.page }, loadId) { item, page ->

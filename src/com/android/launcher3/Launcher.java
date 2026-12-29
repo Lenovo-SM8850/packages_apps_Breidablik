@@ -2490,7 +2490,6 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Animate to the correct page.
         if (boundAnim != null && newItemsScreenId > -1) {
             int currentScreenId = mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage());
-            final int newScreenIndex = mWorkspace.getPageIndexForScreenId(newItemsScreenId);
             final Runnable startBounceAnimRunnable = boundAnim::start;
 
             // Schedule accessibility action.
@@ -2506,11 +2505,15 @@ public class Launcher extends StatefulActivity<LauncherState>
             }));
 
             if (canAnimatePageChange() && newItemsScreenId != currentScreenId) {
+                final int screenId = newItemsScreenId;
                 // We post the animation slightly delayed to prevent slowdowns
                 // when we are loading right after we return to launcher.
                 mWorkspace.postDelayed(() -> {
-                    closeOpenViews(false);
-                    mWorkspace.snapToPage(newScreenIndex);
+                    int newScreenIndex = mWorkspace.getPageIndexForScreenId(screenId);
+                    if (newScreenIndex >= 0) {
+                        closeOpenViews(false);
+                        mWorkspace.snapToPage(newScreenIndex);
+                    }
                     mWorkspace.postDelayed(startBounceAnimRunnable, NEW_APPS_ANIMATION_DELAY);
                 }, NEW_APPS_PAGE_MOVE_DELAY);
             } else {

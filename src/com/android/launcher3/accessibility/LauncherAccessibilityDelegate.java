@@ -501,8 +501,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
 
         mContext.getStateManager().goToState(NORMAL, true, forSuccessCallback(() -> {
             Workspace<?> workspace = mContext.getWorkspace();
-            int pageIndex = workspace.getPageIndexForScreenId(screenId);
             workspace.post(() -> {
+                int pageIndex = workspace.getPageIndexForScreenId(screenId);
                 if (workspace.getCurrentPage() == pageIndex) {
                     itemBindLogic.run();
                 } else {

@@ -271,15 +271,19 @@ constructor(
     private var cleanupPending = false
     private var restoreExtra = false
 
+    private fun hasRoomForExtraPage(extra: Boolean): Boolean {
+        val count = workspace.pageCount / workspace.panelCount - (if (extra) 1 else 0)
+        return count < MAX_PAGES
+    }
+
     fun onPagesChanged() {
         if (!isActive || syncingPages || launcher.isWorkspaceLoading) return
         syncingPages = true
         try {
             val extra = workspace.hasExtraEmptyScreens()
-            val count = workspace.pageCount / workspace.panelCount - (if (extra) 1 else 0)
             val editable = Utilities.isWorkspaceEditAllowed(launcher)
             if (!editable) stopSelecting()
-            if (editable && count < MAX_PAGES) {
+            if (editable && hasRoomForExtraPage(extra)) {
                 if (!extra) workspace.insertExtraEmptyScreens()
             } else if (extra) {
                 workspace.removeExtraEmptyScreen(false)
@@ -294,6 +298,14 @@ constructor(
     private var pageBeforeBind = -1
     private var screenBeforeBind = -1
     private var screenAfterBind = -1
+
+    internal val willRestoreExtraPage: Boolean
+        get() =
+            isActive &&
+                restoreExtra &&
+                (screenAfterBind < 0 || !workspace.containsScreenId(screenAfterBind)) &&
+                Utilities.isWorkspaceEditAllowed(launcher) &&
+                hasRoomForExtraPage(workspace.hasExtraEmptyScreens())
 
     /** Goes to the page of [screenId] once the home screen is bound again. */
     fun showAfterRebind(screenId: Int) {
@@ -326,7 +338,9 @@ constructor(
         }
         if (restoreExtra) {
             restoreExtra = false
-            workspace.setCurrentPage((workspace.pageCount - workspace.panelCount).coerceAtLeast(0))
+            if (workspace.hasExtraEmptyScreens()) {
+                workspace.setCurrentPage(workspace.pageCount - workspace.panelCount)
+            }
         }
         if (pageBeforeBind < 0) return
         if (workspace.getPageIndexForScreenId(screenBeforeBind) < 0 && workspace.childCount > 0) {

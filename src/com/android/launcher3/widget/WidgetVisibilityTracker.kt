@@ -67,7 +67,7 @@ class WidgetVisibilityTracker(
         widgetHolder.views.forEach { _, view ->
             val pageIndex =
                 (view.tag as? LauncherAppWidgetInfo)?.screenId?.let {
-                    workspace.getPageIndexForScreenId(it)
+                    workspace.getPageIndexForModelScreenId(it)
                 } ?: return@forEach
             if (inNormalState && noFloatingViews && pageIndex in visiblePages) {
                 view.startVisibilityTracking()

@@ -602,13 +602,12 @@ class LauncherWidgetReplaceHost(private val launcher: Launcher) : WidgetReplaceC
         val page = launcher.cellPosMapper.mapModelToPresenter(new).screenId
         val pages =
             if (isTwoPanels && !FOLDABLE_SINGLE_PAGE.get()) {
-                listOf(page, workspace.getScreenPair(page)).sorted()
+                listOf(page, workspace.getScreenPair(page))
             } else {
                 listOf(page)
             }
-        pages
-            .filterNot { workspace.containsScreenId(it) }
-            .forEach { workspace.insertNewWorkspaceScreenBeforeEmptyScreen(it) }
+        val missing = IntSet.wrap(pages.filterNot { workspace.containsScreenId(it) })
+        if (!missing.isEmpty) workspace.insertNewWorkspaceScreens(missing)
         launcher.bindInflatedItems(listOf(Pair<ItemInfo, View>(new, newView)), null)
         launcher.appComponent.widgetSizeHandler.updateSizeRangesAsync(
             new.appWidgetId,

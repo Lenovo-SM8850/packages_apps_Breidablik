@@ -17,10 +17,11 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.allapps.AllAppsStore
-import com.android.launcher3.config.FeatureFlags
+import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.BgDataModel.FixedContainerItems
+import com.android.launcher3.model.HomePages
 import com.android.launcher3.model.ItemInstallQueue
 import com.android.launcher3.model.ItemInstallQueue.FLAG_LOADER_RUNNING
 import com.android.launcher3.model.ModelUtils.currentScreenContentFilter
@@ -38,7 +39,6 @@ import com.android.launcher3.util.Executors
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
 import com.android.launcher3.util.HybridHotseatOrganizer
-import com.android.launcher3.util.IntArray as LIntArray
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.util.IntSet as LIntSet
 import com.android.launcher3.util.IntSet
@@ -167,7 +167,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         isBindSync: Boolean,
     ) {
         Trace.endAsyncSection(DISPLAY_WORKSPACE_TRACE_METHOD_NAME, SINGLE_TRACE_COOKIE)
-        synchronouslyBoundPages = boundPages
+        synchronouslyBoundPages = boundViewIds(boundPages)
         pagesToBindSynchronously = LIntSet()
         clearPendingBinds()
         val executor =
@@ -195,14 +195,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         workspaceLoading = false
         hybridHotseatOrganizer?.fillGapsWithPrediction(true)
         launcher.processActivityResult()
-        val currentPage =
-            if (pagesBoundFirst != null && !pagesBoundFirst.isEmpty)
-                launcher.workspace.getPageIndexForScreenId(pagesBoundFirst.array[0])
-            else PagedView.INVALID_PAGE
         // When undoing the removal of the last item on a page, return to that page.
-        // Since we are just resetting the current page without user interaction,
-        // override the previous page so we don't log the page switch.
-        launcher.workspace.setCurrentPage(currentPage, currentPage /* overridePrevPage */)
+        showBoundPage(pagesBoundFirst)
         pagesToBindSynchronously = IntSet()
 
         // Cache one page worth of icons
@@ -218,6 +212,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             deviceProfile.deviceProperties.isTwoPanels,
         )
         launcher.finishBindingItems(pagesBoundFirst)
+        launcher.workspace.sortPagesIfPending()
     }
 
     /**
@@ -283,6 +278,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             .filter { workspace.isContainerSupported(it.container) }
             .let {
                 if (it.isNotEmpty()) {
+                    bindAddScreens(it)
                     bindItems(it, false)
                 }
             }
@@ -312,6 +308,15 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         launcher.widgetPickerDataProvider.setWidgets(widgets)
     }
 
+    @VisibleForTesting
+    fun orderedScreenIds(ids: IntArray): IntArray {
+        val screens = IntSet.wrap(ids)
+        screens.add(FIRST_SCREEN_ID)
+        val pairs = launcher.deviceProfile.deviceProperties.isTwoPanels
+        val ordered = HomePages(launcher.applicationContext).sorted(screens, pairs)
+        return IntArray.wrap(*ordered.toIntArray())
+    }
+
     /** Returns the ids of the workspaces to bind. */
     @VisibleForTesting
     fun getPagesToBindSynchronously(orderedScreenIds: IntArray): IntSet {
@@ -323,32 +328,42 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 !workspaceLoading -> launcher.workspace.currentPageScreenIds
                 else -> synchronouslyBoundPages
             }
-        // Launcher IntArray has the same name as Kotlin IntArray
         val result = IntSet()
         if (visibleIds.isEmpty) {
             val main = launcher.homePageActions.mainScreenId()
-            if (main < 0 || !orderedScreenIds.contains(main)) return result
+            if (main < 0) return result
+            if (!orderedScreenIds.contains(main)) {
+                if (launcher.cellPosMapper is TwoPanelCellPosMapper) {
+                    val pair = launcher.workspace.getScreenPair(main)
+                    if (orderedScreenIds.contains(pair)) result.add(pair)
+                }
+                return result
+            }
             result.add(main)
-            // bindAddScreens supplies the other half even when it has no rows.
+            // bindScreens supplies the other half even when it has no rows.
             if (launcher.deviceProfile.deviceProperties.isTwoPanels) {
                 result.add(launcher.workspace.getScreenPair(main))
             }
             return result
         }
-        val actualIds = orderedScreenIds.clone()
         val firstId = visibleIds.first()
         val pairId = launcher.workspace.getScreenPair(firstId)
         // Double check that actual screenIds contains the visibleId, as empty screens are hidden
         // in single panel.
-        if (actualIds.contains(firstId)) {
+        if (orderedScreenIds.contains(firstId)) {
             result.add(firstId)
-            if (launcher.deviceProfile.deviceProperties.isTwoPanels && actualIds.contains(pairId)) {
+            if (
+                launcher.deviceProfile.deviceProperties.isTwoPanels &&
+                    orderedScreenIds.contains(pairId)
+            ) {
                 result.add(pairId)
             }
         } else if (
-            LauncherAppState.getIDP(launcher).supportedProfiles.any {
-                it.deviceProperties.isTwoPanels
-            } && actualIds.contains(pairId)
+            orderedScreenIds.contains(pairId) &&
+                (launcher.deviceProfile.deviceProperties.isTwoPanels ||
+                    LauncherAppState.getIDP(launcher).supportedProfiles.any {
+                        it.deviceProperties.isTwoPanels
+                    })
         ) {
             // Add the right panel if left panel is hidden when switching display, due to empty
             // pages being hidden in single panel.
@@ -357,17 +372,36 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         return result
     }
 
-    private fun bindScreens(orderedScreenIds: LIntArray) {
+    // Launcher restores child state by view id, while the item filter needs the stored ids.
+    private fun boundViewIds(pages: IntSet): IntSet =
+        if (launcher.cellPosMapper is TwoPanelCellPosMapper) IntSet.wrap(pages.map { it - it % 2 })
+        else pages
+
+    private fun showBoundPage(pages: IntSet?) {
+        val workspace = launcher.workspace
+        val id = pages?.firstOrNull()
+        if (id == null && launcher.homeEditController?.willRestoreExtraPage == true) return
+        val page = id?.let { workspace.getPageIndexForModelScreenId(it) } ?: 0
+        // Resetting the page is not a swipe.
+        workspace.setCurrentPage(page, page)
+    }
+
+    @VisibleForTesting
+    fun bindScreens(orderedScreenIds: IntArray, pagesBoundFirst: IntSet) {
         launcher.workspace.pageIndicator.setPauseScroll(
             /*pause=*/ true,
             launcher.deviceProfile.deviceProperties.isTwoPanels,
         )
-        val firstScreenPosition = 0
-        if (orderedScreenIds.indexOf(FIRST_SCREEN_ID) != firstScreenPosition) {
-            orderedScreenIds.removeValue(FIRST_SCREEN_ID)
-            orderedScreenIds.add(firstScreenPosition, FIRST_SCREEN_ID)
+        val workspace = launcher.workspace
+        val pairs = launcher.deviceProfile.deviceProperties.isTwoPanels
+        for (id in orderedScreenIds) {
+            val left = if (pairs) id - id % 2 else id
+            if (workspace.containsScreenId(left)) continue
+            if (left == FIRST_SCREEN_ID) workspace.bindAndInitFirstWorkspaceScreen()
+            else workspace.insertNewWorkspaceScreen(left)
+            if (workspace.panelCount > 1) workspace.insertNewWorkspaceScreen(left + 1)
         }
-        bindAddScreens(orderedScreenIds)
+        showBoundPage(pagesBoundFirst)
 
         // After we have added all the screens, if the wallpaper was locked to the default state,
         // then notify to indicate that it can be released and a proper wallpaper offset can be
@@ -381,29 +415,30 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     }
 
     private fun bindWorkspaceItemsAdded(items: List<ItemInfo>) {
-        val newScreens = LIntSet()
+        bindAddScreens(items)
+        val workspace = launcher.workspace
         val nonAnimatedItems = mutableListOf<ItemInfo>()
         val animatedItems = mutableListOf<ItemInfo>()
         val folderItems = mutableListOf<ItemInfo>()
         val lastScreen =
             items
-                .maxByOrNull { if (it.container == CONTAINER_DESKTOP) it.screenId else 0 }
-                ?.screenId ?: 0
+                .filter { it.container == CONTAINER_DESKTOP }
+                .maxWithOrNull(
+                    compareBy<ItemInfo> { workspace.getPageIndexForModelScreenId(it.screenId) }
+                        .thenBy { it.screenId }
+                )
+                ?.screenId
 
         items.forEach {
             when (it.container) {
                 CONTAINER_HOTSEAT -> nonAnimatedItems.add(it)
                 CONTAINER_DESKTOP -> {
-                    newScreens.add(it.screenId)
                     if (it.screenId == lastScreen) animatedItems.add(it)
                     else nonAnimatedItems.add(it)
                 }
                 else -> folderItems.add(it)
             }
         }
-
-        launcher.workspace.mScreenOrder.forEach { newScreens.remove(it) }
-        if (!newScreens.isEmpty) bindAddScreens(newScreens.array)
 
         // We add the items without animation on non-visible pages, and with
         // animations on the new page (which we will try and snap to).
@@ -415,47 +450,22 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         }
 
         // Remove the extra empty screen
-        launcher.workspace.removeExtraEmptyScreen(false)
+        workspace.removeExtraEmptyScreen(false)
     }
 
-    private fun bindAddScreens(orderedScreenIdsArg: LIntArray) {
-        var orderedScreenIds = orderedScreenIdsArg
-        if (launcher.deviceProfile.deviceProperties.isTwoPanels) {
-            if (FeatureFlags.FOLDABLE_SINGLE_PAGE.get()) {
-                orderedScreenIds = filterTwoPanelScreenIds(orderedScreenIds)
-            } else {
-                // Some empty pages might have been removed while the phone was in a single panel
-                // mode, so we want to add those empty pages back.
-                val screenIds = LIntSet.wrap(orderedScreenIds)
-                orderedScreenIds.forEach { screenId: Int ->
-                    screenIds.add(launcher.workspace.getScreenPair(screenId))
-                }
-                orderedScreenIds = screenIds.array
+    @VisibleForTesting
+    fun bindAddScreens(items: List<ItemInfo>) {
+        val workspace = launcher.workspace
+        val missing = IntSet()
+        for (item in items) {
+            if (item.container != CONTAINER_DESKTOP) continue
+            val id = launcher.cellPosMapper.mapModelToPresenter(item).screenId
+            if (!workspace.containsScreenId(id)) {
+                missing.add(id)
+                if (workspace.panelCount > 1) missing.add(workspace.getScreenPair(id))
             }
         }
-        orderedScreenIds
-            .filter { screenId -> screenId != FIRST_SCREEN_ID }
-            .forEach { screenId ->
-                launcher.workspace.insertNewWorkspaceScreenBeforeEmptyScreen(screenId)
-            }
-    }
-
-    /**
-     * Remove odd number because they are already included when isTwoPanels and add the pair screen
-     * if not present.
-     */
-    private fun filterTwoPanelScreenIds(orderedScreenIds: LIntArray): LIntArray {
-        val screenIds = LIntSet.wrap(orderedScreenIds)
-        orderedScreenIds
-            .filter { screenId -> screenId % 2 == 1 }
-            .forEach { screenId ->
-                screenIds.remove(screenId)
-                // In case the pair is not added, add it
-                if (!launcher.workspace.containsScreenId(screenId - 1)) {
-                    screenIds.add(screenId - 1)
-                }
-            }
-        return screenIds.array
+        if (!missing.isEmpty) workspace.insertNewWorkspaceScreens(missing)
     }
 
     override fun bindStringCache(cache: StringCache) {
@@ -515,7 +525,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
         MAIN_EXECUTOR.execute { clearPendingBinds() }
 
-        val orderedScreenIds = itemIdMap.collectWorkspaceScreens(launcher)
+        val orderedScreenIds = orderedScreenIds(itemIdMap.collectWorkspaceScreens(launcher))
         val currentScreenIds = getPagesToBindSynchronously(orderedScreenIds)
 
         fun setupPendingBind(pendingExecutor: Executor) {
@@ -542,10 +552,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         executeCallbacksTask {
             clearPendingBinds()
             startBinding()
+            bindScreens(orderedScreenIds, currentScreenIds)
         }
-
-        // Bind workspace screens
-        executeCallbacksTask { bindScreens(orderedScreenIds) }
 
         // Load items on the current page.
         inflateAsyncAndBind(currentWorkspaceItems, MAIN_EXECUTOR)
@@ -615,7 +623,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
         val tracer = TraceHelper.INSTANCE.beginAsyncSection("launcher-bind-$reason")
 
-        val orderedScreenIds = itemIdMap.collectWorkspaceScreens(launcher)
+        val orderedScreenIds = orderedScreenIds(itemIdMap.collectWorkspaceScreens(launcher))
         val currentScreenIds = getPagesToBindSynchronously(orderedScreenIds)
 
         // Separate the items that are on the current screen, and all the other remaining items
@@ -630,7 +638,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 // Tell the workspace that we're about to start binding items
                 clearPendingBinds()
                 startBinding()
-                bindScreens(orderedScreenIds)
+                bindScreens(orderedScreenIds, currentScreenIds)
                 emptyList<Void>()
             }
             .thenOn(if (isBindingSync) MAIN_EXECUTOR else UI_HELPER_EXECUTOR, taskTracker) {
@@ -647,7 +655,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
                 // Initial bind complete
                 Trace.endAsyncSection(DISPLAY_WORKSPACE_TRACE_METHOD_NAME, SINGLE_TRACE_COOKIE)
-                synchronouslyBoundPages = currentScreenIds
+                synchronouslyBoundPages = boundViewIds(currentScreenIds)
                 pagesToBindSynchronously = IntSet()
 
                 // Log the total number of workspace items as soon as the first screen is shown as
