@@ -21,6 +21,7 @@ import android.app.WallpaperManager
 import android.app.WallpaperManager.FLAG_SYSTEM
 import android.app.WallpaperManager.OnColorsChangedListener
 import android.content.Context
+import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.dagger.ApplicationContext
@@ -29,6 +30,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.data.wallpaper.service.WallpaperService
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +56,7 @@ constructor(@ApplicationContext private val context: Context, tracker: DaggerSin
         get() = colors?.colorHints ?: 0
 
     private val onColorHintsChangedListeners = mutableListOf<OnColorHintListener>()
+    private val savePending = AtomicBoolean()
 
     init {
         val onColorsChangedListener = OnColorsChangedListener { colors, which ->
@@ -70,12 +73,20 @@ constructor(@ApplicationContext private val context: Context, tracker: DaggerSin
                 wallpaperManager.removeOnColorsChangedListener(onColorsChangedListener)
             }
         }
-        CoroutineScope(Dispatchers.IO).launch {
-            val service = WallpaperService.INSTANCE.get(context)
-            val wallpapers = runCatching { service.getTopWallpapers() }
-                    .getOrDefault(emptyList())
-            if (wallpapers.isEmpty()) {
-                service.saveWallpaper(wallpaperManager)
+        launchWhenUnlocked { service ->
+            runCatching { service.getTopWallpapers() }
+                .onSuccess { if (it.isEmpty()) service.saveWallpaper(wallpaperManager) }
+                .onFailure { Log.e(TAG, "Unable to read the saved wallpapers", it) }
+        }
+    }
+
+    /** Runs [block] in the background once the database of the wallpapers can be opened. */
+    private fun launchWhenUnlocked(block: suspend (WallpaperService) -> Unit) {
+        UI_HELPER_EXECUTOR.execute {
+            LockedUserState.get(context).runOnUserUnlocked(UI_HELPER_EXECUTOR) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    block(WallpaperService.INSTANCE.get(context))
+                }
             }
         }
     }
@@ -89,8 +100,11 @@ constructor(@ApplicationContext private val context: Context, tracker: DaggerSin
             if (oldHints != newHints) {
                 onColorHintsChangedListeners.forEach { it.onColorHintsChanged(newHints) }
             }
-            CoroutineScope(Dispatchers.IO).launch {
-                WallpaperService.INSTANCE.get(context).saveWallpaper(wallpaperManager)
+            if (savePending.compareAndSet(false, true)) {
+                launchWhenUnlocked {
+                    savePending.set(false)
+                    it.saveWallpaper(wallpaperManager)
+                }
             }
         }
     }
@@ -104,6 +118,8 @@ constructor(@ApplicationContext private val context: Context, tracker: DaggerSin
     }
 
     companion object {
+        private const val TAG = "WallpaperColorHints"
+
         @VisibleForTesting
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getWallpaperColorHints)
