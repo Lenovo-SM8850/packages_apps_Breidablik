@@ -4,6 +4,24 @@
 
 package com.android.launcher3.homeedit
 
+/** The size of the buttons above a page, and the gap between them. */
+data class HeaderButtons(val width: Int, val gap: Int) {
+    companion object {
+        /** The usual [size], or less for [count] buttons that need more than [available]. */
+        fun fit(
+            available: Int,
+            count: Int,
+            size: HeaderButtons,
+            least: HeaderButtons,
+        ): HeaderButtons {
+            if (count < 2) return size
+            val gap = ((available - count * size.width) / (count - 1)).coerceIn(least.gap, size.gap)
+            val width = ((available - (count - 1) * gap) / count).coerceIn(least.width, size.width)
+            return HeaderButtons(width, gap)
+        }
+    }
+}
+
 /** All coordinates are window pixels. The page bounds cover one unscaled panel at rest. */
 class HomeEditLayout(
     width: Int,

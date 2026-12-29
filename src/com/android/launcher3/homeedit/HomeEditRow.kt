@@ -199,13 +199,17 @@ internal open class HomeEditBar(private val launcher: Launcher, private val vert
 /**
  * The buttons of the small view: a row below the pages, or a column beside them where the dock is
  * at the side. While items are selected, [SelectionRow] stands there instead, or [PageStrip] while
- * a page is chosen for them or they are held.
+ * a page is chosen for them or they are held. [PageStrip] also stands there while a page is moved.
  */
 @SuppressLint("ViewConstructor", "RtlHardcoded")
 class HomeEditRow(
     private val launcher: Launcher,
     val vertical: Boolean,
     private val isStable: () -> Boolean,
+    /** Gets the screens of a page and those of the page whose place it takes. */
+    onMovePage: (List<Int>, List<Int>) -> Unit,
+    /** Gets the screens of the page that is no longer moved, to give it the focus. */
+    private val onMoveClosed: (List<Int>) -> Unit,
 ) : FrameLayout(launcher) {
 
     private val controller = launcher.homeEditController
@@ -216,17 +220,25 @@ class HomeEditRow(
             isStable() && controller.mode == Mode.SELECTING && !isChoosingPage
         }
     private val pageStrip =
-        PageStrip(launcher, vertical, { stopChoosingPage() }) {
-            isStable() && controller.mode == Mode.SELECTING && isChoosingPage
+        PageStrip(launcher, vertical, { closeStrip() }, onMovePage) {
+            isStable() &&
+                when (controller.mode) {
+                    Mode.PAGES -> isMovingPage
+                    Mode.SELECTING -> isChoosingPage
+                    Mode.NONE -> false
+                }
         }
 
     private var isChoosingPage = false
+
+    /** Whether a place is chosen for the page [PageStrip.moving]. */
+    private var isMovingPage = false
 
     /** Whether the items are held and can be dropped on [pageStrip]. */
     private var isDropping = false
 
     private val isStripShown
-        get() = isChoosingPage || isDropping
+        get() = isChoosingPage || isDropping || isMovingPage
 
     private val corners = FloatArray(4)
     private var pages: List<HomeEditPage> = emptyList()
@@ -246,7 +258,7 @@ class HomeEditRow(
     internal val buttons: List<View>
         get() =
             when (controller.mode) {
-                Mode.PAGES -> pagesBar.buttons
+                Mode.PAGES -> if (isMovingPage) pageStrip.buttons else pagesBar.buttons
                 Mode.SELECTING -> if (isChoosingPage) pageStrip.buttons else selectionRow.buttons
                 Mode.NONE -> emptyList()
             }
@@ -322,6 +334,7 @@ class HomeEditRow(
             isChoosingPage = false
             isDropping = false
         }
+        if (mode != Mode.PAGES) isMovingPage = false
         if (mode == Mode.NONE) return
         pagesBar.show(pageButtons())
         bindSelection()
@@ -329,29 +342,56 @@ class HomeEditRow(
     }
 
     private fun showBar() {
-        val isSelecting = controller.mode == Mode.SELECTING
-        fade(pagesBar, controller.mode == Mode.PAGES)
-        fade(selectionRow, isSelecting && !isStripShown)
-        fade(pageStrip, isSelecting && isStripShown)
+        fade(pagesBar, controller.mode == Mode.PAGES && !isStripShown)
+        fade(selectionRow, controller.mode == Mode.SELECTING && !isStripShown)
+        fade(pageStrip, isStripShown)
     }
 
     /** Sets what [pageStrip] shows, whether it is open or not. */
     fun bindPages(newPages: List<HomeEditPage>) {
         pages = newPages
+        // The page can be gone or locked by now, or be the only one.
+        if (isMovingPage && pages.none { it.hasMove && it.screenIds == pageStrip.moving }) {
+            closeStrip()
+        }
         if (isStripShown) pageStrip.bind(pages)
     }
 
     private fun choosePage() {
         isChoosingPage = true
+        openStrip(moving = null)
+    }
+
+    /** Shows [pageStrip] to choose the new place of a page. */
+    fun startMovingPage(screenIds: List<Int>) {
+        if (controller.mode != Mode.PAGES) return
+        if (isMovingPage && pageStrip.moving == screenIds) return
+        isMovingPage = true
+        openStrip(screenIds)
+    }
+
+    /** The page can also be moved without the strip, which can be open for another one. */
+    fun onPageMoved(screenId: Int) {
+        if (isMovingPage && pageStrip.moving?.first() == screenId) pageStrip.onPageMoved()
+    }
+
+    private fun openStrip(moving: List<Int>?) {
+        pageStrip.setMoving(moving)
         pageStrip.showClose(true)
         pageStrip.bind(pages)
         showBar()
         // The tiles have no place before the next layout.
-        post { if (isChoosingPage) pageStrip.focusPage() }
+        post { if (isChoosingPage || isMovingPage) pageStrip.focusPage() }
     }
 
-    /** Returns whether a page was being chosen. */
-    fun stopChoosingPage(): Boolean {
+    /** Returns whether a page or a place for one was being chosen. */
+    fun closeStrip(): Boolean {
+        if (isMovingPage) {
+            isMovingPage = false
+            showBar()
+            pageStrip.moving?.let(onMoveClosed)
+            return true
+        }
         if (!isChoosingPage) return false
         isChoosingPage = false
         showBar()
@@ -369,6 +409,7 @@ class HomeEditRow(
         isDropping = true
         // It stays as it is if it was open already.
         if (isChoosingPage) return
+        pageStrip.setMoving(null)
         pageStrip.showClose(false)
         pageStrip.bind(pages)
         showBar()
@@ -445,7 +486,11 @@ class HomeEditRow(
         RowButton(label, item.iconResId, item.labelResId) { if (canClick()) onClick(it) }
 
     private fun canClick() =
-        isStable() && controller.mode == Mode.PAGES && menuButton == null && !isMenuOpen()
+        isStable() &&
+            controller.mode == Mode.PAGES &&
+            !isMovingPage &&
+            menuButton == null &&
+            !isMenuOpen()
 
     private fun start(item: PopupData) {
         if (item.eventId != IGNORE) launcher.statsLogManager.logger().log(item.eventId)

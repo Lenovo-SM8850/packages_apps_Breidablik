@@ -42,15 +42,19 @@ class HomePages(private val prefs: LauncherPrefs, private val openStore: () -> S
     @JvmOverloads fun kept(db: String = openStore()): IntSet = read(db).keep
 
     /**
-     * The highest screen id that is kept or has a place in the order, the main page included, or
-     * -1. A new page needs a higher one, or it would take over the mark or the place of a page that
-     * is gone.
+     * The screen ids that are kept or have a place in the order, the main page included. A new page
+     * must not get one, or it would take over the mark or the place of a page that is gone.
      */
     @JvmOverloads
-    fun lastKept(db: String = openStore()): Int =
+    fun reserved(db: String = openStore()): IntSet =
         read(db).let { pages ->
-            maxOf(pages.main, pages.keep.maxOrNull() ?: -1, pages.order.maxOrNull() ?: -1)
+            val ids = IntSet.wrap(pages.order).addAll(pages.keep)
+            if (pages.main >= 0) ids.add(pages.main)
+            ids
         }
+
+    /** The highest [reserved] id, or -1. A new page needs a higher one. */
+    @JvmOverloads fun lastKept(db: String = openStore()): Int = reserved(db).maxOrNull() ?: -1
 
     /** Whether anything is stored for [db]. A damaged entry counts as nothing. */
     fun hasEntry(db: String): Boolean = !read(db).isEmpty

@@ -503,6 +503,27 @@ class WorkspacePageOrderTest {
     }
 
     @Test
+    fun sortRefusedForADragIsDoneLater() {
+        startWithPages(1)
+        activity.executeOnLauncher { launcher ->
+            assumeTrue(!launcher.deviceProfile.deviceProperties.isTwoPanels)
+            val workspace = launcher.workspace
+            launcher.store("""{"order":[1,0]}""")
+            try {
+                workspace.mDragInfo = CellInfo(View(launcher), 0, CONTAINER_DESKTOP, 0, 0, 1, 1)
+                workspace.sortPagesWhenPossible()
+                workspace.checkOrder(0, 1)
+            } finally {
+                workspace.mDragInfo = null
+            }
+            // As the end of a drag does.
+            workspace.sortPagesIfPending()
+        }
+        activity.waitUntil("The waiting sort was lost") { it.workspace.screenOrder.get(0) == 1 }
+        activity.executeOnLauncher { it.workspace.checkOrder(1, 0) }
+    }
+
+    @Test
     fun sortRefusesPartialAndFullFeed() {
         startWithPages(1)
         activity.executeOnLauncher { launcher ->
@@ -589,6 +610,32 @@ class WorkspacePageOrderTest {
             assertThat(workspace.currentPage).isEqualTo(2)
             assertThat(workspace.getChildAt(2)).isSameInstanceAs(plus)
             assertThat(workspace.scrollX).isEqualTo(scroll)
+        }
+    }
+
+    @Test
+    fun plusPageIsNotCountedInTheDescription() {
+        startWithPages(2, 4)
+        activity.executeOnLauncher { launcher ->
+            val workspace = launcher.workspace
+            val panels = workspace.panelCount
+            val total = workspace.childCount / panels
+            fun checkPages() {
+                for (page in 0 until total) {
+                    assertThat(workspace.getPageDescription(page * panels))
+                        .isEqualTo(
+                            launcher.getString(R.string.workspace_scroll_format, page + 1, total)
+                        )
+                }
+            }
+            checkPages()
+            workspace.insertExtraEmptyScreens()
+            assertThat(workspace.childCount).isEqualTo((total + 1) * panels)
+            checkPages()
+            for (index in total * panels until workspace.childCount) {
+                assertThat(workspace.getPageDescription(index))
+                    .isEqualTo(launcher.getString(R.string.workspace_new_page))
+            }
         }
     }
 

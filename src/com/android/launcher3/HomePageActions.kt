@@ -12,6 +12,7 @@ import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper
 import com.android.launcher3.homescreenfiles.isFileSystemItem
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.HomePages
+import com.android.launcher3.model.HomePages.MoveResult
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
@@ -27,6 +28,8 @@ constructor(
     private val launcher: Launcher,
     private val modelExecutor: Executor,
     private val mainExecutor: Executor,
+    // Not read before it is used: the launcher has no context yet when this is made.
+    private val prefs: () -> LauncherPrefs = { LauncherPrefs.get(launcher) },
     private val showUndo: (onDismissed: Runnable, onUndo: Runnable) -> Unit,
 ) {
     constructor(
@@ -35,10 +38,15 @@ constructor(
         launcher,
         MODEL_EXECUTOR,
         MAIN_EXECUTOR,
-        { onDismissed, onUndo ->
+        showUndo = { onDismissed, onUndo ->
             Snackbar.show(launcher, R.string.page_removed, R.string.undo, onDismissed, onUndo)
         },
     )
+
+    // The page operations that still run, on the main thread. A move and the others exclude each
+    // other.
+    private var isMoving = false
+    private var removals = 0
 
     private val workspace
         get() = launcher.workspace
@@ -63,14 +71,17 @@ constructor(
     }
 
     fun setMain(pageIndex: Int) {
-        if (!canEdit() || pageIndex !in 0 until workspace.pageCount) return
+        if (isMoving || !canEdit() || pageIndex !in 0 until workspace.pageCount) return
         val left = workspace.getLeftmostVisiblePageForIndex(pageIndex)
         val id = workspace.getScreenIdForPageIndex(left)
-        if (id >= 0) openPages().setMain(if (left == 0) -1 else id)
+        // Without a mark the first page is the main one. The stored first page can still have
+        // another place on the screen.
+        val isFirst = left == 0 && !workspace.isPageSortPending
+        if (id >= 0) openPages().setMain(if (isFirst) -1 else id)
     }
 
     fun add() {
-        if (!canEdit() || !workspace.hasExtraEmptyScreens()) return
+        if (isMoving || !canEdit() || !workspace.hasExtraEmptyScreens()) return
         val pageCount = workspace.pageCount / workspace.panelCount - 1
         if (pageCount >= MAX_PAGES) return
 
@@ -84,6 +95,73 @@ constructor(
             val index = workspace.getPageIndexForScreenId(ids.first())
             if (index >= 0) workspace.snapToPage(index)
         }
+    }
+
+    fun canMove(pageIndex: Int): Boolean {
+        if (!canEdit() || isMoving || removals > 0 || workspace.isPageSortPending) return false
+        if (launcher.undoDeleteController.hasPending()) return false
+        val pages = realPages()
+        // Two panels are one page.
+        return pageIndex in pages && pages.size > workspace.panelCount
+    }
+
+    /**
+     * Moves the page at [pageIndex] to the place of the page at [toIndex]. Only the stored order
+     * changes, and the main page mark with it; no row is written. [onDone] is called on the main
+     * thread, unless the launcher is destroyed meanwhile.
+     */
+    fun move(pageIndex: Int, toIndex: Int, onDone: (MoveResult) -> Unit) {
+        val real = realPages()
+        if (!canMove(pageIndex) || toIndex !in real) {
+            onDone(MoveResult.REFUSED)
+            return
+        }
+        val from = real.indexOf(pageIndex) / workspace.panelCount
+        val to = real.indexOf(toIndex) / workspace.panelCount
+        if (from == to) {
+            onDone(MoveResult.UNCHANGED)
+            return
+        }
+        val shown =
+            real.flatMap { storedScreens(IntSet.wrap(workspace.getScreenIdForPageIndex(it))) }
+        val moved = storedScreens(pagesAt(pageIndex)).toSet()
+        val pairs = launcher.deviceProfile.deviceProperties.isTwoPanels
+        val db = launcher.model.modelDbController.openStoreName
+        val loadId = launcher.model.lastLoadId
+        isMoving = true
+        modelExecutor.execute {
+            val result =
+                try {
+                    if (
+                        launcher.model.lastLoadId != loadId ||
+                            launcher.model.modelDbController.openStoreName != db
+                    ) {
+                        MoveResult.REFUSED
+                    } else {
+                        val withRows =
+                            queryIds(
+                                "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}",
+                                Favorites.SCREEN,
+                            )
+                        homePages(db).move(shown, moved, to, IntSet.wrap(withRows), pairs, db)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Page not moved", e)
+                    MoveResult.FAILED
+                }
+            mainExecutor.execute { finishMove(result, onDone) }
+        }
+    }
+
+    private fun finishMove(result: MoveResult, onDone: (MoveResult) -> Unit) {
+        isMoving = false
+        if (launcher.isDestroyed) return
+        // Pages added during a commit that failed can have been sorted by the lost order.
+        if (result == MoveResult.STORED || result == MoveResult.FAILED) {
+            workspace.sortPagesWhenPossible()
+        }
+        launcher.homeEditController.onPagesChanged()
+        onDone(result)
     }
 
     /** The number of items on the page, or on both pages in two panels. */
@@ -106,7 +184,7 @@ constructor(
      * thread first, and a page with rows that are not shown is left alone.
      */
     fun remove(pageIndex: Int) {
-        if (!canRemove(pageIndex)) return
+        if (isMoving || !canRemove(pageIndex)) return
         val pages = pagesAt(pageIndex)
         val request =
             Request(
@@ -118,10 +196,19 @@ constructor(
         // Write a waiting deletion first, so that the store matches what is shown.
         launcher.undoDeleteController.commit()
         AbstractFloatingView.closeOpenViews(launcher, true, AbstractFloatingView.TYPE_SNACKBAR)
+        removals++
         modelExecutor.execute {
             val rows = rowsOn(request.stored)
-            mainExecutor.execute { start(request, rows) }
+            mainExecutor.execute {
+                start(request, rows)
+                endRemoval()
+            }
         }
+    }
+
+    private fun endRemoval() {
+        removals--
+        if (!launcher.isDestroyed) launcher.homeEditController.onPagesChanged()
     }
 
     private fun start(request: Request, rows: Set<Int>) {
@@ -149,8 +236,7 @@ constructor(
             return
         }
 
-        val pages = homePages(request.db)
-        val marks = pages.kept() + pages.main()
+        val marks = homePages(request.db).reserved()
         val removal =
             Removal(request, ids, batch, IntSet.wrap(request.stored.filter(marks::contains)))
         val undo = launcher.undoDeleteController
@@ -173,6 +259,7 @@ constructor(
 
     private fun delete(removal: Removal) {
         val request = removal.request
+        removals++
         launcher.modelWriter.scheduleTransaction<Unit>({ success, _ -> finish(removal, success) }) {
             check(launcher.model.lastLoadId == request.loadId) { "The workspace was loaded again" }
             check(launcher.model.modelDbController.openStoreName == request.db) {
@@ -190,7 +277,7 @@ constructor(
     private fun finish(removal: Removal, success: Boolean) {
         if (success) {
             // Only now: until the rows are gone, Undo and a dead process keep the page.
-            // A new page can have the id of one without a mark by now.
+            // A new page can have the id of one that was not reserved by now.
             if (!removal.marked.isEmpty) homePages(removal.request.db).forget(removal.marked)
             releaseWidgets(removal)
         }
@@ -199,6 +286,7 @@ constructor(
             if (!success || removal.ids.any { workspace.getViewByItemId(it) != null }) {
                 launcher.model.reloadIfActive("HomePageRemoval")
             }
+            endRemoval()
         }
     }
 
@@ -228,7 +316,11 @@ constructor(
     }
 
     /** The stored pages of one store, whichever is open. */
-    private fun homePages(db: String) = HomePages(LauncherPrefs.get(launcher)) { db }
+    private fun homePages(db: String) = HomePages(prefs()) { db }
+
+    /** The indices of the pages, without the temporary empty ones, which have negative ids. */
+    private fun realPages(): List<Int> =
+        (0 until workspace.pageCount).filter { workspace.getScreenIdForPageIndex(it) >= 0 }
 
     private fun pagesAt(pageIndex: Int): IntSet {
         val id = workspace.getScreenIdForPageIndex(pageIndex)
@@ -284,15 +376,15 @@ constructor(
 
     private fun matching(ids: Set<Int>) = "${Favorites._ID} IN (${ids.joinToString()})"
 
-    private fun queryIds(selection: String): List<Int> =
-        launcher.model.modelDbController.query(arrayOf(Favorites._ID), selection, null, null).use {
-            cursor ->
+    private fun queryIds(selection: String, column: String = Favorites._ID): List<Int> =
+        launcher.model.modelDbController.query(arrayOf(column), selection, null, null).use { cursor
+            ->
             buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) }
         }
 
     private class Request(val pages: IntSet, val stored: IntSet, val loadId: Int, val db: String)
 
-    /** [marked] are the stored pages that are kept or the main page. */
+    /** [marked] are the stored pages with a reserved id. */
     private class Removal(
         val request: Request,
         val ids: Set<Int>,

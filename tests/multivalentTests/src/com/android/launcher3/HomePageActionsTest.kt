@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.celllayout.CellPosMapper
+import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper
 import com.android.launcher3.dragndrop.DragLayer
 import com.android.launcher3.dragndrop.LauncherDragController
 import com.android.launcher3.homeedit.HomeEditController
@@ -18,6 +19,13 @@ import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.model.AbstractWorkspaceModelTest
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.HomePages
+import com.android.launcher3.model.HomePages.MoveResult
+import com.android.launcher3.model.HomePages.MoveResult.FAILED
+import com.android.launcher3.model.HomePages.MoveResult.REFUSED
+import com.android.launcher3.model.HomePages.MoveResult.STORED
+import com.android.launcher3.model.HomePages.MoveResult.UNCHANGED
+import com.android.launcher3.model.HomePagesTest
+import com.android.launcher3.model.ModelDbController
 import com.android.launcher3.model.ModelWriter
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.CollectionInfo
@@ -32,13 +40,16 @@ import com.android.launcher3.widget.LauncherWidgetHolder
 import com.google.common.truth.Truth.assertThat
 import com.google.common.util.concurrent.MoreExecutors
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.RETURNS_DEEP_STUBS
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.spy
@@ -54,6 +65,7 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
     private val holder: LauncherWidgetHolder = mock()
     private val dismissed = mutableListOf<Runnable>()
     private val undone = mutableListOf<Runnable>()
+    private val moves = mutableListOf<MoveResult>()
     private var reloads = 0
     private var onReload = {}
 
@@ -105,14 +117,375 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
         }
         doReturn(Workspace.EXTRA_EMPTY_SCREEN_ID).whenever(workspace).getScreenIdForPageIndex(3)
 
+        setPairs(false)
+
         LauncherPrefs.get(mTargetContext).removeSync(HOME_PAGES, LauncherPrefs.WORKSPACE_LOCK)
         homePages =
             HomePages(LauncherPrefs.get(mTargetContext)) { model.modelDbController.openStoreName }
-        actions =
-            HomePageActions(launcher, directExecutor, directExecutor) { onDismissed, onUndo ->
-                dismissed.add(onDismissed)
-                undone.add(onUndo)
+        homePages.allowMoves()
+        actions = createActions()
+    }
+
+    private fun createActions(
+        modelTasks: Executor = directExecutor,
+        mainTasks: Executor = directExecutor,
+        prefs: LauncherPrefs = LauncherPrefs.get(mTargetContext),
+    ) =
+        HomePageActions(launcher, modelTasks, mainTasks, { prefs }) { onDismissed, onUndo ->
+            dismissed.add(onDismissed)
+            undone.add(onUndo)
+        }
+
+    /** Holds the tasks until they are run, to act while a page operation still runs. */
+    private class QueuedExecutor : Executor {
+        private val tasks = ArrayDeque<Runnable>()
+
+        override fun execute(command: Runnable) {
+            tasks.add(command)
+        }
+
+        fun runAll() {
+            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        }
+    }
+
+    private fun setPairs(pairs: Boolean) {
+        val profile: DeviceProfile = mock()
+        val properties = mIdp.supportedProfiles.first().deviceProperties
+        doReturn(properties.copy(isTwoPanels = pairs)).whenever(profile).deviceProperties
+        doReturn(profile).whenever(launcher).deviceProfile
+    }
+
+    /** Shows the pages [ids] and the extra empty one. */
+    private fun showPages(vararg ids: Int, panels: Int = 1) {
+        val extra =
+            listOf(Workspace.EXTRA_EMPTY_SCREEN_ID, Workspace.EXTRA_EMPTY_SCREEN_SECOND_ID)
+                .take(panels)
+        doReturn(panels).whenever(workspace).panelCount
+        doReturn(ids.size + panels).whenever(workspace).pageCount
+        (ids.toList() + extra).forEachIndexed { index, id ->
+            doReturn(id).whenever(workspace).getScreenIdForPageIndex(index)
+            doReturn(index).whenever(workspace).getPageIndexForScreenId(id)
+        }
+        whenever(workspace.getScreenPair(any<Int>())).thenCallRealMethod()
+    }
+
+    private fun move(pageIndex: Int, toIndex: Int) = actions.move(pageIndex, toIndex, moves::add)
+
+    private fun storedOrder(vararg ids: Int, pairs: Boolean = false) =
+        homePages.sorted(IntSet.wrap(*ids), pairs)
+
+    private fun storeEntry(entry: String) {
+        val db = model.modelDbController.openStoreName
+        assertThat(homePages.restore("""{"$db":$entry}""")).isTrue()
+    }
+
+    private fun assertNoMove(pageIndex: Int, toIndex: Int, result: MoveResult = REFUSED) {
+        val before = homePages.snapshot()
+        moves.clear()
+
+        move(pageIndex, toIndex)
+
+        assertThat(moves).containsExactly(result)
+        assertThat(homePages.snapshot()).isEqualTo(before)
+        verify(workspace, never()).sortPagesWhenPossible()
+    }
+
+    private fun storedPlaces(): List<List<Int>> =
+        model.modelDbController
+            .query(
+                arrayOf(Favorites._ID, Favorites.SCREEN, Favorites.CELLX, Favorites.CELLY),
+                null,
+                null,
+                Favorites._ID,
+            )
+            .use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(List(cursor.columnCount, cursor::getInt))
+                }
             }
+
+    private fun modelPlaces() =
+        mTargetContext.appComponent.testableModelState.dataModel.itemsIdMap
+            .map { listOf(it.id, it.screenId, it.cellX, it.cellY) }
+            .sortedBy { it.first() }
+
+    @Test
+    fun movePutsThePageAtTheChosenPlaceAndSorts() {
+        showPages(0, 2, 5, 8)
+        store(app(0), app(2), app(8))
+        val stored = storedPlaces()
+        val loaded = modelPlaces()
+        assertThat(actions.canMove(1)).isTrue()
+
+        move(1, 3)
+
+        assertThat(moves).containsExactly(STORED)
+        assertThat(storedOrder(0, 2, 5, 8)).containsExactly(0, 5, 8, 2).inOrder()
+        assertThat(homePages.main()).isEqualTo(-1)
+        verify(workspace).sortPagesWhenPossible()
+        verify(launcher.homeEditController).onPagesChanged()
+        assertThat(storedPlaces()).isEqualTo(stored)
+        assertThat(modelPlaces()).isEqualTo(loaded)
+        assertThat(actions.canMove(1)).isTrue()
+    }
+
+    @Test
+    fun moveBackKeepsAPageWithRowsThatIsNotShown() {
+        showPages(0, 2, 5, 8)
+        store(app(7))
+        storeEntry("""{"order":[0,2,7,5,8]}""")
+
+        move(3, 1)
+
+        assertThat(moves).containsExactly(STORED)
+        assertThat(storedOrder(0, 2, 5, 7, 8)).containsExactly(0, 8, 2, 7, 5).inOrder()
+    }
+
+    @Test
+    fun moveToTheFirstPlaceStoresTheMainMark() {
+        showPages(0, 2, 5)
+
+        move(2, 0)
+
+        assertThat(moves).containsExactly(STORED)
+        assertThat(storedOrder(0, 2, 5)).containsExactly(5, 0, 2).inOrder()
+        assertThat(homePages.main()).isEqualTo(0)
+    }
+
+    @Test
+    fun samePlaceAndExtraOrMissingPageMoveNothing() {
+        showPages(0, 2, 5)
+        // Not rewritten, though a move would drop the page that has no rows.
+        storeEntry("""{"order":[0,9,2,5]}""")
+
+        assertNoMove(1, 1, UNCHANGED)
+        assertNoMove(1, 3)
+        assertNoMove(3, 1)
+        assertNoMove(1, 9)
+        assertNoMove(9, 1)
+        assertThat(actions.canMove(3)).isFalse()
+    }
+
+    @Test
+    fun onePageIsNotMoved() {
+        showPages(0)
+
+        assertThat(actions.canMove(0)).isFalse()
+        assertNoMove(0, 0)
+    }
+
+    @Test
+    fun twoPanelsMoveAsOnePage() {
+        setPairs(true)
+        showPages(0, 1, 2, 3, panels = 2)
+
+        assertNoMove(0, 1, UNCHANGED)
+        assertNoMove(2, 4)
+        moves.clear()
+        move(3, 0)
+
+        assertThat(moves).containsExactly(STORED)
+        assertThat(storedOrder(0, 1, 2, 3, pairs = true)).containsExactly(2, 3, 0, 1).inOrder()
+        assertThat(homePages.main()).isEqualTo(0)
+    }
+
+    @Test
+    fun onePairIsNotMoved() {
+        setPairs(true)
+        showPages(0, 1, panels = 2)
+
+        assertThat(actions.canMove(0)).isFalse()
+        assertNoMove(0, 1)
+    }
+
+    @Test
+    fun mergedPanelsMoveBothStoredPages() {
+        setPairs(true)
+        doReturn(TwoPanelCellPosMapper(4)).whenever(launcher).cellPosMapper
+        showPages(0, 2, 4)
+
+        move(2, 0)
+
+        assertThat(moves).containsExactly(STORED)
+        assertThat(storedOrder(0, 1, 2, 3, 4, 5)).containsExactly(4, 5, 0, 1, 2, 3).inOrder()
+    }
+
+    @Test
+    fun aNewLoadOrAnotherStoreRefusesAPlannedMove() {
+        showPages(0, 2, 5)
+        val tasks = QueuedExecutor()
+        actions = createActions(modelTasks = tasks)
+        val loadId = spiedModel.lastLoadId
+        move(1, 2)
+        doReturn(loadId + 1).whenever(spiedModel).lastLoadId
+        tasks.runAll()
+
+        doReturn(loadId).whenever(spiedModel).lastLoadId
+        move(1, 2)
+        val controller: ModelDbController = mock()
+        doReturn("other.db").whenever(controller).openStoreName
+        doReturn(controller).whenever(spiedModel).modelDbController
+        tasks.runAll()
+
+        assertThat(moves).containsExactly(REFUSED, REFUSED)
+        assertThat(LauncherPrefs.get(mTargetContext).get(HOME_PAGES)).isEmpty()
+        verify(workspace, never()).sortPagesWhenPossible()
+    }
+
+    @Test
+    fun aFailedCommitSortsByTheOldOrder() {
+        showPages(0, 2, 5)
+        @Suppress("DEPRECATION")
+        val storage = HomePagesTest.FailingStorage(LauncherPrefs.get(mTargetContext).backedUpPrefs)
+        val failing = ProxyPrefs(mTargetContext, storage)
+        // The first use commits a copy of the preferences.
+        failing.get(HOME_PAGES)
+        storage.failures = 1
+        actions = createActions(prefs = failing)
+
+        val before = homePages.snapshot()
+        move(1, 2)
+
+        assertThat(moves).containsExactly(FAILED)
+        assertThat(homePages.snapshot()).isEqualTo(before)
+        verify(workspace).sortPagesWhenPossible()
+    }
+
+    @Test
+    fun anExceptionReportsAFailedMove() {
+        showPages(0, 2, 5)
+        val controller: ModelDbController = mock {
+            on { openStoreName } doReturn model.modelDbController.openStoreName
+            on { query(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()) } doThrow
+                IllegalStateException("No store")
+        }
+        val tasks = QueuedExecutor()
+        actions = createActions(modelTasks = tasks)
+        doReturn(controller).whenever(spiedModel).modelDbController
+        move(1, 2)
+        tasks.runAll()
+
+        assertThat(moves).containsExactly(FAILED)
+        assertThat(actions.canMove(1)).isTrue()
+    }
+
+    @Test
+    fun aDestroyedLauncherIsNotToldOfTheMove() {
+        showPages(0, 2, 5)
+        val tasks = QueuedExecutor()
+        actions = createActions(modelTasks = tasks)
+        move(1, 2)
+        doReturn(true).whenever(launcher).isDestroyed
+        tasks.runAll()
+
+        assertThat(moves).isEmpty()
+        verify(workspace, never()).sortPagesWhenPossible()
+    }
+
+    @Test
+    fun aWaitingUndoRefusesAMove() {
+        val item = app(1)
+        store(item)
+        show(1, item)
+        actions.remove(1)
+
+        assertThat(actions.canMove(2)).isFalse()
+        assertNoMove(2, 0)
+
+        dismissed.single().run()
+        assertThat(actions.canMove(2)).isTrue()
+    }
+
+    @Test
+    fun whileASortWaitsNoPageMovesAndTheFirstPageGetsAMark() {
+        showPages(2, 0, 5)
+        storeEntry("""{"order":[0,2,5]}""")
+        doReturn(true).whenever(workspace).isPageSortPending
+
+        assertNoMove(1, 2)
+        actions.setMain(0)
+        assertThat(homePages.main()).isEqualTo(2)
+
+        doReturn(false).whenever(workspace).isPageSortPending
+        actions.setMain(0)
+        assertThat(homePages.main()).isEqualTo(-1)
+        assertThat(actions.canMove(1)).isTrue()
+    }
+
+    @Test
+    fun aRemovalRefusesAMoveUntilItsPageIsGone() {
+        show(1)
+        val tasks = QueuedExecutor()
+        actions = createActions(modelTasks = tasks)
+        actions.remove(1)
+
+        assertThat(actions.canMove(2)).isFalse()
+        assertNoMove(2, 0)
+
+        tasks.runAll()
+        verify(workspace).removePage(IntSet.wrap(1))
+        verify(launcher.homeEditController).onPagesChanged()
+        assertThat(actions.canMove(2)).isTrue()
+    }
+
+    @Test
+    fun aRemovalRefusesAMoveWhileItsRowsAreWritten() {
+        val item = app(1)
+        store(item)
+        show(1, item)
+        val tasks = QueuedExecutor()
+        actions = createActions(mainTasks = tasks)
+        actions.remove(1)
+        tasks.runAll()
+        dismissed.single().run()
+
+        // The rows are gone, and nothing waits for Undo, but the removal is not through.
+        assertThat(launcher.undoDeleteController.hasPending()).isFalse()
+        assertThat(actions.canMove(2)).isFalse()
+
+        tasks.runAll()
+        assertThat(actions.canMove(2)).isTrue()
+    }
+
+    @Test
+    fun noOtherPageOperationRunsDuringAMove() {
+        val item = app(1)
+        store(item)
+        show(1, item)
+        doReturn(true).whenever(workspace).hasExtraEmptyScreens()
+        val tasks = QueuedExecutor()
+        actions = createActions(modelTasks = tasks)
+        move(1, 2)
+
+        actions.setMain(2)
+        actions.add()
+        actions.remove(1)
+
+        assertThat(actions.canMove(1)).isFalse()
+        move(1, 0)
+        assertThat(moves).containsExactly(REFUSED)
+        assertThat(homePages.main()).isEqualTo(-1)
+        verify(workspace, never()).commitExtraEmptyScreens()
+        tasks.runAll()
+        assertThat(moves).containsExactly(REFUSED, STORED).inOrder()
+        assertThat(dismissed).isEmpty()
+        actions.setMain(2)
+        assertThat(homePages.main()).isEqualTo(2)
+    }
+
+    @Test
+    fun removalForgetsAPageThatIsOnlyInTheOrder() {
+        val item = app(1)
+        store(item)
+        show(1, item)
+        storeEntry("""{"order":[2,1,0]}""")
+        actions.remove(1)
+        assertThat(homePages.reserved()).isEqualTo(IntSet.wrap(0, 1, 2))
+
+        dismissed.single().run()
+
+        assertThat(homePages.reserved()).isEqualTo(IntSet.wrap(0, 2))
     }
 
     private fun createWriter() =

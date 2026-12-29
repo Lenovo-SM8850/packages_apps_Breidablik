@@ -20,6 +20,16 @@
         android:tint="@color/home_edit_button_icon" />
 
     <com.android.launcher3.homeedit.HomeEditButton
+        android:id="@+id/home_edit_move"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="8dp"
+        android:background="@null"
+        android:scaleType="center"
+        android:src="@drawable/home_edit_move_around"
+        android:tint="@color/home_edit_button_icon" />
+
+    <com.android.launcher3.homeedit.HomeEditButton
         android:id="@+id/home_edit_tidy"
         android:layout_width="48dp"
         android:layout_height="48dp"

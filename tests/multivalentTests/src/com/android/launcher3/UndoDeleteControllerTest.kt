@@ -89,6 +89,26 @@ class UndoDeleteControllerTest : AbstractWorkspaceModelTest() {
     }
 
     @Test
+    fun endOfAWaitingBatchIsReportedOnce() {
+        val pending = mutableListOf<Boolean>()
+        undoDeleteController.onEnded = Runnable { pending.add(undoDeleteController.hasPending()) }
+
+        undoDeleteController.commit()
+        undoDeleteController.abort()
+        assertThat(pending).isEmpty()
+
+        val written = undoDeleteController.begin()
+        assertThat(pending).isEmpty()
+        undoDeleteController.commit(written)
+        undoDeleteController.commit(written)
+        assertThat(pending).containsExactly(false)
+
+        val dropped = undoDeleteController.begin()
+        undoDeleteController.abort(dropped)
+        assertThat(pending).containsExactly(false, false)
+    }
+
+    @Test
     fun prepareToUndoDelete_clearsPreviousQueue() {
         val item1 = WorkspaceItemInfo()
         undoDeleteController.deleteItem(item1, "reason 1")

@@ -925,6 +925,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         post(mSortPagesRunnable);
     }
 
+    /** Whether the pages can still be shown in another order than the stored one. */
+    boolean isPageSortPending() {
+        return mPageSortPending;
+    }
+
+    /** Sorts the pages now, or once what holds them has ended. */
+    void sortPagesWhenPossible() {
+        mPageSortPending = true;
+        sortPendingPages();
+    }
+
     private void sortPendingPages() {
         if (!mPageSortPending) return;
         if (isPageScrollsInitialized()) {
@@ -944,6 +955,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 || (transition != null && transition.isRunning())) {
             return false;
         }
+        boolean wasPending = mPageSortPending;
         mPageSortPending = false;
         // A finger can still rest where the side page was.
         mIsDownOnSidePage = false;
@@ -957,7 +969,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         for (int id : mScreenOrder) {
             if (EXTRA_EMPTY_SCREEN_IDS.contains(id)) order.add(id);
         }
-        if (order.equals(mScreenOrder)) return true;
+        if (order.equals(mScreenOrder)) {
+            // Pages can be moved again.
+            if (wasPending) mLauncher.getHomeEditController().onPagesChanged();
+            return true;
+        }
 
         int currentId = getScreenIdForPageIndex(getNextPage());
         disableLayoutTransitions();
@@ -5745,7 +5761,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (page == extraScreenId || (isTwoPanelEnabled() && page == extraScreenId + 1)) {
                 return getContext().getString(R.string.workspace_new_page);
             }
-            nScreens--;
         }
         if (nScreens == 0) {
             // When the workspace is not loaded, we do not know how many screen will be bound.

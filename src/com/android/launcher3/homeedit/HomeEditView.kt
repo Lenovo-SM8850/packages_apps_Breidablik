@@ -22,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.material3.Text
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.EDIT_MODE
@@ -31,6 +32,7 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS
 import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.homeedit.HomeEditController.Mode
+import com.android.launcher3.model.HomePages.MoveResult
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.statemanager.StateManager.StateListener
 import com.android.launcher3.util.PluralMessageFormat
@@ -38,6 +40,7 @@ import com.android.launcher3.util.Themes
 import com.android.launcher3.views.BaseDragLayer
 import com.android.launcher3.views.SimpleDialog
 import com.android.launcher3.views.SimpleDialogViewModel
+import com.android.launcher3.views.Snackbar
 
 private const val FADE_MS = 150L
 
@@ -60,20 +63,35 @@ data class HomeEditPage(
     val hasButtons: Boolean,
     val canRemove: Boolean,
     val isLocked: Boolean,
+    /** Whether there is another place for the page. */
+    val hasMove: Boolean,
+    /** False while something has to end first. */
+    val canMove: Boolean,
+    private val isLast: Boolean,
 ) {
+    val canMoveBack
+        get() = canMove && number > 1
+
+    val canMoveForward
+        get() = canMove && !isLast
+
     companion object {
-        /** [canRemove] gets the index of the first screen of a page. */
+        /** [canMove] and [canRemove] get the index of the first screen of a page. */
         fun list(
             screenIds: List<Int>,
             panels: Int,
             mainIndex: Int,
             locked: Boolean,
             selecting: Boolean,
+            canMove: (Int) -> Boolean,
             canRemove: (Int) -> Boolean,
-        ): List<HomeEditPage> =
-            screenIds.chunked(panels).mapIndexed { i, ids ->
-                val isPlus = ids.any { EXTRA_EMPTY_SCREEN_IDS.contains(it) }
+        ): List<HomeEditPage> {
+            val pages = screenIds.chunked(panels)
+            val realCount = pages.count { !isPlus(it) }
+            return pages.mapIndexed { i, ids ->
+                val isPlus = isPlus(ids)
                 val hasButtons = !isPlus && !locked && !selecting
+                val hasMove = hasButtons && realCount > 1
                 HomeEditPage(
                     screenIds = ids,
                     number = i + 1,
@@ -82,8 +100,14 @@ data class HomeEditPage(
                     hasButtons = hasButtons,
                     canRemove = hasButtons && FIRST_SCREEN_ID !in ids && canRemove(i * panels),
                     isLocked = locked && !isPlus,
+                    hasMove = hasMove,
+                    canMove = hasMove && canMove(i * panels),
+                    isLast = i == realCount - 1,
                 )
             }
+        }
+
+        private fun isPlus(screenIds: List<Int>) = screenIds.any(EXTRA_EMPTY_SCREEN_IDS::contains)
     }
 }
 
@@ -104,6 +128,11 @@ class HomeEditView(private val launcher: Launcher) :
     private val actions = launcher.homePageActions
     private val headerSize = resources.getDimension(R.dimen.home_edit_header_size)
     private val gap = resources.getDimension(R.dimen.home_edit_gap)
+    private val usualButtons = HeaderButtons(headerSize.toInt(), gap.toInt())
+    private val leastButtons =
+        with(resources.displayMetrics) {
+            HeaderButtons((MIN_BUTTON_DP * density).toInt(), (MIN_BUTTON_GAP_DP * density).toInt())
+        }
     private val isRtl = Utilities.isRtl(resources)
     private val pageRadius = Themes.getDialogCornerRadius(launcher)
 
@@ -114,6 +143,9 @@ class HomeEditView(private val launcher: Launcher) :
     private var row = createRow()
     private var rowLayout: HomeEditLayout? = null
     private val selectionListener: () -> Unit = { row.bindSelection() }
+
+    // Posted, as another deletion can begin at once.
+    private val undoListener = Runnable { post { if (isAttachedToWindow) refresh() } }
 
     private val dropTarget =
         object : PageDropTarget {
@@ -159,6 +191,7 @@ class HomeEditView(private val launcher: Launcher) :
         controller.listener = this
         launcher.workspaceSelection.onChanged = selectionListener
         launcher.workspaceSelection.drag.pageTarget = dropTarget
+        launcher.undoDeleteController.onEnded = undoListener
         launcher.stateManager.addStateListener(this)
         viewTreeObserver.addOnPreDrawListener(this)
         placeRow()
@@ -173,6 +206,8 @@ class HomeEditView(private val launcher: Launcher) :
         val selection = launcher.workspaceSelection
         if (selection.onChanged === selectionListener) selection.onChanged = null
         if (selection.drag.pageTarget === dropTarget) selection.drag.pageTarget = null
+        val undo = launcher.undoDeleteController
+        if (undo.onEnded === undoListener) undo.onEnded = null
         closeDialog()
         super.onDetachedFromWindow()
     }
@@ -205,7 +240,7 @@ class HomeEditView(private val launcher: Launcher) :
         refresh()
     }
 
-    override fun onBackInvoked() = row.stopChoosingPage()
+    override fun onBackInvoked() = row.closeStrip()
 
     override fun onStateTransitionComplete(finalState: LauncherState) {
         if (finalState != EDIT_MODE) return
@@ -245,6 +280,8 @@ class HomeEditView(private val launcher: Launcher) :
                 actions.mainPageIndex(),
                 locked,
                 controller.mode == Mode.SELECTING,
+                // Only what is followed by a refresh turns it off, unlike a load.
+                canMove = { !settled || actions.canMove(it) },
             ) { index ->
                 if (settled) actions.canRemove(index)
                 else
@@ -274,7 +311,13 @@ class HomeEditView(private val launcher: Launcher) :
     }
 
     private fun createRow() =
-        HomeEditRow(launcher, launcher.deviceProfile.isVerticalBarLayout, ::isStable)
+        HomeEditRow(
+            launcher,
+            launcher.deviceProfile.isVerticalBarLayout,
+            ::isStable,
+            { page, place -> movePage(page[0], workspace.getPageIndexForScreenId(place[0])) },
+            ::focusMoveButton,
+        )
 
     private fun placeRow() {
         val layout = controller.layout
@@ -376,6 +419,32 @@ class HomeEditView(private val launcher: Launcher) :
         }
     }
 
+    private fun startMoving(page: PageControls) {
+        if (!canClick() || !page.state.hasMove) return
+        showPage(page.screenId)
+        row.startMovingPage(page.state.screenIds)
+    }
+
+    /** Moves the page of [screenId] to the place of the page at [toIndex]. */
+    private fun movePage(screenId: Int, toIndex: Int) {
+        val index = workspace.getPageIndexForScreenId(screenId)
+        if (!canClick() || index < 0) return
+        val position = toIndex / workspace.panelCount + 1
+        actions.move(index, toIndex) { result ->
+            if (!isAttachedToWindow) return@move
+            if (result == MoveResult.FAILED) {
+                Snackbar.show(launcher, R.string.something_went_wrong, /* onDismissed= */ {})
+            }
+            if (result != MoveResult.STORED) return@move
+            showPage(screenId)
+            row.onPageMoved(screenId)
+            pages
+                .find { it.screenId == screenId }
+                ?.tile
+                ?.announceForAccessibility(context.getString(R.string.page_moved, position))
+        }
+    }
+
     private fun askToRemove(page: PageControls) {
         val index = workspace.getPageIndexForScreenId(page.screenId)
         if (!canClick() || index < 0 || dialog?.isShowing() == true) return
@@ -436,9 +505,32 @@ class HomeEditView(private val launcher: Launcher) :
         page.tile.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
+    /** Focuses the page itself if its button cannot be, or the one in sight if it is gone. */
+    private fun focusMoveButton(screenIds: List<Int>) {
+        post {
+            if (controller.mode != Mode.PAGES) return@post
+            val page =
+                pages.find { it.state.screenIds == screenIds }
+                    ?: pageAt(workspace.nextPage)
+                    ?: return@post
+            if (!canFocus(page.move)) {
+                focus(page)
+                return@post
+            }
+            if (!isInTouchMode) page.move.requestFocus()
+            if (page.move.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)) {
+                onFocused(page)
+            }
+        }
+    }
+
     private fun onFocused(page: PageControls) {
-        val index = workspace.getPageIndexForScreenId(page.screenId)
-        if (canClick() && index >= 0 && (index != workspace.nextPage || workspace.isOnSidePage))
+        if (canClick()) showPage(page.screenId)
+    }
+
+    private fun showPage(screenId: Int) {
+        val index = workspace.getPageIndexForScreenId(screenId)
+        if (index >= 0 && (index != workspace.nextPage || workspace.isOnSidePage))
             workspace.snapToPage(index)
     }
 
@@ -522,7 +614,7 @@ class HomeEditView(private val launcher: Launcher) :
     private inner class PageControls(var state: HomeEditPage) {
         val ids = state.screenIds.toIntArray()
         val screenId = ids[0]
-        val tile = PageTile(context) { onFocused(this) }
+        val tile = PageTile(context, { onFocused(this) }, ::moveBy)
         val buttons: View =
             launcher.layoutInflater.inflate(
                 R.layout.home_edit_page_buttons,
@@ -530,6 +622,7 @@ class HomeEditView(private val launcher: Launcher) :
                 false,
             )
         val main: View = buttons.requireViewById(R.id.home_edit_main)
+        val move: View = buttons.requireViewById(R.id.home_edit_move)
         private val tidy: View = buttons.requireViewById(R.id.home_edit_tidy)
         private val remove: View = buttons.requireViewById(R.id.home_edit_remove)
         private val locked: TextView = buttons.requireViewById(R.id.home_edit_locked)
@@ -539,7 +632,8 @@ class HomeEditView(private val launcher: Launcher) :
             } else {
                 null
             }
-        val buttonViews = listOf(main, tidy, remove, locked)
+        val buttonViews = listOf(main, move, tidy, remove, locked)
+        private var buttonSize = usualButtons
 
         /** The side of the screen, -1 or 1, that the page was last put beyond. 0 if in sight. */
         private var side = 0
@@ -556,6 +650,7 @@ class HomeEditView(private val launcher: Launcher) :
                 controller.mode == Mode.SELECTING
             }
             main.setOnClickListener { setMain(this) }
+            move.setOnClickListener { startMoving(this) }
             tidy.setOnClickListener { if (canClick()) workspace.tidyPages(ids) }
             remove.setOnClickListener { askToRemove(this) }
             locked.setOnClickListener { if (canClick()) LockedDragNotice.openSetting(launcher) }
@@ -602,6 +697,8 @@ class HomeEditView(private val launcher: Launcher) :
             tile.contentDescription =
                 if (newState.isPlus) context.getString(R.string.page_add)
                 else context.getString(R.string.page_open, number)
+            tile.canMoveBack = newState.canMoveBack
+            tile.canMoveForward = newState.canMoveForward
 
             val shown = newState.hasButtons || newState.isLocked
             // What is there stays while it fades out.
@@ -613,6 +710,9 @@ class HomeEditView(private val launcher: Launcher) :
                         if (newState.isMain) R.string.page_is_main else R.string.page_set_main,
                         number,
                     )
+                move.isVisible = newState.hasMove
+                move.isEnabled = newState.canMove
+                move.contentDescription = context.getString(R.string.page_move, number)
                 val canTidy = newState.hasButtons && workspace.canTidyPages(ids)
                 // The focus would be lost with the button.
                 if (!canTidy && tidy.isFocused) focusLater(this)
@@ -621,8 +721,30 @@ class HomeEditView(private val launcher: Launcher) :
                 remove.isVisible = newState.canRemove
                 remove.contentDescription = context.getString(R.string.page_remove, number)
                 locked.isVisible = newState.isLocked
+                fitButtons()
             }
             fade(buttons, shown)
+        }
+
+        /** The buttons must not reach over the next page. */
+        private fun fitButtons() {
+            if (tileWidth == 0) return
+            val views = listOf(main, move, tidy, remove)
+            val count = views.count { it.isVisible }
+            val size = HeaderButtons.fit(tileWidth, count, usualButtons, leastButtons)
+            if (size == buttonSize) return
+            buttonSize = size
+            for (view in views) {
+                view.updateLayoutParams<MarginLayoutParams> {
+                    width = size.width
+                    if (view !== main) marginStart = size.gap
+                }
+            }
+        }
+
+        private fun moveBy(step: Int) {
+            val index = workspace.getPageIndexForScreenId(screenId)
+            movePage(screenId, index + step * workspace.panelCount)
         }
 
         fun resize() {
@@ -632,6 +754,7 @@ class HomeEditView(private val launcher: Launcher) :
             tile.radius = pageRadius * controller.layout.scale
             locked.maxWidth = tileWidth
             plus?.maxWidth = tileWidth - (2 * gap).toInt()
+            fitButtons()
         }
 
         fun followPage() {
@@ -650,8 +773,12 @@ class HomeEditView(private val launcher: Launcher) :
     }
 
     /** Stands for a page for the keyboard and screen readers. Touches go on to the page. */
-    private class PageTile(context: Context, private val onFocused: () -> Unit) :
-        FrameLayout(context) {
+    private class PageTile(
+        context: Context,
+        private val onFocused: () -> Unit,
+        /** Moves the page by a number of places. */
+        private val onMove: (Int) -> Unit,
+    ) : FrameLayout(context) {
         private val paint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -659,6 +786,8 @@ class HomeEditView(private val launcher: Launcher) :
                 color = context.getColor(R.color.materialColorPrimary)
             }
         var radius = 0f
+        var canMoveBack = false
+        var canMoveForward = false
 
         init {
             defaultFocusHighlightEnabled = false
@@ -672,6 +801,10 @@ class HomeEditView(private val launcher: Launcher) :
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
+            if (canMoveBack) info.addAction(moveAction(MOVE_BACK, R.string.page_move_back))
+            if (canMoveForward) {
+                info.addAction(moveAction(MOVE_FORWARD, R.string.page_move_forward))
+            }
             if (!isLongClickable) return
             info.addAction(
                 AccessibilityAction(
@@ -681,7 +814,15 @@ class HomeEditView(private val launcher: Launcher) :
             )
         }
 
+        private fun moveAction(id: Int, label: Int) =
+            AccessibilityAction(id, context.getString(label))
+
         override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+            if (action == MOVE_BACK || action == MOVE_FORWARD) {
+                val canMove = if (action == MOVE_BACK) canMoveBack else canMoveForward
+                if (canMove) onMove(if (action == MOVE_BACK) -1 else 1)
+                return canMove
+            }
             val done = super.performAccessibilityAction(action, arguments)
             if (done && action == ACTION_ACCESSIBILITY_FOCUS) onFocused()
             return done
@@ -703,6 +844,10 @@ class HomeEditView(private val launcher: Launcher) :
 
     companion object {
         private const val FOCUS_WIDTH_DP = 3
+        private const val MIN_BUTTON_DP = 40
+        private val MOVE_BACK = R.id.action_move_screen_backwards
+        private val MOVE_FORWARD = R.id.action_move_screen_forwards
+        private const val MIN_BUTTON_GAP_DP = 4
 
         /** Adds the view above the workspace and below everything that opens over it. */
         fun show(launcher: Launcher): View {

@@ -50,6 +50,11 @@ class HomeEditButton(context: Context, attrs: AttributeSet?) : ImageButton(conte
         updateShape()
     }
 
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else DISABLED_ALPHA
+    }
+
     override fun drawableStateChanged() {
         super.drawableStateChanged()
         if (ready) updateShape()
@@ -138,5 +143,6 @@ class HomeEditButton(context: Context, attrs: AttributeSet?) : ImageButton(conte
         const val FILL_DAMPING = 0.8f
         const val PRESSED_ALPHA = 26
         const val HOVERED_ALPHA = 20
+        const val DISABLED_ALPHA = 0.38f
     }
 }

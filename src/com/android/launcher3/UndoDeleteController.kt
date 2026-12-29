@@ -47,6 +47,9 @@ constructor(
     // Deletions can also wait in the model writer, which holds back all writes meanwhile.
     private var isWaiting = false
 
+    /** Called when a waiting batch was written or dropped, also right before the next one. */
+    var onEnded: Runnable? = null
+
     /**
      * Prepares for a new delete operation by clearing any previously pending ones. This corresponds
      * to the start of a user interaction that might be undone.
@@ -100,6 +103,7 @@ constructor(
      * "Undo" window has expired or the user explicitly dismissed it.
      */
     fun commit() {
+        val wasPending = hasPending()
         batch++
         isWaiting = false
         val deletesToCommit = pendingDeletes.toList()
@@ -115,6 +119,7 @@ constructor(
             }
         )
         actions.forEach { it.run() }
+        if (wasPending) onEnded?.run()
     }
 
     /**
@@ -122,12 +127,14 @@ constructor(
      * before the optimistic deletions.
      */
     fun abort() {
+        val wasPending = hasPending()
         batch++
         isWaiting = false
         pendingDeletes.clear()
         pendingCommits.clear()
         activityContext.modelWriter.resumeWrites(null, discardPending = true)
         modelReloader.reloadIfActive()
+        if (wasPending) onEnded?.run()
     }
 
     // Type-safe helper methods matching IModelWriter interfaces

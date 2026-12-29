@@ -82,14 +82,17 @@ internal fun scrollSpeed(position: Float, size: Int, edge: Float): Float {
 }
 
 /**
- * The pages that the selected items can be moved to, beside each other, or below each other in a
- * column. Stands in the place of [SelectionRow] and scrolls if the pages need more.
+ * The pages that the selected items can be moved to, or the places that a page can be moved to,
+ * beside each other, or below each other in a column. Stands in the place of the buttons and
+ * scrolls if the pages need more.
  */
 @SuppressLint("ViewConstructor")
 internal class PageStrip(
     private val launcher: Launcher,
     private val vertical: Boolean,
     onClose: () -> Unit,
+    /** Gets the screens of [moving] and those of the page whose place it takes. */
+    private val onMovePage: (List<Int>, List<Int>) -> Unit,
     private val isReady: () -> Boolean,
 ) : LinearLayout(launcher) {
 
@@ -104,10 +107,7 @@ internal class PageStrip(
         (launcher.layoutInflater.inflate(R.layout.home_edit_row_button, this, false)
                 as HomeEditRowButton)
             .apply {
-                icon.setImageResource(R.drawable.ic_gm_close_24)
-                label.setText(android.R.string.cancel)
                 label.maxLines = 1
-                contentDescription = label.text
                 setOnClickListener { if (isReady()) onClose() }
             }
     private val cells =
@@ -128,8 +128,14 @@ internal class PageStrip(
             }
         }
 
+    private var areaWidth = 0
+    private var areaHeight = 0
     private var previewWidth = 0
     private var previewHeight = 0
+
+    /** The screens of the page that is moved. Null if the tiles are for the selected items. */
+    var moving: List<Int>? = null
+        private set
 
     var tiles: List<PageStripTile> = emptyList()
         private set
@@ -169,6 +175,27 @@ internal class PageStrip(
             addView(close, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             addView(scroller, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         }
+        setDone(false)
+    }
+
+    /** Sets what the tiles are for, before [bind]. */
+    fun setMoving(screenIds: List<Int>?) {
+        moving = screenIds
+        setDone(false)
+    }
+
+    /** Nothing is left to cancel once a page was moved. */
+    private fun setDone(done: Boolean) {
+        close.icon.setImageResource(if (done) R.drawable.ic_tick else R.drawable.ic_gm_close_24)
+        close.label.setText(if (done) R.string.home_edit_done else android.R.string.cancel)
+        close.contentDescription = close.label.text
+        fitClose()
+    }
+
+    fun onPageMoved() {
+        setDone(true)
+        // The tile has its new place after the next layout.
+        if (hasTileFocus()) post { if (isShown) focusPage() }
     }
 
     fun showClose(show: Boolean) {
@@ -178,6 +205,8 @@ internal class PageStrip(
     /** [aspect] is the width of a page, or of both beside each other, as a part of its height. */
     fun resize(width: Int, height: Int, aspect: Float) {
         val side = gap / 2
+        areaWidth = width
+        areaHeight = height
         if (vertical) {
             previewWidth = min((width - 2 * side).toFloat(), maxPreviewHeight * aspect).toInt()
             previewHeight = (previewWidth / aspect).toInt()
@@ -186,12 +215,17 @@ internal class PageStrip(
             val labelHeight = close.label.lineHeight + labelMargin
             previewHeight = min(maxPreviewHeight, height - labelHeight)
             previewWidth = (previewHeight * aspect).toInt()
-            // A long word must not take the room of the pages.
-            val minWidth = height * 2 / 3
-            val closeWidth = close.widthFor(1).coerceIn(minWidth, max(width / 3, minWidth))
-            close.updateLayoutParams { this.width = closeWidth }
+            fitClose()
         }
         tiles.forEach(::resize)
+    }
+
+    private fun fitClose() {
+        if (vertical || areaWidth == 0) return
+        // A long word must not take the room of the pages.
+        val minWidth = areaHeight * 2 / 3
+        val closeWidth = close.widthFor(1).coerceIn(minWidth, max(areaWidth / 3, minWidth))
+        close.updateLayoutParams { width = closeWidth }
     }
 
     private fun resize(tile: PageStripTile) {
@@ -202,8 +236,10 @@ internal class PageStrip(
     }
 
     /** Keeps the tiles of the pages that are still there, with the focus. */
-    fun bind(pages: List<HomeEditPage>) {
-        val hadFocus = cells.hasFocus()
+    fun bind(newPages: List<HomeEditPage>) {
+        val hadFocus = hasTileFocus()
+        // No page can be moved behind the one that adds pages.
+        val pages = if (moving == null) newPages else newPages.filterNot { it.isPlus }
         val old = tiles.associateBy { it.screenIds }
         val shown = pages.map { old[it.screenIds] ?: createTile(it.screenIds) }
         tiles.filterNot(shown::contains).forEach(cells::removeView)
@@ -217,11 +253,16 @@ internal class PageStrip(
             if (vertical) {
                 tile.updateLayoutParams<LayoutParams> { topMargin = if (i > 0) gap else 0 }
             }
-            tile.bind(pages[i], actions.planFor(pages[i].screenIds)?.isFull == true, itemsOn(tile))
+            val ids = pages[i].screenIds
+            val isFull = moving == null && actions.planFor(ids)?.isFull == true
+            tile.bind(pages[i], isFull, itemsOn(tile), isMoving = ids == moving)
         }
         markPage()
-        if (hadFocus && !cells.hasFocus()) post { if (isShown) focusPage() }
+        if (hadFocus && !hasTileFocus()) post { if (isShown) focusPage() }
     }
+
+    /** Of the keyboard or of a screen reader. */
+    private fun hasTileFocus() = cells.hasFocus() || tiles.any { it.isAccessibilityFocused }
 
     private fun createTile(screenIds: List<Int>): PageStripTile {
         val tile =
@@ -231,16 +272,23 @@ internal class PageStrip(
         tile.updateLayoutParams {
             if (vertical) width = LayoutParams.MATCH_PARENT else height = LayoutParams.MATCH_PARENT
         }
-        tile.setOnClickListener { if (isReady()) actions.moveToPage(screenIds) }
+        tile.setOnClickListener { if (isReady()) choose(screenIds) }
         resize(tile)
         return tile
     }
 
-    /** Marks the page in sight. Called for every frame. */
+    private fun choose(screenIds: List<Int>) {
+        val page = moving
+        if (page == null) actions.moveToPage(screenIds)
+        else if (page != screenIds) onMovePage(page, screenIds)
+    }
+
+    /** Marks the page that is moved, or the page in sight. Called for every frame. */
     fun markPage() {
         val index = workspace.nextPage / workspace.panelCount
         for (i in tiles.indices) {
-            if (tiles[i].isSelected != (i == index)) tiles[i].isSelected = i == index
+            val isMarked = if (moving == null) i == index else tiles[i].isMoving
+            if (tiles[i].isSelected != isMarked) tiles[i].isSelected = isMarked
         }
     }
 
@@ -274,7 +322,7 @@ internal class PageStrip(
         scroller.scrollBy(if (vertical) 0 else step, if (vertical) step else 0)
     }
 
-    /** Scrolls to the page in sight, and returns its tile. */
+    /** Scrolls to the marked page, and returns its tile. */
     fun showPage(): PageStripTile? {
         val tile = tiles.find { it.isSelected } ?: tiles.firstOrNull() ?: return null
         scroller.scrollTo(
@@ -284,7 +332,7 @@ internal class PageStrip(
         return tile
     }
 
-    /** Scrolls to the page in sight and moves the focus there. */
+    /** Scrolls to the marked page and moves the focus there. */
     fun focusPage() {
         val tile = showPage() ?: return
         if (!isInTouchMode) tile.requestFocus()
@@ -331,6 +379,10 @@ internal class PageStripTile(context: Context, attrs: AttributeSet?) :
     /** The page, or both in two panels. */
     var screenIds: List<Int> = emptyList()
 
+    /** Whether this is the page that is moved. */
+    var isMoving = false
+        private set
+
     lateinit var preview: PagePreview
         private set
 
@@ -344,13 +396,22 @@ internal class PageStripTile(context: Context, attrs: AttributeSet?) :
 
     override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
-    fun bind(page: HomeEditPage, isFull: Boolean, items: List<PagePreview.Item>) {
+    fun bind(
+        page: HomeEditPage,
+        isFull: Boolean,
+        items: List<PagePreview.Item>,
+        isMoving: Boolean = false,
+    ) {
+        this.isMoving = isMoving
         number.text =
             if (page.isPlus) null
             else NumberFormat.getIntegerInstance().format(page.number.toLong())
         contentDescription =
-            if (page.isPlus) context.getString(R.string.page_move_new)
-            else context.getString(R.string.page_move_to, page.number)
+            when {
+                page.isPlus -> context.getString(R.string.page_move_new)
+                isMoving -> context.getString(R.string.page_moving, page.number)
+                else -> context.getString(R.string.page_move_to, page.number)
+            }
         stateDescription = if (isFull) context.getString(R.string.page_full) else null
         preview.show(items, page.isPlus, isFull)
     }

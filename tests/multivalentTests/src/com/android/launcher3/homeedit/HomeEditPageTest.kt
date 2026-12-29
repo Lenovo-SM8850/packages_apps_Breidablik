@@ -24,8 +24,18 @@ class HomeEditPageTest {
         mainIndex: Int = 0,
         locked: Boolean = false,
         selecting: Boolean = false,
+        canMove: (Int) -> Boolean = { true },
         canRemove: (Int) -> Boolean = { true },
-    ) = HomeEditPage.list(screenIds.toList(), panels, mainIndex, locked, selecting, canRemove)
+    ) =
+        HomeEditPage.list(
+            screenIds.toList(),
+            panels,
+            mainIndex,
+            locked,
+            selecting,
+            canMove,
+            canRemove,
+        )
 
     @Test
     fun firstPageHasOnlyTheHouse() {
@@ -83,5 +93,43 @@ class HomeEditPageTest {
         val pages = pages(0, 1, EXTRA_EMPTY_SCREEN_ID, selecting = true)
         assertTrue(pages.none { it.hasButtons || it.canRemove || it.isLocked })
         assertEquals(listOf(false, false, true), pages.map { it.isPlus })
+    }
+
+    @Test
+    fun onlyRealPagesCanBeMoved() {
+        val pages = pages(0, 7, 4, EXTRA_EMPTY_SCREEN_ID)
+        assertEquals(listOf(true, true, true, false), pages.map { it.hasMove })
+        assertEquals(listOf(true, true, true, false), pages.map { it.canMove })
+        assertEquals(listOf(false, true, true, false), pages.map { it.canMoveBack })
+        assertEquals(listOf(true, true, false, false), pages.map { it.canMoveForward })
+    }
+
+    @Test
+    fun onlyPageHasNoOtherPlace() {
+        assertTrue(pages(0, EXTRA_EMPTY_SCREEN_ID).none { it.hasMove || it.canMove })
+        val pair = pages(0, 1, EXTRA_EMPTY_SCREEN_ID, EXTRA_EMPTY_SCREEN_SECOND_ID, panels = 2)
+        assertTrue(pair.none { it.hasMove || it.canMove })
+    }
+
+    @Test
+    fun lockedAndSelectingPagesHaveNoMove() {
+        assertTrue(pages(0, 1, locked = true).none { it.hasMove || it.canMove })
+        assertTrue(pages(0, 1, selecting = true).none { it.hasMove || it.canMove })
+    }
+
+    @Test
+    fun waitingPagesKeepTheMoveButton() {
+        val pages = pages(0, 1, 2, canMove = { false })
+        assertTrue(pages.all { it.hasMove })
+        assertTrue(pages.none { it.canMove || it.canMoveBack || it.canMoveForward })
+    }
+
+    @Test
+    fun pairIsMovedAsOnePage() {
+        val asked = ArrayList<Int>()
+        val pages = pages(0, 1, 2, 3, panels = 2, canMove = { asked.add(it) })
+        assertEquals(listOf(0, 2), asked)
+        assertEquals(listOf(false, true), pages.map { it.canMoveBack })
+        assertEquals(listOf(true, false), pages.map { it.canMoveForward })
     }
 }
