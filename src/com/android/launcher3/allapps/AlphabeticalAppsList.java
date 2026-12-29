@@ -371,7 +371,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         List<AdapterItem> oldItems = new ArrayList<>(mAdapterItems);
         // Prepare to update the list of sections, filtered apps, etc.
         mFastScrollerSections.clear();
-        Log.d(TAG, "Clearing FastScrollerSections.");
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.d(TAG, "Clearing FastScrollerSections.");
+        }
         mAdapterItems.clear();
         mAccessibilityResultsCount = 0;
 
@@ -392,7 +394,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                     mFastScrollerSections.add(new FastScrollSectionInfo(
                             mActivityContext.asContext().getResources().getString(
                                     R.string.work_profile_edu_section), 0));
-                    Log.d(TAG, "Adding FastScrollSection for work edu card.");
+                    if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                        Log.d(TAG, "Adding FastScrollSection for work edu card.");
+                    }
                 }
                 List<AppInfo> apps = mApps;
                 int userFolderPosition = position;
@@ -423,7 +427,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                 mFastScrollerSections.add(new FastScrollSectionInfo(
                         mFastScrollerSections.get(mFastScrollerSections.size() - 1).sectionName,
                         position++));
-                Log.d(TAG, "Adding FastScrollSection duplicate to scroll to the bottom.");
+                if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                    Log.d(TAG, "Adding FastScrollSection duplicate to scroll to the bottom.");
+                }
             }
         }
         mAccessibilityResultsCount = (int) mAdapterItems.stream()
@@ -480,7 +486,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                 && !mPrivateApps.isEmpty()) {
             // Always add PS Header if Space is present and visible.
             position = mPrivateProviderManager.addPrivateSpaceHeader(mAdapterItems);
-            Log.d(TAG, "Adding FastScrollSection for Private Space header. ");
+            if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                Log.d(TAG, "Adding FastScrollSection for Private Space header. ");
+            }
             mFastScrollerSections.add(new FastScrollSectionInfo(
                     mPrivateProfileAppScrollerBadge, position));
             int privateSpaceState = mPrivateProviderManager.getCurrentState();
@@ -583,7 +591,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             hasPrivateApps = appList.stream().
                     allMatch(mPrivateProviderManager.getItemInfoMatcher());
         }
-        Log.d(TAG, "Adding apps with sections. HasPrivateApps: " + hasPrivateApps);
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.d(TAG, "Adding apps with sections. HasPrivateApps: " + hasPrivateApps);
+        }
         for (int i = 0; i < appList.size(); i++) {
             AppInfo info = appList.get(i);
             // Apply decorator to private apps.
@@ -600,8 +610,10 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                     ? info.sectionName : "";
             // Create a new section if the section names do not match
             if (!sectionName.equals(lastSectionName)) {
-                Log.d(TAG, "addAppsWithSections: adding sectionName: " + sectionName
-                    + " with appInfoTitle: " + info.title);
+                if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                    Log.d(TAG, "addAppsWithSections: adding sectionName: " + sectionName
+                        + " with appInfoTitle: " + info.title);
+                }
                 lastSectionName = sectionName;
                 boolean usePrivateAppScrollerBadge = !Flags.letterFastScroller() && hasPrivateApps;
                 FastScrollSectionInfo sectionInfo = new FastScrollSectionInfo(

@@ -114,7 +114,9 @@ public class AllAppsStore {
      */
     public void setApps(@Nullable AppInfo[] apps, int flags, Map<PackageUserKey, Integer> map) {
         mApps = apps == null ? EMPTY_ARRAY : apps;
-        Log.d(TAG, "setApps: apps.length=" + mApps.length);
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.d(TAG, "setApps: apps.length=" + mApps.length);
+        }
         mModelFlags = flags;
         notifyUpdate();
         mPackageUserKeytoUidMap = map;
@@ -186,11 +188,15 @@ public class AllAppsStore {
 
     private void notifyUpdate() {
         if (mDeferUpdatesFlags != 0) {
-            Log.d(TAG, "notifyUpdate: deferring update");
+            if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                Log.d(TAG, "notifyUpdate: deferring update");
+            }
             mUpdatePending = true;
             return;
         }
-        Log.d(TAG, "notifyUpdate: notifying listeners");
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.d(TAG, "notifyUpdate: notifying listeners");
+        }
         for (OnUpdateListener listener : mUpdateListeners) {
             listener.onAppsUpdated();
         }
