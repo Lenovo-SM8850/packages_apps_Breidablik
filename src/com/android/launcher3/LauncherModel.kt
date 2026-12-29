@@ -158,8 +158,13 @@ constructor(
             listOf(anchor) + (widgetStackMembers(anchor) ?: return null)
         }
 
+    // Missing rows during a loader reset do not prove deletion.
+    internal val stackLoadPending: Boolean
+        get() = synchronized(mBgDataModel) { mBgDataModel.itemsIdMap.awaitingLoad }
+
     fun isWidgetStackAnchor(item: ItemInfo): Boolean =
-        item is LauncherAppWidgetInfo && item.id in mBgDataModel.itemsIdMap.widgetStacks
+        item is LauncherAppWidgetInfo &&
+            (item.placementSuccessor != null || item.id in mBgDataModel.itemsIdMap.widgetStacks)
 
     /** Snapshot the members with their anchor before an undoable removal. */
     fun widgetStackMembers(anchor: LauncherAppWidgetInfo): List<LauncherAppWidgetInfo>? =

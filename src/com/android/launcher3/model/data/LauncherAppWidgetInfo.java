@@ -41,6 +41,9 @@ import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
  */
 public class LauncherAppWidgetInfo extends ItemInfo {
 
+    // A drop can finish after promotion but before the main thread receives the new tag.
+    @Nullable public volatile LauncherAppWidgetInfo placementSuccessor;
+
     public static final int RESTORE_COMPLETED = 0;
 
     /**

@@ -3554,7 +3554,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         AppWidgetProviderInfo pInfo = hostView.getAppWidgetInfo();
         if (pInfo != null) {
             return () -> {
-                if (!isPageInTransition()) {
+                if (!isPageInTransition() && (!(hostView instanceof WidgetStackView)
+                        || hostView.getParent() == cellLayout.getShortcutsAndWidgets())) {
                     AppWidgetResizeFrame.showForWidget(hostView, cellLayout);
                 }
             };
@@ -5060,19 +5061,32 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
+    // The slot, including any temporary reorder coordinates, belongs to both views.
+    void replaceStack(WidgetStackView stack, LauncherAppWidgetHostView plain) {
+        CellLayout layout = getParentCellLayoutForView(stack);
+        if (layout == null) return;
+        ShortcutAndWidgetContainer children = layout.getShortcutsAndWidgets();
+        layout.mPreviousSolution = null;
+        plain.setId(((ItemInfo) plain.getTag()).getViewId());
+        plain.setHapticFeedbackEnabled(false);
+        plain.setOnLongClickListener(getWorkspaceChildOnLongClickListener());
+        children.addView(plain, children.indexOfChild(stack), stack.getLayoutParams());
+        children.removeView(stack);
+        stack.release();
+        mLauncher.getWorkspaceSelection().bind(plain);
+    }
+
     /**
      * Removed widget from workspace by appWidgetId
      *
      * @param appWidgetId
      */
     public void removeWidget(int appWidgetId) {
+        if (mDragInfo != null && mDragInfo.cell instanceof WidgetStackView stack
+                && removeStackWidget(stack, appWidgetId)) return;
         mapOverItems((info, view) -> {
             if (view instanceof WidgetStackView stack) {
-                LauncherAppWidgetInfo member = stack.memberForId(appWidgetId);
-                if (member == null) return false;
-                mLauncher.removeSingleWidget(stack, member,
-                        "widget is removed in response to widget remove broadcast");
-                return true;
+                return removeStackWidget(stack, appWidgetId);
             }
             if (info instanceof LauncherAppWidgetInfo) {
                 LauncherAppWidgetInfo appWidgetInfo = (LauncherAppWidgetInfo) info;
@@ -5084,6 +5098,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             return false;
         });
+    }
+
+    private boolean removeStackWidget(WidgetStackView stack, int appWidgetId) {
+        LauncherAppWidgetInfo member = stack.memberForId(appWidgetId);
+        if (member == null) return false;
+        mLauncher.removeSingleWidget(stack, member,
+                "widget is removed in response to widget remove broadcast");
+        return true;
     }
 
     private static int calculateCenteredResizeStart(
@@ -5586,6 +5608,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * @param persistChanges if true, any dependent changes will be persisted to the DB
      */
     public void removeItemsByMatcher(final Predicate<ItemInfo> matcher, boolean persistChanges) {
+        if (persistChanges && mDragInfo != null && mDragInfo.cell instanceof WidgetStackView) {
+            mLauncher.modelCallbacks.cancelChangingStackDrag(List.of(), matcher);
+        }
         for (CellLayout layout : getWorkspaceAndHotseatCellLayouts()) {
             ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
             // Iterate in reverse order as we are removing items
@@ -5594,10 +5619,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ItemInfo info = (ItemInfo) child.getTag();
 
                 if (child instanceof WidgetStackView stack
-                        && (persistChanges || !matcher.test(info))
-                        && !stack.getMembers().stream().allMatch(matcher)) {
+                        && (persistChanges || !matcher.test(info))) {
                     if (stack.getMembers().stream().anyMatch(matcher)) {
-                        mLauncher.modelCallbacks.refreshStack(stack, List.of());
+                        mLauncher.modelCallbacks.refreshStack(stack, List.of(), persistChanges);
                     }
                     continue;
                 }

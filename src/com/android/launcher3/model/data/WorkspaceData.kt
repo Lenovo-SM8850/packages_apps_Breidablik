@@ -40,6 +40,12 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
     /** Desktop widget id to ordered member row ids, excluding the anchor itself. */
     abstract val widgetStacks: Map<Int, List<Int>>
 
+    internal open val awaitingLoad: Boolean
+        get() = false
+
+    fun isStackWidget(widget: LauncherAppWidgetInfo): Boolean =
+        widget.id in widgetStacks || widgetStacks[widget.container]?.contains(widget.id) == true
+
     protected fun collectWidgetStacks(): Map<Int, List<Int>> {
         val members = mutableMapOf<Int, MutableList<LauncherAppWidgetInfo>>()
         for (item in this) {
@@ -99,7 +105,8 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
 
         val itemsIdMap = SparseArray<ItemInfo>()
 
-        private var awaitingLoad = false
+        internal override var awaitingLoad = false
+            private set
 
         @Volatile
         override var widgetStacks: Map<Int, List<Int>> = emptyMap()

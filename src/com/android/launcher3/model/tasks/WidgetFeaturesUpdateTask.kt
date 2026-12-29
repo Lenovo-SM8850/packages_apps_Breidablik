@@ -37,8 +37,11 @@ class WidgetFeaturesUpdateTask(
         dataModel.itemsIdMap.forEach {
             if (it is LauncherAppWidgetInfo && it.appWidgetId == appWidgetId) {
                 it.updateWidgetFeatures(info)
+                if (dataModel.itemsIdMap.isStackWidget(it)) {
+                    dataModel.updateItems(listOf(it), BgDataModel.ModificationSource.ModelTask)
+                    taskController.bindUpdatedWorkspaceItems(listOf(it))
+                }
             }
         }
-        // No need to dispatch update to the repository as it should "not" affect the renderers
     }
 }

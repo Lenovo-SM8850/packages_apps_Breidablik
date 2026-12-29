@@ -62,7 +62,7 @@ internal class WriteReloads(
     private var repairBlockedUntil = -1L
     private var repairSkipped = false
 
-    // Model thread only. The UI can still submit placements from before the promotion.
+    // External coordinates and suspended writes need not come from the current workspace.
     val promoted = mutableSetOf<Int>()
 
     // Read final rows while still in the writer transaction. Publish the new links and the
@@ -85,9 +85,14 @@ internal class WriteReloads(
             }
         }
         return {
+            promoted.removeAll(deleted.keys)
             promoted.addAll(promotions.values)
             synchronized(data) {
                 survivors.forEach { (item, row) -> ModelWriter.restoreWidget(item, row) }
+                for ((old, next) in promotions) {
+                    val anchor = data.itemsIdMap[old] as? LauncherAppWidgetInfo ?: continue
+                    anchor.placementSuccessor = data.itemsIdMap[next] as? LauncherAppWidgetInfo
+                }
                 data.removeItems(context, deleted.values.toList(), source)
             }
         }
@@ -205,6 +210,7 @@ open class ModelWriter(
         internal var cleared = false
             private set
         internal var batchDeletes = false
+        internal var queued = false
         private var pendingDeletes: MutableMap<Int, ItemInfo>? = null
         private var promotions: Map<Int, Int> = emptyMap()
         private var publishRemoval: (() -> Unit)? = null
@@ -249,13 +255,44 @@ open class ModelWriter(
             cellX: Int,
             cellY: Int,
         ) {
-            updateItemInDatabase(item)
+            moveWidgetOrItem(item)
+        }
+
+        // Only the destination follows a promotion, never the provider, id or restore flags.
+        private fun placementTarget(item: ItemInfo): ItemInfo {
+            if (item !is LauncherAppWidgetInfo) return item
+            var target = item.placementSuccessor ?: return item
+            while (true) target = target.placementSuccessor ?: break
+            if (bgDataModel.itemsIdMap[target.id] !== target) throw RejectedPlacement()
+            if (
+                target.spanX != item.spanX || target.spanY != item.spanY ||
+                    item.container != Favorites.CONTAINER_DESKTOP
+            ) throw RejectedPlacement()
+            target.screenId = item.screenId
+            target.cellX = item.cellX
+            target.cellY = item.cellY
+            target.freeX = item.freeX
+            target.freeY = item.freeY
+            target.freeScale = item.freeScale
+            target.freeRotation = item.freeRotation
+            target.rank = item.rank
+            return target
+        }
+
+        private fun moveWidgetOrItem(item: ItemInfo) {
+            val target = placementTarget(item)
+            if (target === item) updateItemInDatabase(item)
+            else moveItemsInDatabase(listOf(target), target.container, target.screenId)
         }
 
         override fun moveItemsInDatabase(items: List<ItemInfo>, container: Int, screen: Int) {
+            val targets =
+                if (items.any { it is LauncherAppWidgetInfo && it.placementSuccessor != null })
+                    items.map(::placementTarget)
+                else items
             val movable =
-                if (items.none(::isMember)) items
-                else items.filterNot { item ->
+                if (targets.none(::isMember)) targets
+                else targets.filterNot { item ->
                     // Some callers set the destination coordinates before asking us to move.
                     if (item !is LauncherAppWidgetInfo || !isMember(item)) false
                     else {
@@ -275,6 +312,10 @@ open class ModelWriter(
                         put(Favorites.SPANY, item.spanY)
                         put(Favorites.FREEX, item.freeX)
                         put(Favorites.FREEY, item.freeY)
+                        if (item.id in model.writeReloads.promoted) {
+                            put(Favorites.FREE_SCALE, item.freeScale)
+                            put(Favorites.FREE_ROTATION, item.freeRotation)
+                        }
                         put(Favorites.RANK, item.rank)
                         put(Favorites.SCREEN, item.screenId)
                     }
@@ -299,10 +340,11 @@ open class ModelWriter(
             spanX: Int,
             spanY: Int,
         ) {
-            updateItemInDatabase(item)
+            moveWidgetOrItem(item)
         }
 
         override fun updateItemInDatabase(item: ItemInfo) {
+            if (item is LauncherAppWidgetInfo && item.placementSuccessor != null) return
             outChangeLog.itemsModified.add(item)
             if (item is LauncherAppWidgetInfo && isMember(item)) {
                 updateMember(item)
@@ -354,7 +396,9 @@ open class ModelWriter(
         }
 
         private fun checkAnchorPlaces() {
-            val previous = model.writeReloads.promoted
+            // A live reorder writes displaced items before the drop vacates its old cells.
+            // Only a suspended edit can predate a promotion on an occupied workspace.
+            val previous = if (queued) model.writeReloads.promoted else emptySet()
             val protect = placed && (previous.isNotEmpty() || promotions.isNotEmpty())
             if (!protect && staleAnchors == null) return
             val anchors = if (protect) previous + promotions.values else emptySet()
@@ -362,6 +406,7 @@ open class ModelWriter(
             val fits =
                 placesFit(
                     model.modelDbController, anchors, staleAnchors.orEmpty(), additions.keys,
+                    outChangeLog.itemsModified.mapTo(mutableSetOf()) { it.id },
                 ) { id, next ->
                     val item = additions.getValue(id)
                     item.screenId = next.page
@@ -487,7 +532,8 @@ open class ModelWriter(
                 if (table.update(values, where) != 1) throw RejectedPlacement()
                 cells.copy(page = pos.screenId, x = pos.cellX, y = pos.cellY)
             }
-            if (!placesFit(controller, places.keys.map { it.id }.toSet())) throw RejectedPlacement()
+            val ids = places.keys.map { it.id }.toSet()
+            if (!placesFit(controller, ids, changed = ids)) throw RejectedPlacement()
             wrote = true
             outChangeLog.itemsModified.addAll(moved.keys)
             publishResize = {
@@ -546,9 +592,13 @@ open class ModelWriter(
 
         internal fun committed() {
             publishResize?.invoke()
-            if (wrote || cleared) model.writeReloads.writeSucceeded()
-            if (cleared) model.writeReloads.promoted.clear()
+            val reloads = model.writeReloads
+            if (cleared) reloads.promoted.clear()
+            if (reloads.promoted.isNotEmpty()) {
+                outChangeLog.itemsRemoved.forEach { reloads.promoted.remove(it.id) }
+            }
             publishRemoval?.invoke()
+            if (wrote || cleared) reloads.writeSucceeded()
         }
 
         private fun deleteIds(ids: Collection<Int>) {
@@ -560,7 +610,6 @@ open class ModelWriter(
             if (deletion.count > 0) wrote = true
             if (deletion.promotions.isNotEmpty()) {
                 promotions = promotions + deletion.promotions
-                reloadReason = "Widget promotion"
             }
             // A promotion inherits the old anchor's placement, including a pending move.
             val anchors = staleAnchors ?: return
@@ -614,7 +663,7 @@ open class ModelWriter(
             transactionQueue.add(
                 object : QueuedTransaction {
                     override fun execute() {
-                        scheduleTransaction(onComplete, block)
+                        runWrite(true, onComplete, block, queued = true)
                     }
                 }
             )
@@ -628,6 +677,7 @@ open class ModelWriter(
         transactional: Boolean,
         onComplete: ((Boolean, T?) -> Unit)?,
         block: (TransactionContext) -> T,
+        queued: Boolean = false,
     ) {
         modelExecutor.execute {
             var failure: Exception? = null
@@ -639,9 +689,7 @@ open class ModelWriter(
             try {
                 val transaction =
                     if (
-                        transactional ||
-                            bgDataModel.itemsIdMap.widgetStacks.isNotEmpty() ||
-                            model.writeReloads.promoted.isNotEmpty()
+                        transactional || bgDataModel.itemsIdMap.widgetStacks.isNotEmpty()
                     ) {
                         model.modelDbController.newTransaction()
                     } else null
@@ -649,6 +697,7 @@ open class ModelWriter(
                     val context = createTransactionContext(outChangeLog)
                     writer = context as? TransactionContextImpl
                     writer?.batchDeletes = t != null
+                    writer?.queued = queued
                     started = true
                     result = block(context)
                     writer?.finishWrites()
@@ -1023,6 +1072,7 @@ open class ModelWriter(
             anchors: Set<Int>,
             stale: Set<Int> = emptySet(),
             added: Collection<Int> = emptyList(),
+            changed: Set<Int> = emptySet(),
             moved: (Int, Cells) -> Unit = { _, _ -> },
         ): Boolean {
             if (anchors.isEmpty() && stale.isEmpty()) return true
@@ -1056,7 +1106,13 @@ open class ModelWriter(
                     moved(addedId, next)
                 }
             }
+            // Existing collisions elsewhere must not discard an unrelated install or move.
             for (id in anchors + stale) {
+                if (id !in stale && id !in changed) {
+                    val anchor = items[id] ?: continue
+                    if (!free && changed.any { items[it]?.overlaps(anchor) == true }) return false
+                    continue
+                }
                 val cells = items[id] ?: continue
                 val place = with(cells) { GridFit.Item(id, page, x, y, spanX, spanY) }
                 if (place.page < 0 || !place.fits(grid, free)) return false

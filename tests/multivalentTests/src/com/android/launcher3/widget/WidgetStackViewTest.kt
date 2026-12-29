@@ -40,13 +40,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 
-@RunWith(AndroidJUnit4::class)
-class WidgetStackViewTest {
-    private val originalState = LauncherAppState.INSTANCE
-    private val pages = WidgetStackPages()
-    private val app = InstrumentationRegistry.getInstrumentation().targetContext
-    private val sizes = mock<WidgetSizeHandler>()
-    private val prefs = mock<LauncherPrefs>()
+open class WidgetStackHosts {
+    protected val originalState = LauncherAppState.INSTANCE
+    internal val pages = WidgetStackPages()
+    protected val app = InstrumentationRegistry.getInstrumentation().targetContext
+    protected val sizes = mock<WidgetSizeHandler>()
+    protected val prefs = mock<LauncherPrefs>()
     private val component =
         mock<LauncherAppComponent>().also {
             whenever(it.widgetSizeHandler).thenReturn(sizes)
@@ -54,7 +53,7 @@ class WidgetStackViewTest {
         }
     private val application =
         mock<LauncherApplication>().also { whenever(it.appComponent).thenReturn(component) }
-    private val context =
+    protected val context: ContextWrapper =
         object :
             ContextWrapper(app),
             ActivityContext by mock(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS) {
@@ -77,15 +76,15 @@ class WidgetStackViewTest {
 
             override fun getResources(): Resources = res
         }
-    private val platform = mock<LauncherAppWidgetHost>()
-    private var inflations = 0
-    private val provider =
+    internal val platform = mock<LauncherAppWidgetHost>()
+    protected var inflations = 0
+    protected val provider =
         object : LauncherAppWidgetProviderInfo() {
             init {
                 provider = ComponentName("test", "Widget")
             }
         }
-    private val holder =
+    protected val holder =
         object : LauncherWidgetHolder(context, platform) {
             override fun createViewInternal(
                 widgetId: Int,
@@ -108,7 +107,7 @@ class WidgetStackViewTest {
         holder.destroy()
     }
 
-    private fun rows(count: Int) =
+    protected fun rows(count: Int) =
         (1..count).map { row ->
             LauncherAppWidgetInfo(100 + row, provider.provider).apply {
                 id = row
@@ -118,12 +117,15 @@ class WidgetStackViewTest {
             }
         }
 
-    private fun stack(rows: List<LauncherAppWidgetInfo>) =
+    protected fun stack(rows: List<LauncherAppWidgetInfo>) =
         WidgetStackView(context, rows, pages, holder) { row, _ ->
                 holder.createView(row.appWidgetId, provider) as LauncherAppWidgetHostView
             }
             .apply { bind() }
+}
 
+@RunWith(AndroidJUnit4::class)
+class WidgetStackViewTest : WidgetStackHosts() {
     @Test
     fun twoPages_onlyShownInflated_andChildHasNoWorkspaceActions() {
         val rows = rows(2)

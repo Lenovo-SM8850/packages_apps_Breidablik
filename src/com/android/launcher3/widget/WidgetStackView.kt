@@ -181,6 +181,14 @@ internal constructor(
         for (i in childCount - 1 downTo 0) drop(getChildAt(i) as LauncherAppWidgetHostView)
     }
 
+    internal fun asPlainWidget(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView {
+        pages.forget(members)
+        // Inflate with workspace actions, including a pending host if the provider just vanished.
+        val plain = withPendingFallback(row) { inflate(row, row) }
+        plain.tag = row
+        return holder.attachViewToHostAndGetAttachedView(plain) as LauncherAppWidgetHostView
+    }
+
     private fun obtain(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView {
         childFor(row)?.let {
             return it

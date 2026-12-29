@@ -218,7 +218,8 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                         taskController.getModelWriter().updateItemInDatabase(widget);
                         return true;
                     }
-                    return false;
+                    return dataModel.itemsIdMap.isStackWidget(widget)
+                            && mPackages.contains(widget.providerName.getPackageName());
                 });
 
         taskController.bindUpdatedWorkspaceItems(updatedItems);

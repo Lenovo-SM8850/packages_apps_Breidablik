@@ -56,6 +56,7 @@ import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
+import com.android.launcher3.util.ItemInfoMatcher
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.util.SettingsCache
 import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
@@ -145,7 +146,27 @@ constructor(
         )
 
         // Apps hidden or shown again
-        lifeCycle.addCloseable(hiddenApps.observe { model.reloadIfActive("hidden-apps-changed") })
+        lifeCycle.addCloseable(
+            hiddenApps.observe {
+                if (model.hasWidgetStacks) {
+                    model.enqueueModelUpdateTask { controller, data, _ ->
+                        val hidden =
+                            data.itemsIdMap.filter {
+                                it is LauncherAppWidgetInfo &&
+                                    data.itemsIdMap.isStackWidget(it) &&
+                                    hiddenApps.isHidden(it.providerName.packageName, it.user)
+                            }
+                        if (hidden.isNotEmpty())
+                            controller.deleteAndBindComponentsRemoved(
+                                ItemInfoMatcher.ofItems(hidden),
+                                "Hidden by the user",
+                            )
+                    }
+                }
+                // The rest of the workspace and the app and widget lists still need refreshing.
+                model.reloadIfActive("hidden-apps-changed")
+            }
+        )
 
         // Private space settings changes
         lifeCycle.addCloseable(
@@ -292,17 +313,35 @@ constructor(
                 // We don't know what changed, just reload to be safe
                 if (!handled) {
                     model.reloadIfActive("unknown-user-event")
-                } else if (newUser.isUnlocked && !newUser.isQuietModeEnabled) {
-                    model.enqueueModelUpdateTask { _, data, _ ->
-                        val deferred =
-                            synchronized(data) {
-                                data.itemsIdMap.any {
-                                    it is LauncherAppWidgetInfo &&
-                                        it.user == newUser.iconInfo.user &&
-                                        it.deferWidgetRestore
-                                }
+                } else {
+                    val available = newUser.isUnlocked && !newUser.isQuietModeEnabled
+                    if (available || model.hasWidgetStacks) {
+                        model.enqueueModelUpdateTask { controller, data, _ ->
+                            val user = newUser.iconInfo.user
+                            if (data.itemsIdMap.widgetStacks.isNotEmpty()) {
+                                val updates =
+                                    data.updateAndCollectWorkspaceItemInfos(user, { false }) {
+                                        if (!data.itemsIdMap.isStackWidget(it)) false
+                                        else {
+                                            it.deferWidgetRestore = !available
+                                            true
+                                        }
+                                    }
+                                if (updates.isNotEmpty())
+                                    controller.bindUpdatedWorkspaceItems(updates)
                             }
-                        if (deferred) model.reloadIfActive("deferred-widgets")
+                            if (
+                                available &&
+                                    synchronized(data) {
+                                        data.itemsIdMap.any {
+                                            it is LauncherAppWidgetInfo &&
+                                                it.user == user &&
+                                                it.deferWidgetRestore
+                                        }
+                                    }
+                            )
+                                model.reloadIfActive("deferred-widgets")
+                        }
                     }
                 }
             }

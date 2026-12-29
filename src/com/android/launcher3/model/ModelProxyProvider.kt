@@ -227,9 +227,26 @@ constructor(
                     if (moveToFirst()) return 0
                 }
             }
+            val protected = model.writeReloads.promoted
+            val changed =
+                if (
+                    protected.isNotEmpty() &&
+                        values.keySet().any { key ->
+                            key.equals(Favorites.CONTAINER, true) ||
+                                ModelWriter.widgetPlacement.any { it.equals(key, true) }
+                        }
+                ) {
+                    modelDbController.getTable().query(arrayOf(_ID), where, args) {
+                        buildSet { while (moveToNext()) add(getInt(0)) }
+                    }
+                } else emptySet()
             val count = modelDbController.update(values, where, args)
             if (count == 0 || before != WidgetStackRows.widgetLinks(transaction.db)) return 0
-            if (!ModelWriter.placesFit(modelDbController, model.writeReloads.promoted)) return 0
+            if (
+                changed.isNotEmpty() &&
+                    !ModelWriter.placesFit(modelDbController, protected, changed = changed)
+            )
+                return 0
             transaction.commit()
             count
         }

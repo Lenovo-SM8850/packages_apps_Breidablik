@@ -19,6 +19,7 @@ import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
 import com.android.launcher3.allapps.AllAppsStore
 import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
+import com.android.launcher3.dragndrop.DragView
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.BgDataModel.FixedContainerItems
 import com.android.launcher3.model.HomePages
@@ -279,7 +280,17 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     private fun bindWorkspaceItemsUpdated(updates: Set<ItemInfo>) {
         val workspace = launcher.workspace
         refreshWidgetStacks(updates)
-        val itemsToRebind = workspace.updateContainerItems(updates, launcher)
+        // An earlier provider event can arrive after the old anchor has left the model.
+        val current =
+            if (
+                hasBoundStacks &&
+                    updates.any { it is LauncherAppWidgetInfo && it.placementSuccessor != null }
+            )
+                updates.filterNotTo(mutableSetOf()) {
+                    it is LauncherAppWidgetInfo && it.placementSuccessor != null
+                }
+            else updates
+        val itemsToRebind = workspace.updateContainerItems(current, launcher)
         PopupContainer.dismissInvalidPopup(launcher)
 
         updates
@@ -308,6 +319,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         if (launcher.isDestroyed) return
         if (removed == null && changes.none { it is LauncherAppWidgetInfo }) return
         val workspace = launcher.workspace
+        cancelChangingStackDrag(changes, removed)
         val affected = mutableListOf<LauncherAppWidgetHostView>()
         workspace.mapOverItems { info, view ->
             if (info is LauncherAppWidgetInfo && view is LauncherAppWidgetHostView) {
@@ -330,7 +342,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         }
         for (view in affected) {
             if (view is WidgetStackView) {
-                refreshStack(view, changes)
+                refreshStack(view, changes, removed != null)
             } else {
                 val anchor = view.tag as LauncherAppWidgetInfo
                 workspace.detachWorkspaceItem(view)
@@ -340,15 +352,45 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         }
     }
 
-    fun refreshStack(stack: WidgetStackView, changes: Collection<ItemInfo>) {
-        val rows = stack.members.firstNotNullOfOrNull { launcher.model.stackRows(it.id) } ?: return
-        if (rows.size > 1) {
-            stack.rebind(rows, changes)
-        } else {
-            launcher.model.widgetStackPages.forget(stack.members)
-            stack.release()
-            launcher.workspace.detachWorkspaceItem(stack)
-            bindItems(rows, false)
+    // A dragged widget is temporarily a child of DragView. Cancel first so the ordinary
+    // workspace traversal sees the reattached stack and its occupied cells.
+    fun cancelChangingStackDrag(changes: Collection<ItemInfo>, removed: Predicate<ItemInfo?>?) {
+        val stack = launcher.workspace.dragInfo?.cell as? WidgetStackView ?: return
+        if (
+            stack.members.any { row ->
+                removed?.test(row) == true || changes.any { it.id == row.id }
+            }
+        ) {
+            // Pre-drag cancellation skips Workspace.onDropCompleted.
+            if (launcher.dragController.isInPreDrag) {
+                (stack.parent as? DragView)?.detachContentView(true)
+                stack.visibility = android.view.View.VISIBLE
+            }
+            launcher.dragController.cancelDrag()
+        }
+    }
+
+    fun refreshStack(stack: WidgetStackView, changes: Collection<ItemInfo>, removal: Boolean) {
+        val rows = stack.members.firstNotNullOfOrNull { launcher.model.stackRows(it.id) }
+        if (rows == null && (!removal || launcher.model.stackLoadPending)) return
+
+        if (rows == null || rows.size == 1 || rows != stack.members) {
+            PopupContainer.getOpen(launcher)?.takeIf { it.originalView === stack }?.close(false)
+            AbstractFloatingView.getOpenView<AppWidgetResizeFrameBase>(
+                    launcher,
+                    AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME,
+                )
+                ?.takeIf { it.getViewForAccessibility() === stack }
+                ?.close(false)
+        }
+        when {
+            rows == null -> {
+                launcher.model.widgetStackPages.forget(stack.members)
+                launcher.workspace.removeWorkspaceItem(stack)
+            }
+            rows.size == 1 ->
+                launcher.workspace.replaceStack(stack, stack.asPlainWidget(rows.single()))
+            else -> stack.rebind(rows, changes)
         }
     }
 
