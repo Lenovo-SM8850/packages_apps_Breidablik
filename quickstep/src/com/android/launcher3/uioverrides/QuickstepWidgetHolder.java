@@ -134,6 +134,15 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
     }
 
     @Override
+    protected void removeViewListener(int id) {
+        mPendingUpdateMap.remove(id);
+        synchronized (sListeners) {
+            QuickstepWidgetHolderListener listener = sListeners.get(id);
+            if (listener != null) listener.removeHolder(mUpdateHandler);
+        }
+    }
+
+    @Override
     protected boolean shouldListen(int flags) {
         return (flags & (FLAG_STATE_IS_NORMAL | FLAG_ACTIVITY_STARTED))
                 == (FLAG_STATE_IS_NORMAL | FLAG_ACTIVITY_STARTED);

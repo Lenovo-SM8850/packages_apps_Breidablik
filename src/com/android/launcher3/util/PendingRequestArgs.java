@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.util;
 
+import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.os.Parcel;
@@ -22,6 +23,7 @@ import android.os.Parcelable;
 
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.WidgetAddFlowHandler;
 
@@ -39,6 +41,22 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
     private final int mArg2;
     private final int mObjectType;
     private final Parcelable mObject;
+    private String mStackStore;
+    private ComponentName mStackProvider;
+
+    public void rememberStack(String store, LauncherAppWidgetInfo member) {
+        mStackStore = store;
+        mStackProvider = member.providerName;
+    }
+
+    public boolean isStackRequest() {
+        return mStackStore != null;
+    }
+
+    public boolean matchesStackMember(String store, LauncherAppWidgetInfo member) {
+        return store.equals(mStackStore) && member.id == id && member.appWidgetId == getWidgetId()
+                && member.user.equals(user) && member.providerName.equals(mStackProvider);
+    }
 
     public PendingRequestArgs(ItemInfo info) {
         mArg1 = 0;
@@ -61,7 +79,14 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
     }
 
     public PendingRequestArgs(Parcel parcel) {
-        readFromValues(ContentValues.CREATOR.createFromParcel(parcel));
+        ContentValues values = ContentValues.CREATOR.createFromParcel(parcel);
+        readFromValues(values);
+        mStackStore = values.getAsString("stackStore");
+        if (mStackStore != null) {
+            id = values.getAsInteger(Favorites._ID);
+            mStackProvider = ComponentName.unflattenFromString(
+                    values.getAsString(Favorites.APPWIDGET_PROVIDER));
+        }
         user = parcel.readParcelable(null);
 
         mArg1 = parcel.readInt();
@@ -79,6 +104,11 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
     public void writeToParcel(Parcel dest, int flags) {
         ContentValues itemValues = new ContentValues();
         writeToValues(new ContentWriter(itemValues, null));
+        if (mStackStore != null) {
+            itemValues.put("stackStore", mStackStore);
+            itemValues.put(Favorites._ID, id);
+            itemValues.put(Favorites.APPWIDGET_PROVIDER, mStackProvider.flattenToString());
+        }
         itemValues.writeToParcel(dest, flags);
         dest.writeParcelable(user, flags);
 

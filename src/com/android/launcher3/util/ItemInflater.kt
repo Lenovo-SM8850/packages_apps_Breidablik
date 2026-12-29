@@ -24,6 +24,7 @@ import android.view.View.OnClickListener
 import android.view.View.OnFocusChangeListener
 import android.view.ViewGroup
 import com.android.launcher3.BubbleTextView
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
@@ -36,13 +37,16 @@ import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemViewProvider
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.model.data.WorkspaceData
 import com.android.launcher3.model.data.WorkspaceItemFactory
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.touch.WorkspaceItemCustomActionsListener
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherWidgetHolder
 import com.android.launcher3.widget.PendingAppWidgetHostView
 import com.android.launcher3.widget.WidgetInflater
+import com.android.launcher3.widget.WidgetStackView
 
 /** Utility class to inflate View for a model item */
 class ItemInflater<T>(
@@ -61,6 +65,7 @@ class ItemInflater<T>(
         item: ItemInfo,
         nullableParent: ViewGroup? = null,
         container: Int = item.container,
+        workspace: WorkspaceData? = null,
     ): View? {
         val parent = nullableParent ?: defaultParent
         if (item is ItemViewProvider) return item.inflateView(context, parent)
@@ -101,7 +106,7 @@ class ItemInflater<T>(
 
             Favorites.ITEM_TYPE_APPWIDGET,
             Favorites.ITEM_TYPE_CUSTOM_APPWIDGET ->
-                inflateAppWidget(item as LauncherAppWidgetInfo, context.modelWriter)
+                inflateWidget(item as LauncherAppWidgetInfo, workspace)
 
             else -> throw RuntimeException("Invalid Item Type")
         }
@@ -136,7 +141,42 @@ class ItemInflater<T>(
         return favorite
     }
 
-    private fun inflateAppWidget(item: LauncherAppWidgetInfo, writer: IModelWriter): View? {
+    private fun inflateWidget(item: LauncherAppWidgetInfo, workspace: WorkspaceData?): View? {
+        val writer = context.modelWriter
+        if (context is Launcher) {
+            if (item.container > 0) return null
+            val rows =
+                if (workspace != null) {
+                    val stacks = workspace.widgetStacks
+                    if (stacks.isEmpty()) null
+                    else
+                        stacks[item.id]?.let { ids ->
+                            listOf(item) + ids.map { workspace[it] as LauncherAppWidgetInfo }
+                        }
+                } else if (
+                    context.model.hasWidgetStacks && context.model.isWidgetStackAnchor(item)
+                ) {
+                    context.model.stackRows(item.id)
+                } else null
+            if (rows != null && rows.size > 1) {
+                val stack =
+                    WidgetStackView(context, rows, context.model.widgetStackPages, widgetHolder) {
+                        row,
+                        place ->
+                        inflateAppWidget(row, writer, place) as LauncherAppWidgetHostView
+                    }
+                prepareAppWidget(stack, item)
+                return stack
+            }
+        }
+        return inflateAppWidget(item, writer, null)
+    }
+
+    private fun inflateAppWidget(
+        item: LauncherAppWidgetInfo,
+        writer: IModelWriter,
+        place: LauncherAppWidgetInfo?,
+    ): View? {
         TraceHelper.INSTANCE.beginSection("BIND_WIDGET_id=" + item.appWidgetId)
         try {
             // Binding a repaired row must not repeat the write that triggered the reload.
@@ -145,11 +185,12 @@ class ItemInflater<T>(
                 if (failed && item.restoreStatus != LauncherAppWidgetInfo.RESTORE_COMPLETED) {
                     WidgetInflater.InflationResult(WidgetInflater.TYPE_PENDING)
                 } else {
-                    widgetInflater.inflateAppWidget(item)
+                    if (place == null) widgetInflater.inflateAppWidget(item)
+                    else widgetInflater.inflateAppWidget(item, place)
                 }
             if (type == WidgetInflater.TYPE_DELETE && !failed) {
                 writer.deleteItemFromDatabase(item, reason)
-                return null
+                if (place == null) return null
             }
             if (isUpdate) {
                 writer.updateItemInDatabase(item)

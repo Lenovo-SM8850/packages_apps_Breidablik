@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.android.launcher3.widget
+
+import android.content.ComponentName
+import android.content.ContextWrapper
+import android.content.res.Resources
+import android.graphics.drawable.ColorDrawable
+import android.os.Parcel
+import android.util.SparseArray
+import android.view.View
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherAppState
+import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
+import com.android.launcher3.ModelCallbacks
+import com.android.launcher3.Workspace
+import com.android.launcher3.model.IModelWriter
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.model.data.WorkspaceData
+import com.android.launcher3.util.ItemInflater
+import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator
+import com.android.launcher3.util.PendingRequestArgs
+import com.android.launcher3.util.SafeCloseable
+import com.android.launcher3.views.ActivityContext
+import com.google.common.truth.Truth.assertThat
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.*
+
+@RunWith(AndroidJUnit4::class)
+class WidgetStackViewTest {
+    private val originalState = LauncherAppState.INSTANCE
+    private val pages = WidgetStackPages()
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext
+    private val context =
+        object :
+            ContextWrapper(app),
+            ActivityContext by mock(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS) {
+            override fun closeOnDestroy(closeable: SafeCloseable) {}
+
+            // The standalone runner has framework resources only.
+            private val res =
+                object :
+                    Resources(
+                        app.assets,
+                        app.resources.displayMetrics,
+                        app.resources.configuration,
+                    ) {
+                    override fun getDrawable(id: Int, theme: Theme?) = ColorDrawable()
+
+                    override fun getDimensionPixelSize(id: Int) = 0
+                }
+
+            override fun getResources(): Resources = res
+        }
+    private val platform = mock<LauncherAppWidgetHost>()
+    private var inflations = 0
+    private val provider =
+        object : LauncherAppWidgetProviderInfo() {
+            init {
+                provider = ComponentName("test", "Widget")
+            }
+        }
+    private val holder =
+        object : LauncherWidgetHolder(context, platform) {
+            override fun createViewInternal(
+                widgetId: Int,
+                info: LauncherAppWidgetProviderInfo,
+            ): LauncherAppWidgetHostView {
+                inflations++
+                return object : LauncherAppWidgetHostView(context) {
+                    override fun getAppWidgetId() = widgetId
+
+                    override fun getAppWidgetInfo() = info
+                }
+            }
+
+            override fun recycleExistingView(view: LauncherAppWidgetHostView) = view
+        }
+
+    @After
+    fun tearDown() {
+        LauncherAppState.INSTANCE = originalState
+        holder.destroy()
+    }
+
+    private fun rows(count: Int) =
+        (1..count).map { row ->
+            LauncherAppWidgetInfo(100 + row, provider.provider).apply {
+                id = row
+                container = if (row == 1) CONTAINER_DESKTOP else 1
+                spanX = if (row == 1) 3 else 1
+                spanY = 2
+            }
+        }
+
+    private fun stack(rows: List<LauncherAppWidgetInfo>) =
+        WidgetStackView(context, rows, pages, holder) { row, _ ->
+                holder.createView(row.appWidgetId, provider) as LauncherAppWidgetHostView
+            }
+            .apply { bind() }
+
+    @Test
+    fun twoPages_onlyShownInflated_andChildHasNoWorkspaceActions() {
+        val rows = rows(2)
+        val stack = stack(rows)
+        assertThat(stack.tag).isSameInstanceAs(rows.first())
+        assertThat(stack.childCount).isEqualTo(1)
+        assertThat(inflations).isEqualTo(1)
+        stack.showMember(1)
+        val host = stack.viewForId(102)!!
+        assertThat(host.tag).isSameInstanceAs(rows.last())
+        assertThat(host.accessibilityDelegate).isNull()
+        assertThat(host.customActionsListener).isNull()
+        assertThat(host.isLongClickable).isFalse()
+        assertThat(stack.viewForId(101)!!.visibility).isEqualTo(View.GONE)
+        assertThat(stack.tag).isSameInstanceAs(rows.first())
+        assertThat(stack.appWidgetInfo.minSpanX).isEqualTo(3)
+    }
+
+    @Test
+    fun fivePages_lookupAndDropOnlyTheOldBinding() {
+        val stack = stack(rows(5))
+        val workspace = mock<Workspace<*>>()
+        whenever(workspace.mapOverItems(any())).thenAnswer {
+            stack.takeIf { _ ->
+                it.getArgument<ItemOperator>(0).evaluate(stack.tag as ItemInfo, stack)
+            }
+        }
+        doCallRealMethod().whenever(workspace).getWidgetForAppWidgetId(any())
+        assertThat(workspace.getWidgetForAppWidgetId(105)!!.tag)
+            .isSameInstanceAs(stack.members.last())
+        assertThat(workspace.getWidgetForAppWidgetId(999)).isNull()
+        assertThat(stack.shownIndex).isEqualTo(0)
+        for (index in 1..4) {
+            stack.showMember(index)
+            assertThat(stack.childCount).isAtMost(3)
+            assertThat(holder.views.size()).isEqualTo(stack.childCount)
+            assertThat(holder.views[101 + index]).isSameInstanceAs(stack.viewForId(101 + index))
+        }
+        assertThat(holder.views[101]).isNull()
+        verify(platform).removeListener(101)
+        val newer = stack(rows(5))
+        stack.release()
+        assertThat(holder.views[105]).isSameInstanceAs(newer.viewForId(105))
+        newer.release()
+        assertThat(holder.views.size()).isEqualTo(0)
+        verify(platform, never()).deleteAppWidgetId(any())
+    }
+
+    @Test
+    fun reorderRecreateRemoveAndPromote_followRowThenNextSurvivor() {
+        val rows = rows(5)
+        val first = stack(rows)
+        first.showMember(2)
+        first.release()
+        val rebound = stack(rows(5))
+        assertThat(rebound.shownIndex).isEqualTo(2)
+        assertThat(rebound.childCount).isEqualTo(1)
+        val reordered = listOf(rows[0], rows[2], rows[4], rows[1], rows[3])
+        rebound.rebind(reordered, emptyList())
+        assertThat(rebound.shownIndex).isEqualTo(1)
+        rebound.rebind(reordered - rows[2], emptyList())
+        assertThat(rebound.members[rebound.shownIndex].appWidgetId).isEqualTo(105)
+        rows[1].container = CONTAINER_DESKTOP
+        rebound.rebind(listOf(rows[1], rows[3], rows[4]), emptyList())
+        assertThat(rebound.tag).isSameInstanceAs(rows[1])
+        assertThat(rebound.shownIndex).isEqualTo(2)
+        assertThat(rebound.viewForId(101)).isNull()
+    }
+
+    @Test
+    fun pendingMember_reinflatesInsideStack() {
+        val state = mock<LauncherAppState>()
+        LauncherAppState.INSTANCE = mock()
+        whenever(LauncherAppState.INSTANCE[any()]).thenReturn(state)
+        var pending = true
+        val stack =
+            WidgetStackView(context, rows(2), pages, holder) { row, _ ->
+                if (pending && row.id == 2)
+                    PendingAppWidgetHostView(context, holder, row.appWidgetId, provider)
+                else holder.createView(row.appWidgetId, provider) as LauncherAppWidgetHostView
+            }
+        stack.bind()
+        stack.showMember(1)
+        val old = stack.viewForId(102)!!
+        assertThat(old).isInstanceOf(PendingAppWidgetHostView::class.java)
+        pending = false
+        stack.reinflate(old)
+        assertThat(stack.viewForId(102)).isNotSameInstanceAs(old)
+        assertThat(stack.viewForId(102)!!.parent).isSameInstanceAs(stack)
+        assertThat(stack.shownIndex).isEqualTo(1)
+        assertThat(holder.views[102]).isSameInstanceAs(stack.viewForId(102))
+    }
+
+    @Test
+    fun pendingRequest_afterRecreation_checksStoreRowIdAndProvider() {
+        val member = rows(2).last()
+        val request = PendingRequestArgs.forWidgetInfo(member.appWidgetId, null, member)
+        request.rememberStack("home", member)
+        val parcel = Parcel.obtain()
+        try {
+            request.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val restored = PendingRequestArgs.CREATOR.createFromParcel(parcel)
+            member.container = CONTAINER_DESKTOP
+            assertThat(restored.matchesStackMember("home", member)).isTrue()
+            assertThat(restored.matchesStackMember("other", member)).isFalse()
+            member.providerName = ComponentName("other", "Widget")
+            assertThat(restored.matchesStackMember("home", member)).isFalse()
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    @Test
+    fun incrementalAddAndRemove_rebindOnlyAffectedStack() {
+        val launcher = mock<Launcher>()
+        val model = mock<LauncherModel>()
+        val workspace = mock<Workspace<*>>()
+        whenever(launcher.model).thenReturn(model)
+        whenever(launcher.workspace).thenReturn(workspace)
+        val rows = rows(3)
+        val stack = stack(rows.take(2))
+        stack.showMember(1)
+        whenever(workspace.mapOverItems(any())).thenAnswer {
+            it.getArgument<ItemOperator>(0).evaluate(stack.tag as ItemInfo, stack)
+            null
+        }
+        val callbacks = ModelCallbacks(launcher).apply { hasBoundStacks = true }
+        whenever(model.stackRows(1)).thenReturn(rows)
+        callbacks.refreshWidgetStacks(listOf(rows.last()))
+        assertThat(stack.members).hasSize(3)
+        assertThat(stack.shownIndex).isEqualTo(1)
+        assertThat(inflations).isEqualTo(2)
+        whenever(model.stackRows(1)).thenReturn(rows - rows[1])
+        callbacks.refreshWidgetStacks(emptyList()) { it === rows[1] }
+        assertThat(stack.members[stack.shownIndex]).isSameInstanceAs(rows.last())
+        assertThat(holder.views[102]).isNull()
+        assertThat(inflations).isEqualTo(3)
+    }
+
+    @Test
+    fun sameRows_plainHomeAndBothStackBindingPaths() {
+        val launcher =
+            mock<Launcher>(
+                defaultAnswer =
+                    org.mockito.stubbing.Answer { call ->
+                        if (call.method.declaringClass == android.content.Context::class.java)
+                            call.method.invoke(context, *call.arguments)
+                        else org.mockito.Mockito.RETURNS_DEFAULTS.answer(call)
+                    }
+            )
+        whenever(launcher.resources).thenReturn(context.resources)
+        whenever(launcher.mainLooper).thenReturn(context.mainLooper)
+        whenever(launcher.theme).thenReturn(context.theme)
+        whenever(launcher.applicationInfo).thenReturn(context.applicationInfo)
+        whenever(launcher.packageName).thenReturn(context.packageName)
+        whenever(launcher.applicationContext).thenReturn(app)
+        whenever(launcher.getSystemService(android.content.Context.LAYOUT_INFLATER_SERVICE))
+            .thenReturn(android.view.LayoutInflater.from(context))
+        val writer = mock<IModelWriter>()
+        val model = mock<LauncherModel>()
+        val state = mock<LauncherAppState>()
+        LauncherAppState.INSTANCE = mock()
+        whenever(LauncherAppState.INSTANCE[launcher]).thenReturn(state)
+        whenever(launcher.modelWriter).thenReturn(writer)
+        whenever(launcher.model).thenReturn(model)
+        val inflater = ItemInflater(launcher, holder, mock(), mock(), mock())
+        val widgets = mock<WidgetInflater>()
+        whenever(widgets.inflateAppWidget(any()))
+            .thenReturn(
+                WidgetInflater.InflationResult(WidgetInflater.TYPE_REAL, widgetInfo = provider)
+            )
+        ItemInflater::class.java.getDeclaredField("widgetInflater").apply {
+            isAccessible = true
+            set(inflater, widgets)
+        }
+        val plain = rows(5).onEach { it.container = CONTAINER_DESKTOP }
+        val data = WorkspaceData.MutableWorkspaceData()
+        data.replaceDataMap(SparseArray<ItemInfo>().apply { plain.forEach { put(it.id, it) } })
+        for (row in plain) {
+            val host = inflater.inflateItem(row, workspace = data)
+            assertThat(host).isSameInstanceAs(holder.views[row.appWidgetId])
+            assertThat(host).isNotInstanceOf(WidgetStackView::class.java)
+        }
+        assertThat(inflations).isEqualTo(5)
+        verifyNoInteractions(model)
+
+        holder.clearViews()
+        inflations = 0
+        val grouped = rows(5)
+        val anchor = grouped.first()
+        data.replaceDataMap(SparseArray<ItemInfo>().apply { grouped.forEach { put(it.id, it) } })
+        whenever(model.widgetStackPages).thenReturn(pages)
+        whenever(widgets.inflateAppWidget(any(), eq(anchor)))
+            .thenReturn(
+                WidgetInflater.InflationResult(WidgetInflater.TYPE_REAL, widgetInfo = provider)
+            )
+        val full = inflater.inflateItem(anchor, workspace = data.copy()) as WidgetStackView
+        full.bind()
+        assertThat(inflations).isEqualTo(1)
+        full.showMember(3)
+        full.release()
+        whenever(model.hasWidgetStacks).thenReturn(true)
+        whenever(model.isWidgetStackAnchor(anchor)).thenReturn(true)
+        whenever(model.stackRows(anchor.id)).thenReturn(grouped)
+        val incremental = inflater.inflateItem(anchor) as WidgetStackView
+        incremental.bind()
+        assertThat(incremental.childCount).isEqualTo(1)
+        assertThat(incremental.shownIndex).isEqualTo(3)
+        assertThat(inflater.inflateItem(grouped.last())).isNull()
+        assertThat(inflations).isEqualTo(3)
+        verify(widgets, times(2)).inflateAppWidget(grouped[3], anchor)
+    }
+}

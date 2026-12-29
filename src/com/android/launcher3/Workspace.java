@@ -180,6 +180,7 @@ import com.android.launcher3.util.WallpaperOffsetInterpolator;
 import com.android.launcher3.views.Snackbar;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.NavigableAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackView;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.util.WidgetSizeHandler;
@@ -5042,6 +5043,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public void removeWidget(int appWidgetId) {
         mapOverItems((info, view) -> {
+            if (view instanceof WidgetStackView stack) {
+                LauncherAppWidgetInfo member = stack.memberForId(appWidgetId);
+                if (member == null) return false;
+                mLauncher.removeSingleWidget(stack, member,
+                        "widget is removed in response to widget remove broadcast");
+                return true;
+            }
             if (info instanceof LauncherAppWidgetInfo) {
                 LauncherAppWidgetInfo appWidgetInfo = (LauncherAppWidgetInfo) info;
                 if (appWidgetInfo.appWidgetId == appWidgetId) {
@@ -5526,8 +5534,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     public LauncherAppWidgetHostView getWidgetForAppWidgetId(final int appWidgetId) {
-        return (LauncherAppWidgetHostView) mapOverItems((info, v) ->
-                (info instanceof LauncherAppWidgetInfo lawi) && lawi.appWidgetId == appWidgetId);
+        View result = mapOverItems((info, v) -> v instanceof WidgetStackView stack
+                ? stack.memberForId(appWidgetId) != null
+                : (info instanceof LauncherAppWidgetInfo lawi) && lawi.appWidgetId == appWidgetId);
+        return result instanceof WidgetStackView stack ? stack.viewForId(appWidgetId)
+                : (LauncherAppWidgetHostView) result;
     }
 
     void clearDropTargets() {
@@ -5558,6 +5569,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 View child = container.getChildAt(i);
                 ItemInfo info = (ItemInfo) child.getTag();
 
+                if (child instanceof WidgetStackView stack
+                        && (persistChanges || !matcher.test(info))
+                        && !stack.getMembers().stream().allMatch(matcher)) {
+                    if (stack.getMembers().stream().anyMatch(matcher)) {
+                        mLauncher.modelCallbacks.refreshStack(stack, List.of());
+                    }
+                    continue;
+                }
                 if (matcher.test(info)) {
                     mLauncher.onWorkspaceItemRemoving(child);
                     layout.removeViewInLayout(child);

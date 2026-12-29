@@ -52,7 +52,9 @@ import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.PackageUserKey
+import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.WidgetStackPages
 import java.io.PrintWriter
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -132,6 +134,29 @@ constructor(
     }
 
     fun newModelCallbacks() = ModelLauncherCallbacks(this::enqueueModelUpdateTask)
+
+    private val stackPagesByStore by lazy { mutableMapOf<String, WidgetStackPages>() }
+
+    internal val widgetStackPages: WidgetStackPages
+        get() = synchronized(stackPagesByStore) {
+            stackPagesByStore.getOrPut(modelDbController.openStoreName) { WidgetStackPages() }
+        }
+
+    internal val hasWidgetStacks get() = mBgDataModel.itemsIdMap.widgetStacks.isNotEmpty()
+
+    fun matchesStackRequest(request: PendingRequestArgs): Boolean =
+        synchronized(mBgDataModel) {
+            val row = mBgDataModel.itemsIdMap[request.id] as? LauncherAppWidgetInfo ?: return false
+            request.matchesStackMember(modelDbController.openStoreName, row)
+        }
+
+    internal fun stackRows(anchorId: Int): List<LauncherAppWidgetInfo>? =
+        synchronized(mBgDataModel) {
+            val data = mBgDataModel.itemsIdMap
+            val anchor = data[anchorId] as? LauncherAppWidgetInfo ?: return null
+            if (anchor.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) return null
+            listOf(anchor) + (widgetStackMembers(anchor) ?: return null)
+        }
 
     fun isWidgetStackAnchor(item: ItemInfo): Boolean =
         item is LauncherAppWidgetInfo && item.id in mBgDataModel.itemsIdMap.widgetStacks

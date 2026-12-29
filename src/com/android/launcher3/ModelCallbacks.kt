@@ -28,6 +28,7 @@ import com.android.launcher3.model.ModelUtils.currentScreenContentFilter
 import com.android.launcher3.model.StringCache
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.PredictedContainerInfo
 import com.android.launcher3.model.data.WorkspaceChangeEvent.AddEvent
 import com.android.launcher3.model.data.WorkspaceChangeEvent.FullRefresh
@@ -48,6 +49,8 @@ import com.android.launcher3.util.Preconditions
 import com.android.launcher3.util.RunnableList
 import com.android.launcher3.util.TraceHelper
 import com.android.launcher3.util.ViewOnDrawExecutor
+import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.model.WidgetsListBaseEntry
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -66,6 +69,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
 
     var pendingExecutor: ViewOnDrawExecutor? = null
     var workspaceLoading = true
+    var hasBoundStacks = false
 
     var hybridHotseatOrganizer: HybridHotseatOrganizer? = null
 
@@ -84,7 +88,15 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         launcher.closeOnDestroy(
             workspaceState.changes.forEach(MAIN_EXECUTOR) { ev ->
                 // Ignore events which originated from our own UI
-                if (ev.isSource(launcher)) return@forEach
+                if (ev.isSource(launcher)) {
+                    when (ev) {
+                        is AddEvent -> refreshWidgetStacks(ev.items)
+                        is UpdateEvent -> refreshWidgetStacks(ev.items)
+                        is RemoveEvent -> refreshWidgetStacks(emptyList(), ev.items)
+                        is FullRefresh -> Unit
+                    }
+                    return@forEach
+                }
 
                 when (ev) {
                     is AddEvent -> bindWorkspaceItemsAdded(ev.items)
@@ -144,6 +156,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         launcher.dragController.cancelDrag()
         launcher.workspace.clearDropTargets()
         launcher.workspace.removeAllWorkspaceScreens()
+        hasBoundStacks = false
         // Avoid clearing the widget update listeners for staying up-to-date with widget info
         launcher.appWidgetHolder?.also { it.clearWidgetViews() }
             ?: Log.e(TAG, "appWidgetHolder is null, cannot clear widget views.")
@@ -265,6 +278,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
      */
     private fun bindWorkspaceItemsUpdated(updates: Set<ItemInfo>) {
         val workspace = launcher.workspace
+        refreshWidgetStacks(updates)
         val itemsToRebind = workspace.updateContainerItems(updates, launcher)
         PopupContainer.dismissInvalidPopup(launcher)
 
@@ -283,6 +297,59 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 }
             }
         workspace.stripEmptyScreens()
+    }
+
+    /** Positive widget containers are stack anchors, never folders. */
+    internal fun refreshWidgetStacks(
+        changes: Collection<ItemInfo>,
+        removed: Predicate<ItemInfo?>? = null,
+    ) {
+        if (!hasBoundStacks && !launcher.model.hasWidgetStacks) return
+        if (launcher.isDestroyed) return
+        if (removed == null && changes.none { it is LauncherAppWidgetInfo }) return
+        val workspace = launcher.workspace
+        val affected = mutableListOf<LauncherAppWidgetHostView>()
+        workspace.mapOverItems { info, view ->
+            if (info is LauncherAppWidgetInfo && view is LauncherAppWidgetHostView) {
+                if (view is WidgetStackView) {
+                    if (
+                        view.members.any { row ->
+                            removed?.test(row) == true ||
+                                changes.any { it.id == row.id || it.container == info.id }
+                        }
+                    )
+                        affected.add(view)
+                } else if (
+                    changes.any { it.id == info.id || it.container == info.id } &&
+                        (info.container > 0 || launcher.model.isWidgetStackAnchor(info))
+                ) {
+                    affected.add(view)
+                }
+            }
+            false
+        }
+        for (view in affected) {
+            if (view is WidgetStackView) {
+                refreshStack(view, changes)
+            } else {
+                val anchor = view.tag as LauncherAppWidgetInfo
+                workspace.detachWorkspaceItem(view)
+                launcher.appWidgetHolder?.dropView(view)
+                if (anchor.container == CONTAINER_DESKTOP) bindItems(listOf(anchor), false)
+            }
+        }
+    }
+
+    fun refreshStack(stack: WidgetStackView, changes: Collection<ItemInfo>) {
+        val rows = stack.members.firstNotNullOfOrNull { launcher.model.stackRows(it.id) } ?: return
+        if (rows.size > 1) {
+            stack.rebind(rows, changes)
+        } else {
+            launcher.model.widgetStackPages.forget(stack.members)
+            stack.release()
+            launcher.workspace.detachWorkspaceItem(stack)
+            bindItems(rows, false)
+        }
     }
 
     override fun bindWorkspaceComponentsRemoved(matcher: Predicate<ItemInfo?>) {
@@ -415,6 +482,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     }
 
     private fun bindWorkspaceItemsAdded(items: List<ItemInfo>) {
+        refreshWidgetStacks(items)
         bindAddScreens(items)
         val workspace = launcher.workspace
         val nonAnimatedItems = mutableListOf<ItemInfo>()
@@ -436,7 +504,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                     if (it.screenId == lastScreen) animatedItems.add(it)
                     else nonAnimatedItems.add(it)
                 }
-                else -> folderItems.add(it)
+                else -> if (it !is LauncherAppWidgetInfo) folderItems.add(it)
             }
         }
 
@@ -518,7 +586,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 return
             }
 
-            val bindItems = items.map { Pair.create(it, inflater.inflateItem(it, null)) }
+            val bindItems =
+                items.map { Pair.create(it, inflater.inflateItem(it, workspace = itemIdMap)) }
             if (bindItems.isNotEmpty())
                 executeCallbacksTask(executor) { launcher.bindInflatedItems(bindItems, null) }
         }
@@ -644,7 +713,9 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             .thenOn(if (isBindingSync) MAIN_EXECUTOR else UI_HELPER_EXECUTOR, taskTracker) {
                 // If we are binding synchronously, inflate the first items on main thread,
                 // otherwise on background thread
-                firstBindItems.map { Pair.create(it, inflater.inflateItem(it, null)) }
+                firstBindItems.map {
+                    Pair.create(it, inflater.inflateItem(it, workspace = itemIdMap))
+                }
             }
             .thenOn(MAIN_EXECUTOR, taskTracker) { inflatedItems ->
                 // Bind items
@@ -666,7 +737,9 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             }
             .thenOn(UI_HELPER_EXECUTOR, taskTracker) {
                 // Inflate remaining items on background thread
-                lastBindItems.map { Pair.create(it, inflater.inflateItem(it, null)) }
+                lastBindItems.map {
+                    Pair.create(it, inflater.inflateItem(it, workspace = itemIdMap))
+                }
             }
             .thenOn(MAIN_EXECUTOR, taskTracker) { inflatedItems ->
                 // Bind items

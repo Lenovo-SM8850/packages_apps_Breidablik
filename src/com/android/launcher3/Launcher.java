@@ -267,6 +267,7 @@ import com.android.launcher3.widget.LauncherWidgetReplaceHost;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.PendingAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackView;
 import com.android.launcher3.widget.WidgetAddFlowHandler;
 import com.android.launcher3.widget.WidgetManagerHelper;
 import com.android.launcher3.widget.WidgetReplaceController;
@@ -855,7 +856,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             int requestCode, Intent intent, int appWidgetId, PendingRequestArgs info) {
         CellPos cellPos = getCellPosMapper().mapModelToPresenter(info);
         int screenId = cellPos.screenId;
-        if (info.container == CONTAINER_DESKTOP) {
+        if (info.container == CONTAINER_DESKTOP && !info.isStackRequest()) {
             // When the screen id represents an actual screen (as opposed to a rank) we make sure
             // that the drop page actually exists.
             screenId = ensurePendingDropLayoutExists(cellPos.screenId);
@@ -880,7 +881,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 if (widgetInfo != null) {
                     // Since the view was just bound, also launch the configure activity if needed
                     LauncherAppWidgetProviderInfo provider = mAppWidgetManager
-                            .getLauncherAppWidgetInfo(widgetId, info.getTargetComponent());
+                            .getLauncherAppWidgetInfo(widgetId, info.isStackRequest()
+                                    ? widgetInfo.providerName : info.getTargetComponent());
                     if (provider != null) {
                         new WidgetAddFlowHandler(provider)
                                 .startConfigActivity(this, widgetInfo,
@@ -1010,6 +1012,16 @@ public class Launcher extends StatefulActivity<LauncherState>
         if (requestCode == REQUEST_RECONFIGURE_APPWIDGET
                 || requestCode == REQUEST_BIND_PENDING_APPWIDGET) {
             if (resultCode == RESULT_OK) {
+                if (requestArgs.isStackRequest()) {
+                    if (!mModel.matchesStackRequest(requestArgs)) return;
+                    LauncherAppWidgetHostView host = mWorkspace.getWidgetForAppWidgetId(
+                            pendingAddWidgetId);
+                    if (host == null || !(host.getTag() instanceof LauncherAppWidgetInfo member)
+                            || !requestArgs.matchesStackMember(
+                                    mModel.getModelDbController().getOpenStoreName(), member)) {
+                        return;
+                    }
+                }
                 // Update the widget view.
                 completeAdd(requestCode, data, pendingAddWidgetId, requestArgs);
             }
@@ -1638,6 +1650,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Show resize frame on the newly inflated LauncherAppWidgetHostView.
             LauncherAppWidgetHostView reInflatedHostView =
                     getWorkspace().getWidgetForAppWidgetId(appWidgetId);
+            if (reInflatedHostView != null
+                    && reInflatedHostView.getParent() instanceof WidgetStackView) return;
             showWidgetResizeFrame(
                     reInflatedHostView,
                     (LauncherAppWidgetInfo) reInflatedHostView.getTag(),
@@ -2254,7 +2268,11 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     // A provider removal or canceled setup affects only that widget, even in a stack.
     void removeSingleWidget(View view, LauncherAppWidgetInfo widget, @Nullable String reason) {
-        getWorkspace().removeWorkspaceItem(view);
+        // A stack reflects the committed rows, including any promotion, in the model callback.
+        if (!(view instanceof WidgetStackView)
+                && !(view != null && view.getParent() instanceof WidgetStackView)) {
+            getWorkspace().removeWorkspaceItem(view);
+        }
         getModelWriter().deleteWidgetInfo(widget, getAppWidgetHolder(), reason);
     }
 
@@ -2502,7 +2520,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (view == null) {
                 continue;
             }
-            if (view instanceof LauncherAppWidgetHostView lv) {
+            if (view instanceof WidgetStackView stack) {
+                modelCallbacks.setHasBoundStacks(true);
+                stack.bind();
+            } else if (view instanceof LauncherAppWidgetHostView lv) {
                 view = getAppWidgetHolder().attachViewToHostAndGetAttachedView(lv);
             }
             workspace.addInScreenFromBind(view, item);
@@ -3030,6 +3051,7 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public void onWorkspaceItemRemoving(@Nullable View view) {
         IconShatterOverlay.shatterItem(this, view);
+        if (view instanceof WidgetStackView stack) stack.release();
     }
 
     /**
@@ -3163,6 +3185,16 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     public void setWaitingForResult(PendingRequestArgs args) {
+        if (args != null && args.getWidgetId() > 0 && !args.isStackRequest()
+                && modelCallbacks.getHasBoundStacks()) {
+            int anchor = args.container > 0 ? args.container : args.id;
+            if (mWorkspace.getViewByItemId(anchor) instanceof WidgetStackView stack) {
+                LauncherAppWidgetInfo member = stack.memberForId(args.getWidgetId());
+                if (member != null && member.id == args.id) {
+                    args.rememberStack(mModel.getModelDbController().getOpenStoreName(), member);
+                }
+            }
+        }
         mPendingRequestArgs = args;
     }
 

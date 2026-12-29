@@ -44,6 +44,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.SafeCloseable;
@@ -163,6 +164,7 @@ public class LauncherWidgetHolder {
         for (int i = mViews.size() - 1; i >= 0; i--) {
             LauncherAppWidgetHostView view = mViews.valueAt(i);
             if (view instanceof PendingAppWidgetHostView pv) {
+                if (pv.getParent() instanceof WidgetStackView && !pv.isDeferredWidget()) continue;
                 pv.reInflate();
             }
         }
@@ -369,6 +371,13 @@ public class LauncherWidgetHolder {
      */
     public SafeCloseable addOnUpdateListener(
             int appWidgetId, LauncherAppWidgetProviderInfo appWidget, Runnable callback) {
+        if (mViews.get(appWidgetId) instanceof PendingAppWidgetHostView pending
+                && pending.getParent() instanceof WidgetStackView) {
+            // The pending child already checks restoration on update. Do not replace its entry
+            // with a second, invisible host. dropView removes this listener.
+            mWidgetHost.setListener(appWidgetId, pending);
+            return () -> { };
+        }
         if (createView(appWidgetId, appWidget) instanceof ListenableHostView lhv) {
             return lhv.addUpdateListener(callback);
         }
@@ -487,6 +496,29 @@ public class LauncherWidgetHolder {
                 return view;
             }
         }
+    }
+
+    final LauncherAppWidgetHostView attachStackChild(LauncherAppWidgetHostView view) {
+        if (view instanceof PendingAppWidgetHostView pending && !pending.isDeferredWidget()) {
+            if (view.getTag() instanceof LauncherAppWidgetInfo row && row.isWidgetIdAllocated()
+                    && view.getAppWidgetId() > 0) {
+                mViews.put(view.getAppWidgetId(), view);
+            }
+            return view;
+        }
+        return (LauncherAppWidgetHostView) attachViewToHostAndGetAttachedView(view);
+    }
+
+    /** Release only this binding. A newer bind may already own the same id. */
+    public final void dropView(@NonNull LauncherAppWidgetHostView view) {
+        int id = view.getAppWidgetId();
+        if (mViews.get(id) != view) return;
+        mViews.remove(id);
+        removeViewListener(id);
+    }
+
+    protected void removeViewListener(int id) {
+        mWidgetHost.removeListener(id);
     }
 
     /** Clears all the views from the host */

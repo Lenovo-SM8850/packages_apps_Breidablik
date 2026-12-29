@@ -36,7 +36,13 @@ constructor(
 
     private val widgetHelper = WidgetManagerHelper(context)
 
-    fun inflateAppWidget(item: LauncherAppWidgetInfo): InflationResult {
+    fun inflateAppWidget(item: LauncherAppWidgetInfo): InflationResult =
+        inflateAppWidget(item, item)
+
+    internal fun inflateAppWidget(
+        item: LauncherAppWidgetInfo,
+        place: LauncherAppWidgetInfo,
+    ): InflationResult {
         if (isSafeModeEnabled ||
             (item.deferWidgetRestore && item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID))
         ) return InflationResult(TYPE_PENDING)
@@ -86,8 +92,8 @@ constructor(
         // Use requested spans instead of the default widget size for the grid.
         // See b/408934352
         if (appWidgetInfo != null) {
-            appWidgetInfo.spanX = item.spanX
-            appWidgetInfo.spanY = item.spanY
+            appWidgetInfo.spanX = place.spanX
+            appWidgetInfo.spanY = place.spanY
         }
 
         // If the provider is ready, but the widget is not yet restored, try to restore it.
@@ -118,8 +124,8 @@ constructor(
                     // Also try to bind the widget. If the bind fails, the user will be shown
                     // a click to setup UI, which will ask for the bind permission.
                     val pendingInfo = PendingAddWidgetInfo(appWidgetInfo, item.sourceContainer)
-                    pendingInfo.spanX = item.spanX
-                    pendingInfo.spanY = item.spanY
+                    pendingInfo.spanX = place.spanX
+                    pendingInfo.spanY = place.spanY
                     pendingInfo.minSpanX = item.minSpanX
                     pendingInfo.minSpanY = item.minSpanY
                     var options = pendingInfo.getDefaultSizeOptions(context)

@@ -233,6 +233,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (getParent() instanceof WidgetStackView) return false;
         mLockedDragNotice.onTouchEvent(ev);
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             BaseDragLayer<?> dragLayer = mActivityContext.getDragLayer();
@@ -264,6 +265,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (getParent() instanceof WidgetStackView) return false;
         mLockedDragNotice.onTouchEvent(ev);
         if (Flags.enableCursorDrivenWorkflows()) {
             return onDelegateTouchEvent(ev);

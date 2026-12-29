@@ -27,6 +27,7 @@ import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.WidgetStackView
 
 /**
  * Controller for home screen items: folders, app pairs, widgets, and file system based items. This
@@ -41,7 +42,9 @@ class PopupControllerForExtraHomeScreenItems<T>(
         val container: PopupContainer<T>
         val activityContext: T = ActivityContext.lookupContext(view.context) as T
         val itemInfo = view.tag as ItemInfo
-        val popupData = popupDataRepository.getAllSupportedPopupActions(itemInfo)
+        val popupData =
+            if (view is WidgetStackView) listOf(PopupDataSource.removePopupData)
+            else popupDataRepository.getAllSupportedPopupActions(itemInfo)
         // A folder or an app pair without entries gets no menu, not even an empty one.
         if (popupData == null && itemInfo is CollectionInfo) return null
         try {

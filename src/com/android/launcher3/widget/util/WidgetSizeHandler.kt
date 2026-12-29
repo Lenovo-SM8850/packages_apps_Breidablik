@@ -29,6 +29,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.graphics.theme.ThemePreference
 import com.android.launcher3.util.Executors
+import com.android.launcher3.widget.WidgetStackView
 import java.util.concurrent.Executor
 import javax.inject.Inject
 
@@ -173,7 +174,15 @@ constructor(
          * [spanX], [spanY] in all supported device profiles.
          */
         @JvmStatic
-        fun AppWidgetHostView.updateSizeRanges(spanX: Int, spanY: Int) =
+        fun AppWidgetHostView.updateSizeRanges(spanX: Int, spanY: Int) {
+            if (this is WidgetStackView) {
+                for (i in 0 until childCount) (getChildAt(i) as AppWidgetHostView).updateSizeRanges(
+                    spanX,
+                    spanY,
+                )
+                return
+            }
             context.appComponent.widgetSizeHandler.updateSizeRangesAsync(appWidgetId, spanX, spanY)
+        }
     }
 }

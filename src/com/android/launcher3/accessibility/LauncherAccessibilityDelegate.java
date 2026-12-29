@@ -158,6 +158,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         }
 
         if (AppWidgetSystemShortcuts.canReplace(item)
+                && !mContext.getModel().isWidgetStackAnchor(item)
                 && Utilities.isWorkspaceEditAllowed(mContext)) {
             out.add(mActions.get(REPLACE_WIDGET));
         }
@@ -236,6 +237,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             });
             return true;
         } else if (action == REPLACE_WIDGET) {
+            if (mContext.getModel().isWidgetStackAnchor(item)) return false;
             AppWidgetSystemShortcuts.showReplacements(mContext, item);
             return true;
         } else if (action == DEEP_SHORTCUTS) {

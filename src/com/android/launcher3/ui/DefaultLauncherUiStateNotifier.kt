@@ -16,6 +16,7 @@
 package com.android.launcher3.ui
 
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.ModelCallbacks
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.BgDataModel.Callbacks
 import com.android.launcher3.model.IModelWriter
@@ -58,6 +59,18 @@ class DefaultLauncherUiStateNotifier(
         val startId = bgDataModel.lastBindId
         uiExecutor.execute {
             val allCallbacks = callbacks + model.callbacks
+            if (
+                owner is ModelCallbacks &&
+                    !LauncherModel.useModelRepositoryBinding() &&
+                    (owner.hasBoundStacks || model.hasWidgetStacks)
+            ) {
+                owner.refreshWidgetStacks(
+                    changeLog.itemsAdded + changeLog.itemsModified,
+                    changeLog.itemsRemoved
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { ItemInfoMatcher.ofItems(it) },
+                )
+            }
             if (changeLog.itemsAdded.isNotEmpty()) {
                 allCallbacks
                     .filter { it != owner }
