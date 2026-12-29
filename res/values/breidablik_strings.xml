@@ -562,6 +562,8 @@
     <string name="widget_stack_position">Widget stack, <xliff:g id="position" example="2">%1$d</xliff:g> of <xliff:g id="count" example="4">%2$d</xliff:g></string>
 
     <!-- Widgets that share one place on the home screen -->
+    <string name="widget_stacks_title">Widget stacks</string>
+    <string name="widget_stacks_summary">Put several widgets in one place and swipe between them</string>
     <string name="widget_stack">Widget stack</string>
     <string name="widget_stack_edit">Edit stack</string>
     <string name="widget_stack_create">Create stack</string>

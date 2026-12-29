@@ -115,6 +115,13 @@
                 android:data="https://github.com/KieronQuinn/Smartspacer" />
         </Preference>
 
+        <SwitchPreferenceCompat
+            android:key="pref_widget_stacks"
+            android:title="@string/widget_stacks_title"
+            android:summary="@string/widget_stacks_summary"
+            android:defaultValue="false"
+            android:persistent="true" />
+
     </PreferenceCategory>
 
     <PreferenceCategory
