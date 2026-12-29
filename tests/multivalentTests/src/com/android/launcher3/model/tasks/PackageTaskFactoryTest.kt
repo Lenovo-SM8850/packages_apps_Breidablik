@@ -99,7 +99,9 @@ class PackageTaskFactoryTest {
         context.initDaggerComponent(
             DaggerPackageTaskFactoryTest_TestComponent.builder()
                 .bindAppsRepository(appsListRepo)
-                .bindAllAppsList(spy(AllAppsList(mockIconCache, mockAppFilter) { appsListRepo }))
+                .bindAllAppsList(
+                    spy(AllAppsList(context, mockIconCache, mockAppFilter) { appsListRepo })
+                )
                 .bindAppFilter(mockAppFilter)
                 .bindIconCache(mockIconCache)
         )

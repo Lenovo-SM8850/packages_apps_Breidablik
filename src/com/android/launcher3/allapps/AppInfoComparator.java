@@ -48,6 +48,7 @@ public class AppInfoComparator implements Comparator<AppInfo> {
     private Map<String, Long> mUsageStats = null;
     private long mLastUsageUpdateTime = 0;
     private boolean mSortByInstallDate;
+    private boolean mSortByUpdateDate;
     private boolean mSortByUsage;
     private boolean mGroupByColor;
     private Map<String, Long> mUsageSnapshot = Collections.emptyMap();
@@ -89,6 +90,7 @@ public class AppInfoComparator implements Comparator<AppInfo> {
     public void prepareForSort() {
         String sortMode = LauncherPrefs.get(mContext).get(LauncherPrefs.APP_DRAWER_SORT_MODE);
         mSortByInstallDate = "install_date".equals(sortMode);
+        mSortByUpdateDate = "update_date".equals(sortMode);
         mSortByUsage = "usage".equals(sortMode);
         mGroupByColor = "color".equals(sortMode)
                 && !ThemeManager.INSTANCE.get(mContext).isIconThemeEnabled();
@@ -102,13 +104,16 @@ public class AppInfoComparator implements Comparator<AppInfo> {
     }
 
     public boolean isAlphabetical() {
-        return !mSortByInstallDate && !mSortByUsage;
+        return !mSortByInstallDate && !mSortByUpdateDate && !mSortByUsage;
     }
 
     @Override
     public int compare(AppInfo a, AppInfo b) {
         if (mSortByInstallDate) {
             int result = Long.compare(getInstallTime(b), getInstallTime(a));
+            if (result != 0) return result;
+        } else if (mSortByUpdateDate) {
+            int result = Long.compare(b.lastUpdateTime, a.lastUpdateTime);
             if (result != 0) return result;
         } else if (mSortByUsage) {
             long usageA = mUsageSnapshot.getOrDefault(a.componentName.getPackageName(), 0L);

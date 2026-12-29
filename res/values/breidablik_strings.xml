@@ -244,6 +244,7 @@
     <string name="app_drawer_sort_mode_title">App drawer sorting</string>
     <string name="app_drawer_sort_alphabetical">Sort alphabetically</string>
     <string name="app_drawer_sort_install_date">Sort by install date</string>
+    <string name="app_drawer_sort_update_date">Sort by last update</string>
     <string name="app_drawer_sort_usage">Sort by usage</string>
     <string name="app_drawer_sort_color">Sort by color</string>
     <string name="app_drawer_sort_color_unavailable">Turn off Themed icons to use this</string>

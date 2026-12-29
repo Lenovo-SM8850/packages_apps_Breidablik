@@ -24,6 +24,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.pm.PackageManager;
 import android.os.LocaleList;
 import android.os.UserHandle;
 import android.util.Log;
@@ -34,6 +35,7 @@ import com.android.launcher3.AppFilter;
 import com.android.launcher3.Flags;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.compat.AlphabeticIndexCompat;
+import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.icons.IconCache;
 import com.android.launcher3.model.data.AppInfo;
@@ -96,13 +98,18 @@ public class AllAppsList {
      */
     private int mFlags;
 
+    @NonNull
+    private final Context mContext;
+
     /**
      * Boring constructor.
      */
     @Inject
-    public AllAppsList(@NonNull IconCache iconCache,
+    public AllAppsList(@ApplicationContext @NonNull Context context,
+            @NonNull IconCache iconCache,
             @NonNull AppFilter appFilter,
             @NonNull Provider<AppsListRepository> repositoryProvider) {
+        mContext = context;
         mIconCache = iconCache;
         mAppFilter = appFilter;
         mRepo = repositoryProvider;
@@ -180,6 +187,7 @@ public class AllAppsList {
                 it.getTargetComponent().equals(info.componentName) && it.user.equals(info.user))) {
             return;
         }
+        readLastUpdateTime(info);
         if (loadIcon) {
             mIconCache.getTitleAndIcon(info, activityInfo, mIconCache.getAllAppsIconLookupFlag());
             info.sectionName = mIndex.computeSectionName(info.title);
@@ -189,6 +197,18 @@ public class AllAppsList {
 
         data.add(info);
         mDataChanged = true;
+    }
+
+    /** Reads when the package of the app was last updated, as its user has it. */
+    private void readLastUpdateTime(AppInfo info) {
+        try {
+            info.lastUpdateTime = mContext.createContextAsUser(info.user, 0).getPackageManager()
+                    .getPackageInfo(info.componentName.getPackageName(), 0).lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException | SecurityException
+                | IllegalStateException e) {
+            Log.w(TAG, "No update time of " + info.componentName, e);
+            info.lastUpdateTime = info.firstInstallTime;
+        }
     }
 
     public void updateSectionName(AppInfo appInfo) {
@@ -321,6 +341,7 @@ public class AllAppsList {
                     }
                 } else {
                     appInfo.intent = AppInfo.makeLaunchIntent(lai);
+                    readLastUpdateTime(appInfo);
                     mIconCache.getTitleAndIcon(appInfo, lai, mIconCache.getAllAppsIconLookupFlag());
                     appInfo.sectionName = mIndex.computeSectionName(appInfo.title);
                     AppInfo.updateRuntimeFlagsForActivityTarget(appInfo, lai,

@@ -79,6 +79,9 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
 
     public long firstInstallTime;
 
+    /** Read by the model, as {@link LauncherActivityInfo} does not have it. */
+    public long lastUpdateTime;
+
     public AppInfo() {
         itemType = LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
     }
@@ -122,6 +125,7 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
         intent = new Intent(info.intent);
         uid = info.uid;
         firstInstallTime = info.firstInstallTime;
+        lastUpdateTime = info.lastUpdateTime;
     }
 
     @VisibleForTesting
