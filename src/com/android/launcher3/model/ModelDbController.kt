@@ -317,6 +317,25 @@ constructor(
     fun delete(selection: String?, selectionArgs: Array<String>?): Int =
         WidgetStackRows.delete(getTable(), selection, selectionArgs)
 
+    // A missing row is harmless. SQLite errors must propagate to roll back the batch.
+    @WorkerThread
+    internal fun writerTable(): SQLiteTable {
+        createDbIfNotExists()
+        return SQLiteTable(openHelper.writableDatabase, TABLE_NAME)
+    }
+
+    internal fun writerGrid() =
+        GridFit.Grid(idp.numColumns, idp.numRows, firstPagePinnedItemEnabled(context))
+
+    internal fun writerNewPage(lastUsed: Int) =
+        WorkspaceItemSpaceFinder.newScreenId(
+            lastUsed, homePages.lastKept(), WorkspaceItemSpaceFinder.hasTwoPanels(idp),
+        )
+
+    @WorkerThread
+    internal fun deleteForWriter(selection: String): WidgetStackRows.Deletion =
+        WidgetStackRows.deleteAndPromote(writerTable(), selection, null)
+
     /** Refer [SQLiteDatabase.update] */
     @WorkerThread
     fun update(values: ContentValues, selection: String?, selectionArgs: Array<String>?): Int =

@@ -132,8 +132,6 @@ public class ItemInstallQueue {
         ensureQueueLoaded();
         if (mItems.isEmpty()) return;
 
-        List<Supplier<ItemInfo>> itemSuppliers = new ArrayList<>();
-        mItems.forEach(it -> itemSuppliers.add(() -> mPendingItemParser.decode(it)));
         MAIN_EXECUTOR.execute(() -> {
             ActivityContext uiSurface = mIconUISurface.get();
             // Launcher not loaded
@@ -147,12 +145,22 @@ public class ItemInstallQueue {
             }
             AbstractFloatingView.closeOpenViews(uiSurface, true, TYPE_SNACKBAR);
 
-            MODEL_EXECUTOR.execute(() -> {
-                mItems.clear();
-                mStorage.getFile(mContext).delete();
-                mModelProvider.get().enqueueModelUpdateTask(
-                        new AddWorkspaceItemsTask(itemSuppliers, mSpaceFinderProvider.get()));
-            });
+            enqueuePendingItems();
+        });
+    }
+
+    private void enqueuePendingItems() {
+        // A commit can start a load, in which case the model drops this task. The next
+        // resumeModelPush retries it. Read the live queue so overlapping flushes drain it once.
+        mModelProvider.get().enqueueModelUpdateTask((controller, data, apps) -> {
+            if (mItems.isEmpty()) return;
+            List<Supplier<ItemInfo>> suppliers = new ArrayList<>();
+            mItems.forEach(it -> suppliers.add(() -> mPendingItemParser.decode(it)));
+            // A crash during the add must not replay the same item on every launch.
+            mItems.clear();
+            mStorage.getFile(mContext).delete();
+            new AddWorkspaceItemsTask(suppliers, mSpaceFinderProvider.get())
+                    .execute(controller, data, apps);
         });
     }
 

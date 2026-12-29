@@ -41,6 +41,7 @@ import com.android.launcher3.model.ModelInitializer
 import com.android.launcher3.model.ModelLauncherCallbacks
 import com.android.launcher3.model.ModelTaskController
 import com.android.launcher3.model.ModelWriterFactory
+import com.android.launcher3.model.WriteReloads
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
@@ -48,6 +49,7 @@ import com.android.launcher3.model.tasks.CacheDataUpdatedTask
 import com.android.launcher3.model.tasks.CustomAppNameChangedTask
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.DaggerSingletonTracker
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.views.ActivityContext
@@ -93,6 +95,8 @@ constructor(
     @GuardedBy("mLock") private var mLoaderTask: LoaderTask? = null
     @GuardedBy("mLock") private var mLoadCompleteFuture = CompletableFuture<Unit>()
     private val mPendingRebind = AtomicBoolean(false)
+
+    internal val writeReloads = WriteReloads(this, mBgDataModel) { MAIN_EXECUTOR.post(it) }
 
     // Indicates whether the current model data is valid or not.
     // We start off with everything not loaded. After that, we assume that
@@ -280,6 +284,7 @@ constructor(
                     throw CancellationException("Loader already stopped")
                 }
                 this@LauncherModel.lastLoadId++
+                writeReloads.onLoadStarted(task.name)
                 mTask = task
                 mModelLoaded = false
             }
@@ -303,6 +308,7 @@ constructor(
                 if (mLoaderTask === mTask) {
                     mLoaderTask = null
                     if (mIsCommitted) {
+                        writeReloads.onLoadCompleted(checkNotNull(mTask).name)
                         mLoadCompleteFuture.complete(Unit)
                     }
                     Log.e(

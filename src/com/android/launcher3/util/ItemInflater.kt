@@ -30,6 +30,7 @@ import com.android.launcher3.R
 import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.IModelWriter
+import com.android.launcher3.model.ModelWriter
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -138,8 +139,15 @@ class ItemInflater<T>(
     private fun inflateAppWidget(item: LauncherAppWidgetInfo, writer: IModelWriter): View? {
         TraceHelper.INSTANCE.beginSection("BIND_WIDGET_id=" + item.appWidgetId)
         try {
-            val (type, reason, _, isUpdate, widgetInfo) = widgetInflater.inflateAppWidget(item)
-            if (type == WidgetInflater.TYPE_DELETE) {
+            // Binding a repaired row must not repeat the write that triggered the reload.
+            val failed = writer is ModelWriter && writer.failedWidget(item.id)
+            val (type, reason, _, isUpdate, widgetInfo) =
+                if (failed && item.restoreStatus != LauncherAppWidgetInfo.RESTORE_COMPLETED) {
+                    WidgetInflater.InflationResult(WidgetInflater.TYPE_PENDING)
+                } else {
+                    widgetInflater.inflateAppWidget(item)
+                }
+            if (type == WidgetInflater.TYPE_DELETE && !failed) {
                 writer.deleteItemFromDatabase(item, reason)
                 return null
             }

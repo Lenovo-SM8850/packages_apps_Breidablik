@@ -422,7 +422,7 @@ class TaskbarViewDragDropController(
         /** Shows the snackbar after removing a pinned item from hotseat with undo action. */
         private fun deleteItemFromModel(item: ItemInfo) {
             val undoDeleteController = activityContext.undoDeleteController
-            undoDeleteController.prepareToUndoDelete()
+            val token = undoDeleteController.begin()
 
             if (
                 activityContext.controllers.taskbarRecentAppsController.setItemMarkedForDeletion(
@@ -447,7 +447,8 @@ class TaskbarViewDragDropController(
             }
 
             val onUndoClicked = Runnable {
-                undoDeleteController.abort()
+                if (!undoDeleteController.isCurrent(token)) return@Runnable
+                undoDeleteController.abort(token)
 
                 if (
                     activityContext.controllers.taskbarRecentAppsController
@@ -457,11 +458,12 @@ class TaskbarViewDragDropController(
                 }
             }
 
-            val onDismissed = Runnable { undoDeleteController.commit() }
+            val onDismissed = Runnable { undoDeleteController.commit(token) }
 
             val overlayContext =
                 activityContext.controllers.taskbarOverlayController.requestWindow()
             activityContext.getMainThreadHandler().post {
+                if (!undoDeleteController.isCurrent(token)) return@post
                 Snackbar.show(
                     overlayContext,
                     activityContext.getString(R.string.app_removed_from_taskbar),

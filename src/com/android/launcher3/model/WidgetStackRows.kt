@@ -111,14 +111,21 @@ object WidgetStackRows {
     fun delete(db: SQLiteDatabase, ids: Collection<Int>): Int =
         delete(SQLiteTable(db, TABLE_NAME), match(ids), null)
 
-    fun delete(table: SQLiteTable, selection: String?, args: Array<String>?): Int {
+    fun delete(table: SQLiteTable, selection: String?, args: Array<String>?): Int =
+        deleteWithResult(table, selection, args).count
+
+    internal fun deleteWithResult(
+        table: SQLiteTable,
+        selection: String?,
+        args: Array<String>?,
+    ): Deletion {
         val nested = table.inTransaction()
         return try {
-            deleteAndPromote(table, selection, args).count
+            deleteAndPromote(table, selection, args)
         } catch (e: RuntimeException) {
             if (nested) throw e
             Log.e("WidgetStackRows", "Failed to delete workspace rows", e)
-            0
+            Deletion(0)
         }
     }
 

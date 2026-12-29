@@ -17,11 +17,13 @@ package com.android.launcher3.model
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import com.android.launcher3.Flags
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.Utilities
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.config.FeatureFlags
 import com.android.launcher3.model.BgDataModel.Callbacks
@@ -36,10 +38,115 @@ import com.android.launcher3.ui.DefaultLauncherUiStateNotifier
 import com.android.launcher3.ui.LauncherUiStateNotifier
 import com.android.launcher3.util.ContentWriter
 import com.android.launcher3.util.Executors
+import com.android.launcher3.widget.Cells
 import com.android.launcher3.widget.LauncherWidgetHolder
 import java.util.concurrent.Executor
 import java.util.function.Consumer
 import java.util.function.Predicate
+
+/** The activity and package tasks use different writers for the same model. */
+internal class WriteReloads(
+    private val model: LauncherModel,
+    private val data: BgDataModel,
+    private val post: Executor,
+) {
+    private var suspended = 0
+    private var pending: String? = null
+    private val failedWidgets = mutableSetOf<Int>()
+    private var repairRequested = false
+
+    // Model thread only. The UI can still submit placements from before the promotion.
+    val promoted = mutableSetOf<Int>()
+
+    // Read final rows while still in the writer transaction. Publish the new links and the
+    // removal together, only when close has succeeded. Provider deletes already committed.
+    fun prepareRemoval(
+        context: Context,
+        source: ModificationSource,
+        promotions: Map<Int, Int>,
+        removed: Collection<ItemInfo> = emptyList(),
+    ): () -> Unit {
+        val deleted = removed.associateByTo(mutableMapOf()) { it.id }
+        val survivors = mutableMapOf<LauncherAppWidgetInfo, ContentValues>()
+        if (promotions.isNotEmpty()) {
+            for (item in data.itemsIdMap) {
+                if (item.id in promotions) deleted[item.id] = item
+                if (item !is LauncherAppWidgetInfo || item.id in deleted) continue
+                if (item.container !in promotions && item.id !in promotions.values) continue
+                val row = ModelWriter.widgetRow(model.modelDbController, item.id)
+                if (row == null) deleted[item.id] = item else survivors[item] = row
+            }
+        }
+        return {
+            promoted.addAll(promotions.values)
+            synchronized(data) {
+                survivors.forEach { (item, row) -> ModelWriter.restoreWidget(item, row) }
+                data.removeItems(context, deleted.values.toList(), source)
+            }
+        }
+    }
+
+    @Synchronized
+    fun suspend() {
+        suspended++
+    }
+
+    fun resume(discard: Boolean) {
+        val reason = synchronized(this) {
+            if (--suspended != 0) return
+            pending.also { pending = null }
+        }
+        // Abort already reloads. Post after commit's onCommit actions have queued their writes.
+        if (!discard && reason != null) post.execute { request(reason) }
+    }
+
+    @Synchronized
+    fun onLoadStarted(name: String) {
+        if (name != REPAIR) failedWidgets.clear()
+    }
+
+    @Synchronized
+    fun onLoadCompleted(name: String) {
+        promoted.clear()
+        if (name != REPAIR) repairRequested = false
+    }
+
+    @Synchronized
+    fun writeSucceeded() {
+        repairRequested = false
+    }
+
+    @Synchronized
+    fun failedWidget(id: Int) = id in failedWidgets
+
+    fun repair(changes: ChangeLog) {
+        synchronized(this) {
+            for (item in changes.itemsModified + changes.itemsRemoved) {
+                if (item is LauncherAppWidgetInfo) failedWidgets.add(item.id)
+            }
+            if (repairRequested) {
+                Log.w("ModelWriter", "Skipping repeated repair after a failed write")
+                return
+            }
+            repairRequested = true
+        }
+        request(REPAIR)
+    }
+
+    fun request(reason: String) {
+        synchronized(this) {
+            if (suspended != 0) {
+                pending = reason
+                return
+            }
+        }
+        model.reloadIfActive(reason)
+    }
+
+    companion object {
+        const val REPAIR = "ModelWriter rollback"
+    }
+}
 
 open class ModelWriter(
     private val context: Context,
@@ -70,6 +177,18 @@ open class ModelWriter(
         private val bgDataModel: BgDataModel,
     ) : TransactionContext {
 
+        internal var reloadReason: String? = null
+            private set
+        private var staleAnchors: MutableSet<Int>? = null
+        internal var cleared = false
+            private set
+        internal var batchDeletes = false
+        private var pendingDeletes: MutableMap<Int, ItemInfo>? = null
+        private var promotions: Map<Int, Int> = emptyMap()
+        private var publishRemoval: (() -> Unit)? = null
+        private var wrote = false
+        private var placed = false
+
         override fun addItemToDatabase(item: ItemInfo) {
             this.addItemsToDatabase(listOf(item))
         }
@@ -89,6 +208,8 @@ open class ModelWriter(
                 check(model.modelDbController.insert(writer.getValues(context)) >= 0) {
                     "Failed to insert item ${item.id}"
                 }
+                wrote = true
+                if (item.container == Favorites.CONTAINER_DESKTOP) placed = true
             }
             synchronized(bgDataModel) {
                 for (item in items) {
@@ -109,9 +230,20 @@ open class ModelWriter(
         }
 
         override fun moveItemsInDatabase(items: List<ItemInfo>, container: Int, screen: Int) {
-            outChangeLog.itemsModified.addAll(items)
+            val movable =
+                if (items.none(::isMember)) items
+                else items.filterNot { item ->
+                    // Some callers set the destination coordinates before asking us to move.
+                    if (item !is LauncherAppWidgetInfo || !isMember(item)) false
+                    else {
+                        readMember(item)
+                        true
+                    }
+                }
+            if (movable.isEmpty() && items.isNotEmpty()) return
+            outChangeLog.itemsModified.addAll(movable)
             val contentValues =
-                items.map { item ->
+                movable.map { item ->
                     ContentValues().apply {
                         put(Favorites.CONTAINER, item.container)
                         put(Favorites.CELLX, item.cellX)
@@ -127,12 +259,12 @@ open class ModelWriter(
 
             // All or none: a partly written batch can leave two items on one cell.
             model.modelDbController.newTransaction().use { t ->
-                items.zip(contentValues).forEach { (item, value) ->
-                    model.modelDbController.update(value, itemIdMatch(item.id), null)
+                movable.zip(contentValues).forEach { (item, value) ->
+                    update(item, value)
                 }
                 t.commit()
             }
-            bgDataModel.updateItems(items, modificationSource)
+            bgDataModel.updateItems(movable, modificationSource)
         }
 
         override fun modifyItemInDatabase(
@@ -149,10 +281,90 @@ open class ModelWriter(
 
         override fun updateItemInDatabase(item: ItemInfo) {
             outChangeLog.itemsModified.add(item)
-            val writer = ContentWriter(context)
-            item.onAddToDatabase(writer)
-            model.modelDbController.update(writer.getValues(context), itemIdMatch(item.id), null)
+            if (item is LauncherAppWidgetInfo && isMember(item)) {
+                updateMember(item)
+            } else {
+                val writer = ContentWriter(context)
+                item.onAddToDatabase(writer)
+                val values = writer.getValues(context)
+                if (item is LauncherAppWidgetInfo && isAnchor(item)) {
+                    item.options = item.options and WidgetStackRows.POSITION_MASK.inv()
+                    values.put(Favorites.OPTIONS, item.options)
+                    values.remove(Favorites.PROFILE_ID)
+                }
+                update(item, values)
+            }
             bgDataModel.updateItems(listOf(item), modificationSource)
+        }
+
+        private fun update(item: ItemInfo, values: ContentValues) {
+            val table = model.modelDbController.writerTable()
+            val where = itemIdMatch(item.id)
+            if (isAnchor(item)) {
+                // Undo may have retained an object from before a grid change.
+                val spans = arrayOf(Favorites.SPANX, Favorites.SPANY)
+                table.query(spans, where) {
+                    if (!moveToFirst()) return
+                    val width = getInt(0)
+                    val height = getInt(1)
+                    if (
+                        width != item.spanX ||
+                            height != item.spanY ||
+                            bgDataModel.itemsIdMap[item.id] !== item
+                    ) {
+                        item.spanX = width
+                        item.spanY = height
+                        if (staleAnchors == null) staleAnchors = mutableSetOf()
+                        staleAnchors?.add(item.id)
+                        reloadReason = "Stale widget stack placement"
+                    }
+                }
+                check(item.container == Favorites.CONTAINER_DESKTOP)
+                values.remove(Favorites.SPANX)
+                values.remove(Favorites.SPANY)
+            }
+            // Another writer may have removed this row. Only an exception fails the batch.
+            if (table.update(values, where) > 0) {
+                wrote = true
+                if (item.container == Favorites.CONTAINER_DESKTOP) placed = true
+            }
+        }
+
+        private fun checkAnchorPlaces() {
+            val previous = model.writeReloads.promoted
+            val protect = placed && (previous.isNotEmpty() || promotions.isNotEmpty())
+            if (!protect && staleAnchors == null) return
+            val anchors = if (protect) previous + promotions.values else emptySet()
+            val additions = outChangeLog.itemsAdded.associateBy { it.id }
+            val fits =
+                placesFit(
+                    model.modelDbController, anchors, staleAnchors.orEmpty(), additions.keys,
+                ) { id, next ->
+                    val item = additions.getValue(id)
+                    item.screenId = next.page
+                    item.cellX = next.x
+                    item.cellY = next.y
+                    reloadReason = "Moved addition away from promoted widget"
+                }
+            check(fits) { "Stack outside grid or overlapping another item" }
+        }
+
+        // A queued edit can follow a promotion. Never write the old link or placement back.
+        private fun readMember(item: LauncherAppWidgetInfo): Boolean {
+            val row = widgetRow(model.modelDbController, item.id) ?: return false
+            restoreWidget(item, row)
+            return true
+        }
+
+        private fun updateMember(item: LauncherAppWidgetInfo) {
+            val mask = WidgetStackRows.POSITION_MASK
+            val options = item.options
+            if (!readMember(item)) return
+            item.options = (options and mask.inv()) or (item.options and mask)
+            val values = ContentValues()
+            values.put(Favorites.OPTIONS, item.options)
+            values.put(Favorites.RESTORED, item.restoreStatus)
+            update(item, values)
         }
 
         override fun deleteItemsFromDatabase(matcher: Predicate<ItemInfo?>, reason: String?) {
@@ -174,16 +386,67 @@ open class ModelWriter(
             )
             outChangeLog.itemsRemoved.addAll(items)
             if (items.isNotEmpty()) {
-                val ids = items.joinToString { it.id.toString() }
-                model.modelDbController.delete("${Favorites._ID} IN ($ids)", null)
+                val ids = items.map { it.id }
+                if (batchDeletes && pendingDeletes == null) {
+                    val stacks = bgDataModel.itemsIdMap.widgetStacks
+                    // Keep page deletes immediately visible to their in-transaction checks.
+                    if (
+                        stacks.any { (anchor, members) ->
+                            (anchor in ids || members.any(ids::contains)) &&
+                                (anchor !in ids || !ids.containsAll(members))
+                        }
+                    ) {
+                        pendingDeletes = mutableMapOf()
+                    }
+                }
+                val pending = pendingDeletes
+                if (pending != null) {
+                    items.associateByTo(pending) { it.id }
+                    return
+                }
+                deleteIds(ids)
             }
             bgDataModel.removeItems(context, items, modificationSource)
         }
 
+        internal fun finishWrites() {
+            pendingDeletes?.let { deleteIds(it.keys) }
+            checkAnchorPlaces()
+            if (pendingDeletes != null || promotions.isNotEmpty()) {
+                publishRemoval = model.writeReloads.prepareRemoval(
+                    context, modificationSource, promotions, pendingDeletes.orEmpty().values,
+                )
+            }
+        }
+
+        internal fun committed() {
+            if (wrote || cleared) model.writeReloads.writeSucceeded()
+            if (cleared) model.writeReloads.promoted.clear()
+            publishRemoval?.invoke()
+        }
+
+        private fun deleteIds(ids: Collection<Int>) {
+            delete("${Favorites._ID} IN (${ids.joinToString()})")
+        }
+
+        private fun delete(selection: String) {
+            val deletion = model.modelDbController.deleteForWriter(selection)
+            if (deletion.count > 0) wrote = true
+            if (deletion.promotions.isNotEmpty()) {
+                promotions = promotions + deletion.promotions
+                reloadReason = "Widget promotion"
+            }
+            // A promotion inherits the old anchor's placement, including a pending move.
+            val anchors = staleAnchors ?: return
+            for ((removed, promoted) in deletion.promotions) {
+                if (anchors.remove(removed)) anchors.add(promoted)
+            }
+        }
+
         override fun deleteCollectionAndContentsFromDatabase(info: CollectionInfo) {
             outChangeLog.itemsRemoved.add(info)
-            model.modelDbController.delete(Favorites.CONTAINER + "=" + info.id, null)
-            model.modelDbController.delete(Favorites._ID + "=" + info.id, null)
+            delete(Favorites.CONTAINER + "=" + info.id)
+            delete(Favorites._ID + "=" + info.id)
             // A model task can have added items that are not in the contents yet.
             val children = bgDataModel.itemsIdMap.filter { it.container == info.id }
             val itemsToDelete = (info.getContents() + children + info).distinct()
@@ -204,6 +467,9 @@ open class ModelWriter(
 
         override fun deleteAllItems() {
             model.modelDbController.createEmptyDB()
+            pendingDeletes = null
+            promotions = emptyMap()
+            cleared = true
             bgDataModel.clear()
         }
     }
@@ -223,24 +489,58 @@ open class ModelWriter(
             return
         }
 
-        // TODO(b/457449059): Should this be a submit() instead?
+        runWrite(true, onComplete, block)
+    }
+
+    private fun <T> runWrite(
+        transactional: Boolean,
+        onComplete: ((Boolean, T?) -> Unit)?,
+        block: (TransactionContext) -> T,
+    ) {
         modelExecutor.execute {
             var success = false
             var result: T? = null
             val outChangeLog = ChangeLog()
+            var writer: TransactionContextImpl? = null
+            var committing: SQLiteDatabase? = null
             try {
-                model.modelDbController.newTransaction().use { t ->
-                    result = block(createTransactionContext(outChangeLog))
-                    t.commit()
+                val transaction =
+                    if (
+                        transactional ||
+                            bgDataModel.itemsIdMap.widgetStacks.isNotEmpty() ||
+                            model.writeReloads.promoted.isNotEmpty()
+                    ) {
+                        model.modelDbController.newTransaction()
+                    } else null
+                transaction.use { t ->
+                    val context = createTransactionContext(outChangeLog)
+                    writer = context as? TransactionContextImpl
+                    writer?.batchDeletes = t != null
+                    result = block(context)
+                    writer?.finishWrites()
+                    t?.commit()
+                    committing = t?.db
                 }
                 // Not before the transaction is closed, which can still fail.
                 success = true
             } catch (e: Exception) {
                 Log.e(TAG, "Transaction failed", e)
+                // A failed COMMIT can leave the native transaction open after endTransaction.
+                // SQLiteOpenHelper will reopen the file instead of reading uncommitted rows.
+                committing?.close()
             }
 
             if (success) {
+                writer?.committed()
                 launcherStateNotifier.notifyModelChanged(outChangeLog, this.owner)
+                writer?.reloadReason?.let { model.writeReloads.request(it) }
+            } else if (
+                writer?.cleared == true ||
+                    outChangeLog.itemsAdded.isNotEmpty() ||
+                    outChangeLog.itemsModified.isNotEmpty() ||
+                    outChangeLog.itemsRemoved.isNotEmpty()
+            ) {
+                model.writeReloads.repair(outChangeLog)
             }
             onComplete?.invoke(success, result)
         }
@@ -257,6 +557,7 @@ open class ModelWriter(
                     WidgetSwap.Result.FAILED
                 }
             if (result == WidgetSwap.Result.DONE) {
+                model.writeReloads.writeSucceeded()
                 // A load since then has made another object for the same row.
                 val removed = listOfNotNull(bgDataModel.itemsIdMap[swap.removed.id])
                 val added = listOf(swap.added)
@@ -275,6 +576,7 @@ open class ModelWriter(
     }
 
     override fun suspendWrites() {
+        if (!isSuspended) model.writeReloads.suspend()
         isSuspended = true
     }
 
@@ -282,6 +584,7 @@ open class ModelWriter(
         pendingTransaction: Consumer<TransactionContext>?,
         discardPending: Boolean,
     ) {
+        val wasSuspended = isSuspended
         isSuspended = false
 
         if (pendingTransaction != null) {
@@ -294,12 +597,23 @@ open class ModelWriter(
         if (!discardPending) {
             queue.forEach { it.execute() }
         }
+        if (wasSuspended) model.writeReloads.resume(discardPending)
     }
 
     override fun getNotifier(): LauncherUiStateNotifier = launcherStateNotifier
 
+    internal fun failedWidget(id: Int) = model.writeReloads.failedWidget(id)
+
+    private fun isAnchor(item: ItemInfo) =
+        item is LauncherAppWidgetInfo && item.id in bgDataModel.itemsIdMap.widgetStacks
+
+    private fun isMember(item: ItemInfo): Boolean =
+        item is LauncherAppWidgetInfo &&
+            (item.container > 0 || bgDataModel.itemsIdMap.widgetStacks.values.any { item.id in it })
+
     /** Updates the location properties of the item */
     fun updateItemModel(item: ItemInfo, container: Int, screenId: Int, cellX: Int, cellY: Int) {
+        if (isMember(item)) return
         val modelPos = cellPosMapper.mapPresenterToModel(cellX, cellY, screenId, container)
         item.container = container
         item.cellX = modelPos.cellX
@@ -334,11 +648,7 @@ open class ModelWriter(
         if (Flags.enableTransactionalModelWriter() || isSuspended) {
             scheduleTransaction(block = block)
         } else {
-            modelExecutor.execute {
-                val changeLog = ChangeLog()
-                block(createTransactionContext(changeLog))
-                launcherStateNotifier.notifyModelChanged(changeLog, this.owner)
-            }
+            runWrite(false, null, block)
         }
     }
 
@@ -428,8 +738,10 @@ open class ModelWriter(
         spanY: Int,
     ) {
         updateItemModel(item, container, screenId, cellX, cellY)
-        item.spanX = spanX
-        item.spanY = spanY
+        if (!isMember(item)) {
+            item.spanX = spanX
+            item.spanY = spanY
+        }
         execute { it.modifyItemInDatabase(item, container, screenId, cellX, cellY, spanX, spanY) }
     }
 
@@ -439,7 +751,16 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun updateItemInDatabase(item: ItemInfo) {
-        execute { it.updateItemInDatabase(item) }
+        if (item is LauncherAppWidgetInfo && isMember(item)) {
+            // A package deletion can refresh this same object before the queued edit runs.
+            val options = item.options and WidgetStackRows.POSITION_MASK.inv()
+            execute {
+                item.options = options or (item.options and WidgetStackRows.POSITION_MASK)
+                it.updateItemInDatabase(item)
+            }
+        } else {
+            execute { it.updateItemInDatabase(item) }
+        }
     }
 
     /**
@@ -509,7 +830,7 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun deleteCollectionAndContentsFromDatabase(info: CollectionInfo) {
-        execute { it.deleteCollectionAndContentsFromDatabase(info) }
+        scheduleTransaction { it.deleteCollectionAndContentsFromDatabase(info) }
     }
 
     /**
@@ -553,5 +874,114 @@ open class ModelWriter(
 
     companion object {
         private const val TAG = "ModelWriter"
+
+        internal fun placesFit(
+            controller: ModelDbController,
+            anchors: Set<Int>,
+            stale: Set<Int> = emptySet(),
+            added: Collection<Int> = emptyList(),
+            moved: (Int, Cells) -> Unit = { _, _ -> },
+        ): Boolean {
+            if (anchors.isEmpty() && stale.isEmpty()) return true
+            val grid = controller.writerGrid()
+            val free = WorkspaceFreeMode.isFreeDb(controller.openStoreName)
+            // Check the final destinations together. Another item may have vacated the cells.
+            val desktop = "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}"
+            val columns =
+                arrayOf(
+                    Favorites._ID, Favorites.SCREEN, Favorites.CELLX, Favorites.CELLY,
+                    Favorites.SPANX, Favorites.SPANY,
+                )
+            val items = mutableMapOf<Int, Cells>()
+            controller.writerTable().query(columns, desktop) {
+                while (moveToNext()) {
+                    items[getInt(0)] = Cells(getInt(1), getInt(2), getInt(3), getInt(4), getInt(5))
+                }
+            }
+            if (!free && anchors.isNotEmpty()) {
+                for (addedId in added) {
+                    val cells = items[addedId] ?: continue
+                    if (anchors.none { id -> items[id]?.overlaps(cells) == true }) continue
+                    val next = vacantPlace(controller, cells, grid, items.values)
+                    val values = ContentValues().apply {
+                        put(Favorites.SCREEN, next.page)
+                        put(Favorites.CELLX, next.x)
+                        put(Favorites.CELLY, next.y)
+                    }
+                    check(controller.writerTable().update(values, itemIdMatch(addedId)) == 1)
+                    items[addedId] = next
+                    moved(addedId, next)
+                }
+            }
+            for (id in anchors + stale) {
+                val cells = items[id] ?: continue
+                val place = with(cells) { GridFit.Item(id, page, x, y, spanX, spanY) }
+                if (place.page < 0 || !place.fits(grid, free)) return false
+                if (
+                    !free && items.any { (other, occupied) ->
+                        other != id && cells.overlaps(occupied)
+                    }
+                ) return false
+            }
+            return true
+        }
+
+        private fun vacantPlace(
+            controller: ModelDbController,
+            old: Cells,
+            grid: GridFit.Grid,
+            occupied: Collection<Cells>,
+        ): Cells {
+            check(old.spanX in 1..grid.columns && old.spanY in 1..grid.rows)
+            for (page in setOf(old.page) + occupied.map { it.page }.sorted()) {
+                val top = if (page == 0 && grid.pinnedFirstRow) 1 else 0
+                for (y in top..grid.rows - old.spanY) {
+                    for (x in 0..grid.columns - old.spanX) {
+                        val candidate = old.copy(page = page, x = x, y = y)
+                        if (occupied.none(candidate::overlaps)) return candidate
+                    }
+                }
+            }
+            val page = controller.writerNewPage(occupied.maxOf { it.page })
+            return old.copy(page = page, x = 0, y = 0)
+        }
+
+        internal fun restoreWidget(item: LauncherAppWidgetInfo, row: ContentValues) {
+            item.readFromValues(row)
+            item.options = row.getAsInteger(Favorites.OPTIONS)
+        }
+
+        internal fun widgetRow(controller: ModelDbController, id: Int): ContentValues? {
+            val columns =
+                widgetPlacement +
+                    arrayOf(Favorites.CONTAINER, Favorites.ITEM_TYPE, Favorites.OPTIONS)
+            return controller.writerTable().query(columns, itemIdMatch(id)) {
+                if (!moveToFirst()) return@query null
+                val row = ContentValues()
+                for ((index, column) in columns.withIndex()) {
+                    if (isNull(index)) continue
+                    when (column) {
+                        Favorites.FREE_SCALE,
+                        Favorites.FREE_ROTATION -> row.put(column, getFloat(index))
+                        else -> row.put(column, getInt(index))
+                    }
+                }
+                row
+            }
+        }
+
+        internal val widgetPlacement =
+            arrayOf(
+                Favorites.SCREEN,
+                Favorites.CELLX,
+                Favorites.CELLY,
+                Favorites.SPANX,
+                Favorites.SPANY,
+                Favorites.FREEX,
+                Favorites.FREEY,
+                Favorites.FREE_SCALE,
+                Favorites.FREE_ROTATION,
+                Favorites.RANK,
+            )
     }
 }

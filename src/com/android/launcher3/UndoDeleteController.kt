@@ -16,6 +16,7 @@
 package com.android.launcher3
 
 import com.android.launcher3.dagger.ActivityContextSingleton
+import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.TransactionContext
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -44,8 +45,16 @@ constructor(
     // The number of the waiting batch. Writing, dropping or replacing the batch ends it.
     private var batch = 0
 
-    // Deletions can also wait in the model writer, which holds back all writes meanwhile.
-    private var isWaiting = false
+    // Taskbar returns a new writer on every lookup. Resume the one we actually suspended.
+    private var waitingWriter: IModelWriter? = null
+    private var destroyed = false
+
+    init {
+        activityContext.closeOnDestroy {
+            destroyed = true
+            if (hasPending()) commit()
+        }
+    }
 
     /** Called when a waiting batch was written or dropped, also right before the next one. */
     var onEnded: Runnable? = null
@@ -58,8 +67,9 @@ constructor(
         batch++
         pendingDeletes.clear()
         pendingCommits.clear()
-        isWaiting = true
-        activityContext.modelWriter.suspendWrites()
+        if (!destroyed && waitingWriter == null) {
+            waitingWriter = activityContext.modelWriter.also { it.suspendWrites() }
+        }
     }
 
     /**
@@ -73,7 +83,8 @@ constructor(
     }
 
     /** Whether a deletion can be waiting to be written. */
-    fun hasPending() = isWaiting || pendingDeletes.isNotEmpty() || pendingCommits.isNotEmpty()
+    fun hasPending() =
+        waitingWriter != null || pendingDeletes.isNotEmpty() || pendingCommits.isNotEmpty()
 
     /** Whether the batch that [begin] returned [token] for is still waiting. */
     fun isCurrent(token: Int) = token == batch
@@ -105,13 +116,14 @@ constructor(
     fun commit() {
         val wasPending = hasPending()
         batch++
-        isWaiting = false
+        val writer = waitingWriter ?: activityContext.modelWriter
+        waitingWriter = null
         val deletesToCommit = pendingDeletes.toList()
         pendingDeletes.clear()
         val actions = pendingCommits.toList()
         pendingCommits.clear()
 
-        activityContext.modelWriter.resumeWrites(
+        writer.resumeWrites(
             if (deletesToCommit.isEmpty()) {
                 null
             } else {
@@ -129,10 +141,11 @@ constructor(
     fun abort() {
         val wasPending = hasPending()
         batch++
-        isWaiting = false
+        val writer = waitingWriter ?: activityContext.modelWriter
+        waitingWriter = null
         pendingDeletes.clear()
         pendingCommits.clear()
-        activityContext.modelWriter.resumeWrites(null, discardPending = true)
+        writer.resumeWrites(null, discardPending = true)
         modelReloader.reloadIfActive()
         if (wasPending) onEnded?.run()
     }

@@ -32,6 +32,7 @@ import android.text.TextUtils
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.APPWIDGET_ID
 import com.android.launcher3.LauncherSettings.Favorites.APPWIDGET_PROVIDER
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE
@@ -151,6 +152,12 @@ constructor(
                 )
             }
             val id = modelDbController.insert(values)
+            val protected = model.writeReloads.promoted
+            if (
+                protected.isNotEmpty() &&
+                    !ModelWriter.placesFit(modelDbController, protected, added = listOf(id))
+            )
+                return null
             transaction.commit()
             ContentUris.withAppendedId(uri, id.toLong())
         }
@@ -175,8 +182,22 @@ constructor(
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
         executeControllerTask(uri, selection, selectionArgs) { parsedWhere, parsedArgs ->
-            modelDbController.delete(parsedWhere, parsedArgs)
+            deleteItems(parsedWhere, parsedArgs)
         }
+
+    internal fun deleteItems(where: String?, args: Array<String>?): Int {
+        val result = WidgetStackRows.deleteWithResult(modelDbController.getTable(), where, args)
+        if (result.promotions.isNotEmpty()) {
+            model.writeReloads
+                .prepareRemoval(
+                    context,
+                    BgDataModel.ModificationSource.ModelTask,
+                    result.promotions,
+                )
+                .invoke()
+        }
+        return result.count
+    }
 
     override fun update(
         uri: Uri,
@@ -193,8 +214,22 @@ constructor(
     fun updateItems(values: ContentValues, where: String?, args: Array<String>?): Int =
         modelDbController.newTransaction().use { transaction ->
             val before = WidgetStackRows.widgetLinks(transaction.db)
+            if (
+                before.isNotEmpty() &&
+                    values.keySet().any { key ->
+                        ModelWriter.widgetPlacement.any { it.equals(key, ignoreCase = true) }
+                    }
+            ) {
+                // The screen, spans and coordinates belong to the desktop row alone.
+                val members = "$ITEM_TYPE = $ITEM_TYPE_APPWIDGET AND ${Favorites.CONTAINER} > 0"
+                val selection = if (where.isNullOrEmpty()) members else "($where) AND $members"
+                modelDbController.getTable().query(arrayOf(_ID), selection, args) {
+                    if (moveToFirst()) return 0
+                }
+            }
             val count = modelDbController.update(values, where, args)
             if (count == 0 || before != WidgetStackRows.widgetLinks(transaction.db)) return 0
+            if (!ModelWriter.placesFit(modelDbController, model.writeReloads.promoted)) return 0
             transaction.commit()
             count
         }
@@ -222,8 +257,9 @@ constructor(
         try {
             return Executors.MODEL_EXECUTOR.submit<T> {
                     task.invoke(parsedWhere, parsedArgs).also {
+                        if (it is Int && it > 0 || it is Uri) model.writeReloads.writeSucceeded()
                         if (it is Int && it > 0)
-                            uiExecutor.execute { model.reloadIfActive("ModelProxyProvider") }
+                            uiExecutor.execute { model.writeReloads.request("ModelProxyProvider") }
                     }
                 }
                 .get()

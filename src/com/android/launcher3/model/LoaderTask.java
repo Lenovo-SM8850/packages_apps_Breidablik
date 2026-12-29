@@ -594,7 +594,9 @@ public class LoaderTask implements Runnable {
 
             var loadedItems =
                     itemProcessor.finalizeData(mModelDelegate, mModel.getModelDbController());
-            if (mIsRestoreFromBackup || mPrefs.get(PREF_MIGRATION_PENDING)) {
+            // A failed migration must not schedule itself again in its own recovery load.
+            if (!WriteReloads.REPAIR.equals(name)
+                    && (mIsRestoreFromBackup || mPrefs.get(PREF_MIGRATION_PENDING))) {
                 mBrowserIconMigratorFactory
                         .createBrowserIconMigrator(loadedItems,
                                 mModelTaskController.getModelWriter()).performMigration();
