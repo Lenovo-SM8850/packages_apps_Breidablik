@@ -3,6 +3,7 @@
 package com.android.launcher3.widget
 
 import android.content.Context
+import android.graphics.Canvas
 import android.util.Log
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import com.android.launcher3.LauncherModel
@@ -69,6 +70,9 @@ internal constructor(
         private set
 
     private var bound = false
+    private var drawn = false
+    private var trimmed = false
+    private var pageVisible = false
     private val anchor
         get() = storedMembers.first()
 
@@ -176,13 +180,82 @@ internal constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         bind()
+        holder.mVisibilityTracker?.attach(this)
     }
 
     override fun onDetachedFromWindow() {
+        holder.mVisibilityTracker?.detach(this)
+        drawn = false
         super.onDetachedFromWindow()
         // Drag may temporarily reparent the entire stack. Keep the children for reattachment.
         bound = false
         for (i in 0 until childCount) holder.dropView(getChildAt(i) as LauncherAppWidgetHostView)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) resumeInflation() else drawn = false
+    }
+
+    private fun resumeInflation() {
+        trimmed = false
+        if (!drawn) invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (!drawn && bound && !trimmed) {
+            drawn = true
+            holder.mVisibilityTracker?.scheduleInflation()
+        }
+    }
+
+    fun isLive(host: LauncherAppWidgetHostView) = pageVisible && host.tag === shown
+
+    internal fun setPageVisible(visible: Boolean) {
+        if (visible && !pageVisible) resumeInflation()
+        pageVisible = visible
+        for (i in 0 until childCount) {
+            val host = getChildAt(i) as LauncherAppWidgetHostView
+            if (isLive(host)) host.startVisibilityTracking() else host.stopVisibilityTracking()
+            host.checkIfAutoAdvance()
+        }
+    }
+
+    /** Direction is in reading order. The gesture owns drawing, showMember owns selection. */
+    fun neighbour(direction: Int): LauncherAppWidgetHostView? {
+        require(direction == 1 || direction == -1)
+        return members.getOrNull(shownIndex + direction)?.let { obtain(it) }
+    }
+
+    private fun missing(index: Int) = index in members.indices && childFor(members[index]) == null
+
+    internal fun needsNeighbour(): Boolean {
+        if (!bound || !drawn || !pageVisible || !isShown || windowVisibility != VISIBLE)
+            return false
+        // A swipe can expose both hosts until the gesture settles.
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child.tag !== shown && child.visibility == VISIBLE) return false
+        }
+        return missing(shownIndex + 1) || missing(shownIndex - 1)
+    }
+
+    internal fun inflateNextNeighbour() {
+        neighbour(if (missing(shownIndex + 1)) 1 else -1)
+    }
+
+    internal fun trimNeighbours() {
+        trimmed = true
+        drawn = false
+        dropOutside(0)
+    }
+
+    private fun dropOutside(distance: Int) {
+        for (i in childCount - 1 downTo 0) {
+            val host = getChildAt(i) as LauncherAppWidgetHostView
+            if (kotlin.math.abs(members.indexOf(host.tag) - shownIndex) > distance) drop(host)
+        }
     }
 
     fun memberForId(id: Int) = members.firstOrNull { it.appWidgetId == id }
@@ -203,14 +276,20 @@ internal constructor(
         host.customActionsListener = null
         host.visibility = if (row === shown) VISIBLE else GONE
         addView(host, MATCH_PARENT, MATCH_PARENT)
+        if (row !== shown) {
+            host.stopVisibilityTracking()
+            host.finishStackAnimations()
+        }
     }
 
     private fun drop(host: LauncherAppWidgetHostView) {
+        host.stopVisibilityTracking()
         removeView(host)
         holder.dropView(host)
     }
 
     fun release() {
+        holder.mVisibilityTracker?.detach(this)
         bound = false
         for (i in childCount - 1 downTo 0) drop(getChildAt(i) as LauncherAppWidgetHostView)
     }
@@ -220,7 +299,11 @@ internal constructor(
         val place = if (hidden == null) row else anchor
         val plain = withPendingFallback(row) { inflate(row, place, false) ?: return null }
         plain.tag = row
-        return holder.attachViewToHostAndGetAttachedView(plain) as LauncherAppWidgetHostView
+        val attached = holder.attachViewToHostAndGetAttachedView(plain) as LauncherAppWidgetHostView
+        // Workspace adds the plain host before removing the stack. Retire its old timer first.
+        memberForId(row.appWidgetId)?.let { childFor(it) }?.let { drop(it) }
+        holder.mVisibilityTracker?.onWidgetAdded()
+        return attached
     }
 
     private fun obtain(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView {
@@ -277,15 +360,22 @@ internal constructor(
     fun showMember(index: Int) {
         require(index in members.indices)
         shownIndex = index
+        trimmed = false
+        drawn = false
+        if (isAttachedToWindow) dropOutside(1)
         val host = obtain(shown)
         for (i in 0 until childCount) {
-            val child = getChildAt(i)
+            val child = getChildAt(i) as LauncherAppWidgetHostView
+            if (child !== host && child.visibility != GONE) child.finishStackAnimations()
             child.visibility = if (child === host) VISIBLE else GONE
         }
         updateScrollability()
         requestLayout()
         contentDescription = shown.contentDescription
-        if (bound) pages.remember(members, index)
+        if (bound) {
+            pages.remember(members, index)
+            holder.mVisibilityTracker?.onStackChanged(this)
+        }
     }
 
     fun reinflate(host: LauncherAppWidgetHostView) {
@@ -294,6 +384,7 @@ internal constructor(
         drop(host)
         obtain(row)
         if (row === shown) updateScrollability()
+        if (bound) holder.mVisibilityTracker?.onStackChanged(this)
     }
 
     internal fun rebind(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {

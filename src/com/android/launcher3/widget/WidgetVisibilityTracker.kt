@@ -16,7 +16,8 @@
 
 package com.android.launcher3.widget
 
-import android.view.View
+import android.os.Looper
+import android.os.MessageQueue
 import androidx.core.util.forEach
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.AbstractFloatingView.TYPE_ALL
@@ -26,6 +27,7 @@ import com.android.launcher3.PagedView
 import com.android.launcher3.Workspace
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.statemanager.StateManager
+import com.android.launcher3.util.IntSet
 import com.android.launcher3.views.ActivityContext
 
 /**
@@ -37,8 +39,16 @@ class WidgetVisibilityTracker(
     private val widgetHolder: LauncherWidgetHolder,
     private val workspace: Workspace<*>,
     private val stateManager: StateManager<LauncherState, Launcher>,
-) : StateManager.StateListener<LauncherState>, PagedView.PageSwitchListener {
+) :
+    StateManager.StateListener<LauncherState>,
+    PagedView.PageSwitchListener,
+    Runnable,
+    MessageQueue.IdleHandler {
+    private var stacks: MutableSet<WidgetStackView>? = null
+    private var scheduled = false
+
     init {
+        widgetHolder.mVisibilityTracker = this
         workspace.addPageSwitchListener(this)
         stateManager.addStateListener(this)
     }
@@ -59,29 +69,103 @@ class WidgetVisibilityTracker(
         updateVisibility()
     }
 
-    private fun updateVisibility() {
-        val inNormalState = stateManager.currentStableState == LauncherState.NORMAL
-        val noFloatingViews =
+    private fun workspaceVisible() =
+        stateManager.currentStableState == LauncherState.NORMAL &&
             AbstractFloatingView.getAnyView<AbstractFloatingView>(activityContext, TYPE_ALL) == null
+
+    private fun updateVisibility() {
+        val visible = workspaceVisible()
         val visiblePages = workspace.visiblePageIndices
         widgetHolder.views.forEach { _, view ->
+            if (view.parent is WidgetStackView) return@forEach
             val pageIndex =
                 (view.tag as? LauncherAppWidgetInfo)?.screenId?.let {
                     workspace.getPageIndexForModelScreenId(it)
                 } ?: return@forEach
-            if (inNormalState && noFloatingViews && pageIndex in visiblePages) {
+            if (visible && pageIndex in visiblePages) {
                 view.startVisibilityTracking()
             } else {
                 view.stopVisibilityTracking()
             }
         }
+        stacks?.let { attached ->
+            attached.forEach { updateStack(it, visible, visiblePages) }
+            scheduleInflation()
+        }
+    }
+
+    internal fun attach(stack: WidgetStackView) {
+        (stacks ?: mutableSetOf<WidgetStackView>().also { stacks = it }).add(stack)
+        onStackChanged(stack)
+    }
+
+    internal fun detach(stack: WidgetStackView) {
+        stacks?.remove(stack)
+        stack.setPageVisible(false)
+        if (stacks?.isEmpty() == true) cancelInflation()
+    }
+
+    internal fun onStackChanged(stack: WidgetStackView) {
+        if (stacks?.contains(stack) == true) {
+            updateStack(stack, workspaceVisible(), workspace.visiblePageIndices)
+            scheduleInflation()
+        }
+    }
+
+    private fun updateStack(stack: WidgetStackView, visible: Boolean, pages: IntSet) {
+        val screen = stack.storedMembers.first().screenId
+        stack.setPageVisible(visible && workspace.getPageIndexForModelScreenId(screen) in pages)
+    }
+
+    // Share one idle slot across both panels. Even an empty queue must yield a frame between hosts.
+    internal fun scheduleInflation() {
+        if (!scheduled && stacks?.any { it.needsNeighbour() } == true) {
+            scheduled = true
+            workspace.postOnAnimation(this)
+        }
+    }
+
+    override fun run() {
+        if (scheduled) Looper.myQueue().addIdleHandler(this)
+    }
+
+    override fun queueIdle(): Boolean {
+        if (!scheduled) return false
+        scheduled = false
+        if (
+            activityContext.dragController?.isDragging == true ||
+                stateManager.isInTransition ||
+                workspace.isSwitchingState ||
+                workspace.isPageInTransition ||
+                workspace.isHandlingTouch ||
+                !workspaceVisible()
+        )
+            return false
+        val launcher = activityContext as? Launcher
+        if (launcher == null || (!launcher.isTouchInProgress && !launcher.isWorkspaceLoading)) {
+            stacks?.firstOrNull { it.needsNeighbour() }?.inflateNextNeighbour()
+        }
+        scheduleInflation()
+        return false
+    }
+
+    private fun cancelInflation() {
+        if (!scheduled) return
+        scheduled = false
+        workspace.removeCallbacks(this)
+        Looper.myQueue().removeIdleHandler(this)
+    }
+
+    fun trimStacks() {
+        cancelInflation()
+        stacks?.forEach { it.trimNeighbours() }
     }
 
     fun destroy() {
+        cancelInflation()
+        stacks = null
+        widgetHolder.mVisibilityTracker = null
         workspace.removePageSwitchListener(this)
         stateManager.removeStateListener(this)
     }
 }
-
-private val View.parents: Sequence<View>
-    get() = generateSequence(parent as? View) { it.parent as? View }

@@ -2448,6 +2448,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (mWidgetVisibilityTracker != null
+                && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            mWidgetVisibilityTracker.trimStacks();
+        }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             // The widget preview db can result in holding onto over
             // 3MB of memory for caching which isn't necessary.

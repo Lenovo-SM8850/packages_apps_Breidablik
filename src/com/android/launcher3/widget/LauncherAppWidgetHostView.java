@@ -34,6 +34,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.AdapterView;
+import android.widget.AdapterViewAnimator;
 import android.widget.Advanceable;
 import android.widget.RemoteViews;
 
@@ -178,12 +179,55 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     public void onViewAdded(View child) {
         super.onViewAdded(child);
         mReapplyOnResumeUpdates |= isDeferringUpdates();
+        if (getParent() instanceof WidgetStackView && getVisibility() == GONE) {
+            finishStackAnimations();
+        }
     }
 
     @Override
     public void onViewRemoved(View child) {
         super.onViewRemoved(child);
         mReapplyOnResumeUpdates |= isDeferringUpdates();
+    }
+
+    @Override
+    public void requestLayout() {
+        if (getParent() instanceof WidgetStackView && getVisibility() == GONE) {
+            // Record the dirty measurement locally until the stack reveals this child.
+            forceLayout();
+            return;
+        }
+        super.requestLayout();
+    }
+
+    @Override
+    protected void applyContent(@Nullable View content, boolean recycled, @Nullable Exception e) {
+        super.applyContent(content, recycled, e);
+        if (getParent() instanceof WidgetStackView) {
+            // An asynchronous reapply can finish without adding a child.
+            if (recycled && getVisibility() == GONE) finishStackAnimations();
+            checkIfAutoAdvance();
+        }
+    }
+
+    void finishStackAnimations() {
+        jumpDrawablesToCurrentState();
+        finishAnimations(this);
+    }
+
+    private static void finishAnimations(View view) {
+        view.clearAnimation();
+        if (view instanceof AdapterViewAnimator animator) {
+            var in = animator.getInAnimation();
+            var out = animator.getOutAnimation();
+            if (in != null && in.isStarted()) in.end();
+            if (out != null && out.isStarted()) out.end();
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                finishAnimations(group.getChildAt(i));
+            }
+        }
     }
 
     private boolean checkScrollableRecursively(ViewGroup viewGroup) {
@@ -359,12 +403,14 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         maybeRegisterAutoAdvance();
     }
 
-    private void checkIfAutoAdvance() {
+    void checkIfAutoAdvance() {
+        if (this instanceof WidgetStackView) return;
         boolean isAutoAdvance = false;
         Advanceable target = getAdvanceable();
         if (target != null) {
-            isAutoAdvance = true;
+            // Even a hidden flipper must stop its own timer and wait for the host.
             target.fyiWillBeAdvancedByHostKThx();
+            isAutoAdvance = canAdvance();
         }
 
         boolean wasAutoAdvance = sAutoAdvanceWidgetIds.indexOfKey(getAppWidgetId()) >= 0;
@@ -378,6 +424,10 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         }
     }
 
+    private boolean canAdvance() {
+        return !(getParent() instanceof WidgetStackView stack) || stack.isLive(this);
+    }
+
     private Advanceable getAdvanceable() {
         AppWidgetProviderInfo info = getAppWidgetInfo();
         if (info == null || info.autoAdvanceViewId == NO_ID || !mIsAttachedToWindow) {
@@ -389,7 +439,8 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     private void maybeRegisterAutoAdvance() {
         Handler handler = getHandler();
-        boolean shouldRegisterAutoAdvance = getWindowVisibility() == VISIBLE && handler != null
+        boolean shouldRegisterAutoAdvance = !(this instanceof WidgetStackView)
+                && getWindowVisibility() == VISIBLE && handler != null
                 && (sAutoAdvanceWidgetIds.indexOfKey(getAppWidgetId()) >= 0);
         if (shouldRegisterAutoAdvance != mIsAutoAdvanceRegistered) {
             mIsAutoAdvanceRegistered = shouldRegisterAutoAdvance;
@@ -417,7 +468,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     private void runAutoAdvance() {
         Advanceable target = getAdvanceable();
-        if (target != null) {
+        if (target != null && canAdvance()) {
             target.advance();
         }
         scheduleNextAdvance();

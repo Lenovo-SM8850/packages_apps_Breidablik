@@ -102,6 +102,7 @@ public class LauncherWidgetHolder {
 
     /** package visibility */
     @Nullable IntConsumer mAppWidgetRemovedCallback;
+    @Nullable WidgetVisibilityTracker mVisibilityTracker;
 
     @AssistedInject
     protected LauncherWidgetHolder(
