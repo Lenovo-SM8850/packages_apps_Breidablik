@@ -24,6 +24,7 @@ import androidx.core.view.isVisible
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.EDIT_MODE
+import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceLayoutManager.EXTRA_EMPTY_SCREEN_IDS
@@ -516,7 +517,7 @@ class HomeEditView(private val launcher: Launcher) :
             } else {
                 null
             }
-        val buttonViews = listOf(main, remove)
+        val buttonViews = listOf(main, remove, locked)
 
         /** The side of the screen, -1 or 1, that the page was last put beyond. 0 if in sight. */
         private var side = 0
@@ -534,6 +535,23 @@ class HomeEditView(private val launcher: Launcher) :
             }
             main.setOnClickListener { setMain(this) }
             remove.setOnClickListener { askToRemove(this) }
+            locked.setOnClickListener { if (canClick()) LockedDragNotice.openSetting(launcher) }
+            locked.accessibilityDelegate =
+                object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(
+                        host: View,
+                        info: AccessibilityNodeInfo,
+                    ) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = Button::class.java.name
+                        info.addAction(
+                            AccessibilityAction(
+                                AccessibilityAction.ACTION_CLICK.id,
+                                host.context.getString(R.string.home_edit_settings),
+                            )
+                        )
+                    }
+                }
             buttonViews.forEach {
                 it.setOnFocusChangeListener { _, focused -> if (focused) onFocused(this) }
             }

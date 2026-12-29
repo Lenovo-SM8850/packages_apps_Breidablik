@@ -34,6 +34,7 @@ import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.DropTarget;
 import com.android.launcher3.FreeModeTransformFrame;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LockedDragNotice;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.WorkspaceFreeMode;
@@ -57,11 +58,13 @@ public class LauncherDragController extends DragController {
     private static final long MENU_OPEN_ALLOWANCE_MS = 500;
 
     private final Runnable mFreeTransformHold = this::beginFreeIconTransform;
+    private final LockedDragNotice mLockedDragNotice;
 
     public LauncherDragController(Launcher launcher) {
         super(launcher);
         mFlingToDeleteHelper = new FlingToDeleteHelper(launcher);
         mLauncher = launcher;
+        mLockedDragNotice = new LockedDragNotice(launcher);
     }
 
     @Override
@@ -266,7 +269,11 @@ public class LauncherDragController extends DragController {
     @Override
     public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
         if (!Utilities.isWorkspaceEditAllowed(mLauncher)) {
+            if (isDragging()) {
+                mLockedDragNotice.onDragRefused();
+            }
             cancelDrag();
+            mLockedDragNotice.onTouchEvent(ev);
             return false;
         }
         return super.onControllerInterceptTouchEvent(ev);

@@ -43,6 +43,7 @@ import androidx.annotation.Nullable;
 import com.android.internal.widget.remotecompose.player.RemoteComposePlayer;
 import com.android.launcher3.CheckLongPressHelper;
 import com.android.launcher3.Flags;
+import com.android.launcher3.LockedDragNotice;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.popup.Poppable;
@@ -83,6 +84,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     private final CheckLongPressHelper mLongPressHelper;
     private final CustomEventsTouchHandler mCustomEventsTouchHandler;
+    private final LockedDragNotice mLockedDragNotice;
     protected final ActivityContext mActivityContext;
 
     private boolean mIsScrollable;
@@ -102,6 +104,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         super(context);
         mActivityContext = ActivityContext.lookupContext(context);
         mLongPressHelper = new CheckLongPressHelper(this, this);
+        mLockedDragNotice = new LockedDragNotice(mActivityContext);
         mCustomEventsTouchHandler = new CustomEventsTouchHandler(this, (event) -> true,
                 (event) -> false);
         mCustomEventsTouchHandler.setEnableMouseLongPressForDrag(true);
@@ -133,6 +136,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     @Override
     public boolean onLongClick(View view) {
         if (!Utilities.isWorkspaceEditAllowed(getContext())) {
+            mLockedDragNotice.onDragRefused();
             return true;
         }
         beforeDragStart();
@@ -229,6 +233,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        mLockedDragNotice.onTouchEvent(ev);
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             BaseDragLayer<?> dragLayer = mActivityContext.getDragLayer();
             if (mIsScrollable) {
@@ -259,6 +264,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        mLockedDragNotice.onTouchEvent(ev);
         if (Flags.enableCursorDrivenWorkflows()) {
             return onDelegateTouchEvent(ev);
         }
