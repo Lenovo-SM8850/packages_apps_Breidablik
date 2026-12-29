@@ -30,7 +30,6 @@ import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.settings.SettingsAppDrawer
 import com.android.launcher3.settings.SettingsDock
 import com.android.launcher3.settings.SettingsEntries
-import com.android.launcher3.settings.SettingsFolder
 import com.android.launcher3.settings.SettingsGestures
 import com.android.launcher3.settings.SettingsHomescreen
 import com.android.launcher3.settings.SettingsIcons
@@ -105,7 +104,6 @@ class LauncherSearchIndexablesProvider : SearchIndexablesProvider() {
                 R.xml.launcher_home_screen_preferences to SettingsHomescreen::class.java,
                 R.xml.launcher_dock_preferences to SettingsDock::class.java,
                 R.xml.launcher_app_drawer_preferences to SettingsAppDrawer::class.java,
-                R.xml.launcher_folder_preferences to SettingsFolder::class.java,
                 R.xml.launcher_recents_preferences to SettingsRecents::class.java,
                 R.xml.launcher_recents_buttons_preferences to SettingsRecentsButtons::class.java,
                 R.xml.launcher_icon_preferences to SettingsIcons::class.java,

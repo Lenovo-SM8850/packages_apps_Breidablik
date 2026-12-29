@@ -65,11 +65,6 @@
             android:summary="@string/workspace_free_mode_clear_description"
             android:persistent="false" />
 
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        android:title="@string/home_new_apps_category_title">
-
         <!--
           LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_ENABLED(613)
           LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_DISABLED(614)
@@ -120,12 +115,10 @@
                 android:data="https://github.com/KieronQuinn/Smartspacer" />
         </Preference>
 
-        <SwitchPreferenceCompat
-            android:key="pref_auto_hide_dots"
-            android:title="@string/auto_hide_dots"
-            android:defaultValue="true"
-            android:persistent="true"
-            launcher:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/home_pages_category_title">
 
         <SwitchPreferenceCompat
             android:key="pref_loop_pages"
@@ -133,6 +126,13 @@
             android:summary="@string/loop_pages_summary"
             android:defaultValue="false"
             android:persistent="true" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_auto_hide_dots"
+            android:title="@string/auto_hide_dots"
+            android:defaultValue="true"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
 
     </PreferenceCategory>
 

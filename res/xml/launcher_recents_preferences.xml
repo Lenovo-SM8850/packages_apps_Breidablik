@@ -46,7 +46,7 @@
 
         <com.android.launcher3.support.preferences.ProperSeekBarPreference
             android:key="pref_recents_opacity"
-            android:title="@string/background_opacity_title"
+            android:title="@string/recents_bg_opacity_title"
             android:persistent="true"
             android:max="100"
             android:min="0"
@@ -70,7 +70,7 @@
         <!-- The buttons that are on and the page to choose them are set in code. -->
         <Preference
             android:key="recents_buttons"
-            android:title="@string/recents_buttons_title"
+            android:title="@string/recents_buttons_page_title"
             android:persistent="false" />
 
         <SwitchPreferenceCompat

@@ -11,7 +11,7 @@
     <!-- Categories -->
     <string name="home_category_title">Home screen</string>
     <string name="home_category_summary">Set home panel and more</string>
-    <string name="icons_category_title">Icons</string>
+    <string name="icons_category_title">Icons &amp; folders</string>
     <string name="icons_category_summary">Set icon size and more</string>
     <string name="app_drawer_category_title">App drawer</string>
     <string name="app_drawer_category_summary">Customize your app drawer</string>
@@ -29,8 +29,7 @@
     <string name="settings_gestures_summary">Two-finger double tap, swipe down</string>
     <string name="settings_suggestions_summary">Apps and content</string>
     <string name="settings_about_summary">Credits</string>
-    <string name="settings_folders_summary">Icon shape, pop-up folders</string>
-    <string name="settings_icons_summary">Icon pack, size, notification dots</string>
+    <string name="settings_icons_summary">Icon pack, size, folders, notification dots</string>
     <string name="settings_wallpaper_page_summary">Scrolling, zoom, blur</string>
     <!-- What is chosen on the pages of the launcher settings, below their names. -->
     <string name="settings_grid_state">Grid: <xliff:g id="grid" example="5 × 5">%1$s</xliff:g></string>
@@ -43,7 +42,7 @@
     <string name="taskbar_category_title">Taskbar</string>
     <string name="search_category_title">Search</string>
     <string name="appearance_category_title">Appearance</string>
-    <string name="home_new_apps_category_title">New apps and empty spaces</string>
+    <string name="home_pages_category_title">Pages</string>
     <string name="organize_category_title">Organize</string>
     <string name="wallpaper_category_title">Wallpaper</string>
     <string name="actions_category_title">Quick actions</string>
@@ -151,7 +150,7 @@
     <string name="folder_follows_icon_shape_unavailable">Not available with the Circle icon shape</string>
 
     <!-- Font size -->
-    <string name="font_size_title">Font size</string>
+    <string name="font_size_title">App label size</string>
 
     <!-- Kill App recents action shortcut -->
     <string name="recent_task_option_kill_app">Force close</string>
@@ -178,7 +177,6 @@
     <string name="recents_layout_overlap">Overlap</string>
 
     <!-- Recents icons -->
-    <string name="recents_buttons_title">Buttons</string>
     <string name="recents_buttons_page_title">Recents buttons</string>
     <string name="recents_chips_title">Use compact action buttons</string>
     <string name="recents_chips_summary">Fits more buttons at once</string>
@@ -205,7 +203,7 @@
 
     <!-- Memory info -->
     <string name="meminfo_text">%1$s available | %2$s</string>
-    <string name="recents_meminfo_title">Memory info</string>
+    <string name="recents_meminfo_title">Recents memory info</string>
     <string name="recents_meminfo_summary">Show available and total memory at the bottom</string>
 
     <!-- App drawer searchbar -->
@@ -286,7 +284,9 @@
     <string name="background_blur_title">Background blur depth</string>
 
     <!-- Background opacity -->
-    <string name="background_opacity_title">Background opacity</string>
+    <string name="dock_bg_opacity_title">Dock background opacity</string>
+    <string name="drawer_bg_opacity_title">App drawer background opacity</string>
+    <string name="recents_bg_opacity_title">Recents background opacity</string>
 
     <!-- Extra icon shapes for customization picker -->
     <!-- label for iOS rounded square shape option in customization picker -->

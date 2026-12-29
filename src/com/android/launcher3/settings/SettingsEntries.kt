@@ -106,7 +106,8 @@ object SettingsEntries {
             LauncherPrefs.SINGLE_PAGE_CENTER.sharedPrefKey ->
                 LauncherPrefs.WALLPAPER_SCROLLING.get(context)
             NOTIFICATION_BADGE_COUNTS_KEY ->
-                SettingsCache.INSTANCE.get(context).getValue(NOTIFICATION_BADGING_URI)
+                SettingsCache.INSTANCE.get(context).getValue(NOTIFICATION_BADGING_URI) &&
+                    NotificationDotsPreference.hasNotificationAccess(context)
             else -> true
         }
 
@@ -134,9 +135,6 @@ object SettingsEntries {
                 )
                     R.string.folder_follows_icon_shape_unavailable
                 else 0
-            NOTIFICATION_BADGE_COUNTS_KEY ->
-                if (NotificationDotsPreference.hasNotificationAccess(context)) 0
-                else R.string.title_missing_notification_access
             else -> 0
         }
 

@@ -15,7 +15,7 @@ import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
 
 /**
- * Settings activity for the look of app icons and their notification dots.
+ * Settings activity for app icons, folders and notification dots.
  */
 public class SettingsIcons extends SettingsCategoryActivity {
 

@@ -22,9 +22,6 @@
             window:secondaryActivityName="com.android.launcher3.settings.SettingsDock" />
         <SplitPairFilter
             window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
-            window:secondaryActivityName="com.android.launcher3.settings.SettingsFolder" />
-        <SplitPairFilter
-            window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"
             window:secondaryActivityName="com.android.launcher3.settings.SettingsRecents" />
         <SplitPairFilter
             window:primaryActivityName="com.android.launcher3.settings.SettingsActivity"

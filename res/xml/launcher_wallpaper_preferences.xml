@@ -42,13 +42,13 @@
             android:persistent="false"
             launcher:iconSpaceReserved="false" />
 
-        <com.android.launcher3.support.preferences.ProperSeekBarPreference
+        <com.android.launcher3.settings.PercentSeekBarPreference
             android:key="pref_blur_depth"
             android:title="@string/background_blur_title"
             android:persistent="true"
             android:max="175"
             android:min="0"
-            settings:units="px"
+            settings:units="%"
             android:defaultValue="34" />
 
     </com.android.settingslib.widget.UntitledPreferenceCategory>

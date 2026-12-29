@@ -37,7 +37,7 @@
 
         <com.android.launcher3.support.preferences.ProperSeekBarPreference
             android:key="pref_dock_bg_opacity"
-            android:title="@string/background_opacity_title"
+            android:title="@string/dock_bg_opacity_title"
             android:defaultValue="100"
             android:max="100"
             android:min="0"

@@ -18,9 +18,11 @@ import androidx.annotation.StringRes
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.Launcher
 import com.android.launcher3.R
+import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.model.data.DrawerFolderInfo
 import com.android.launcher3.popup.ArrowPopup
-import com.android.launcher3.settings.SettingsFolder
+import com.android.launcher3.settings.SettingsActivity
+import com.android.launcher3.settings.SettingsIcons
 import com.android.launcher3.shortcuts.DeepShortcutView
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.BaseDragLayer
@@ -118,7 +120,11 @@ class FolderMenuPopup(context: Context, folder: Folder) : FolderPopup(context, f
             AbstractFloatingView.closeAllOpenViews(mActivityContext)
         }
         context.startActivity(
-            Intent(context, SettingsFolder::class.java)
+            Intent(context, SettingsIcons::class.java)
+                .putExtra(
+                    SettingsActivity.EXTRA_FRAGMENT_HIGHLIGHT_KEY,
+                    ThemeManager.PREF_FOLDER_FOLLOWS_ICON_SHAPE.sharedPrefKey,
+                )
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
     }

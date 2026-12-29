@@ -235,15 +235,7 @@
             android:exported="false"
             android:autoRemoveFromRecents="true" />
 
-        <!-- Folders, also opened from the menu of a folder -->
-        <activity
-            android:name="com.android.launcher3.settings.SettingsFolder"
-            android:label="@string/folders_category_title"
-            android:theme="@style/HomeSettings.Theme"
-            android:exported="true"
-            android:autoRemoveFromRecents="true" />
-
-        <!-- Icons -->
+        <!-- Icons and folders, also opened from the menu of a folder -->
         <activity
             android:name="com.android.launcher3.settings.SettingsIcons"
             android:label="@string/icons_category_title"
