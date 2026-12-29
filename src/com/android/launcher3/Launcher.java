@@ -234,6 +234,7 @@ import com.android.launcher3.util.ActivityResultInfo;
 import com.android.launcher3.util.BackPressHandler;
 import com.android.launcher3.util.CannedAnimationCoordinator;
 import com.android.launcher3.util.ContextTracker;
+import com.android.launcher3.util.HomeIconFinder;
 import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.ItemInflater;
 import com.android.launcher3.util.KeyboardShortcutsDelegate;
@@ -287,6 +288,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import kotlin.ranges.IntRange;
 
 /**
  * Default launcher application.
@@ -2579,6 +2582,30 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     protected boolean isTaskbarShownOnHome() {
         return false;
+    }
+
+    /**
+     * Returns the icon on the home screen that {@code matcher} accepts, or null. Only what has
+     * views counts, so nothing is loaded.
+     */
+    public @Nullable HomeIconFinder.Found findHomeIcon(Predicate<ItemInfo> matcher) {
+        List<List<ItemInfo>> pages = new ArrayList<>(mWorkspace.getPageCount());
+        for (int i = 0; i < mWorkspace.getPageCount(); i++) {
+            pages.add(getItemsOn((CellLayout) mWorkspace.getPageAt(i)));
+        }
+        int first = mWorkspace.getLeftmostVisiblePageForIndex(mWorkspace.getNextPage());
+        return HomeIconFinder.find(matcher, pages,
+                new IntRange(first, first + mWorkspace.getPanelCount() - 1),
+                isTaskbarShownOnHome() ? null : getItemsOn(mWorkspace.getHotseat()));
+    }
+
+    private static List<ItemInfo> getItemsOn(CellLayout layout) {
+        List<ItemInfo> items = new ArrayList<>();
+        layout.mapOverItems((info, view) -> {
+            if (info != null) items.add(info);
+            return false;
+        });
+        return items;
     }
 
     /**

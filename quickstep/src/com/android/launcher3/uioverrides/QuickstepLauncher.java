@@ -168,6 +168,7 @@ import com.android.launcher3.popup.OptionsPopupDialog;
 import com.android.launcher3.popup.DisableAppShortcut;
 import com.android.launcher3.popup.FloatingWindowAppShortcut;
 import com.android.launcher3.popup.PopupData;
+import com.android.launcher3.popup.ShowOnHomeShortcut;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.proxy.ProxyActivityStarter;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
@@ -630,6 +631,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 && (container == CONTAINER_ALL_APPS
                 || container == CONTAINER_ALL_APPS_PREDICTION)) {
             shortcuts.add(ADD_TO_HOME_SCREEN);
+        }
+        if (!mSplitSelectStateController.isSplitSelectActive()) {
+            shortcuts.add(ShowOnHomeShortcut.FACTORY);
         }
         Collections.addAll(shortcuts, ADD_TO_FOLDER, MOVE_TO_FOLDER, REMOVE_FROM_FOLDER);
         shortcuts.add(DONT_SUGGEST_APP);

@@ -313,6 +313,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     boolean mChildrenLayersEnabled = true;
 
     private boolean mStripScreensOnPageStopMoving = false;
+
+    private @Nullable Runnable mOnPagesSettled;
+
     public boolean mHasOnLayoutBeenCalled = false;
 
     private boolean mWorkspaceFadeInAdjacentScreens;
@@ -1667,6 +1670,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         // Inform the Launcher activity that the page transition ended so that it can react to the
         // newly visible page if it wants to.
         mLauncher.onPageEndTransition();
+        runPagesSettledCallback();
+    }
+
+    /** Runs {@code callback} once, when the pages are at rest. It replaces one still waiting. */
+    public void runWhenPagesSettled(Runnable callback) {
+        mOnPagesSettled = callback;
+        if (!isPageInTransition()) {
+            runPagesSettledCallback();
+        }
+    }
+
+    private void runPagesSettledCallback() {
+        Runnable callback = mOnPagesSettled;
+        mOnPagesSettled = null;
+        if (callback != null) {
+            callback.run();
+        }
     }
 
     public void setLauncherOverlay(LauncherOverlayTouchProxy overlay) {

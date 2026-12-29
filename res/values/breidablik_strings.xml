@@ -570,4 +570,6 @@
     <string name="related_shade_panels_title">Notifications &amp; Quick Settings</string>
     <string name="related_multi_window_title">Multi-window</string>
     <string name="related_aspect_ratio_title">Aspect ratio</string>
+    <!-- App menu entry that goes to the icon of the app on the home screen -->
+    <string name="show_on_home_screen">Show on home screen</string>
 </resources>

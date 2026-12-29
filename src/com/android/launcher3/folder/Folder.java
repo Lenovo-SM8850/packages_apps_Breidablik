@@ -908,6 +908,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         animateOpen(mInfo.getContents(), PAGE_OF_ICON);
     }
 
+    /** Opens the folder at the page that holds {@code item}. */
+    public void animateOpenAt(ItemInfo item) {
+        int index = mInfo.getContents().indexOf(item);
+        if (index >= 0) {
+            animateOpen(mInfo.getContents(), index / mContent.itemsPerPage());
+        }
+    }
+
     /**
      * Opens the user folder described by the specified tag. The opening of the folder
      * is animated relative to the specified View. If the View is null, no animation
