@@ -561,6 +561,25 @@
     <!-- The same without the name of the widget, while its app is not installed -->
     <string name="widget_stack_position">Widget stack, <xliff:g id="position" example="2">%1$d</xliff:g> of <xliff:g id="count" example="4">%2$d</xliff:g></string>
 
+    <!-- Widgets that share one place on the home screen -->
+    <string name="widget_stack">Widget stack</string>
+    <string name="widget_stack_edit">Edit stack</string>
+    <string name="widget_stack_create">Create stack</string>
+    <!-- The widget of the stack that is on the home screen now -->
+    <string name="widget_stack_shown">Shown now</string>
+    <string name="widget_stack_add">Add widget</string>
+    <!-- Header of the widgets that are on the home screen and can be added to the stack -->
+    <string name="widget_stack_from_home">On home screen</string>
+    <!-- Why a widget cannot be added to the stack -->
+    <string name="widget_stack_full">Stack is full</string>
+    <string name="widget_stack_needs_size">Needs size <xliff:g id="size" example="4 × 2">%1$s</xliff:g></string>
+    <string name="widget_stack_no_common_size">No size in common</string>
+    <string name="widget_stack_other_profile">Different profile</string>
+    <string name="widget_stack_not_ready">Not ready yet</string>
+    <string name="widget_stack_unavailable">Not available</string>
+    <string name="widget_stack_unsupported">Cannot be in a stack</string>
+    <string name="widget_stack_too_many">Too many widgets</string>
+
     <!-- Home edit screen -->
     <string name="page_add">Add page</string>
     <string name="page_open">Open page %1$d</string>

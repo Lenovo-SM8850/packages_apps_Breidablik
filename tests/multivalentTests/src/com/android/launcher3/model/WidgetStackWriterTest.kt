@@ -90,6 +90,7 @@ import com.android.launcher3.widget.WidgetReplacePlacement
 import com.android.launcher3.widget.WidgetStackAddController
 import com.android.launcher3.widget.WidgetStackHosts
 import com.android.launcher3.widget.WidgetStackResize
+import com.android.launcher3.widget.WidgetStackRestore
 import com.android.launcher3.widget.WidgetStackView
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CompletableFuture
@@ -742,10 +743,12 @@ class WidgetStackWriterTest {
         val releases = mock<LauncherWidgetHolder>()
         val offers = mutableListOf<Pair<Runnable, Runnable>>()
         val binding = mock<ModelCallbacks>()
+        val sheets = mock<WidgetStackRestore>()
         val edits by lazy {
             whenever(launcher.modelWriter).thenReturn(writer)
             whenever(launcher.undoDeleteController).thenReturn(undo)
             whenever(launcher.appWidgetHolder).thenReturn(releases)
+            whenever(launcher.widgetStackRestore).thenReturn(sheets)
             whenever(launcher.isStarted).thenReturn(true)
             whenever(launcher.cellPosMapper).thenReturn(CellPosMapper.DEFAULT)
             doReturn(mock<StatsLogManager>(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS))
@@ -1265,10 +1268,9 @@ class WidgetStackWriterTest {
                 assertThat(holder.views[it.appWidgetId]).isNull()
                 registrations.add(it.appWidgetId)
             }
-            val added = mutableListOf<StackAddResult>()
             assertThat(canStart(launcher)).isTrue()
-            add.addFromPage(item(5), item(2), added::add)
-            assertThat(added).isEmpty()
+            add.addFromPage(item(5), item(2))
+            verifyNoInteractions(sheets)
             assertThat(canStart(launcher)).isFalse()
             assertThat(AccessibleHome(launcher).move(target)).isFalse()
             val second = mutableListOf<StackEditResult>()
@@ -1280,7 +1282,7 @@ class WidgetStackWriterTest {
             dispatch()
             assertThat(canStart(launcher)).isFalse()
             drainMain()
-            assertThat(added).containsExactly(StackAddResult.Done)
+            verify(sheets).onAdditionEnded(any(), eq(StackAddResult.Done))
             verify(host).removeEmptyPages()
             assertThat(canStart(launcher)).isTrue()
             callbacks.refreshWidgetStacks(listOf(item(2), item(5)))

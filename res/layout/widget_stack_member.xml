@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:background="@drawable/bg_widget_stack_member"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/folder_apps_row_height"
+    android:orientation="horizontal"
+    android:paddingStart="24dp"
+    android:paddingEnd="12dp"
+    android:paddingVertical="8dp">
+
+    <ImageView
+        android:id="@+id/widget_stack_row_icon"
+        android:layout_width="@dimen/folder_apps_icon_size"
+        android:layout_height="@dimen/folder_apps_icon_size"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:id="@+id/widget_stack_row_texts"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:screenReaderFocusable="true">
+
+        <TextView
+            android:id="@+id/widget_stack_row_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAlignment="viewStart"
+            android:textColor="@color/materialColorOnSurface"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/widget_stack_row_app"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAlignment="viewStart"
+            android:textColor="@color/materialColorOnSurfaceVariant"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/widget_stack_row_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAlignment="viewStart"
+            android:textColor="@color/materialColorOnSurfaceVariant"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/widget_stack_row_options"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:scaleType="center"
+        android:tint="@color/materialColorOnSurfaceVariant" />
+
+    <ImageView
+        android:id="@+id/widget_stack_row_handle"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:focusable="true"
+        android:importantForAccessibility="yes"
+        android:scaleType="center"
+        android:src="@drawable/ic_drag_handle" />
+</LinearLayout>

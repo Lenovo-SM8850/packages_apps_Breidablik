@@ -281,7 +281,12 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             popup.mItemMap.put(view, item);
         }
         if (isInAppDrawer) {
-            popup.widenToLabels(PopupContainer.resolveHomescreenPopupWidth(activityContext));
+            BaseDragLayer dragLayer = activityContext.getDragLayer();
+            Rect insets = dragLayer.getInsets();
+            popup.widenToLabels(Math.min(
+                    dragLayer.getWidth() - insets.left - insets.right,
+                    popup.getResources().getDimensionPixelSize(
+                            R.dimen.homescreen_options_popup_max_width)));
         }
 
         popup.show();

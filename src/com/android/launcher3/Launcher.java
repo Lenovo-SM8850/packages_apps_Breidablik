@@ -269,6 +269,7 @@ import com.android.launcher3.widget.LauncherWidgetReplaceHost;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.PendingAppWidgetHostView;
+import com.android.launcher3.widget.WidgetStackRestore;
 import com.android.launcher3.widget.WidgetStackView;
 import com.android.launcher3.widget.WidgetAddFlowHandler;
 import com.android.launcher3.widget.WidgetManagerHelper;
@@ -477,9 +478,14 @@ public class Launcher extends StatefulActivity<LauncherState>
     private final WorkspaceSelectionActions mWorkspaceSelection =
             new WorkspaceSelectionActions(this);
     private final FolderAppsRestore mFolderAppsRestore = new FolderAppsRestore(this);
+    private final WidgetStackRestore mWidgetStackRestore = new WidgetStackRestore(this);
     private final WidgetReplaceController mWidgetReplaceController =
             new WidgetReplaceController(new LauncherWidgetReplaceHost(this));
     private final RunnableList mBackHomeActions = new RunnableList();
+
+    public WidgetStackRestore getWidgetStackRestore() {
+        return mWidgetStackRestore;
+    }
 
     public WorkspaceSelectionActions getWorkspaceSelection() {
         return mWorkspaceSelection;
@@ -712,6 +718,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             @Override
             public void onBackInvoked() {
                 mFolderAppsRestore.clear();
+                mWidgetStackRestore.clear();
                 onStateBack();
             }
 
@@ -775,9 +782,11 @@ public class Launcher extends StatefulActivity<LauncherState>
             if (!initDeviceProfile(mDeviceProfile.inv)) {
                 return;
             }
-            // The changes below close the sheet of folder apps, open it again after the rebind.
-            Bundle folderApps = new Bundle();
-            mFolderAppsRestore.save(folderApps);
+            // The changes below close the sheets of folder apps and of a widget stack, open them
+            // again after the rebind.
+            Bundle sheets = new Bundle();
+            mFolderAppsRestore.save(sheets);
+            mWidgetStackRestore.save(sheets);
             dispatchDeviceProfileChanged();
             reapplyUi();
             mDragLayer.recreateControllers();
@@ -787,7 +796,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
             onSaveInstanceState(new Bundle());
-            mFolderAppsRestore.restore(folderApps);
+            mFolderAppsRestore.restore(sheets);
+            mWidgetStackRestore.restore(sheets);
             if (isDeleting) {
                 // The model still has the deleted items until its thread has done the commit.
                 MODEL_EXECUTOR.execute(() -> MAIN_EXECUTOR.execute(() -> {
@@ -1481,6 +1491,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         mPendingActivityResult = savedState.getParcelable(RUNTIME_STATE_PENDING_ACTIVITY_RESULT);
         mFolderAppsRestore.restore(savedState);
+        mWidgetStackRestore.restore(savedState);
     }
 
     /**
@@ -1726,7 +1737,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
     }
 
-    private final ScreenOnListener mScreenOnListener = this::onScreenOnChanged;
+    private final ScreenOnListener mScreenOnListener = isOn -> {
+        if (!isOn) mWidgetStackRestore.clear();
+        onScreenOnChanged(isOn);
+    };
 
     @Override
     public void onDetachedFromWindow() {
@@ -1765,6 +1779,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         if (isActionMain) {
             mFolderAppsRestore.clear();
+            mWidgetStackRestore.clear();
             mHomeEditController.cancelPendingEnter();
             if (!internalStateHandled) {
                 // In all these cases, only animate if we're already on home
@@ -1919,6 +1934,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         // Before the sheet is closed below.
         mFolderAppsRestore.save(outState);
+        mWidgetStackRestore.save(outState);
 
         // We close any open folders and shortcut containers that are not safe for rebind,
         // and we need to make sure this state is reflected.
@@ -1948,7 +1964,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
         // Let the sheet move the navigation buttons back while the taskbar still listens.
         AbstractFloatingView.closeOpenViews(this, false /* animate */,
-                AbstractFloatingView.TYPE_ICON_PICKER_BOTTOM_SHEET);
+                AbstractFloatingView.TYPE_ICON_PICKER_BOTTOM_SHEET
+                        | AbstractFloatingView.TYPE_WIDGET_STACK_SHEET);
         // A sheet that is already closing is not closed again.
         onWidgetsTransition(0f);
         super.onDestroy();
@@ -2666,6 +2683,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mWorkspaceSelection.refresh();
         mWorkspace.compactAllPages();
         mFolderAppsRestore.onWorkspaceBound();
+        mWidgetStackRestore.onWorkspaceBound();
         mWidgetReplaceController.onBindingFinished();
         LayoutBackupManager.backUpIfDue(this);
     }

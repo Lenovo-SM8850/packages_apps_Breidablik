@@ -16,6 +16,7 @@ import com.android.launcher3.LauncherConstants.ActivityCodes.REQUEST_STACK_PICK
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_WIDGETS_TRAY
+import com.android.launcher3.endStackAddition
 import com.android.launcher3.model.ModelWriter
 import com.android.launcher3.model.STACK_LIMIT
 import com.android.launcher3.model.StackAddResult
@@ -24,6 +25,7 @@ import com.android.launcher3.model.StackAddition
 import com.android.launcher3.model.StackProviders
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.stackPlace
+import com.android.launcher3.releaseStackEdit
 import com.android.launcher3.stackEditBusy
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
@@ -59,11 +61,17 @@ internal constructor(
 
     private class Request(
         val target: Bundle,
-        val done: (StackAddResult) -> Unit,
         var step: Int = REQUEST_STACK_PICK,
         var provider: ComponentName? = null,
         var widgetId: Int = -1,
-    )
+    ) {
+        val place
+            get() =
+                StackSheetState(
+                    target.getString("store").orEmpty(),
+                    target.getIntArray("rows")?.toList().orEmpty(),
+                )
+    }
 
     private fun rows(target: LauncherAppWidgetInfo): List<LauncherAppWidgetInfo>? {
         if (target.id <= 0 || target.container != CONTAINER_DESKTOP) return null
@@ -135,25 +143,20 @@ internal constructor(
         return items
     }
 
-    fun addFromPage(
-        target: LauncherAppWidgetInfo,
-        widget: LauncherAppWidgetInfo,
-        done: (StackAddResult) -> Unit,
-    ) = start(target, widget, done)
+    // WidgetStackRestore hears how both end, also if the launcher was recreated in the meantime.
+    fun addFromPage(target: LauncherAppWidgetInfo, widget: LauncherAppWidgetInfo) =
+        start(target, widget)
 
-    fun addFromPicker(target: LauncherAppWidgetInfo, done: (StackAddResult) -> Unit) =
-        start(target, null, done)
+    fun addFromPicker(target: LauncherAppWidgetInfo) = start(target, null)
 
-    private fun start(
-        target: LauncherAppWidgetInfo,
-        widget: LauncherAppWidgetInfo?,
-        done: (StackAddResult) -> Unit,
-    ) {
+    private fun start(target: LauncherAppWidgetInfo, widget: LauncherAppWidgetInfo?) {
         if (launcher.isDestroyed) return
-        if (!prefs().get(LauncherPrefs.WIDGET_STACKS)) return done(Off)
         val store = host.store
+        fun done(result: StackAddResult) =
+            launcher.endStackAddition(StackSheetState(store, listOf(target.id)), result)
+        if (!prefs().get(LauncherPrefs.WIDGET_STACKS)) return done(Off)
         fun begin() {
-            if (launcher.isDestroyed) return
+            if (launcher.isDestroyed) return done(TargetChanged)
             if (host.store != store) return done(StoreChanged)
             val result = canAdd(target)
             if (result != Allowed) return done(result)
@@ -173,11 +176,11 @@ internal constructor(
                     putParcelableArrayList("providers", ArrayList(rows.map { it.providerName }))
                     putIntArray("place", target.stackPlace().toIntArray())
                 }
-            val open = Request(snapshot, done)
+            val open = Request(snapshot)
             request = open
-            if (widget != null) submit(open, rows, widget)
-            else
-                try {
+            try {
+                if (widget != null) submit(open, rows, widget)
+                else {
                     val users = launcher.getSystemService(UserManager::class.java)!!.userProfiles
                     val intent =
                         Intent(Intent.ACTION_PICK)
@@ -193,9 +196,11 @@ internal constructor(
                                 ),
                             )
                     launcher.startActivityForResult(intent, REQUEST_STACK_PICK)
-                } catch (_: RuntimeException) {
-                    finish(open, Failed)
                 }
+            } catch (e: RuntimeException) {
+                if (request !== open) throw e
+                finish(open, Failed)
+            }
         }
         val undo = launcher.undoDeleteController
         if (undo.hasPending()) {
@@ -248,7 +253,8 @@ internal constructor(
             try {
                 // The first resume after recreation can precede even the first bound page.
                 if (launcher.isWorkspaceLoading || !launcher.model.isModelLoaded()) {
-                    if (retries == 0) finish(open, TargetChanged)
+                    if (retries == 0)
+                        finish(open, if (host.isEditAllowed) TargetChanged else Locked)
                     else
                         MAIN_EXECUTOR.handler.postDelayed(
                             { if (request === open) resume(open, retries - 1) },
@@ -264,14 +270,14 @@ internal constructor(
     private fun advance(open: Request) {
         val target = open.target
         if (!prefs().get(LauncherPrefs.WIDGET_STACKS)) return finish(open, Off)
+        if (!host.isEditAllowed) return finish(open, Locked)
         if (host.store != target.getString("store")) return finish(open, StoreChanged)
         if (launcher.undoDeleteController.hasPending()) return finish(open, UndoPending)
         val ids = checkNotNull(target.getIntArray("rows"))
         val row = host.findWidget(ids.first()) ?: return finish(open, TargetChanged)
         val rows = rows(row) ?: return finish(open, TargetChanged)
         if (
-            !host.isEditAllowed ||
-                row.user != target.getParcelable("user", UserHandle::class.java) ||
+            row.user != target.getParcelable("user", UserHandle::class.java) ||
                 rows.map { it.id } != ids.toList() ||
                 rows.map { it.appWidgetId } != target.getIntArray("ids")?.toList() ||
                 rows.map { it.providerName } !=
@@ -369,13 +375,13 @@ internal constructor(
         if (request !== open) return
         request = null
         fun release() {
-            if (open.step == COMMIT) launcher.model.stackEditPending = false
+            if (open.step == COMMIT) launcher.releaseStackEdit()
         }
         fun deliver() {
             try {
-                if (!launcher.isDestroyed) {
-                    if (result == Done && open.widgetId <= 0) host.removeEmptyPages()
-                    open.done(result)
+                launcher.endStackAddition(open.place, result)
+                if (result == Done && open.widgetId <= 0 && !launcher.isDestroyed) {
+                    host.removeEmptyPages()
                 }
             } finally {
                 release()
@@ -392,7 +398,7 @@ internal constructor(
                 mainExecutor.completeOn(MAIN_EXECUTOR) { deliver() }
             }
         } catch (e: RuntimeException) {
-            release()
+            deliver()
             throw e
         }
     }
@@ -418,7 +424,6 @@ internal constructor(
         val open =
             Request(
                 saved,
-                {},
                 saved.getInt("step"),
                 saved.getParcelable("provider", ComponentName::class.java),
                 id,

@@ -20,6 +20,7 @@ import android.content.Context
 import android.os.Trace
 import android.view.View
 import com.android.launcher3.AppWidgetResizeFrame
+import com.android.launcher3.Launcher
 import com.android.launcher3.dragndrop.LauncherDragController
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.data.CollectionInfo
@@ -42,9 +43,14 @@ class PopupControllerForExtraHomeScreenItems<T>(
         val container: PopupContainer<T>
         val activityContext: T = ActivityContext.lookupContext(view.context) as T
         val itemInfo = view.tag as ItemInfo
-        val popupData =
+        val itemData =
             if (view is WidgetStackView) listOf(PopupDataSource.removePopupData)
             else popupDataRepository.getAllSupportedPopupActions(itemInfo)
+        val stackData =
+            (activityContext as? Launcher)?.let {
+                AppWidgetSystemShortcuts.getStackPopupData(it, itemInfo, view)
+            }
+        val popupData = if (stackData == null) itemData else itemData.orEmpty() + stackData
         // A folder or an app pair without entries gets no menu, not even an empty one.
         if (popupData == null && itemInfo is CollectionInfo) return null
         try {

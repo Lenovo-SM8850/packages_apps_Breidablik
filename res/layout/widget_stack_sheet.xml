@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<com.android.launcher3.widget.WidgetStackSheet
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:launcher="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="bottom"
+    android:theme="?attr/widgetsTheme"
+    launcher:layout_ignoreInsets="true">
+
+    <LinearLayout
+        android:id="@+id/widget_stack_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_rounded_corner_bottom_sheet"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/bottom_sheet_handle"
+            android:layout_width="@dimen/bottom_sheet_handle_width"
+            android:layout_height="@dimen/bottom_sheet_handle_height"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginVertical="@dimen/bottom_sheet_handle_margin"
+            android:background="@drawable/bg_rounded_corner_bottom_sheet_handle"
+            android:importantForAccessibility="no" />
+
+        <ScrollView
+            android:id="@+id/widget_stack_scroller"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:id="@+id/widget_stack_title"
+                    style="@style/PrimaryHeadline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:paddingHorizontal="24dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/widget_stack"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorOnSurface"
+                    android:textSize="22sp" />
+
+                <!-- A row is moved over the others, so all have one height. -->
+                <LinearLayout
+                    android:id="@+id/widget_stack_members"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:measureWithLargestChild="true"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/widget_stack_add_header"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:paddingHorizontal="24dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/widget_stack_add"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorPrimary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/widget_stack_no_room"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="24dp"
+                    android:paddingVertical="8dp"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorOnSurfaceVariant"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:id="@+id/widget_stack_picker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="@dimen/folder_apps_row_height"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="24dp"
+                    android:paddingVertical="8dp">
+
+                    <ImageView
+                        android:layout_width="@dimen/folder_apps_icon_size"
+                        android:layout_height="@dimen/folder_apps_icon_size"
+                        android:importantForAccessibility="no"
+                        android:scaleType="center"
+                        android:src="@drawable/ic_widget" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:text="@string/widget_button_text"
+                        android:textAlignment="viewStart"
+                        android:textColor="@color/materialColorOnSurface"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/widget_stack_home_header"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:paddingHorizontal="24dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/widget_stack_from_home"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/materialColorPrimary"
+                    android:textSize="14sp" />
+
+                <LinearLayout
+                    android:id="@+id/widget_stack_candidates"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+</com.android.launcher3.widget.WidgetStackSheet>

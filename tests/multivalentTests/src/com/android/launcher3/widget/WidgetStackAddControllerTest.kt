@@ -54,6 +54,7 @@ import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import org.junit.After
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -85,6 +86,9 @@ class WidgetStackAddControllerTest {
     private val writer =
         ModelWriter(app, model, data, CellPosMapper.DEFAULT, ModelTask, mock(), null, executor)
     private val results = mutableListOf<StackAddResult>()
+    private val places = mutableListOf<StackSheetState>()
+    private var onEnded: () -> Unit = {}
+    private val sheets = mock<WidgetStackRestore>()
     private val views = mutableMapOf<Int, LauncherAppWidgetHostView>()
     private val next = provider(8)
     private val providers =
@@ -166,6 +170,14 @@ class WidgetStackAddControllerTest {
         doCallRealMethod().whenever(model).stackRows(any())
         doCallRealMethod().whenever(model).widgetStackMembers(any())
         whenever(launcher.model).thenReturn(model)
+        whenever(launcher.widgetStackRestore).thenReturn(sheets)
+        doAnswer {
+                onEnded()
+                places.add(it.getArgument(0))
+                results.add(it.getArgument(1))
+            }
+            .whenever(sheets)
+            .onAdditionEnded(any(), any())
         whenever(launcher.modelWriter).thenReturn(writer)
         whenever(launcher.appWidgetHolder).thenReturn(holder)
         whenever(launcher.workspace).thenReturn(workspace)
@@ -268,9 +280,9 @@ class WidgetStackAddControllerTest {
         }
     }
 
-    private fun add() = controller.addFromPage(anchor, source, results::add)
+    private fun add() = controller.addFromPage(anchor, source)
 
-    private fun pick() = controller.addFromPicker(anchor, results::add)
+    private fun pick() = controller.addFromPicker(anchor)
 
     private fun select() {
         controller.onActivityResult(
@@ -295,10 +307,8 @@ class WidgetStackAddControllerTest {
     fun additionLocksOtherLaunchersUntilCallbackReturns() {
         val before = rows()
         val other = newController()
-        controller.addFromPage(anchor, source) {
-            assertThat(model.stackEditPending).isTrue()
-            results.add(it)
-        }
+        onEnded = { assertThat(model.stackEditPending).isTrue() }
+        add()
         assertThat(model.stackEditPending).isTrue()
         assertThat(other.canAdd(anchor)).isEqualTo(Busy)
         assertThat(rows()).isEqualTo(before)
@@ -515,7 +525,7 @@ class WidgetStackAddControllerTest {
         insert(5, 1, 4)
         load()
         assertThat(controller.canAdd(anchor)).isEqualTo(Full)
-        controller.addFromPage(source, anchor, results::add)
+        controller.addFromPage(source, anchor)
         assertThat(results).containsExactly(TargetChanged)
         assertThat(controller.pageWidgets(source)).isEmpty()
     }
@@ -739,8 +749,130 @@ class WidgetStackAddControllerTest {
         assertThat(data.itemsIdMap.widgetStacks[1]).containsExactly(8)
         assertThat(pages.selected(model.stackRows(1)!!)).isEqualTo(1)
         assertThat(pending).isEqualTo(-1)
-        assertThat(results).isEmpty()
+        assertThat(results).containsExactly(Done)
         verify(holder, never()).deleteAppWidgetId(any())
+    }
+
+    @Test
+    fun refusalIsToldAfterRecreationAtEachStep() {
+        next.configure = ComponentName("pkg", "Setup")
+        whenever(host.bind(any(), any(), any(), any())).thenReturn(false)
+        pick()
+        recreate()
+        controller.onActivityResult(
+            REQUEST_STACK_PICK,
+            RESULT_OK,
+            Intent()
+                .putExtra(Intent.EXTRA_COMPONENT_NAME, next.provider)
+                .putExtra(Intent.EXTRA_USER, UserHandle.of(10)),
+        )
+        assertThat(results).containsExactly(OtherProfile)
+
+        fun bindStep() {
+            pick()
+            select()
+        }
+        fun setupStep() {
+            bindStep()
+            controller.onActivityResult(REQUEST_STACK_BIND, RESULT_OK, null)
+        }
+        for ((code, start) in
+            listOf(REQUEST_STACK_BIND to ::bindStep, REQUEST_STACK_CONFIGURE to ::setupStep)) {
+            results.clear()
+            places.clear()
+            start()
+            recreate()
+            anchor.screenId++
+            controller.onActivityResult(code, RESULT_OK, null)
+            drain()
+            anchor.screenId--
+            assertThat(results).containsExactly(TargetChanged)
+            assertThat(places.single().store).isEqualTo("home.db")
+            assertThat(places.single().ids).containsExactly(1)
+            assertThat(pending).isEqualTo(-1)
+        }
+    }
+
+    @Test
+    fun refusalAfterDestroyIsToldByTheNextLauncher() {
+        val home = mock<Launcher>()
+        val homeSheets = mock<WidgetStackRestore>()
+        whenever(home.model).thenReturn(model)
+        whenever(home.widgetStackRestore).thenReturn(homeSheets)
+        // The write runs, or the write is over and the id of the widget is given back.
+        for (isWritten in listOf(false, true)) {
+            pick()
+            select()
+            providers.remove(108)
+            if (isWritten) {
+                queue.removeFirst().run()
+                main.removeFirst().run()
+                assertThat(controller.isOpen).isFalse()
+            }
+            controller.onDestroy()
+            whenever(launcher.isDestroyed).thenReturn(true)
+            Launcher.ACTIVITY_TRACKER.handleCreate(home)
+            drain()
+            Launcher.ACTIVITY_TRACKER.onContextDestroyed(home)
+            val order = inOrder(homeSheets)
+            order.verify(homeSheets).onAdditionEnded(any(), eq(UnknownProvider))
+            order.verify(homeSheets).onEditEnded()
+            order.verifyNoMoreInteractions()
+            clearInvocations(homeSheets)
+            assertThat(results).isEmpty()
+            assertThat(model.stackEditPending).isFalse()
+            providers[108] = next
+            whenever(launcher.isDestroyed).thenReturn(false)
+            controller = newController()
+        }
+    }
+
+    @Test
+    fun refusalIsToldByTheNextLauncherWhileTheOldOneIsThere() {
+        val home = mock<Launcher>()
+        val homeSheets = mock<WidgetStackRestore>()
+        whenever(home.model).thenReturn(model)
+        whenever(home.widgetStackRestore).thenReturn(homeSheets)
+        pick()
+        select()
+        providers.remove(108)
+        Launcher.ACTIVITY_TRACKER.handleCreate(home)
+        drain()
+        Launcher.ACTIVITY_TRACKER.onContextDestroyed(home)
+        verify(homeSheets).onAdditionEnded(any(), eq(UnknownProvider))
+        verify(homeSheets).onEditEnded()
+        assertThat(results).isEmpty()
+    }
+
+    @Test
+    fun exceptionAtTheStartEndsTheAddition() {
+        val before = rows()
+        whenever(launcher.modelWriter).thenThrow(IllegalStateException())
+        add()
+        whenever(launcher.startActivityForResult(any(), any())).thenThrow(IllegalStateException())
+        pick()
+        assertThat(results).containsExactly(Failed, Failed)
+        assertThat(controller.isOpen).isFalse()
+        assertThat(model.stackEditPending).isFalse()
+        assertThat(queue).isEmpty()
+        assertThat(rows()).isEqualTo(before)
+        doReturn(writer).whenever(launcher).modelWriter
+        add()
+        drain()
+        assertThat(results).containsExactly(Failed, Failed, Done).inOrder()
+    }
+
+    @Test
+    fun exceptionAtTheEndDoesNotHideTheResult() {
+        whenever(host.bind(any(), any(), any(), any())).thenReturn(false)
+        pick()
+        select()
+        whenever(launcher.appWidgetHolder).thenReturn(null)
+        assertThrows(IllegalStateException::class.java) {
+            controller.onActivityResult(REQUEST_STACK_BIND, RESULT_CANCELED, null)
+        }
+        assertThat(results).containsExactly(Cancelled)
+        assertThat(controller.isOpen).isFalse()
     }
 
     @Test
@@ -797,6 +929,28 @@ class WidgetStackAddControllerTest {
         drain()
         assertThat(results).containsExactly(Off)
         verify(holder).deleteAppWidgetId(108)
+    }
+
+    @Test
+    fun lockedBeforeWrite() {
+        pick()
+        select()
+        prefs.putSync(LauncherPrefs.WORKSPACE_LOCK.to(true))
+        drain()
+        prefs.putSync(LauncherPrefs.WORKSPACE_LOCK.to(false))
+        assertThat(results).containsExactly(Locked)
+        assertThat(rows().keys).containsExactly(1, 7)
+        verify(holder).deleteAppWidgetId(108)
+    }
+
+    @Test
+    fun lockedDuringSetup() {
+        pick()
+        whenever(host.isEditAllowed).thenReturn(false)
+        select()
+        drain()
+        assertThat(results).containsExactly(Locked)
+        assertThat(rows().keys).containsExactly(1, 7)
     }
 
     @Test
@@ -972,8 +1126,8 @@ class WidgetStackAddControllerTest {
         whenever(workspace.childCount).thenReturn(1)
         whenever(workspace.getChildAt(0)).thenReturn(layout)
         whenever(layout.isDropPending).thenReturn(true)
-        controller.addFromPage(row(9), source, results::add)
-        controller.addFromPicker(row(9), results::add)
+        controller.addFromPage(row(9), source)
+        controller.addFromPicker(row(9))
         drain()
         assertThat(results).containsExactly(Busy, Busy)
         assertThat(stores.activePendingWidgetId).isEqualTo(101)
@@ -988,7 +1142,7 @@ class WidgetStackAddControllerTest {
     @Test
     fun pickerTakesSlotBeforeOfferReleaseAndStaleUndoIsIgnored() {
         replaceAnchor()
-        controller.addFromPicker(row(9), results::add)
+        controller.addFromPicker(row(9))
         undoReplacement()
         select()
         assertThat(pending).isEqualTo(108)
@@ -1004,7 +1158,7 @@ class WidgetStackAddControllerTest {
     @Test
     fun pageAdditionEndsOfferAndKeepsBothCurrentIds() {
         replaceAnchor()
-        controller.addFromPage(row(9), source, results::add)
+        controller.addFromPage(row(9), source)
         undoReplacement()
         drain()
         assertThat(results).containsExactly(Done)
@@ -1017,7 +1171,7 @@ class WidgetStackAddControllerTest {
     @Test
     fun recreatedPickerContinuesBeforeOfferRelease() {
         replaceAnchor()
-        controller.addFromPicker(row(9), results::add)
+        controller.addFromPicker(row(9))
         recreateBoth()
         assertThat(controller.isOpen).isTrue()
         select()
@@ -1034,7 +1188,7 @@ class WidgetStackAddControllerTest {
     fun recreatedLauncherCanAddFromPageBeforeOfferRelease() {
         replaceAnchor()
         recreateBoth()
-        controller.addFromPage(row(9), source, results::add)
+        controller.addFromPage(row(9), source)
         undoReplacement()
         drain()
         assertThat(results).containsExactly(Done)
@@ -1047,11 +1201,11 @@ class WidgetStackAddControllerTest {
     fun undoThatStartedFirstBlocksAdditionUntilItsWriteCompletes() {
         replaceAnchor()
         undoReplacement()
-        controller.addFromPicker(row(9), results::add)
-        controller.addFromPage(row(9), source, results::add)
+        controller.addFromPicker(row(9))
+        controller.addFromPage(row(9), source)
         assertThat(results).containsExactly(Busy, Busy)
         recreateBoth()
-        controller.addFromPicker(row(9), results::add)
+        controller.addFromPicker(row(9))
         assertThat(results).containsExactly(Busy, Busy, Busy)
         drain()
         load()

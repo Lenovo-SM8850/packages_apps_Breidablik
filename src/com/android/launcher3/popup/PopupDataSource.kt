@@ -28,6 +28,7 @@ import com.android.launcher3.AbstractFloatingViewHelper
 import com.android.launcher3.DropTargetHandler
 import com.android.launcher3.Flags.enableHomeScreenFilesCopyPaste
 import com.android.launcher3.Flags.enableHomeScreenFilesRenaming
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherConstants
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
@@ -63,6 +64,9 @@ import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Dialog
 import com.android.launcher3.views.Snackbar
 import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.WidgetStackSheet
+import com.android.launcher3.widget.WidgetStackView
+import com.android.launcher3.widget.canCreateStack
 import com.android.launcher3.widgetpicker.WidgetPickerConfig
 import com.android.wm.shell.shared.bubbles.logging.EntryPoint
 import javax.inject.Inject
@@ -134,23 +138,54 @@ object AppWidgetSystemShortcuts : PopupDataMapper {
             category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
         ) { activityContext: ActivityContext, itemInfo: ItemInfo, view: View ->
             if (view is LauncherAppWidgetHostView) {
-                activityContext.setWaitingForResult(
-                    PendingRequestArgs.forWidgetInfo(
-                        view.appWidgetId,
-                        // Widget add handler is null since we're reconfiguring an existing widget.
-                        /* widgetHandler= */ null,
-                        itemInfo,
-                    )
-                )
-
-                activityContext.appWidgetHolder?.also {
-                    it.startConfigActivity(
-                        ActivityContext.lookupContext(view.context),
-                        view.appWidgetId,
-                        LauncherConstants.ActivityCodes.REQUEST_RECONFIGURE_APPWIDGET,
-                    )
-                } ?: Log.e(TAG, "appWidgetHolder is null, cannot start config activity.")
+                openSettings(activityContext, view.appWidgetId, itemInfo)
             }
+        }
+
+    /** Opens the setup of the widget with [widgetId], which [itemInfo] is the row of. */
+    fun openSettings(activityContext: ActivityContext, widgetId: Int, itemInfo: ItemInfo) {
+        activityContext.setWaitingForResult(
+            PendingRequestArgs.forWidgetInfo(
+                widgetId,
+                // Widget add handler is null since we're reconfiguring an existing widget.
+                /* widgetHandler= */ null,
+                itemInfo,
+            )
+        )
+
+        activityContext.appWidgetHolder?.also {
+            it.startConfigActivity(
+                ActivityContext.lookupContext(activityContext.asContext()),
+                widgetId,
+                LauncherConstants.ActivityCodes.REQUEST_RECONFIGURE_APPWIDGET,
+            )
+        } ?: Log.e(TAG, "appWidgetHolder is null, cannot start config activity.")
+    }
+
+    private val editStackPopupData = stackPopupData(R.string.widget_stack_edit)
+    private val createStackPopupData = stackPopupData(R.string.widget_stack_create)
+
+    private fun stackPopupData(labelResId: Int) =
+        PopupData(
+            iconResId = R.drawable.ic_widget_stack,
+            labelResId = labelResId,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+        ) { activityContext: ActivityContext, itemInfo: ItemInfo, _: View ->
+            // The resize frame would refuse every change of the stack, also while it closes.
+            AbstractFloatingView.closeAllOpenViews(activityContext, false)
+            if (activityContext is Launcher && itemInfo is LauncherAppWidgetInfo) {
+                WidgetStackSheet.show(activityContext, itemInfo)
+            }
+        }
+
+    /** The entry that edits the stack in [view], or makes a stack of the widget in it. */
+    fun getStackPopupData(launcher: Launcher, itemInfo: ItemInfo, view: View): PopupData? =
+        when {
+            itemInfo !is LauncherAppWidgetInfo || !Utilities.isWorkspaceEditAllowed(launcher) ->
+                null
+            view is WidgetStackView -> editStackPopupData
+            canReplace(itemInfo) && launcher.canCreateStack(itemInfo) -> createStackPopupData
+            else -> null
         }
 
     private val replaceWidgetPopupData =

@@ -49,6 +49,8 @@ sealed interface StackAddResult {
 
     data object IdLimit : StackAddResult
 
+    data object Locked : StackAddResult
+
     data object TargetChanged : StackAddResult
 
     data object StoreChanged : StackAddResult
@@ -69,12 +71,13 @@ internal class StackProviders(
     val helper: WidgetManagerHelper,
     private val paused: (UserHandle) -> Boolean,
 ) {
+    /** Whether [rows] fit together in the place of [anchor], which can be hidden itself. */
     fun check(
         rows: List<LauncherAppWidgetInfo>,
         picked: LauncherAppWidgetProviderInfo? = null,
         listCache: MutableMap<Int, LauncherAppWidgetProviderInfo>? = null,
+        anchor: LauncherAppWidgetInfo = rows.first(),
     ): StackAddResult {
-        val anchor = rows.first()
         val infos = mutableListOf<LauncherAppWidgetProviderInfo>()
         try {
             if (paused(anchor.user)) return StackAddResult.Disabled
@@ -253,6 +256,7 @@ internal class StackAddition(
         val status = providers.check(rows + added)
         if (status != StackAddResult.Allowed) return status
         if (!prefs.get(LauncherPrefs.WIDGET_STACKS)) return StackAddResult.Off
+        if (prefs.get(LauncherPrefs.WORKSPACE_LOCK)) return StackAddResult.Locked
         // A later drop or resize still needs both of its desktop owners. Leave it the last word.
         synchronized(guard) {
             for (row in desktop) {

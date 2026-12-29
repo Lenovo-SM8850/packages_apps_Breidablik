@@ -17,6 +17,7 @@ import com.android.launcher3.model.HomePages
 import com.android.launcher3.model.HomePages.MoveResult
 import com.android.launcher3.model.ModelWriter
 import com.android.launcher3.model.ResizeGuard
+import com.android.launcher3.model.StackAddResult
 import com.android.launcher3.model.StackEditResult
 import com.android.launcher3.model.StackWidget
 import com.android.launcher3.model.data.ItemInfo
@@ -26,6 +27,7 @@ import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.IntSet
 import com.android.launcher3.views.Snackbar
 import com.android.launcher3.widget.Cells
+import com.android.launcher3.widget.StackSheetState
 import com.android.launcher3.widget.WidgetManagerHelper
 import com.android.launcher3.widget.WidgetStackAddController
 import com.android.launcher3.widget.WidgetStackView
@@ -44,6 +46,23 @@ internal fun Launcher.stackEditBusy(): Boolean {
             (workspace.getChildAt(it) as? CellLayout)?.isDropPending == true
         } ||
         model.writeReloads.resizes?.hasPendingResize() == true
+}
+
+/** The launcher that replaced this one, which can still be there for a moment, or this one. */
+private fun Launcher.current(): Launcher? =
+    listOf(Launcher.ACTIVITY_TRACKER.getCreatedContext<Launcher>(), this).firstOrNull {
+        it != null && !it.isDestroyed && it.model === model
+    }
+
+/** Ends an edit of a stack, also if it began before the launcher was recreated. */
+internal fun Launcher.releaseStackEdit() {
+    model.stackEditPending = false
+    current()?.widgetStackRestore?.onEditEnded()
+}
+
+/** Tells how an addition at [place] ended, also if it began before the launcher was recreated. */
+internal fun Launcher.endStackAddition(place: StackSheetState, result: StackAddResult) {
+    current()?.widgetStackRestore?.onAdditionEnded(place, result)
 }
 
 /** Edits of whole home pages. */
@@ -217,38 +236,46 @@ constructor(
         val position = guard.capture(listOf(rows.first())).getValue(rows.first())
         if (takeOut != null) view.takingOut = takeOut
         model.stackEditPending = true
-        writer.scheduleTransaction<StackEditResult>({ success, result ->
-            mainExecutor.execute {
-                try {
-                    val status = if (success && result != null) result else StackEditResult.REFUSED
-                    if (status != StackEditResult.DONE && view.takingOut == takeOut)
-                        view.takingOut = null
-                    if (status == StackEditResult.DONE && takeOut != null)
-                        bindTakenOut(view, rows, takeOut)
-                    if (!launcher.isDestroyed) done(status)
-                } finally {
-                    model.stackEditPending = false
-                }
+        var isRunning = true
+        fun finish(status: StackEditResult) {
+            if (!isRunning) return
+            isRunning = false
+            try {
+                if (status != StackEditResult.DONE && view.takingOut == takeOut)
+                    view.takingOut = null
+                if (status == StackEditResult.DONE && takeOut != null)
+                    bindTakenOut(view, rows, takeOut)
+                if (!launcher.isDestroyed) done(status)
+            } finally {
+                launcher.releaseStackEdit()
             }
-        }) {
-            (it as? ModelWriter.TransactionContextImpl)?.editStack(
-                widgets,
-                requested,
-                takeOut,
-                pages,
-                occupied,
-                guard,
-                position,
-                providers,
-            ) ?: StackEditResult.REFUSED
+        }
+        try {
+            writer.scheduleTransaction<StackEditResult>({ success, result ->
+                mainExecutor.execute {
+                    finish(if (success && result != null) result else StackEditResult.REFUSED)
+                }
+            }) {
+                (it as? ModelWriter.TransactionContextImpl)?.editStack(
+                    widgets,
+                    requested,
+                    takeOut,
+                    pages,
+                    occupied,
+                    guard,
+                    position,
+                    providers,
+                ) ?: StackEditResult.REFUSED
+            }
+        } catch (e: RuntimeException) {
+            if (!isRunning) throw e
+            Log.e(TAG, "Unable to start a stack edit", e)
+            finish(StackEditResult.REFUSED)
         }
     }
 
     private fun bindTakenOut(view: WidgetStackView, rows: List<LauncherAppWidgetInfo>, id: Int) {
-        val home =
-            if (!launcher.isDestroyed) launcher
-            else Launcher.ACTIVITY_TRACKER.getCreatedContext<Launcher>() ?: return
-        if (home.isDestroyed || home.model !== launcher.model) return
+        val home = launcher.current() ?: return
         val detached = home.model.stackRows(id)?.singleOrNull() ?: return
         if (rows.none { it === detached }) return
         if (home.isWorkspaceLoading) {

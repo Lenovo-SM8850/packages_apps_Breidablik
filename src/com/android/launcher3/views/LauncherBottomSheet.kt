@@ -5,6 +5,7 @@
 package com.android.launcher3.views
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.WindowInsets
 import com.android.launcher3.BaseActivity
@@ -42,6 +43,16 @@ constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         super.onDetachedFromWindow()
         setNavigationColor(0)
         (mActivityContext as? Launcher)?.onWidgetsTransition(0f)
+    }
+
+    /** Blurs what is behind the sheet, if popups do that too. */
+    protected fun applySheetBlur() {
+        val helper = mActivityContext.activityComponent.getBlurBackgroundHelper()
+        if (!helper.isPopupBlurEnabled()) return
+        // The surface of a menu is too clear for the smaller texts of a sheet.
+        (mContent.background as? GradientDrawable)?.let {
+            helper.applyOptionsCardBackground(mContent, it.mutate() as GradientDrawable)
+        }
     }
 
     private fun setNavigationColor(flags: Int) {
