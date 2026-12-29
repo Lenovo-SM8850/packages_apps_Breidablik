@@ -28,9 +28,12 @@ import android.animation.ObjectAnimator;
 import android.graphics.Rect;
 import android.text.TextUtils;
 import android.view.ContextThemeWrapper;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+
+import androidx.annotation.Nullable;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
@@ -51,11 +54,20 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
     private final TaskbarActivityContext mActivity;
     private final ViewGroup mContainer;
     private final View mHoverView;
+    @Nullable
+    private final TaskbarPopupController mPopupController;
     private ArrowTipView mHoverToolTipView;
     private final int mYOffset;
 
     public TaskbarHoverToolTipController(TaskbarActivityContext activity, ViewGroup container,
             View hoverView) {
+        this(activity, container, hoverView, /* popupController= */ null);
+    }
+
+    /** With a popup controller, a hovering pointer also gets the icon's window chooser. */
+    TaskbarHoverToolTipController(TaskbarActivityContext activity, ViewGroup container,
+            View hoverView, @Nullable TaskbarPopupController popupController) {
+        mPopupController = popupController;
         mActivity = activity;
         mContainer = container;
         mHoverView = hoverView;
@@ -97,14 +109,28 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
 
     @Override
     public boolean onHover(View v, MotionEvent event) {
+        // Mouse or touchpad only: touch exploration and stylus hover keep just the label.
+        HoverChooserTimer<View> chooserTimer =
+                mPopupController != null && event.isFromSource(InputDevice.SOURCE_MOUSE)
+                        ? mPopupController.getHoverChooserTimer()
+                        : null;
         // If hover leaves a taskbar icon animate the tooltip closed.
         if (event.getAction() == ACTION_HOVER_EXIT) {
             if (mHoverToolTipView != null) {
                 mHoverToolTipView.close(/* animate= */ false);
             }
             mActivity.setAutohideSuspendFlag(FLAG_AUTOHIDE_SUSPEND_HOVERING_ICONS, false);
+            if (chooserTimer != null) {
+                chooserTimer.onIconExit(v, event.getX() >= 0 && event.getX() < v.getWidth()
+                        && event.getY() >= 0 && event.getY() < v.getHeight());
+            }
         } else if (event.getAction() == ACTION_HOVER_ENTER) {
-            maybeRevealHoverToolTip();
+            if (mPopupController == null || !mPopupController.isWindowChooserOpenFor(v)) {
+                maybeRevealHoverToolTip();
+            }
+            if (chooserTimer != null) {
+                chooserTimer.onIconEnter(v);
+            }
             mActivity.setAutohideSuspendFlag(FLAG_AUTOHIDE_SUSPEND_HOVERING_ICONS, true);
         }
         return false;

@@ -158,7 +158,8 @@ public class TaskbarViewCallbacks {
 
     /** Gets the hover listener for the provided icon view. */
     public View.OnHoverListener getIconOnHoverListener(View icon) {
-        return new TaskbarHoverToolTipController(mActivity, mTaskbarView, icon);
+        return new TaskbarHoverToolTipController(mActivity, mTaskbarView, icon,
+                mControllers.taskbarPopupController);
     }
 
     /** Callback invoked before Taskbar icons are laid out. */

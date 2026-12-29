@@ -16,6 +16,9 @@
 
 package com.android.launcher3.taskbar
 
+import android.content.ComponentName
+import android.content.Intent
+import android.view.Display.DEFAULT_DISPLAY
 import android.view.MotionEvent
 import android.view.MotionEvent.ACTION_HOVER_ENTER
 import android.view.MotionEvent.ACTION_HOVER_EXIT
@@ -33,6 +36,7 @@ import com.android.launcher3.taskbar.TaskbarViewTestUtil.createHotseatFolderItem
 import com.android.launcher3.taskbar.TaskbarViewTestUtil.createHotseatWorkspaceItem
 import com.android.launcher3.taskbar.rules.TaskbarUnitTestRule
 import com.android.launcher3.taskbar.rules.TaskbarWindowSandboxContext
+import com.android.systemui.shared.recents.model.Task
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
 import org.junit.Rule
@@ -231,7 +235,160 @@ class TaskbarHoverToolTipControllerTest {
         }
     }
 
+    @Test
+    fun opensChooser_onHover_needsTwoWindows() {
+        assertThat(opensChooser(0, onHover = true)).isFalse()
+        assertThat(opensChooser(1, onHover = true)).isFalse()
+        assertThat(opensChooser(2, onHover = true)).isTrue()
+        assertThat(opensChooser(0, onHover = false)).isFalse()
+        assertThat(opensChooser(1, onHover = false)).isTrue()
+    }
+
+    @Test
+    fun appWindows_otherUserAndOtherPackage_areLeftOut() {
+        val tasks = listOf(task(1), task(2, userId = 10), task(3, packageName = "other"), task(1))
+
+        val windows = appWindows(tasks, PACKAGE, 0, DEFAULT_DISPLAY)
+
+        assertThat(windows.map { it.key.id }).containsExactly(1)
+    }
+
+    @Test
+    fun appWindows_otherDisplay_isLeftOutOnlyWhenADisplayIsGiven() {
+        val tasks = listOf(task(1), task(2, displayId = 3))
+
+        assertThat(appWindows(tasks, PACKAGE, 0, DEFAULT_DISPLAY).map { it.key.id })
+            .containsExactly(1)
+        assertThat(appWindows(tasks, PACKAGE, 0, 3).map { it.key.id }).containsExactly(2)
+        assertThat(appWindows(tasks, PACKAGE, 0, null).map { it.key.id }).containsExactly(1, 2)
+    }
+
+    @Test
+    fun hoverChooser_opensOnlyAfterTheDelay() {
+        val chooser = FakeChooser()
+
+        chooser.timer.onIconEnter("a")
+        chooser.advance(DELAY - 1)
+        assertThat(chooser.open).isNull()
+        chooser.advance(1)
+        assertThat(chooser.open).isEqualTo("a")
+    }
+
+    @Test
+    fun hoverChooser_iconLeftBeforeTheDelay_neverOpens() {
+        val chooser = FakeChooser()
+
+        chooser.timer.onIconEnter("a")
+        chooser.timer.onIconExit("a", pointerStillOverIcon = false)
+        chooser.advance(DELAY)
+
+        assertThat(chooser.open).isNull()
+    }
+
+    @Test
+    fun hoverChooser_movingIntoTheChooser_keepsItUntilBothAreLeft() {
+        val chooser = FakeChooser()
+        chooser.timer.onIconEnter("a")
+        chooser.advance(DELAY)
+
+        chooser.timer.onIconExit("a", pointerStillOverIcon = false)
+        chooser.advance(DELAY - 1)
+        chooser.timer.onChooserHover(true)
+        chooser.advance(DELAY)
+        assertThat(chooser.open).isEqualTo("a")
+
+        chooser.timer.onChooserHover(false)
+        chooser.advance(DELAY - 1)
+        chooser.timer.onChooserHover(false)
+        assertThat(chooser.open).isEqualTo("a")
+        chooser.advance(1)
+        assertThat(chooser.open).isNull()
+    }
+
+    @Test
+    fun hoverChooser_anotherIcon_closesAtOnce() {
+        val chooser = FakeChooser()
+        chooser.timer.onIconEnter("a")
+        chooser.advance(DELAY)
+
+        chooser.timer.onIconExit("a", pointerStillOverIcon = false)
+        chooser.timer.onIconEnter("b")
+        assertThat(chooser.open).isNull()
+        chooser.advance(DELAY)
+        assertThat(chooser.open).isEqualTo("b")
+    }
+
+    @Test
+    fun hoverChooser_dismissedByClick_staysClosedUntilTheIconIsLeft() {
+        val chooser = FakeChooser()
+        chooser.timer.onIconEnter("a")
+        chooser.timer.onIconExit("a", pointerStillOverIcon = true)
+        chooser.timer.dismiss()
+
+        chooser.timer.onIconEnter("a")
+        chooser.advance(DELAY)
+        assertThat(chooser.open).isNull()
+
+        chooser.timer.onIconExit("a", pointerStillOverIcon = false)
+        chooser.timer.onIconEnter("a")
+        chooser.advance(DELAY)
+        assertThat(chooser.open).isEqualTo("a")
+    }
+
+    private fun task(
+        id: Int,
+        packageName: String = PACKAGE,
+        userId: Int = 0,
+        displayId: Int = DEFAULT_DISPLAY,
+    ) =
+        Task(
+            Task.TaskKey(
+                id,
+                0,
+                Intent().apply { `package` = packageName },
+                ComponentName(packageName, "TestActivity"),
+                userId,
+                /* lastActiveTime= */ 0,
+                /* lastFocusedTime= */ 0,
+                displayId,
+                /* baseActivity= */ null,
+                /* numActivities= */ 1,
+                /* isTopActivityNoDisplay= */ false,
+                /* isActivityStackTransparent= */ false,
+                /* topActivityType= */ 0,
+                /* isTopActivityTransparent= */ false,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
+            )
+        )
+
+    private class FakeChooser {
+        private var now = 0L
+        private val queue = mutableMapOf<Runnable, Long>()
+        var open: String? = null
+        val timer =
+            HoverChooserTimer<String>(
+                DELAY,
+                { runnable, delay -> queue[runnable] = now + delay },
+                { runnable -> queue.remove(runnable) },
+                { icon ->
+                    open = icon
+                    Runnable { open = null }
+                },
+            )
+
+        fun advance(ms: Long) {
+            now += ms
+            queue.filterValues { it <= now }.keys.toList().forEach {
+                queue.remove(it)
+                it.run()
+            }
+        }
+    }
+
     companion object {
+        private const val DELAY = 500L
+        private const val PACKAGE = "app"
         private val HOVER_EXIT = MotionEvent.obtain(0, 0, ACTION_HOVER_EXIT, 0f, 0f, 0)
         private val HOVER_ENTER = MotionEvent.obtain(0, 0, ACTION_HOVER_ENTER, 0f, 0f, 0)
     }

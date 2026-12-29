@@ -30,11 +30,13 @@ import static com.android.window.flags.Flags.enableOverflowButtonForTaskbarPinne
 import android.content.Intent;
 import android.content.pm.LauncherApps;
 import android.graphics.Point;
+import android.graphics.Region;
 import android.os.UserHandle;
 import android.util.Pair;
 import android.util.SparseArray;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
@@ -108,8 +110,15 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     private SparseArray<ItemInfo> mTaskbarInfoList;
     private ManageWindowsTaskbarShortcut<BaseTaskbarContext> mManageWindowsTaskbarShortcut;
 
+    private final HoverChooserTimer<View> mHoverChooserTimer;
+
     public TaskbarPopupController(TaskbarActivityContext context) {
         mContext = context;
+        mHoverChooserTimer = new HoverChooserTimer<>(
+                ViewConfiguration.getHoverTooltipShowTimeout(),
+                (runnable, delay) -> context.getDragLayer().postDelayed(runnable, delay),
+                runnable -> context.getDragLayer().removeCallbacks(runnable),
+                this::showHoverChooser);
     }
 
     public void init(TaskbarControllers controllers) {
@@ -117,11 +126,13 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     }
 
     public void onDestroy() {
+        mHoverChooserTimer.dismiss();
         cleanUpMultiInstanceMenuReference();
     }
 
     /** Closes the multi-instance menu if it is enabled and currently open. */
     public void maybeCloseMultiInstanceMenu() {
+        mHoverChooserTimer.dismiss();
         if (Flags.enableMultiInstanceMenuTaskbar() && mManageWindowsTaskbarShortcut != null) {
             mManageWindowsTaskbarShortcut.closeMultiInstanceMenu();
             cleanUpMultiInstanceMenuReference();
@@ -131,6 +142,66 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     /** Releases the reference to the Taskbar multi-instance menu */
     public void cleanUpMultiInstanceMenuReference() {
         mManageWindowsTaskbarShortcut = null;
+    }
+
+    /**
+     * Releases a menu that has closed.
+     *
+     * @return false if another menu is open, whose state must be kept.
+     */
+    boolean releaseMultiInstanceMenu(ManageWindowsTaskbarShortcut<?> closing) {
+        if (mManageWindowsTaskbarShortcut == closing) {
+            mManageWindowsTaskbarShortcut = null;
+            return true;
+        }
+        return !isManageWindowsViewOpen();
+    }
+
+    HoverChooserTimer<View> getHoverChooserTimer() {
+        return mHoverChooserTimer;
+    }
+
+    boolean isWindowChooserOpenFor(View icon) {
+        return mManageWindowsTaskbarShortcut != null
+                && mManageWindowsTaskbarShortcut.isMenuOpenFor(icon);
+    }
+
+    /**
+     * Opens the window chooser for a hovered icon where the long press menu would offer it.
+     *
+     * @return how to close it, or null if the icon gets none.
+     */
+    @Nullable
+    private Runnable showHoverChooser(View view) {
+        if (!(view instanceof BubbleTextView icon)
+                || !icon.isAttachedToWindow()
+                || !Flags.enableMultiInstanceMenuTaskbar()
+                || !DesktopModeStatus.canEnterDesktopMode(mContext)
+                || mControllers.taskbarStashController.isInOverview()
+                || mContext.isIconAlignedWithHotseat()
+                || isManageWindowsViewOpen()
+                || mControllers.taskbarOverlayController.isWindowOpen()
+                || AbstractFloatingView.hasOpenView(mContext,
+                        AbstractFloatingView.TYPE_FOLDER
+                                | AbstractFloatingView.TYPE_ACTION_POPUP)) {
+            return null;
+        }
+        ItemInfo itemInfo = getPopupItemInfo(icon);
+        if (itemInfo == null || !isAppRunning(itemInfo)
+                || !shouldShowMultiInstanceOptions(itemInfo)) {
+            return null;
+        }
+        ManageWindowsTaskbarShortcut<BaseTaskbarContext> chooser =
+                new ManageWindowsTaskbarShortcut<>(mContext, itemInfo, icon, mControllers);
+        mManageWindowsTaskbarShortcut = chooser;
+        chooser.showOnHover(mHoverChooserTimer::onChooserHover);
+        return chooser::closeMultiInstanceMenu;
+    }
+
+    /** Adds the bounds of a chooser opened by hover; false if none is open. */
+    public boolean addHoverChooserRegion(Region region) {
+        return mManageWindowsTaskbarShortcut != null
+                && mManageWindowsTaskbarShortcut.addHoverRegion(region);
     }
 
     public void setAllowInitialSplitSelection(boolean allowInitialSplitSelection) {
@@ -240,6 +311,23 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         pw.println(prefix + "TaskbarPopupController:");
     }
 
+    /** The item the long press menu of this icon acts on. */
+    @Nullable
+    private ItemInfo getPopupItemInfo(BubbleTextView icon) {
+        if (icon.getTag() instanceof ItemInfo item && ShortcutUtil.supportsShortcuts(item)) {
+            return item;
+        } else if (icon.getTag() instanceof SingleTask task) {
+            Task.TaskKey key = task.getTask().getKey();
+            AppInfo appInfo = getApp(
+                    new ComponentKey(key.getComponent(), UserHandle.of(key.userId)));
+            if (appInfo != null) {
+                WorkspaceItemInfo wif = appInfo.makeWorkspaceItem(icon.getContext());
+                return SingleTask.Companion.createTaskItemInfo(task, wif);
+            }
+        }
+        return null;
+    }
+
     @Nullable
     @Override
     public Popup show(@NonNull View view) {
@@ -255,19 +343,7 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
             return null;
         }
 
-        ItemInfo itemInfo = null;
-        if (icon.getTag() instanceof ItemInfo item && ShortcutUtil.supportsShortcuts(item)) {
-            itemInfo = item;
-        } else if (icon.getTag() instanceof SingleTask task) {
-            Task.TaskKey key = task.getTask().getKey();
-            AppInfo appInfo = getApp(
-                    new ComponentKey(key.getComponent(), UserHandle.of(key.userId)));
-            if (appInfo != null) {
-                WorkspaceItemInfo wif = appInfo.makeWorkspaceItem(icon.getContext());
-                itemInfo = SingleTask.Companion.createTaskItemInfo(task, wif);
-            }
-        }
-
+        ItemInfo itemInfo = getPopupItemInfo(icon);
         if (itemInfo == null) {
             return null;
         }

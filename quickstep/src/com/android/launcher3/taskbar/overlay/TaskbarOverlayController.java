@@ -182,13 +182,20 @@ public final class TaskbarOverlayController
         return requestWindowInternal(mLayoutParams, /* shouldListenForBubbles= */ true);
     }
 
-    @SuppressLint("WrongConstant")
     public TaskbarOverlayContext requestCueBarWindow() {
-        LayoutParams cueBarParams = createLayoutParams();
-        cueBarParams.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-        cueBarParams.privateFlags &= ~PRIVATE_FLAG_CONSUME_IME_INSETS;
-        return requestWindowInternal(cueBarParams, /* shouldListenForBubbles= */ false);
+        return requestWindowInternal(createPassiveLayoutParams(),
+                /* shouldListenForBubbles= */ false);
+    }
+
+    /** As {@link #requestWindow()}, but the app below keeps its focus and keyboard. */
+    public TaskbarOverlayContext requestPassiveWindow() {
+        return requestWindowInternal(createPassiveLayoutParams(),
+                /* shouldListenForBubbles= */ true);
+    }
+
+    /** Whether the shared overlay window currently shows anything. */
+    public boolean isWindowOpen() {
+        return mProxyView.isOpen();
     }
 
     private TaskbarOverlayContext requestWindowInternal(LayoutParams layoutParams,
@@ -303,6 +310,15 @@ public final class TaskbarOverlayController
     /** The default close duration for overlays. */
     public int getCloseDuration() {
         return ALL_APPS.getTransitionDuration(mTaskbarContext, false);
+    }
+
+    @SuppressLint("WrongConstant")
+    private LayoutParams createPassiveLayoutParams() {
+        LayoutParams layoutParams = createLayoutParams();
+        layoutParams.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        layoutParams.privateFlags &= ~PRIVATE_FLAG_CONSUME_IME_INSETS;
+        return layoutParams;
     }
 
     @SuppressLint("WrongConstant")
@@ -503,6 +519,10 @@ public final class TaskbarOverlayController
             // the frame).
             touchableInsets = TOUCHABLE_INSETS_FRAME;
             reason = "Keyboard Quick Switch view open (modal FRAME)";
+        } else if (isManageWindowsPopupOpen && mControllers.taskbarPopupController
+                .addHoverChooserRegion(insetsInfo.touchableRegion)) {
+            touchableInsets = TOUCHABLE_INSETS_REGION;
+            reason = "Window chooser opened by hover (chooser region)";
         } else if (isManageWindowsPopupOpen) {
             // If taskbar manage (multi-instance) app windows view is open, be modal (intercept all
             // touches within the frame).
