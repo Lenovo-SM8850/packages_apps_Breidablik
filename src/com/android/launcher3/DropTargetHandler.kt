@@ -79,7 +79,8 @@ class DropTargetHandler(
         undoToken = undoDeleteController.begin()
     }
 
-    fun onDeleteComplete(item: ItemInfo, view: View?) {
+    @JvmOverloads
+    fun onDeleteComplete(item: ItemInfo, view: View?, submitted: Boolean = false) {
         if (item.isFileSystemItem() && HomeScreenFilesUtils.isTrashingEnabled()) {
             onDeleteCompleteForHomeScreenFile(item)
             return
@@ -87,6 +88,12 @@ class DropTargetHandler(
 
         // A configuration change during the animation of the drop has ended the batch.
         if (undoToken?.let(undoDeleteController::isCurrent) == false) {
+            // The folder already submitted the deletion with that batch. Do not redo an
+            // undone removal or offer an undo for a deletion that has already committed.
+            if (submitted) {
+                undoToken = null
+                return
+            }
             undoToken = undoDeleteController.begin()
         }
         // It has also put a new view of the item on its page.

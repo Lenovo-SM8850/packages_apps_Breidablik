@@ -35,6 +35,7 @@ import com.android.launcher3.LauncherSettings.Favorites.*
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.LauncherState
 import com.android.launcher3.ModelCallbacks
+import com.android.launcher3.SecondaryDropTarget
 import com.android.launcher3.ShortcutAndWidgetContainer
 import com.android.launcher3.UndoDeleteController
 import com.android.launcher3.Workspace
@@ -46,9 +47,12 @@ import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dragndrop.LauncherDragController
+import com.android.launcher3.folder.Folder
+import com.android.launcher3.folder.FolderPagedView
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.model.BgDataModel.ModificationSource.ModelTask
 import com.android.launcher3.model.WidgetStackRows.POSITION_MASK
+import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
@@ -85,6 +89,7 @@ import com.android.launcher3.widget.WidgetReplaceController
 import com.android.launcher3.widget.WidgetReplacePlacement
 import com.android.launcher3.widget.WidgetStackAddController
 import com.android.launcher3.widget.WidgetStackHosts
+import com.android.launcher3.widget.WidgetStackResize
 import com.android.launcher3.widget.WidgetStackView
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CompletableFuture
@@ -96,6 +101,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.clearInvocations
 import org.mockito.kotlin.*
 
 @RunWith(AndroidJUnit4::class)
@@ -1275,6 +1281,7 @@ class WidgetStackWriterTest {
             assertThat(canStart(launcher)).isFalse()
             drainMain()
             assertThat(added).containsExactly(StackAddResult.Done)
+            verify(host).removeEmptyPages()
             assertThat(canStart(launcher)).isTrue()
             callbacks.refreshWidgetStacks(listOf(item(2), item(5)))
             verify(frame).close(false)
@@ -1393,6 +1400,1187 @@ class WidgetStackWriterTest {
         drainMain()
         assertThat(queue).isEmpty()
         assertReload(before, 1 to next)
+    }
+
+    @Test
+    fun ordinaryDropWithGuardDoesNotWaitForModelLock() {
+        writer.resizeGuard().capture(listOf(item(1)))
+        val plain = item(7)
+        val tasks = ArrayDeque<Runnable>()
+        delayed = tasks
+        val drop =
+            java.util.concurrent.FutureTask {
+                writer.moveItemInDatabase(plain, CONTAINER_DESKTOP, 3, 2, 2)
+            }
+        val thread = Thread(drop)
+        try {
+            synchronized(data) {
+                thread.start()
+                drop.get(3, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        } finally {
+            thread.join()
+        }
+        tasks.single().run()
+        assertThat(desktop()[7]).isEqualTo(Cells(3, 2, 2, 3, 4))
+    }
+
+    @Test
+    fun rejectedMoveCannotVacateCellsForFollowingDrops() = queuedHome {
+        failMove(7, 1)
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        val before = rows()
+        val token = undo.begin()
+        writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 1, 1, 2)
+        undo.commit(token)
+        writer.moveItemInDatabase(item(5), CONTAINER_DESKTOP, 7, 7, 2)
+        writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 5, 5, 2)
+        repeat(3) {
+            queue.removeFirst().run()
+            assertThat(rows()).isEqualTo(before)
+        }
+        assertThat(loader).isNotEmpty()
+        while (loader.isNotEmpty()) loader.removeFirst().invoke()
+        assertReload(before)
+    }
+
+    @Test
+    fun laterValidMoveRebindsIfRepairRanBeforeItsWrite() {
+        failMove(7, 1)
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        writer.suspendWrites()
+        writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 1, 1, 2)
+        writer.resumeWrites()
+        writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 4, 3, 2)
+        queue.removeFirst().run()
+        assertThat(item(7).screenId).isEqualTo(7)
+        queue.removeFirst().run()
+        assertThat(desktop()[7]?.page).isEqualTo(4)
+        assertThat(modelDesktop()).isEqualTo(desktop())
+    }
+
+    @Test
+    fun reorderSwapsCellsTogetherAndKeepsLaterDrops() {
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        val first = Cells(7, 7, 2, 3, 4)
+        val second = Cells(1, 1, 2, 3, 4)
+        writer.commitReorder(mapOf(item(1) to first, item(7) to second))
+        writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 3, 4, 2)
+        queue.removeFirst().run()
+        assertThat(desktop()[1]).isEqualTo(first)
+        assertThat(desktop()[7]).isEqualTo(second)
+        assertThat(item(7).screenId).isEqualTo(3)
+        queue.removeFirst().run()
+        assertThat(desktop()).isEqualTo(modelDesktop())
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun mappedSelectionKeepsEachPanelUntilTheNextWrite() {
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        val selection = listOf(item(1), item(7))
+        item(1).screenId = 2
+        item(7).screenId = 3
+        writer.scheduleTransaction(
+            block =
+                ModelWriter.withPlacements(selection) {
+                    it.moveItemsInDatabase(selection, CONTAINER_DESKTOP, 2)
+                }
+        )
+        writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 4, 1, 2)
+        queue.removeFirst().run()
+        assertThat(desktop()[1]?.page).isEqualTo(2)
+        assertThat(desktop()[7]?.page).isEqualTo(3)
+        queue.removeFirst().run()
+        assertThat(desktop()).isEqualTo(modelDesktop())
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun batchAndQueuedUpdateKeepTheirSubmittedTransforms() {
+        whenever(controller.openStoreName).thenReturn("home_free.db")
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        val row = item(7)
+        row.freeX = 50
+        row.freeRotation = 17f
+        writer.moveItemsInDatabase(listOf(item(5), row), CONTAINER_DESKTOP, 8)
+        row.freeX = 75
+        row.freeRotation = 30f
+        row.spanX = 2
+        writer.updateItemInDatabase(row)
+        writer.modifyItemInDatabase(row, CONTAINER_DESKTOP, 9, 3, 3, 4, 3)
+        queue.removeFirst().run()
+        rows().getValue(7).apply {
+            assertThat(getAsInteger(SCREEN)).isEqualTo(8)
+            assertThat(getAsInteger(FREEX)).isEqualTo(50)
+            assertThat(getAsFloat(FREE_ROTATION)).isEqualTo(17f)
+            assertThat(getAsInteger(SPANX)).isEqualTo(3)
+        }
+        queue.removeFirst().run()
+        rows().getValue(7).apply {
+            assertThat(getAsInteger(SCREEN)).isEqualTo(8)
+            assertThat(getAsInteger(FREEX)).isEqualTo(75)
+            assertThat(getAsFloat(FREE_ROTATION)).isEqualTo(30f)
+            assertThat(getAsInteger(SPANX)).isEqualTo(2)
+        }
+        queue.removeFirst().run()
+        assertThat(desktop()).isEqualTo(modelDesktop())
+    }
+
+    private fun insertRow(
+        id: Int,
+        parent: Int,
+        type: Int,
+        page: Int,
+        x: Int,
+        y: Int,
+        span: Int = 1,
+    ) {
+        db.execSQL(
+            """INSERT INTO $TABLE_NAME
+            ($_ID,$CONTAINER,$ITEM_TYPE,$SCREEN,$CELLX,$CELLY,$SPANX,$SPANY,$RANK,$OPTIONS,
+             $APPWIDGET_ID,$RESTORED,$APPWIDGET_SOURCE,$APPWIDGET_PROVIDER) VALUES
+            ($id,$parent,$type,$page,$x,$y,$span,$span,0,0,-1,0,0,'pkg/W$id')"""
+        )
+    }
+
+    private fun homeWithFolder(): Triple<FolderInfo, WorkspaceItemInfo, WorkspaceItemInfo> {
+        db.delete(TABLE_NAME, null, null)
+        insertRow(20, CONTAINER_DESKTOP, ITEM_TYPE_FOLDER, 4, 3, 3)
+        insertRow(21, 20, ITEM_TYPE_APPLICATION, 0, 0, 0)
+        insertRow(22, 20, ITEM_TYPE_APPLICATION, 0, 1, 0)
+        val items = loadApps()
+        return Triple(
+            items[20] as FolderInfo,
+            items[21] as WorkspaceItemInfo,
+            items[22] as WorkspaceItemInfo,
+        )
+    }
+
+    private fun loadApps(): SparseArray<ItemInfo> {
+        val items = SparseArray<ItemInfo>()
+        requests.onLoadStarted("apps")
+        for ((id, values) in rows()) {
+            val row =
+                if (values.getAsInteger(ITEM_TYPE) == ITEM_TYPE_FOLDER) FolderInfo()
+                else
+                    WorkspaceItemInfo().apply {
+                        itemType = ITEM_TYPE_APPLICATION
+                        intent = Intent("test").setPackage("pkg$id")
+                        bitmap = com.android.launcher3.icons.BitmapInfo.LOW_RES_INFO
+                    }
+            row.id = id
+            row.readFromValues(values)
+            items.put(id, row)
+        }
+        for (i in 0 until items.size()) {
+            val child = items.valueAt(i)
+            if (child.container >= 0)
+                (items[child.container] as FolderInfo).getContents().add(child)
+        }
+        data.dataLoadComplete(items, "apps")
+        requests.onLoadCompleted("apps")
+        return items
+    }
+
+    private fun deferReload() {
+        doAnswer {
+                reloads.add(it.getArgument(0))
+                CompletableFuture.completedFuture(Unit)
+            }
+            .whenever(model)
+            .reloadIfActive(any())
+    }
+
+    private fun allowInserts() {
+        whenever(controller.insert(any())).thenAnswer {
+            db.insertOrThrow(TABLE_NAME, null, it.getArgument(0)).toInt()
+        }
+    }
+
+    private fun dissolve(parent: FolderInfo, last: ItemInfo) {
+        parent.getContents().clear()
+        writer.addOrMoveItemInDatabase(
+            last,
+            parent.container,
+            parent.screenId,
+            parent.cellX,
+            parent.cellY,
+        )
+        writer.deleteCollectionAndContentsFromDatabase(parent)
+    }
+
+    // Run the real source callback. Drive the two animation completions separately.
+    private fun dropChild(folder: FolderInfo, gone: ItemInfo, target: View) {
+        folder.getContents().remove(gone)
+        val activity = mock<ActivityContext>(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS)
+        whenever(activity.modelWriter).thenReturn(writer)
+        whenever(activity.deviceProfile.folderProfile.numColumns).thenReturn(3)
+        whenever(activity.deviceProfile.folderProfile.numRows).thenReturn(3)
+        val source = mock<Folder>()
+        source.mInfo = folder
+        whenever(source.context).thenReturn(app)
+        whenever(app.appComponent.folderNameSuggestionLoader).thenReturn(mock())
+        fun field(name: String, value: Any) {
+            Folder::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(source, value)
+            }
+        }
+        field("mOnExitAlarm", mock<com.android.launcher3.Alarm>())
+        field("mContent", mock<FolderPagedView>())
+        field("mActivityContext", activity)
+        whenever(source.itemCount).thenReturn(folder.getContents().size)
+        doCallRealMethod().whenever(source).onDropCompleted(any(), any(), any())
+        val drag = mock<DropTarget.DragObject>().apply { dragInfo = gone }
+        source.onDropCompleted(target, drag, true)
+    }
+
+    @Test
+    fun removeDropBeforeDeleteAnimationEnds() {
+        val (folder, gone, last) = homeWithFolder()
+        deferReload()
+        val token = undo.begin()
+        dropChild(folder, gone, mock<DeleteDropTarget>())
+        folder.getContents().clear()
+        writer.replaceFolder(folder, last)
+        writer.deleteItemFromDatabase(gone, "remove")
+        undo.commit(token)
+        assertThat(rows().keys).containsExactly(last.id)
+        assertThat(desktop()[last.id]).isEqualTo(Cells(4, 3, 3, 1, 1))
+        assertThat(reloads).isEmpty()
+    }
+
+    private fun folderAndNeighbor(): SparseArray<ItemInfo> {
+        homeWithFolder()
+        insertRow(23, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, 4, 1, 1)
+        deferReload()
+        return loadApps()
+    }
+
+    @Test
+    fun refusedDissolutionKeepsCellUntilReload() {
+        val items = folderAndNeighbor()
+        val folder = items[20] as FolderInfo
+        val token = undo.begin()
+        // An unexpected child remains until after the attempted dissolution.
+        folder.getContents().clear()
+        writer.replaceFolder(folder, items[22])
+        writer.deleteItemFromDatabase(items[21], "remove")
+        writer.commitReorder(
+            mapOf(items[22] to Cells(4, 4, 3, 1, 1), items[23] to Cells(4, 3, 3, 1, 1))
+        )
+        undo.commit(token)
+        assertThat(desktop()).containsExactly(20, Cells(4, 3, 3, 1, 1), 23, Cells(4, 1, 1, 1, 1))
+        assertThat(rows().getValue(22).getAsInteger(CONTAINER)).isEqualTo(20)
+        assertThat(reloads).isNotEmpty()
+    }
+
+    @Test
+    fun hiddenChildDoesNotRepeatDissolutionOnBind() {
+        homeWithFolder()
+        deferReload()
+        repeat(3) {
+            val items = loadApps()
+            val folder = items[20] as FolderInfo
+            folder.getContents().remove(items[21])
+            if (!writer.canReplaceFolder(folder)) return@repeat
+            folder.getContents().clear()
+            writer.replaceFolder(folder, items[22])
+        }
+        assertThat(reloads).hasSize(1)
+        assertThat(rows().keys).containsExactly(20, 21, 22)
+        val items = loadApps()
+        val folder = items[20] as FolderInfo
+        folder.getContents().remove(items[22])
+        assertThat(writer.canReplaceFolder(folder)).isTrue()
+    }
+
+    @Test
+    fun emptiedFolderDoesNotForgetTheRefusal() {
+        homeWithFolder()
+        deferReload()
+        val items = loadApps()
+        val folder = items[20] as FolderInfo
+        folder.getContents().clear()
+        writer.replaceFolder(folder, items[22])
+        // The old view can still ask before the folder is bound again.
+        writer.canReplaceFolder(folder)
+        val rebound = loadApps()[20] as FolderInfo
+        rebound.getContents().removeAll { it.id == 21 }
+        assertThat(writer.canReplaceFolder(rebound)).isFalse()
+    }
+
+    @Test
+    fun removalStoredAfterReloadBindsHomeAgain() {
+        val (folder, gone, last) = homeWithFolder()
+        deferReload()
+        val token = undo.begin()
+        dropChild(folder, gone, mock<DeleteDropTarget>())
+        folder.getContents().clear()
+        writer.replaceFolder(folder, last)
+        // This reads the folder that the waiting batch deletes.
+        loadApps()
+        undo.commit(token)
+        assertThat(rows().keys).containsExactly(last.id)
+        assertThat(reloads).containsExactly("Write after reload")
+    }
+
+    @Test
+    fun folderRemovedAfterReloadBindsHomeAgain() {
+        val (folder) = homeWithFolder()
+        deferReload()
+        val token = undo.begin()
+        undo.deleteCollection(folder)
+        loadApps()
+        undo.commit(token)
+        assertThat(rows()).isEmpty()
+        assertThat(reloads).containsExactly("Write after reload")
+    }
+
+    @Test
+    fun folderRemovedWithoutReloadKeepsHome() {
+        val (folder) = homeWithFolder()
+        deferReload()
+        val token = undo.begin()
+        undo.deleteCollection(folder)
+        undo.commit(token)
+        assertThat(rows()).isEmpty()
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun refusedCollectionDeleteKeepsCell() {
+        val items = folderAndNeighbor()
+        val folder = items[20] as FolderInfo
+        val before = rows()
+        failMove(21, 5)
+        writer.moveItemInDatabase(items[21], CONTAINER_DESKTOP, 5, 0, 0)
+        folder.getContents().remove(items[21])
+        writer.deleteCollectionAndContentsFromDatabase(folder)
+        writer.moveItemInDatabase(items[23], CONTAINER_DESKTOP, 4, 3, 3)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun reloadDuringUndoCannotDoubleBookCell() {
+        twoWidgets()
+        insertRow(33, CONTAINER_DESKTOP, ITEM_TYPE_APPWIDGET, 9, 1, 1)
+        load()
+        val token = undo.begin()
+        writer.moveItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 4, 4)
+        load()
+        writer.moveItemInDatabase(item(33), CONTAINER_DESKTOP, 9, 4, 4)
+        undo.commit(token)
+        assertThat(desktop().values.count { it == Cells(9, 4, 4, 1, 1) }).isEqualTo(1)
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun lastAppSurvivesRemovalDuringUndo() {
+        val (parent, gone, last) = homeWithFolder()
+        val token = undo.begin()
+        dropChild(parent, gone, mock<DeleteDropTarget>())
+        writer.deleteItemFromDatabase(gone, "remove")
+        parent.getContents().clear()
+        writer.replaceFolder(parent, last)
+        undo.commit(token)
+        assertThat(rows().keys).containsExactly(last.id)
+        assertThat(desktop()[last.id]).isEqualTo(Cells(4, 3, 3, 1, 1))
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun undoDropAtEitherAnimationKeepsAllRows() {
+        deferReload()
+        for (folderFirst in listOf(false, true)) {
+            for (at in 0..2) {
+                val (folder, gone, last) = homeWithFolder()
+                val before = rows()
+                val token = undo.begin()
+                dropChild(folder, gone, mock<DeleteDropTarget>())
+                val dissolve = {
+                    folder.getContents().clear()
+                    writer.replaceFolder(folder, last)
+                }
+                val delete = { writer.deleteItemFromDatabase(gone, "remove") }
+                val callbacks =
+                    if (folderFirst) listOf(dissolve, delete) else listOf(delete, dissolve)
+                callbacks.take(at).forEach { it() }
+                undo.abort(token)
+                undo.commit(token)
+                assertThat(rows()).isEqualTo(before)
+            }
+        }
+    }
+
+    @Test
+    fun lateDropCallbackCannotReopenUndoneFolderRemoval() {
+        val (folder, gone, _) = homeWithFolder()
+        deferReload()
+        val before = rows()
+        val launcher = mock<Launcher>()
+        val handler = DropTargetHandler(launcher, undo, mock(), direct)
+        handler.prepareToUndoDelete(gone)
+        dropChild(folder, gone, mock<DeleteDropTarget>())
+        undo.abort()
+        handler.onDeleteComplete(gone, null, submitted = true)
+        assertThat(undo.hasPending()).isFalse()
+        assertThat(rows()).isEqualTo(before)
+        verifyNoInteractions(launcher)
+    }
+
+    @Test
+    fun thirdIconKeepsFolderAndWaitsForNormalDelete() {
+        homeWithFolder()
+        insertRow(23, 20, ITEM_TYPE_APPLICATION, 0, 2, 0)
+        val items = loadApps()
+        val folder = items[20] as FolderInfo
+        dropChild(folder, items[21], mock<DeleteDropTarget>())
+        assertThat(rows().keys).containsExactly(20, 21, 22, 23)
+        writer.deleteItemFromDatabase(items[21], "remove")
+        assertThat(rows().keys).containsExactly(20, 22, 23)
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun shortcutRemovalPreservesAppAddedDuringAnimation() {
+        val (folder, gone, last) = homeWithFolder()
+        deferReload()
+        gone.itemType = ITEM_TYPE_DEEP_SHORTCUT
+        val token = undo.begin()
+        dropChild(folder, gone, mock<DeleteDropTarget>())
+        insertRow(23, 20, ITEM_TYPE_APPLICATION, 0, 2, 0)
+        folder.getContents().clear()
+        writer.replaceFolder(folder, last)
+        writer.deleteItemFromDatabase(gone, "remove")
+        undo.commit(token)
+        assertThat(rows().keys).containsExactly(20, 22, 23)
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun noVisibleChildrenCannotDeleteStoredChildren() {
+        val (folder, _, _) = homeWithFolder()
+        val before = rows()
+        deferReload()
+        folder.getContents().clear()
+        writer.replaceFolder(folder, null)
+        assertThat(rows()).isEqualTo(before)
+        val rebound = loadApps()[20] as FolderInfo
+        rebound.getContents().clear()
+        assertThat(writer.canReplaceFolder(rebound)).isFalse()
+    }
+
+    @Test
+    fun lateMoveCannotOverwriteNewerWriterAfterReload() {
+        twoWidgets()
+        val token = undo.begin()
+        writer.moveItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 4, 4)
+        load()
+        writer().moveItemInDatabase(item(32), CONTAINER_DESKTOP, 9, 4, 4)
+        undo.commit(token)
+        assertThat(desktop()[31]).isEqualTo(Cells(9, 6, 3, 1, 1))
+        assertThat(desktop()[32]).isEqualTo(Cells(9, 4, 4, 1, 1))
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun confirmedUninstallMayPrecedePackageTask() {
+        val (folder, gone, last) = homeWithFolder()
+        deferReload()
+        dropChild(folder, gone, mock<SecondaryDropTarget>())
+        folder.getContents().clear()
+        writer.replaceFolder(folder, last)
+        writer.deleteItemFromDatabase(gone, "package removed")
+        assertThat(rows().keys).containsExactly(last.id)
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun removingPairFromFolderDeletesItsMembersOnly() {
+        val (folder, gone, last) = homeWithFolder()
+        db.execSQL("UPDATE $TABLE_NAME SET $ITEM_TYPE=$ITEM_TYPE_APP_GROUP WHERE $_ID=21")
+        val children =
+            (24..25).map { id ->
+                insertRow(id, 21, ITEM_TYPE_APPLICATION, 0, id - 24, 0)
+                WorkspaceItemInfo().also {
+                    it.id = id
+                    it.container = 21
+                }
+            }
+        val pair =
+            AppPairInfo(children).apply {
+                id = gone.id
+                container = folder.id
+            }
+        folder.getContents().remove(gone)
+        folder.add(pair)
+        deferReload()
+        val token = undo.begin()
+        dropChild(folder, pair, mock<DeleteDropTarget>())
+        folder.getContents().clear()
+        writer.replaceFolder(folder, last)
+        writer.deleteCollectionAndContentsFromDatabase(pair)
+        undo.commit(token)
+        assertThat(rows().keys).containsExactly(last.id)
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun failedBeginOfDissolutionProtectsFolderToo() {
+        val items = folderAndNeighbor()
+        doThrow(SQLiteException("locked"))
+            .doAnswer { table.newTransaction() }
+            .whenever(controller)
+            .newTransaction()
+        writer.replaceFolder(items[20] as FolderInfo, items[22])
+        writer.moveItemInDatabase(items[23], CONTAINER_DESKTOP, 4, 3, 3)
+        assertThat(desktop()[23]?.x).isEqualTo(1)
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun failedBeginOfUndoRemovalProtectsFolder() {
+        val items = folderAndNeighbor()
+        val token = undo.begin()
+        undo.deleteCollection(items[20] as FolderInfo)
+        writer.moveItemInDatabase(items[23], CONTAINER_DESKTOP, 4, 3, 3)
+        doThrow(SQLiteException("locked"))
+            .doAnswer { table.newTransaction() }
+            .whenever(controller)
+            .newTransaction()
+        undo.commit(token)
+        assertThat(desktop()[23]?.x).isEqualTo(1)
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun dockDropAndDisplacementRollBackTogether() {
+        homeWithFolder()
+        insertRow(23, CONTAINER_HOTSEAT, ITEM_TYPE_APPLICATION, 1, 1, 0)
+        val items = loadApps()
+        val before = rows()
+        deferReload()
+        failMove(20, 1)
+        writer.commitReorder(
+            mapOf(items[23] to Cells(-1, 2, 0, 1, 1), items[20] to Cells(-1, 1, 0, 1, 1)),
+            CONTAINER_HOTSEAT,
+        )
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).isNotEmpty()
+        db.execSQL("DROP TRIGGER fail_move")
+        writer.commitReorder(
+            mapOf(items[23] to Cells(-1, 2, 0, 1, 1), items[20] to Cells(-1, 1, 0, 1, 1)),
+            CONTAINER_HOTSEAT,
+        )
+        assertThat(rows().getValue(23).getAsInteger(SCREEN)).isEqualTo(2)
+        assertThat(rows().getValue(20).getAsInteger(SCREEN)).isEqualTo(1)
+        assertThat(rows().getValue(20).getAsInteger(CONTAINER)).isEqualTo(CONTAINER_HOTSEAT)
+    }
+
+    @Test
+    fun lastAppSurvivesAfterUnrelatedFailure() {
+        val (parent, moved, last) = homeWithFolder()
+        deferReload()
+        writer.scheduleTransaction<Unit> { error("unrelated failure") }
+        writer.addOrMoveItemInDatabase(moved, CONTAINER_DESKTOP, 5, 1, 1)
+        dissolve(parent, last)
+        assertThat(desktop())
+            .containsExactly(moved.id, Cells(5, 1, 1, 1, 1), last.id, Cells(4, 3, 3, 1, 1))
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun folderCreatedOnIconDuringUndoKeepsCell() {
+        db.delete(TABLE_NAME, null, null)
+        insertRow(30, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, 4, 5, 5)
+        insertRow(31, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, 4, 6, 5)
+        val apps = loadApps()
+        allowInserts()
+        val token = undo.begin()
+        val made = FolderInfo().apply { id = 40 }
+        writer.addItemToDatabase(made, CONTAINER_DESKTOP, 4, 5, 5)
+        for (id in 30..31) writer.addOrMoveItemInDatabase(apps[id], made.id, 0, id - 30, 0)
+        undo.commit(token)
+        assertThat(desktop()).containsExactly(40, Cells(4, 5, 5, 1, 1))
+        for (id in 30..31) assertThat(rows().getValue(id).getAsInteger(CONTAINER)).isEqualTo(40)
+        assertThat(reloads).isEmpty()
+    }
+
+    private fun twoWidgets() {
+        db.delete(TABLE_NAME, null, null)
+        insertRow(31, CONTAINER_DESKTOP, ITEM_TYPE_APPWIDGET, 9, 6, 3)
+        insertRow(32, CONTAINER_DESKTOP, ITEM_TYPE_APPWIDGET, 9, 7, 3)
+        load()
+    }
+
+    @Test
+    fun displacedDropBesideShrunkenRow() {
+        twoWidgets()
+        insertRow(30, CONTAINER_DESKTOP, ITEM_TYPE_APPWIDGET, 9, 2, 3, 2)
+        load()
+        repeat(3) {
+            item(30).apply {
+                spanX = 1
+                spanY = 1
+            }
+            val moves =
+                mapOf<ItemInfo, Cells>(
+                    item(31) to Cells(9, 3, 3, 1, 1),
+                    item(32) to Cells(9, 6, 3, 1, 1),
+                )
+            writer.commitReorder(moves)
+        }
+        assertThat(desktop()[31]).isEqualTo(Cells(9, 3, 3, 1, 1))
+        assertThat(desktop()[32]).isEqualTo(Cells(9, 6, 3, 1, 1))
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun dropDuringOrdinaryLoadDoesNotReloadAgain() {
+        twoWidgets()
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        requests.onLoadStarted("cold start")
+        writer.moveItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 1, 1)
+        requests.onLoadCompleted("cold start")
+        while (queue.isNotEmpty()) queue.removeFirst().run()
+        assertThat(desktop()[31]).isEqualTo(Cells(9, 1, 1, 1, 1))
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun sequentialMovesBackDuringUndoKeepBothDestinations() {
+        twoWidgets()
+        val token = undo.begin()
+        writer.modifyItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 7, 3, 1, 1)
+        writer.modifyItemInDatabase(item(32), CONTAINER_DESKTOP, 9, 8, 3, 1, 1)
+        undo.commit(token)
+        assertThat(desktop()).containsExactly(31, Cells(9, 7, 3, 1, 1), 32, Cells(9, 8, 3, 1, 1))
+        assertThat(reloads).isEmpty()
+    }
+
+    private fun failMove(id: Int, page: Int) {
+        db.execSQL(
+            """CREATE TRIGGER fail_move BEFORE UPDATE ON $TABLE_NAME
+            WHEN OLD.$_ID=$id AND NEW.$SCREEN=$page BEGIN SELECT RAISE(ABORT,'move'); END"""
+        )
+    }
+
+    @Test
+    fun failedMoveOutKeepsParentAndLastApp() {
+        val (folder, moved, last) = homeWithFolder()
+        val before = rows()
+        deferReload()
+        failMove(moved.id, 5)
+        val token = undo.begin()
+        folder.getContents().clear()
+        writer.moveItemInDatabase(moved, CONTAINER_DESKTOP, 5, 0, 0)
+        writer.replaceFolder(folder, last)
+        undo.commit(token)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).isNotEmpty()
+    }
+
+    @Test
+    fun failedMoveOutOfPairSurvivesCollectionDelete() {
+        val (folder, moved, last) = homeWithFolder()
+        db.execSQL("UPDATE $TABLE_NAME SET $ITEM_TYPE=$ITEM_TYPE_APP_GROUP WHERE $_ID=20")
+        val pair = AppPairInfo(listOf(moved, last)).apply { id = folder.id }
+        val before = rows()
+        deferReload()
+        failMove(moved.id, 5)
+        writer.moveItemInDatabase(moved, CONTAINER_DESKTOP, 5, 0, 0)
+        writer.deleteCollectionAndContentsFromDatabase(pair)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).contains("Rejected widget placement")
+    }
+
+    @Test
+    fun rejectedLastAppMoveSurvivesSeparateDelete() {
+        val (folder, gone, last) = homeWithFolder()
+        insertRow(23, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, 4, 3, 3)
+        val other = loadApps()[23]
+        deferReload()
+        failMove(other.id, 6)
+        writer.moveItemInDatabase(other, CONTAINER_DESKTOP, 6, 0, 0)
+        writer.deleteItemFromDatabase(gone, "remove")
+        dissolve(folder, last)
+        assertThat(rows().keys).containsExactly(20, 22, 23)
+        assertThat(rows().getValue(last.id).getAsInteger(CONTAINER)).isEqualTo(folder.id)
+    }
+
+    @Test
+    fun failedBeginProtectsCellsUntilRetry() {
+        twoWidgets()
+        deferReload()
+        doThrow(SQLiteException("locked"))
+            .doAnswer { table.newTransaction() }
+            .whenever(controller)
+            .newTransaction()
+        writer.suspendWrites()
+        writer.moveItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 4, 3)
+        writer.moveItemInDatabase(item(32), CONTAINER_DESKTOP, 9, 6, 3)
+        writer.resumeWrites()
+        assertThat(desktop()[32]?.x).isEqualTo(7)
+        writer.moveItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 4, 3)
+        writer.moveItemInDatabase(item(32), CONTAINER_DESKTOP, 9, 4, 3)
+        writer.moveItemInDatabase(item(31), CONTAINER_DESKTOP, 9, 1, 3)
+        assertThat(desktop()[32]?.x).isEqualTo(4)
+        assertThat(desktop()[31]?.x).isEqualTo(1)
+    }
+
+    @Test
+    fun failedFolderInsertDoesNotOrphanIcons() {
+        db.delete(TABLE_NAME, null, null)
+        insertRow(30, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, 4, 5, 5)
+        val app = loadApps()[30]
+        deferReload()
+        whenever(controller.insert(any())).thenReturn(-1)
+        val made = FolderInfo().apply { id = 40 }
+        writer.addItemToDatabase(made, CONTAINER_DESKTOP, 4, 5, 5)
+        writer.addOrMoveItemInDatabase(app, made.id, 0, 0, 0)
+        assertThat(desktop()).containsExactly(30, Cells(4, 5, 5, 1, 1))
+    }
+
+    @Test
+    fun failedFirstChildMoveRollsBackFolderInsert() {
+        db.delete(TABLE_NAME, null, null)
+        insertRow(30, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, 4, 5, 5)
+        val icon = loadApps()[30]
+        val before = rows()
+        allowInserts()
+        deferReload()
+        failMove(30, 0)
+        val made = FolderInfo().apply { id = 40 }
+        writer.createFolderOnIcon(made, icon, CONTAINER_DESKTOP, 4, 5, 5)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).isNotEmpty()
+    }
+
+    @Test
+    fun failedReturnRollsBackEarlierDisplacement() {
+        twoWidgets()
+        val before = rows()
+        failMove(32, 9)
+        val token = undo.begin()
+        writer.commitReorder(
+            mapOf(item(31) to Cells(9, 7, 3, 1, 1), item(32) to Cells(9, 8, 3, 1, 1))
+        )
+        undo.commit(token)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).isNotEmpty()
+    }
+
+    @Test
+    fun lateFolderDeleteAfterRepairDoesNotRemoveReboundApp() {
+        val (parent, gone, last) = homeWithFolder()
+        failMove(last.id, 4)
+        doAnswer {
+                reloads.add(it.getArgument(0))
+                loadApps()
+                CompletableFuture.completedFuture(Unit)
+            }
+            .whenever(model)
+            .reloadIfActive(any())
+        writer.deleteItemFromDatabase(gone, "remove")
+        dissolve(parent, last)
+        assertThat(rows().keys).containsExactly(20, 22)
+        assertThat(rows().getValue(last.id).getAsInteger(CONTAINER)).isEqualTo(parent.id)
+    }
+
+    @Test
+    fun fuzzFolders() {
+        allowInserts()
+        deferReload()
+        val seeds = 0 until 256
+        for (seed in seeds) {
+            val log = StringBuilder("seed=$seed")
+            try {
+                exerciseFolder(seed, log)
+            } catch (failure: Throwable) {
+                throw AssertionError("$log rows=${rows()} reloads=$reloads", failure)
+            }
+            clearInvocations(controller, model, data, notifier)
+        }
+    }
+
+    private fun exerciseFolder(seed: Int, log: StringBuilder) {
+        val random = java.util.Random(seed.toLong())
+        val apps = (21..23).shuffled(random)
+        val (first, second, extra) = apps
+        db.delete(TABLE_NAME, null, null)
+        val page = 1 + random.nextInt(6)
+        val start = 1 + random.nextInt(4)
+        insertRow(30, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, page, start - 1, 2, 2)
+        for ((index, id) in apps.withIndex()) {
+            insertRow(id, CONTAINER_DESKTOP, ITEM_TYPE_APPLICATION, page, start + index, 2)
+        }
+        val icons = loadApps()
+        icons[30].apply {
+            spanX = 1
+            spanY = 1
+        }
+        val made = FolderInfo().apply { id = 40 }
+        reloads.clear()
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        val token = if (seed % 2 == 0) undo.begin() else null
+        val removed = if (random.nextBoolean()) first else null
+        val folderFirst = random.nextBoolean()
+        val abort = token != null && random.nextBoolean()
+        val required = (apps + 30).filterNot { !abort && it == removed }
+        // A second DELETE matches no rows and cannot fire a SQLite trigger.
+        val faultStep = if (random.nextInt(4) == 0) -1 else random.nextInt(7)
+        val target = if (removed != null && !folderFirst && faultStep == 6) 7 else faultStep
+        log.append(" undo=$token fault=$target create $apps page=$page x=$start")
+        var step = 0
+        fun runNext() {
+            val fault = step++ == target
+            if (fault) {
+                for (op in listOf("INSERT", "UPDATE", "DELETE")) {
+                    db.execSQL(
+                        """CREATE TRIGGER fail_$op BEFORE $op ON $TABLE_NAME
+                        BEGIN SELECT RAISE(ABORT,'write'); END"""
+                    )
+                }
+            }
+            log.append(" run$step")
+            queue.removeFirst().run()
+            if (fault) {
+                for (op in listOf("INSERT", "UPDATE", "DELETE")) db.execSQL("DROP TRIGGER fail_$op")
+            }
+            val stored = rows()
+            check(stored.keys.containsAll(required))
+            // The loader shrinks the adjacent large icon. No two visible origins may coincide.
+            val visible = stored.values.filter { it.getAsInteger(CONTAINER) == CONTAINER_DESKTOP }
+            check(visible.distinctBy { it.getAsInteger(CELLX) }.size == visible.size)
+            for (app in required) {
+                val parent = stored.getValue(app).getAsInteger(CONTAINER)
+                check(parent == CONTAINER_DESKTOP || parent == made.id && made.id in stored)
+            }
+        }
+        fun drainSome() {
+            while (queue.isNotEmpty() && random.nextBoolean()) runNext()
+        }
+        writer.createFolderOnIcon(made, icons[first], CONTAINER_DESKTOP, page, start, 2)
+        drainSome()
+        for ((index, id) in apps.withIndex()) {
+            made.add(icons[id])
+            writer.addOrMoveItemInDatabase(icons[id], made.id, 0, index, 0)
+            drainSome()
+        }
+        fun takeOut(id: Int, x: Int) {
+            log.append(" out$id@$x")
+            made.getContents().remove(icons[id])
+            writer.addOrMoveItemInDatabase(icons[id], CONTAINER_DESKTOP, page, x, 2)
+            drainSome()
+        }
+        takeOut(extra, start + 2)
+        if (removed != null) {
+            log.append(" remove$first folderFirst=$folderFirst abort=$abort")
+            made.getContents().remove(icons[first])
+            // Source completion queues the removal before either animation completes.
+            writer.deleteItemFromDatabase(icons[first], "drop")
+            if (!folderFirst) writer.deleteItemFromDatabase(icons[first], "remove")
+            drainSome()
+        } else takeOut(first, start + 1)
+        log.append(" dissolve$second")
+        made.getContents().clear()
+        writer.replaceFolder(made, icons[second])
+        drainSome()
+        if (removed != null && folderFirst) writer.deleteItemFromDatabase(icons[first], "remove")
+        if (token != null) {
+            if (abort) undo.abort(token) else undo.commit(token)
+        }
+        while (queue.isNotEmpty()) runNext()
+        if (abort) {
+            check(rows().keys == required.toSet())
+            check(desktop()[first]?.x == start)
+        } else if (target !in 0 until step) {
+            check(reloads.isEmpty())
+            check(rows().keys == required.toSet())
+            check(desktop()[second] == Cells(page, start, 2, 1, 1))
+            check(desktop()[extra]?.x == start + 2)
+            if (removed == null) check(desktop()[first]?.x == start + 1)
+            check(modelDesktop() == desktop() + (30 to Cells(page, start - 1, 2, 1, 1)))
+        } else {
+            check(reloads.isNotEmpty())
+            if (made.id in rows()) {
+                // A refused dissolution leaves the folder, not the survivor, on this cell.
+                writer.commitReorder(
+                    mapOf(
+                        icons[second] to Cells(page, start + 3, 2, 1, 1),
+                        icons[extra] to Cells(page, start, 2, 1, 1),
+                    )
+                )
+                while (queue.isNotEmpty()) runNext()
+                check(desktop()[extra]?.x != start)
+            }
+        }
+        val loaded = loadApps()
+        check(required.all { loaded[it] != null })
+    }
+
+    private fun desktop() =
+        table.query(
+            arrayOf(_ID, SCREEN, CELLX, CELLY, SPANX, SPANY),
+            "$CONTAINER=$CONTAINER_DESKTOP",
+        ) {
+            buildMap {
+                while (moveToNext()) {
+                    put(getInt(0), Cells(getInt(1), getInt(2), getInt(3), getInt(4), getInt(5)))
+                }
+            }
+        }
+
+    private fun modelDesktop() =
+        data.itemsIdMap
+            .filter { it.container == CONTAINER_DESKTOP }
+            .associate { it.id to Cells(it.screenId, it.cellX, it.cellY, it.spanX, it.spanY) }
+
+    @Test
+    fun fuzzQueuedDrops() {
+        db.execSQL("DELETE FROM $TABLE_NAME WHERE $_ID IN (3,4)")
+        db.execSQL("UPDATE $TABLE_NAME SET $SCREEN=2,$CELLX=4 WHERE $_ID=5")
+        db.execSQL("UPDATE $TABLE_NAME SET $SCREEN=2,$CELLX=0,$CELLY=3 WHERE $_ID=7")
+        db.execSQL(
+            """INSERT INTO $TABLE_NAME
+            ($_ID,$CONTAINER,$ITEM_TYPE,$SCREEN,$CELLX,$CELLY,$SPANX,$SPANY,$APPWIDGET_ID,
+             $APPWIDGET_PROVIDER,$OPTIONS,$RESTORED,$APPWIDGET_SOURCE) VALUES
+            (8,$CONTAINER_DESKTOP,$ITEM_TYPE_APPWIDGET,1,5,2,3,4,108,'pkg/W8',9,0,12)"""
+        )
+        whenever(controller.insert(any())).thenAnswer {
+            db.insertOrThrow(TABLE_NAME, null, it.getArgument(0)).toInt()
+        }
+        val view = mock<WidgetStackView>()
+        whenever(view.members).thenAnswer { listOf(item(5), item(6)) }
+        val seeds = listOf(199, 298, 510, 915) + (0 until 199)
+        val original = rows()
+        org.mockito.Mockito.mockConstruction(WidgetManagerHelper::class.java) { helper, _ ->
+                configureProviders(helper, -1)
+            }
+            .use {
+                for (drained in listOf(false, true)) for (seed in seeds) {
+                    db.delete(TABLE_NAME, null, null)
+                    original.values.forEach { db.insertOrThrow(TABLE_NAME, null, it) }
+                    load()
+                    reloads.clear()
+                    val log = StringBuilder("seed=$seed drained=$drained")
+                    try {
+                        exerciseDrops(view, seed, drained, log)
+                    } catch (failure: Throwable) {
+                        throw AssertionError(
+                            "$log store=${desktop()} memory=${modelDesktop()}",
+                            failure,
+                        )
+                    }
+                    clearInvocations(controller, model, data, notifier, view)
+                }
+            }
+    }
+
+    private fun exerciseDrops(
+        view: WidgetStackView,
+        seed: Int,
+        drained: Boolean,
+        log: StringBuilder,
+    ) {
+        val r = java.util.Random(seed.toLong())
+        val removed = if (r.nextInt(4) == 0) 2 else 1
+        val s = 3 - removed
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        fun runNext() {
+            queue.removeFirst().run()
+            val stored = desktop()
+            check(stored.none { (a, x) -> stored.any { (b, y) -> a < b && x.overlaps(y) } })
+            check(reloads.isEmpty()) { "Unexpected reload $reloads" }
+        }
+        log.append(" remove$removed")
+        undo.begin()
+        undo.deleteWidget(item(removed), null, "remove")
+        undo.showSurvivor(item(s), item(1))
+        val ui =
+            mutableMapOf(
+                s to Cells(1, 1, 2, 3, 4),
+                5 to Cells(2, 4, 2, 3, 4),
+                7 to Cells(2, 0, 3, 3, 4),
+                8 to Cells(1, 5, 2, 3, 4),
+            )
+        fun free(id: Set<Int>, w: Int, h: Int, page: Int, extra: List<Cells>): Cells? {
+            val spots = mutableListOf<Cells>()
+            for (y in 0..8 - h) for (x in 0..10 - w) {
+                val c = Cells(page, x, y, w, h)
+                if (ui.none { it.key !in id && c.overlaps(it.value) } && extra.none(c::overlaps))
+                    spots.add(c)
+            }
+            return if (spots.isEmpty()) null else spots[r.nextInt(spots.size)]
+        }
+        val session = WidgetStackResize(view, "home.db", StackSize(3, 4, emptyList()))
+        var committed = false
+        repeat(2 + r.nextInt(5)) {
+            when (r.nextInt(7)) {
+                0,
+                1 -> {
+                    val c = ui.getValue(s)
+                    free(setOf(s), c.spanX, c.spanY, 1 + r.nextInt(2), emptyList())?.let {
+                        ui[s] = it
+                        log.append(" move$s$it")
+                        writer.moveItemInDatabase(item(s), CONTAINER_DESKTOP, it.page, it.x, it.y)
+                    }
+                }
+                2 -> {
+                    val id = 7 + r.nextInt(2)
+                    val c = ui.getValue(id)
+                    free(setOf(id), c.spanX, c.spanY, 1 + r.nextInt(2), emptyList())?.let {
+                        ui[id] = it
+                        log.append(" move$id$it")
+                        if (seed % 3 == 2) {
+                            val row = item(id)
+                            row.cellX = it.x
+                            row.cellY = it.y
+                            writer.moveItemsInDatabase(listOf(row), CONTAINER_DESKTOP, it.page)
+                        } else
+                            writer.moveItemInDatabase(
+                                item(id),
+                                CONTAINER_DESKTOP,
+                                it.page,
+                                it.x,
+                                it.y,
+                            )
+                    }
+                }
+                3 ->
+                    free(
+                            setOf(s),
+                            2 + r.nextInt(3),
+                            3 + r.nextInt(2),
+                            1 + r.nextInt(2),
+                            emptyList(),
+                        )
+                        ?.let {
+                            ui[s] = it
+                            log.append(" size$s$it")
+                            writer.modifyItemInDatabase(
+                                item(s),
+                                CONTAINER_DESKTOP,
+                                it.page,
+                                it.x,
+                                it.y,
+                                it.spanX,
+                                it.spanY,
+                            )
+                        }
+                4,
+                5 -> {
+                    val c = ui.getValue(5)
+                    val w = 3 + r.nextInt(3)
+                    val h = 3 + r.nextInt(3)
+                    if (w != c.spanX || h != c.spanY) {
+                        val t =
+                            Cells(
+                                c.page,
+                                minOf(maxOf(0, c.x - r.nextInt(2)), 10 - w),
+                                minOf(maxOf(0, c.y - r.nextInt(2)), 8 - h),
+                                w,
+                                h,
+                            )
+                        val push = mutableMapOf<Int, Cells>()
+                        var ok = true
+                        for ((id, o) in ui) if (id != 5 && t.overlaps(o)) {
+                            val hit = ui.filterValues { t.overlaps(it) }.keys + 5
+                            val n = free(hit, o.spanX, o.spanY, c.page, push.values + t)
+                            if (n == null) ok = false else push[id] = n
+                        }
+                        if (ok) {
+                            log.append(" stack$t push$push")
+                            session.commit(writer, t, push.mapKeys { (id, _) -> item(id) })
+                            ui[5] = t
+                            ui.putAll(push)
+                        }
+                    }
+                }
+                6 ->
+                    if (!committed) {
+                        committed = true
+                        log.append(" commit")
+                        undo.commit()
+                    }
+            }
+            if (drained && committed) {
+                while (queue.isNotEmpty()) runNext()
+            }
+            if (!drained && r.nextInt(3) == 0 && queue.isNotEmpty()) {
+                log.append(" run")
+                runNext()
+            }
+        }
+
+        if (seed % 2 == 0) {
+            val added =
+                LauncherAppWidgetInfo(109, ComponentName("pkg", "W9")).apply {
+                    id = 9
+                    spanX = 1
+                    spanY = 1
+                }
+            val dest = free(emptySet(), 1, 1, 1, emptyList())!!
+            log.append(" add9$dest")
+            writer.addItemToDatabase(added, CONTAINER_DESKTOP, dest.page, dest.x, dest.y)
+            val next = free(emptySet(), 1, 1, 2, emptyList())!!
+            log.append(" move9$next")
+            writer.moveItemInDatabase(added, CONTAINER_DESKTOP, next.page, next.x, next.y)
+            ui[9] = next
+        }
+        if (!committed) undo.commit()
+        if (seed % 3 == 1) {
+            log.append(" reorder5")
+            val rows = listOf(5, 6).map { StackWidget(item(it), "home.db") }
+            val guard = writer.resizeGuard()
+            val position = guard.capture(listOf(item(5))).getValue(item(5))
+            writer.scheduleTransaction {
+                (it as ModelWriter.TransactionContextImpl).editStack(
+                    rows,
+                    listOf(6, 5),
+                    null,
+                    emptySet(),
+                    emptyList(),
+                    guard,
+                    position,
+                )
+            }
+            ui[6] = ui.remove(5)!!
+        }
+        while (queue.isNotEmpty()) runNext()
+        check(desktop() == ui) { "Expected $ui" }
+        check(modelDesktop() == ui) { "Expected $ui" }
+        load()
+        check(modelDesktop() == ui) { "Reload expected $ui" }
+    }
+
+    @Test
+    fun lastPromotionClearsSurvivorEvenWithoutBoundStacks() {
+        db.execSQL("DELETE FROM $TABLE_NAME WHERE $_ID IN (5,6)")
+        load()
+        queuedEdit(pair = true) { queue ->
+            remove(1)
+            offers.single().first.run()
+            queue.removeFirst().run()
+            callbacks.hasBoundStacks = false
+            assertThat(undo.singleSurvivor).isSameInstanceAs(item(2))
+            val ui = DefaultLauncherUiStateNotifier(direct, data, false, model)
+            whenever(model.callbacks).thenReturn(arrayOf(callbacks))
+            ui.notifyModelChanged(IModelWriter.ChangeLog(), callbacks)
+            assertThat(undo.singleSurvivor).isNull()
+            drainMain()
+        }
     }
 
     @Test
@@ -2684,10 +3872,33 @@ class WidgetStackWriterTest {
         assertThat(item(2).container).isEqualTo(1)
         assertThat(rows()).containsKey(7)
         undo.commit()
-        assertThat(reloads).containsExactly("Undo", "Commit after undo").inOrder()
+        // The write asks before the undo does, and both share one reload.
+        assertThat(reloads).containsExactly("Undo", "Write after reload").inOrder()
         assertThat(rows()).doesNotContainKey(7)
         assertThat(data.itemsIdMap[7]).isNull()
         assertThat(item(2).container).isEqualTo(1)
+    }
+
+    @Test
+    fun removalOfARowThatIsAlreadyGoneDoesNotRebind() {
+        undo.begin()
+        undo.deleteItem(item(7), "launcher")
+        db.execSQL("DELETE FROM $TABLE_NAME WHERE $_ID = 7")
+        load("external")
+        undo.commit()
+        assertThat(rows()).doesNotContainKey(7)
+        assertThat(reloads).isEmpty()
+    }
+
+    @Test
+    fun removalThatFailsBeforeItsFirstWriteIsRepaired() {
+        val before = rows()
+        val items = listOf(item(7))
+        val write = ModelWriter.PendingRemovals(items) { throw SQLiteException("disk I/O error") }
+        writer.suspendWrites()
+        writer.resumeWrites(write, false)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(reloads).containsExactly(WriteReloads.REPAIR)
     }
 
     @Test

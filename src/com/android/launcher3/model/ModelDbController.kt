@@ -462,10 +462,13 @@ constructor(
         releaseWidgetId(id, finishPending = false) { host.deleteAppWidgetId(id) }
     }
 
-    // Only the pending owner can retire its unused id, once both stores are readable.
+    // Orphan cleanup runs behind any swap still in flight during activity recreation.
+    // Retire before checking either store, even if deletion has to wait for a later load.
     @WorkerThread
-    fun releaseWidgetId(id: Int, delete: () -> Unit) =
+    fun releaseWidgetId(id: Int, delete: () -> Unit) {
+        retirePendingWidgetId(id)
         releaseWidgetId(id, finishPending = true, delete)
+    }
 
     private fun releaseWidgetId(id: Int, finishPending: Boolean, delete: () -> Unit) {
         if (id <= 0) return

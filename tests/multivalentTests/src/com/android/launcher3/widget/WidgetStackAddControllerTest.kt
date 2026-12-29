@@ -154,6 +154,7 @@ class WidgetStackAddControllerTest {
             set(stores, helper)
         }
         whenever(model.modelDbController).thenReturn(stores)
+        whenever(model.isModelLoaded()).thenReturn(true)
         whenever(model.widgetStackPages).thenReturn(pages)
         val reloads = WriteReloads(model, data, { 0L }, executor)
         whenever(model.writeReloads).thenReturn(reloads)
@@ -421,13 +422,16 @@ class WidgetStackAddControllerTest {
 
     @Test
     fun pageKeepsRowsAndSetupAndFreesOldCells() {
+        whenever(host.isTwoPanels).thenReturn(true)
         val before = rows()
         assertThat(controller.pageWidgets(anchor)).containsExactly(StackCandidate(source, Allowed))
         add()
         assertThat(results).isEmpty()
         assertThat(rows()).isEqualTo(before)
+        verify(host, never()).removeEmptyPages()
         drain()
         assertThat(results).containsExactly(Done)
+        verify(host).removeEmptyPages()
         val expected = before.getValue(7)
         // cursorRowToContentValues reads non-blob columns with getString.
         expected.put(CONTAINER, "1")
@@ -675,6 +679,50 @@ class WidgetStackAddControllerTest {
     }
 
     @Test
+    fun setupResultWaitsForBindingAcrossTwoRecreations() {
+        next.configure = ComponentName("pkg", "Setup")
+        pick()
+        select()
+        whenever(launcher.isWorkspaceLoading).thenReturn(true)
+        views.clear()
+        controller.onActivityResult(REQUEST_STACK_CONFIGURE, RESULT_OK, null)
+        recreate()
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(200))
+        assertThat(controller.isOpen).isTrue()
+        whenever(model.isModelLoaded()).thenReturn(false)
+        whenever(launcher.isWorkspaceLoading).thenReturn(false)
+        recreate()
+        looper.idleFor(java.time.Duration.ofMillis(200))
+        assertThat(controller.isOpen).isTrue()
+        assertThat(pending).isEqualTo(108)
+        load()
+        whenever(model.isModelLoaded()).thenReturn(true)
+        looper.idleFor(java.time.Duration.ofMillis(200))
+        drain()
+        assertThat(data.itemsIdMap.widgetStacks[1]).containsExactly(8)
+        assertThat(pending).isEqualTo(-1)
+        verify(holder, never()).deleteAppWidgetId(any())
+        verify(host, never()).removeEmptyPages()
+    }
+
+    @Test
+    fun missingBindingEventuallyReleasesConfiguredId() {
+        next.configure = ComponentName("pkg", "Setup")
+        pick()
+        select()
+        whenever(model.isModelLoaded()).thenReturn(false)
+        controller.onActivityResult(REQUEST_STACK_CONFIGURE, RESULT_OK, null)
+        recreate()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(java.time.Duration.ofSeconds(15))
+        drain()
+        assertThat(controller.isOpen).isFalse()
+        assertThat(pending).isEqualTo(-1)
+        verify(holder).deleteAppWidgetId(108)
+    }
+
+    @Test
     fun recreatedAtEachExternalStep() {
         next.configure = ComponentName("pkg", "Setup")
         whenever(host.bind(any(), any(), any(), any())).thenReturn(false)
@@ -918,6 +966,26 @@ class WidgetStackAddControllerTest {
     }
 
     @Test
+    fun busyPageAndPickerKeepReplacementUndo() {
+        replaceAnchor()
+        val layout = mock<CellLayout>()
+        whenever(workspace.childCount).thenReturn(1)
+        whenever(workspace.getChildAt(0)).thenReturn(layout)
+        whenever(layout.isDropPending).thenReturn(true)
+        controller.addFromPage(row(9), source, results::add)
+        controller.addFromPicker(row(9), results::add)
+        drain()
+        assertThat(results).containsExactly(Busy, Busy)
+        assertThat(stores.activePendingWidgetId).isEqualTo(101)
+        verify(holder, never()).deleteAppWidgetId(101)
+        whenever(layout.isDropPending).thenReturn(false)
+        undoReplacement()
+        drain()
+        load()
+        assertThat(row(1).appWidgetId).isEqualTo(101)
+    }
+
+    @Test
     fun pickerTakesSlotBeforeOfferReleaseAndStaleUndoIsIgnored() {
         replaceAnchor()
         controller.addFromPicker(row(9), results::add)
@@ -1034,6 +1102,27 @@ class WidgetStackAddControllerTest {
         verify(holder).deleteAppWidgetId(101)
         verify(holder, never()).deleteAppWidgetId(109)
         assertThat(pending).isEqualTo(-1)
+    }
+
+    @Test
+    fun unreadableOtherStoreDefersOrphanReleaseWithoutBlockingNextRequest() {
+        SQLiteDatabase.openOrCreateDatabase(other, null).use {
+            it.execSQL("CREATE TABLE other (a)")
+        }
+        stores.setPendingWidgetId(108)
+        doAnswer {
+                val id = it.getArgument<Int>(0)
+                executor.execute { stores.releaseWidgetId(id) { holder.deleteAppWidgetId(id) } }
+            }
+            .whenever(host)
+            .release(any())
+        replacement.restore(null)
+        verify(host).release(108)
+        drain()
+        assertThat(stores.activePendingWidgetId).isEqualTo(-1)
+        verify(holder, never()).deleteAppWidgetId(108)
+        assertThat(controller.canAdd(anchor)).isEqualTo(Allowed)
+        assertThat(stores.allocatePendingWidgetId { 120 }).isEqualTo(120)
     }
 
     @Test

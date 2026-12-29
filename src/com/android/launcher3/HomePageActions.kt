@@ -498,17 +498,23 @@ constructor(
     private fun delete(removal: Removal) {
         val request = removal.request
         removals++
-        launcher.modelWriter.scheduleTransaction<Unit>({ success, _ -> finish(removal, success) }) {
-            check(launcher.model.lastLoadId == request.loadId) { "The workspace was loaded again" }
-            check(launcher.model.modelDbController.openStoreName == request.db) {
-                "Another store is open"
+        val delete =
+            ModelWriter.withRemovals(removal.items) {
+                check(launcher.model.lastLoadId == request.loadId) {
+                    "The workspace was loaded again"
+                }
+                check(launcher.model.modelDbController.openStoreName == request.db) {
+                    "Another store is open"
+                }
+                check(rowsOn(request.stored) == removal.ids) { "The page changed" }
+                it.deleteItemsFromDatabase(removal.items, "Home page removal")
+                check(
+                    rowsOn(request.stored).isEmpty() && queryIds(matching(removal.ids)).isEmpty()
+                ) {
+                    "Rows are left"
+                }
             }
-            check(rowsOn(request.stored) == removal.ids) { "The page changed" }
-            it.deleteItemsFromDatabase(removal.items, "Home page removal")
-            check(rowsOn(request.stored).isEmpty() && queryIds(matching(removal.ids)).isEmpty()) {
-                "Rows are left"
-            }
-        }
+        launcher.modelWriter.scheduleTransaction({ success, _ -> finish(removal, success) }, delete)
     }
 
     // On the model thread, after the transaction.

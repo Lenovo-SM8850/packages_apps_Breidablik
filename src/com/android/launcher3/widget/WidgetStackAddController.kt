@@ -162,6 +162,7 @@ internal constructor(
                 val status = candidate(rows, widget)
                 if (status != Allowed) return done(status)
             }
+            if (launcher.stackEditBusy()) return done(Busy)
             launcher.widgetReplaceController.finishUndoForAddition()
             val snapshot =
                 Bundle().apply {
@@ -241,11 +242,19 @@ internal constructor(
         return true
     }
 
-    private fun resume(open: Request) {
+    private fun resume(open: Request, retries: Int = BIND_RETRIES) {
         host.runWhenBackHome {
             if (request !== open || launcher.isDestroyed) return@runWhenBackHome
             try {
-                advance(open)
+                // The first resume after recreation can precede even the first bound page.
+                if (launcher.isWorkspaceLoading || !launcher.model.isModelLoaded()) {
+                    if (retries == 0) finish(open, TargetChanged)
+                    else
+                        MAIN_EXECUTOR.handler.postDelayed(
+                            { if (request === open) resume(open, retries - 1) },
+                            BIND_RETRY_MS,
+                        )
+                } else advance(open)
             } catch (_: RuntimeException) {
                 finish(open, Failed)
             }
@@ -364,7 +373,10 @@ internal constructor(
         }
         fun deliver() {
             try {
-                if (!launcher.isDestroyed) open.done(result)
+                if (!launcher.isDestroyed) {
+                    if (result == Done && open.widgetId <= 0) host.removeEmptyPages()
+                    open.done(result)
+                }
             } finally {
                 release()
             }
@@ -425,5 +437,7 @@ internal constructor(
     private companion object {
         const val KEY = "launcher.stack_add"
         const val COMMIT = 0
+        const val BIND_RETRY_MS = 100L
+        const val BIND_RETRIES = 100
     }
 }

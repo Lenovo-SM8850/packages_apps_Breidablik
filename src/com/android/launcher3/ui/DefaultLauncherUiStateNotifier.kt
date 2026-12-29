@@ -59,11 +59,7 @@ class DefaultLauncherUiStateNotifier(
         val startId = bgDataModel.lastBindId
         uiExecutor.execute {
             val allCallbacks = callbacks + model.callbacks
-            if (
-                owner is ModelCallbacks &&
-                    !LauncherModel.useModelRepositoryBinding() &&
-                    (owner.hasBoundStacks || model.hasWidgetStacks)
-            ) {
+            if (owner is ModelCallbacks && !LauncherModel.useModelRepositoryBinding()) {
                 owner.refreshWidgetStacks(
                     changeLog.itemsAdded + changeLog.itemsModified,
                     changeLog.itemsRemoved

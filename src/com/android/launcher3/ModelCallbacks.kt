@@ -328,12 +328,15 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         changes: Collection<ItemInfo>,
         removed: Predicate<ItemInfo?>? = null,
     ) {
-        if (!hasBoundStacks && !launcher.model.hasWidgetStacks) return
         if (launcher.isDestroyed) return
+        val undo: UndoDeleteController? = launcher.undoDeleteController
+        if (!hasBoundStacks && !launcher.model.hasWidgetStacks) {
+            if (undo?.singleSurvivor?.container == CONTAINER_DESKTOP) undo.singleSurvivor = null
+            return
+        }
         if (removed == null && changes.none { it is LauncherAppWidgetInfo }) return
         val workspace = launcher.workspace
         cancelChangingStackDrag(changes, removed)
-        val undo: UndoDeleteController? = launcher.undoDeleteController
         val affected = mutableListOf<LauncherAppWidgetHostView>()
         workspace.mapOverItems { info, view ->
             if (info is LauncherAppWidgetInfo && view is LauncherAppWidgetHostView) {

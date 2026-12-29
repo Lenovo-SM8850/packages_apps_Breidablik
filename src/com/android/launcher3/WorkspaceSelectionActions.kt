@@ -21,6 +21,7 @@ import com.android.launcher3.homeedit.SelectionDrag
 import com.android.launcher3.homeedit.SelectionMark
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.HomeIconSpan
+import com.android.launcher3.model.ModelWriter
 import com.android.launcher3.model.TransactionContext
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.CollectionInfo
@@ -367,9 +368,9 @@ constructor(
                 item
             }
         // Coordinates are already mapped, including the second panel.
-        writeBatch(loadId) {
+        writeBatch(loadId, ModelWriter.withPlacements(moved) {
             it.moveItemsInDatabase(moved, CONTAINER_DESKTOP, moved.first().screenId)
-        }
+        })
         workspace.stripEmptyScreens()
         return true
     }
@@ -573,10 +574,10 @@ constructor(
             item.cellX = cell.x
             item.cellY = cell.y
         }
-        writeBatch(loadId) {
+        writeBatch(loadId, ModelWriter.withPlacements(items + folder) {
             it.addItemToDatabase(folder)
             it.moveItemsInDatabase(items, folder.id, 0)
-        }
+        })
         launcher.addFolder(page, folder)
         workspace.stripEmptyScreens()
         close()

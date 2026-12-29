@@ -27,6 +27,7 @@ import com.android.launcher3.DragSource;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.logging.StatsLogManager.StatsLogger;
+import com.android.launcher3.model.ModelWriter;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.views.ActivityContext;
@@ -67,15 +68,19 @@ public class LauncherDelegate {
     }
 
     boolean replaceFolderWithFinalItem(Folder folder) {
+        if (!folder.hasTooFewItems(folder.getItemCount())) return false;
+        int generation = mLauncher.getUndoDeleteController().getUndoGeneration();
         // Add the last remaining child to the workspace in place of the folder
         Runnable onCompleteRunnable = new Runnable() {
             @Override
             public void run() {
+                if (generation != mLauncher.getUndoDeleteController().getUndoGeneration()) return;
                 int itemCount = folder.getItemCount();
                 FolderInfo info = folder.mInfo;
                 if (folder.hasTooFewItems(itemCount)) {
                     View newIcon = null;
                     ItemInfo finalItem = null;
+                    boolean deleteFromDb = true;
 
                     if (itemCount == 1) {
                         // Move the item from the folder to the workspace, in the position of the
@@ -84,12 +89,20 @@ public class LauncherDelegate {
                                 mLauncher.getCellPosMapper().mapModelToPresenter(info).screenId);
                         finalItem =  info.getContents().remove(0);
                         newIcon = mLauncher.getItemInflater().inflateItem(finalItem, cellLayout);
-                        mLauncher.getModelWriter().addOrMoveItemInDatabase(finalItem,
-                                info.container, info.screenId, info.cellX, info.cellY);
+                        if (mLauncher.getModelWriter() instanceof ModelWriter writer) {
+                            writer.replaceFolder(info, finalItem);
+                            deleteFromDb = false;
+                        } else {
+                            mLauncher.getModelWriter().addOrMoveItemInDatabase(finalItem,
+                                    info.container, info.screenId, info.cellX, info.cellY);
+                        }
+                    } else if (mLauncher.getModelWriter() instanceof ModelWriter writer) {
+                        writer.replaceFolder(info, null);
+                        deleteFromDb = false;
                     }
 
                     // Remove the folder
-                    mLauncher.removeItem(folder.mFolderIcon, info, true /* deleteFromDb */,
+                    mLauncher.removeItem(folder.mFolderIcon, info, deleteFromDb,
                             "folder removed because there's only 1 item in it");
 
                     if (newIcon != null) {

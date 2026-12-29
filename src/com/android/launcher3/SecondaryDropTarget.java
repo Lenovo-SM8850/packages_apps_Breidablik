@@ -16,12 +16,14 @@ import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_SYSTEM_NO;
 
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetProviderInfo;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.UserHandle;
@@ -43,7 +45,6 @@ import com.android.launcher3.logging.StatsLogManager.StatsLogger;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.pm.UserCache;
-import com.android.launcher3.util.ApplicationInfoWrapper;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 
 import java.net.URISyntaxException;
@@ -308,6 +309,9 @@ public class SecondaryDropTarget extends ButtonDropTarget implements OnAlarmList
             context.startActivity(i);
             FileLog.d(TAG, "start uninstall activity from drop target " + cn.getPackageName());
             return cn;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.e(TAG, "Failed to start uninstall", e);
+            return null;
         } catch (URISyntaxException e) {
             Log.e(TAG, "Failed to parse intent to start drop target uninstall activity for"
                     + " item=" + info);
@@ -345,8 +349,20 @@ public class SecondaryDropTarget extends ButtonDropTarget implements OnAlarmList
         }
 
         public void onLauncherResume() {
-            if (new ApplicationInfoWrapper(mContext, mPackageName, mDragObject.dragInfo.user)
-                    .getInfo() == null) {
+            // A disabled app is still installed. Only absence confirms an uninstall.
+            boolean removed = false;
+            try {
+                ApplicationInfo info = mContext.getSystemService(LauncherApps.class)
+                        .getApplicationInfo(mPackageName, PackageManager.MATCH_UNINSTALLED_PACKAGES,
+                                mDragObject.dragInfo.user);
+                removed = info != null && (info.flags & ApplicationInfo.FLAG_INSTALLED) == 0
+                        && !(Utilities.ATLEAST_V && info.isArchived);
+            } catch (PackageManager.NameNotFoundException e) {
+                removed = true;
+            } catch (SecurityException e) {
+                Log.w(TAG, "Cannot verify uninstall", e);
+            }
+            if (removed) {
                 mDragObject.dragSource = mOriginal;
                 mOriginal.onDropCompleted(SecondaryDropTarget.this, mDragObject, true);
                 mStatsLogManager.logger().withInstanceId(mDragObject.logInstanceId)

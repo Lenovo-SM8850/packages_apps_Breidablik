@@ -2269,7 +2269,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             List<StackWidget> rows = new ArrayList<>();
             rows.add(new StackWidget(widget, store));
             for (LauncherAppWidgetInfo member : members) rows.add(new StackWidget(member, store));
-            getModelWriter().scheduleTransaction(null, transaction -> {
+            List<ItemInfo> removed = new ArrayList<>(members);
+            removed.add(widget);
+            var deletion = ModelWriter.withRemovals(removed, transaction -> {
                 for (StackWidget row : rows) {
                     if (transaction instanceof ModelWriter.TransactionContextImpl writer) {
                         writer.deleteStackWidget(row, holder, reason);
@@ -2277,8 +2279,9 @@ public class Launcher extends StatefulActivity<LauncherState>
                         transaction.deleteWidgetInfo(row.getRow(), holder, reason);
                     }
                 }
-                return null;
+                return kotlin.Unit.INSTANCE;
             });
+            getModelWriter().scheduleTransaction(null, deletion);
         } else {
             return false;
         }

@@ -69,6 +69,7 @@ import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.model.HomeIconSpan;
+import com.android.launcher3.model.ModelWriter;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.util.CellAndSpan;
@@ -1520,15 +1521,34 @@ public class CellLayout extends ViewGroup {
     }
 
     private void commitTempPlacement(View dragView) {
-        commitTempPlacement(dragView, null);
+        commitTempPlacement(dragView, null, false);
     }
 
-    private void commitTempPlacement(View dragView, Cells resize) {
+    // A displaced child may take the incoming item's old cells. Workspace supplies the
+    // final drop (including a possible span change) in the same call to onDrop.
+    private Map<ItemInfo, Cells> mDisplaced;
+
+    void commitDrop(ItemInfo item, int container, int screen, int x, int y, int spanX, int spanY) {
+        if (mDisplaced == null) {
+            mActivity.getModelWriter().modifyItemInDatabase(item, container, screen,
+                    x, y, spanX, spanY);
+            return;
+        }
+        Map<ItemInfo, Cells> moves = mDisplaced;
+        mDisplaced = null;
+        moves.put(item, new Cells(screen, x, y, spanX, spanY));
+        ((ModelWriter) mActivity.getModelWriter()).commitReorder(moves, container);
+    }
+
+    private void commitTempPlacement(View dragView, Cells resize, boolean dropping) {
         if (WorkspaceFreeMode.isActive(this)) {
             return;
         }
         mTmpOccupied.copyTo(mOccupied);
-        Map<ItemInfo, Cells> moved = resize == null ? null : new HashMap<>();
+        if (dropping) mDisplaced = null;
+        boolean batch = (mContainerType == WORKSPACE || mContainerType == HOTSEAT)
+                && mActivity.getModelWriter() instanceof ModelWriter;
+        Map<ItemInfo, Cells> moved = resize != null || batch ? new HashMap<>() : null;
 
         int screenId = mCellLayoutContainer.getCellLayoutId(this);
         int container = Favorites.CONTAINER_DESKTOP;
@@ -1551,7 +1571,7 @@ public class CellLayout extends ViewGroup {
                         || presenterPos.cellY != lp.getTmpCellY() || info.spanX != lp.cellHSpan
                         || info.spanY != lp.cellVSpan || presenterPos.screenId != screenId
                         // A second resize can return a displaced child to its still-stored cell.
-                        || (resize != null && (lp.getCellX() != lp.getTmpCellX()
+                        || (moved != null && (lp.getCellX() != lp.getTmpCellX()
                                 || lp.getCellY() != lp.getTmpCellY())));
 
                 lp.setCellX(lp.getTmpCellX());
@@ -1568,6 +1588,12 @@ public class CellLayout extends ViewGroup {
         if (resize != null) {
             ((WidgetStackView) dragView).getResize().commit(mActivity.getModelWriter(),
                     resize, moved);
+        } else if (batch && !moved.isEmpty()) {
+            if (dropping) {
+                mDisplaced = moved;
+            } else {
+                ((ModelWriter) mActivity.getModelWriter()).commitReorder(moved, container);
+            }
         }
     }
 
@@ -1717,9 +1743,9 @@ public class CellLayout extends ViewGroup {
                             || lp.getCellY() != swapSolution.cellY;
                     lp.setCellX(swapSolution.cellX);
                     lp.setCellY(swapSolution.cellY);
-                    commitTempPlacement(dragView, resize);
+                    commitTempPlacement(dragView, resize, moved);
                     if (resize == null && moved) {
-                        mActivity.getModelWriter().modifyItemInDatabase(
+                        commitDrop(
                                 (ItemInfo) dragView.getTag(), Favorites.CONTAINER_DESKTOP,
                                 mCellLayoutContainer.getCellLayoutId(this), lp.getCellX(),
                                 lp.getCellY(), spanX, spanY);
@@ -1844,6 +1870,7 @@ public class CellLayout extends ViewGroup {
         }
         boolean moved = false;
         int screenId = mCellLayoutContainer.getCellLayoutId(this);
+        Map<ItemInfo, Cells> returning = new HashMap<>();
         for (Map.Entry<View, CellAndSpan> item : cells.entrySet()) {
             View child = item.getKey();
             CellAndSpan from = current.get(child);
@@ -1858,9 +1885,18 @@ public class CellLayout extends ViewGroup {
             lp.setTmpCellX(to.cellX);
             lp.setTmpCellY(to.cellY);
             if (child.getTag() instanceof ItemInfo info) {
-                mActivity.getModelWriter().modifyItemInDatabase(info, Favorites.CONTAINER_DESKTOP,
-                        screenId, to.cellX, to.cellY, to.spanX, to.spanY);
+                if (mActivity.getModelWriter() instanceof ModelWriter) {
+                    returning.put(info, new Cells(screenId,
+                            to.cellX, to.cellY, to.spanX, to.spanY));
+                } else {
+                    mActivity.getModelWriter().modifyItemInDatabase(info,
+                            Favorites.CONTAINER_DESKTOP, screenId,
+                            to.cellX, to.cellY, to.spanX, to.spanY);
+                }
             }
+        }
+        if (!returning.isEmpty()) {
+            ((ModelWriter) mActivity.getModelWriter()).commitReorder(returning);
         }
         if (moved) {
             rebuildOccupiedFromChildren();
@@ -2024,7 +2060,7 @@ public class CellLayout extends ViewGroup {
                     && (mode == MODE_ON_DROP || mode == MODE_ON_DROP_EXTERNAL)) {
                 // Since the temp solution didn't update dragView, don't commit it either
                 commitTempPlacement(dragView, stackResize(dragView, solution.cellX,
-                        solution.cellY, solution.spanX, solution.spanY));
+                        solution.cellY, solution.spanX, solution.spanY), mode == MODE_ON_DROP);
                 completeAndClearReorderPreviewAnimations();
                 setItemPlacementDirty(false);
             } else {

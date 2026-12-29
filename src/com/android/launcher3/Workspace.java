@@ -142,6 +142,7 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.model.HomeIconSpan;
 import com.android.launcher3.model.HomePages;
+import com.android.launcher3.model.ModelWriter;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.DrawerFolderInfo;
 import com.android.launcher3.model.data.FolderInfo;
@@ -3145,23 +3146,24 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             target.removeView(v);
             mStatsLogManager.logger().withItemInfo(destInfo).withInstanceId(d.logInstanceId)
                     .log(LauncherEvent.LAUNCHER_ITEM_DROP_FOLDER_CREATED);
-            FolderIcon fi;
+            FolderInfo folderInfo = new FolderInfo();
             if (container == CONTAINER_DESKTOP && HomeIconSpan.isLarge(destInfo)) {
-                FolderInfo largeFolder = new FolderInfo();
-                largeFolder.spanX = largeFolder.minSpanX = destInfo.spanX;
-                largeFolder.spanY = largeFolder.minSpanY = destInfo.spanY;
-                mLauncher.getModelWriter().addItemToDatabase(largeFolder, container, screenId,
-                        targetCell[0], targetCell[1]);
-                fi = mLauncher.addFolder(target, largeFolder);
-            } else {
-                fi = mLauncher.addFolder(target, container, screenId, targetCell[0],
-                        targetCell[1]);
+                folderInfo.spanX = folderInfo.minSpanX = destInfo.spanX;
+                folderInfo.spanY = folderInfo.minSpanY = destInfo.spanY;
             }
-            ItemInfo folderInfo = (ItemInfo) fi.getTag();
             if (destHadFree) {
                 folderInfo.freeX = destFreeX;
                 folderInfo.freeY = destFreeY;
             }
+            if (mLauncher.getModelWriter() instanceof ModelWriter writer
+                    && destInfo.id != ItemInfo.NO_ID) {
+                writer.createFolderOnIcon(folderInfo, destInfo, container, screenId,
+                        targetCell[0], targetCell[1]);
+            } else {
+                mLauncher.getModelWriter().addItemToDatabase(folderInfo, container, screenId,
+                        targetCell[0], targetCell[1]);
+            }
+            FolderIcon fi = mLauncher.addFolder(target, folderInfo);
             if (WorkspaceFreeMode.isActive(target)) {
                 WorkspaceFreeMode.bringDroppedToFront(target, fi);
             }
@@ -3553,7 +3555,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                                 (LauncherAppWidgetHostView) cell, dropTargetLayout);
                     }
                     if (resizedStack == null) {
-                        mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
+                        dropTargetLayout.commitDrop(info, container, screenId,
                                 lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
                     }
                 } else {

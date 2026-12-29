@@ -78,6 +78,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Alarm;
 import com.android.launcher3.BoxSelectionHelper;
 import com.android.launcher3.CellLayout;
+import com.android.launcher3.DeleteDropTarget;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DragSource;
 import com.android.launcher3.DropTarget;
@@ -88,6 +89,7 @@ import com.android.launcher3.LauncherPrefChangeListener;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.OnAlarmListener;
 import com.android.launcher3.R;
+import com.android.launcher3.SecondaryDropTarget;
 import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
@@ -105,6 +107,8 @@ import com.android.launcher3.logger.LauncherAtom.FromState;
 import com.android.launcher3.logger.LauncherAtom.ToState;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.StatsLogger;
+import com.android.launcher3.model.ModelWriter;
+import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
@@ -260,6 +264,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     private boolean mIsExternalDrag;
     private boolean mIsDragInProgress = false;
     private boolean mDeleteFolderOnDropCompleted = false;
+    private boolean mAwaitingDropResult;
 
     private boolean mSuppressFolderDeletion = false;
     private boolean mSuppressContentUpdate = false;
@@ -597,6 +602,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             return;
         }
         mIsDragInProgress = true;
+        mAwaitingDropResult = true;
         mContent.removeItem(mCurrentDragView);
         mItemsInvalidated = true;
 
@@ -1429,6 +1435,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public void onDropCompleted(final @Nullable View target, final DragObject d,
             final boolean success) {
+        mAwaitingDropResult = false;
         if (isInAppDrawer() || isLinked()) {
             // Nothing left the folder, so there is nothing to return, delete or save.
             mDeleteFolderOnDropCompleted = false;
@@ -1443,6 +1450,20 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
             if (mDeleteFolderOnDropCompleted && !mItemAddedBackToSelfViaIcon
                     && target != this) {
+                // Remove's animation can outlast the folder's. The undo batch is already open.
+                // Uninstall reports success only on resume, possibly before the package task.
+                ItemInfo item = d.dragInfo;
+                if ((target instanceof DeleteDropTarget || target instanceof SecondaryDropTarget)
+                        && item.id != ItemInfo.NO_ID && item.container == mInfo.id
+                        && willAcceptItemType(item.itemType)) {
+                    if (item instanceof AppPairInfo pair) {
+                        mActivityContext.getModelWriter().deleteCollectionAndContentsFromDatabase(
+                                pair);
+                    } else {
+                        mActivityContext.getModelWriter().deleteItemFromDatabase(
+                                item, "removed from folder by drop");
+                    }
+                }
                 replaceFolderWithFinalItem();
             }
         } else {
@@ -1651,7 +1672,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     void replaceFolderWithFinalItem() {
-        mDestroyed = mLauncherDelegate.replaceFolderWithFinalItem(this);
+        // A deferred uninstall can finish the drag before the user has answered.
+        if (!mDestroyed && !mAwaitingDropResult) {
+            mDestroyed = mLauncherDelegate.replaceFolderWithFinalItem(this);
+        }
     }
 
     public boolean isInAppDrawer() {
@@ -1668,7 +1692,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * app list stays with a single app, and so does one that is linked to it.
      */
     boolean hasTooFewItems(int itemCount) {
-        return itemCount <= (hasSource() ? 0 : 1);
+        if (hasSource()) return itemCount == 0;
+        // A refused single-icon folder must still open, and a changed one may dissolve again.
+        boolean allowed = mInfo == null
+                || !(mActivityContext.getModelWriter() instanceof ModelWriter writer)
+                || writer.canReplaceFolder(mInfo);
+        return itemCount <= 1 && allowed;
     }
 
     public boolean isDestroyed() {

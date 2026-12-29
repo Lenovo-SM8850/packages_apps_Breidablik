@@ -46,6 +46,7 @@ import com.android.launcher3.widget.SpanLimits
 import com.android.launcher3.widget.StackSize
 import com.android.launcher3.widget.WidgetManagerHelper
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.function.Consumer
 import java.util.function.Predicate
@@ -66,6 +67,30 @@ internal class WriteReloads(
 
     // Queued writes keep the guard for the workspace on which they were submitted.
     @Volatile var resizes: ResizeGuard? = null
+
+    // Already submitted writes can outlive the reload requested by a failed drop.
+    class WorkspaceWrites {
+        var needsRebind = false
+        val unstored = mutableSetOf<Int>()
+        // Only placements submitted against different bindings can race across a reload.
+        val binding = Any()
+        val placedBy = mutableMapOf<Int, Any>()
+        var hasLateWrites = false
+
+        fun otherBindings(origin: WorkspaceWrites): Set<Int> =
+            if (this === origin && !hasLateWrites) emptySet()
+            else placedBy.filterValues { it !== origin.binding }.keys
+
+        fun inherit(old: Int, next: Int) {
+            if (unstored.remove(old)) unstored.add(next)
+        }
+    }
+
+    @Volatile var workspace = WorkspaceWrites()
+        private set
+
+    // A child the loader cannot display can survive every reload.
+    val refusedFolders = ConcurrentHashMap<Int, Int>()
 
     // External coordinates and suspended writes need not come from the current workspace.
     val promoted = mutableSetOf<Int>()
@@ -90,6 +115,8 @@ internal class WriteReloads(
             }
         }
         return {
+            promotions.forEach(workspace::inherit)
+            workspace.unstored.removeAll(deleted.keys)
             promoted.removeAll(deleted.keys)
             promoted.addAll(promotions.values)
             synchronized(data) {
@@ -136,6 +163,7 @@ internal class WriteReloads(
     fun onLoadCompleted(name: String) {
         promoted.clear()
         resizes = null
+        workspace = WorkspaceWrites()
         repairSkipped = false
         repairBlockedUntil = if (name == REPAIR) elapsedRealtime() + REPAIR_WINDOW_MS else -1L
     }
@@ -192,8 +220,7 @@ class StackWidget(val row: LauncherAppWidgetInfo, val store: String) {
     val provider = row.providerName
 }
 
-internal class ResizeGuard {
-    val rejected = mutableSetOf<Int>()
+internal class ResizeGuard(val rejected: MutableSet<Int> = mutableSetOf()) {
     private val positions = WeakHashMap<ItemInfo, Position>()
 
     // Consecutive resizes share the expected position until a new drop takes ownership.
@@ -252,8 +279,9 @@ internal class ResizeGuard {
     fun trackSurvivor(row: LauncherAppWidgetInfo, anchor: LauncherAppWidgetInfo) {
         if (row === anchor) return
         copyPlace(anchor, row)
-        row.spanX = anchor.spanX
-        row.spanY = anchor.spanY
+        val pending = positions[anchor]?.planned
+        row.spanX = pending?.spanX ?: anchor.spanX
+        row.spanY = pending?.spanY ?: anchor.spanY
         positions[row] = Position(row).apply { plain = true }
     }
 
@@ -344,6 +372,8 @@ open class ModelWriter(
     }
 
     private var isSuspended = false
+    /** What was on screen when the writes were suspended. */
+    private var suspendedIn: WriteReloads.WorkspaceWrites? = null
     private val transactionQueue = mutableListOf<QueuedTransaction>()
 
     open fun createTransactionContext(outChangeLog: ChangeLog): TransactionContext =
@@ -364,12 +394,17 @@ open class ModelWriter(
             private set
         internal var batchDeletes = false
         internal var queued = false
-        internal var rejectedResizes: Set<Int> = emptySet()
+        internal var workspace = model.writeReloads.workspace
+        internal var submitted: Map<ItemInfo, ContentValues> = emptyMap()
         private var pendingDeletes: MutableMap<Int, ItemInfo>? = null
         private var promotions: Map<Int, Int> = emptyMap()
         private var publishRemoval: (() -> Unit)? = null
-        private var wrote = false
+        internal var wrote = false
+            private set
+
+        private val stored = mutableSetOf<Int>()
         private var placed = false
+        private var dock = false
         private val widgetReleases = mutableMapOf<Int, LauncherWidgetHolder>()
 
         override fun addItemToDatabase(item: ItemInfo) {
@@ -377,22 +412,29 @@ open class ModelWriter(
         }
 
         override fun addItemsToDatabase(items: List<ItemInfo>) {
+            outChangeLog.itemsAdded.addAll(items)
             items.forEach {
                 if (it.id == ItemInfo.NO_ID) {
                     it.id = model.modelDbController.generateNewItemId()
                 }
             }
-            outChangeLog.itemsAdded.addAll(items)
             val stackTrace = Throwable().stackTrace
             for (item in items) {
                 val writer = ContentWriter(context)
                 item.onAddToDatabase(writer)
                 writer.put(Favorites._ID, item.id)
-                check(model.modelDbController.insert(writer.getValues(context)) >= 0) {
+                val values = writer.getValues(context)
+                submitted[item]?.let(values::putAll)
+                checkParent(values)
+                check(model.modelDbController.insert(values) >= 0) {
                     "Failed to insert item ${item.id}"
                 }
                 wrote = true
-                if (item.container == Favorites.CONTAINER_DESKTOP) placed = true
+                stored.add(item.id)
+                when (values.getAsInteger(Favorites.CONTAINER)) {
+                    Favorites.CONTAINER_DESKTOP -> placed = true
+                    Favorites.CONTAINER_HOTSEAT -> dock = true
+                }
             }
             synchronized(bgDataModel) {
                 for (item in items) {
@@ -418,10 +460,12 @@ open class ModelWriter(
             var target = item.placementSuccessor ?: return item
             while (true) target = target.placementSuccessor ?: break
             if (bgDataModel.itemsIdMap[target.id] !== target) throw RejectedPlacement()
-            if (
-                target.spanX != item.spanX || target.spanY != item.spanY ||
-                    item.container != Favorites.CONTAINER_DESKTOP
+            val place = submitted[item] ?: placement(item)
+            if (target.spanX != place.getAsInteger(Favorites.SPANX) ||
+                target.spanY != place.getAsInteger(Favorites.SPANY) ||
+                place.getAsInteger(Favorites.CONTAINER) != Favorites.CONTAINER_DESKTOP
             ) throw RejectedPlacement()
+            submitted = submitted + (target to place)
             target.screenId = item.screenId
             target.cellX = item.cellX
             target.cellY = item.cellY
@@ -457,24 +501,7 @@ open class ModelWriter(
                 }
             if (movable.isEmpty() && items.isNotEmpty()) return
             outChangeLog.itemsModified.addAll(movable)
-            val contentValues =
-                movable.map { item ->
-                    ContentValues().apply {
-                        put(Favorites.CONTAINER, item.container)
-                        put(Favorites.CELLX, item.cellX)
-                        put(Favorites.CELLY, item.cellY)
-                        put(Favorites.SPANX, item.spanX)
-                        put(Favorites.SPANY, item.spanY)
-                        put(Favorites.FREEX, item.freeX)
-                        put(Favorites.FREEY, item.freeY)
-                        if (item.id in model.writeReloads.promoted) {
-                            put(Favorites.FREE_SCALE, item.freeScale)
-                            put(Favorites.FREE_ROTATION, item.freeRotation)
-                        }
-                        put(Favorites.RANK, item.rank)
-                        put(Favorites.SCREEN, item.screenId)
-                    }
-                }
+            val contentValues = movable.map { submitted[it] ?: placement(it) }
 
             // All or none: a partly written batch can leave two items on one cell.
             model.modelDbController.newTransaction().use { t ->
@@ -507,6 +534,7 @@ open class ModelWriter(
                 val writer = ContentWriter(context)
                 item.onAddToDatabase(writer)
                 val values = writer.getValues(context)
+                submitted[item]?.let(values::putAll)
                 if (item is LauncherAppWidgetInfo && isAnchor(item)) {
                     item.options = item.options and WidgetStackRows.POSITION_MASK.inv()
                     values.put(Favorites.OPTIONS, item.options)
@@ -544,27 +572,62 @@ open class ModelWriter(
                 values.remove(Favorites.SPANY)
             }
             // Another writer may have removed this row. Only an exception fails the batch.
+            checkParent(values)
             if (table.update(values, where) > 0) {
                 wrote = true
-                if (item.container == Favorites.CONTAINER_DESKTOP) placed = true
+                if (values.containsKey(Favorites.CONTAINER)) stored.add(item.id)
+                when (values.getAsInteger(Favorites.CONTAINER)) {
+                    Favorites.CONTAINER_DESKTOP -> placed = true
+                    Favorites.CONTAINER_HOTSEAT -> dock = true
+                }
+            }
+        }
+
+        // An insert can fail before the queued moves into the new folder run.
+        private fun checkParent(values: ContentValues) {
+            if (workspace.unstored.isEmpty()) return
+            val parent = values.getAsInteger(Favorites.CONTAINER) ?: return
+            if (parent !in workspace.unstored) return
+            val table = model.modelDbController.writerTable()
+            if (!table.query(arrayOf(Favorites._ID), itemIdMatch(parent)) { moveToFirst() }) {
+                throw RejectedPlacement()
             }
         }
 
         private fun checkAnchorPlaces() {
-            // A live reorder writes displaced items before the drop vacates its old cells.
-            // Only a suspended edit can predate a promotion on an occupied workspace.
+            if (!placed && !dock && staleAnchors == null) return
+            // A displacement can precede the write that frees its destination. Protect failed
+            // moves and destinations taken on another binding, except for rows rewritten here.
             val previous = if (queued) model.writeReloads.promoted else emptySet()
-            // The preview freed cells that a failed resize still owns in the database.
-            val protect = placed &&
-                (previous.isNotEmpty() || promotions.isNotEmpty() || rejectedResizes.isNotEmpty())
-            if (!protect && staleAnchors == null) return
-            val anchors =
-                if (protect) previous + promotions.values + rejectedResizes else emptySet()
+            val current = model.writeReloads.workspace
+            val other = current.otherBindings(workspace)
+            if (previous.isEmpty() && promotions.isEmpty() && workspace.unstored.isEmpty() &&
+                other.isEmpty() &&
+                staleAnchors == null
+            ) return
+            val anchors = previous + promotions.values
+            val failed = (workspace.unstored + other) - stored
+            if (dock && failed.isNotEmpty()) {
+                val table = model.modelDbController.writerTable()
+                val where = "${Favorites.CONTAINER}=${Favorites.CONTAINER_HOTSEAT}"
+                val occupied = mutableSetOf<Int>()
+                val incoming = mutableSetOf<Int>()
+                table.query(arrayOf(Favorites._ID, Favorites.SCREEN), where) {
+                    while (moveToNext()) {
+                        when (getInt(0)) {
+                            in failed -> occupied.add(getInt(1))
+                            in stored -> incoming.add(getInt(1))
+                        }
+                    }
+                }
+                if (incoming.any(occupied::contains)) throw RejectedPlacement()
+            }
+            if (!placed && staleAnchors == null) return
             val additions = outChangeLog.itemsAdded.associateBy { it.id }
             val fits =
                 placesFit(
-                    model.modelDbController, anchors, staleAnchors.orEmpty(), additions.keys,
-                    outChangeLog.itemsModified.mapTo(mutableSetOf()) { it.id },
+                    model.modelDbController, anchors, staleAnchors.orEmpty(),
+                    additions.keys, stored, failed,
                 ) { id, next ->
                     val item = additions.getValue(id)
                     item.screenId = next.page
@@ -606,11 +669,11 @@ open class ModelWriter(
         }
 
         override fun deleteItemsFromDatabase(items: List<ItemInfo>, reason: String?) {
+            outChangeLog.itemsRemoved.addAll(items)
             Log.d(
                 TAG,
                 "removing items from db ${items.map { it.targetPackage ?: "" }}. Reason: [${reason ?: "unknown"}]",
             )
-            outChangeLog.itemsRemoved.addAll(items)
             if (items.isNotEmpty()) {
                 val ids = items.map { it.id }
                 if (batchDeletes && pendingDeletes == null) {
@@ -659,6 +722,7 @@ open class ModelWriter(
             providers: WidgetManagerHelper = WidgetManagerHelper(context),
         ) {
             outChangeLog.itemsModified.add(item)
+            outChangeLog.itemsModified.addAll(moved.keys)
             val controller = model.modelDbController
             if (controller.openStoreName != store || bgDataModel.itemsIdMap[item.id] !== item ||
                 (fromX == target.spanX && fromY == target.spanY) ||
@@ -693,9 +757,9 @@ open class ModelWriter(
                 cells.copy(page = pos.screenId, x = pos.cellX, y = pos.cellY)
             }
             val ids = places.keys.map { it.id }.toSet()
+            stored.addAll(ids)
             if (!placesFit(controller, ids, changed = ids)) throw RejectedPlacement()
             wrote = true
-            outChangeLog.itemsModified.addAll(moved.keys)
             publishResize = {
                 synchronized(bgDataModel) {
                     for ((row, cells) in places) {
@@ -788,6 +852,7 @@ open class ModelWriter(
             val result = addition.write(context, model.modelDbController, bgDataModel)
             if (result != StackAddResult.Done) return result
             wrote = true
+            stored.add(addition.added.id)
             val updated = addition.rows + addition.added
             if (addition.picked) outChangeLog.itemsAdded.add(addition.added)
             else outChangeLog.itemsModified.addAll(updated)
@@ -918,6 +983,8 @@ open class ModelWriter(
             wrote = true
             outChangeLog.itemsModified.addAll(updated.keys)
             publishStackEdit = {
+                // Reordering copies the old slot, even if its last move failed.
+                workspace.inherit(old, next)
                 synchronized(bgDataModel) {
                     guard.publishEdit(rows.first().row, rows.first { it.id == next }.row,
                         position, updated)
@@ -978,15 +1045,44 @@ open class ModelWriter(
             publishStackEdit?.invoke()
             publishResize?.invoke()
             val reloads = model.writeReloads
-            if (cleared) reloads.promoted.clear()
+            if (cleared) {
+                reloads.promoted.clear()
+                workspace.unstored.clear()
+                reloads.workspace.placedBy.clear()
+                reloads.refusedFolders.clear()
+            }
+            if (workspace !== reloads.workspace && stored.isNotEmpty()) {
+                reloads.workspace.hasLateWrites = true
+            }
+            val bindings = reloads.workspace.placedBy
+            stored.forEach { bindings[it] = workspace.binding }
+            outChangeLog.itemsRemoved.forEach { bindings.remove(it.id) }
+            if (workspace.unstored.isNotEmpty()) {
+                workspace.unstored.removeAll(stored)
+                if (workspace !== reloads.workspace) promotions.forEach(workspace::inherit)
+                outChangeLog.itemsRemoved.forEach {
+                    if (it.id !in promotions) workspace.unstored.remove(it.id)
+                }
+            }
             if (reloads.promoted.isNotEmpty()) {
                 outChangeLog.itemsRemoved.forEach { reloads.promoted.remove(it.id) }
+            }
+            if (reloads.refusedFolders.isNotEmpty()) {
+                for (item in outChangeLog.itemsAdded + outChangeLog.itemsRemoved) {
+                    reloads.refusedFolders.remove(item.container)
+                    reloads.refusedFolders.remove(item.id)
+                }
             }
             publishRemoval?.invoke()
             if (wrote || cleared) reloads.writeSucceeded()
         }
 
         private fun deleteIds(ids: Collection<Int>) {
+            if (workspace.unstored.isNotEmpty()) {
+                val parents = outChangeLog.itemsRemoved.filterIsInstance<CollectionInfo>()
+                    .map { it.id }.filter { it in ids }
+                if (parents.isNotEmpty()) checkChildren(parents, ids)
+            }
             delete("${Favorites._ID} IN (${ids.joinToString()})")
         }
 
@@ -1003,8 +1099,41 @@ open class ModelWriter(
             }
         }
 
+        // A child dragged out on screen can still need its parent in the database.
+        // Roll back the dissolution too, so the folder and the last icon don't share a cell.
+        private fun checkChildren(parents: Collection<Int>, explicit: Collection<Int>) {
+            if (workspace.unstored.isEmpty()) return
+            val retained = workspace.unstored - explicit
+            if (retained.isEmpty()) return
+            val where = "${Favorites.CONTAINER} IN (${parents.joinToString()}) AND " +
+                "${Favorites._ID} IN (${retained.joinToString()})"
+            val table = model.modelDbController.writerTable()
+            if (table.query(arrayOf(Favorites._ID), where) { moveToFirst() }) {
+                throw RejectedPlacement()
+            }
+        }
+
+        internal fun deleteEmptyFolder(info: CollectionInfo) {
+            val where = "${Favorites.CONTAINER}=${info.id}"
+            val table = model.modelDbController.writerTable()
+            if (table.query(arrayOf(Favorites._ID), where) { moveToFirst() }) {
+                throw RejectedPlacement()
+            }
+            deleteItemFromDatabase(info, "Folder replaced")
+        }
+
         override fun deleteCollectionAndContentsFromDatabase(info: CollectionInfo) {
             outChangeLog.itemsRemoved.add(info)
+            checkChildren(listOf(info.id), emptyList())
+            // A repair can already have rebound the folder before its animation ends.
+            if (bgDataModel.itemsIdMap[info.id] !== info) {
+                val expected = info.getContents().map { it.id }
+                val where = "${Favorites.CONTAINER}=${info.id}"
+                val table = model.modelDbController.writerTable()
+                table.query(arrayOf(Favorites._ID), where) {
+                    while (moveToNext()) if (getInt(0) !in expected) throw RejectedPlacement()
+                }
+            }
             delete(Favorites.CONTAINER + "=" + info.id)
             delete(Favorites._ID + "=" + info.id)
             // A model task can have added items that are not in the contents yet.
@@ -1042,7 +1171,9 @@ open class ModelWriter(
 
     internal fun resizeGuard(): ResizeGuard {
         val reloads = model.writeReloads
-        return reloads.resizes ?: ResizeGuard().also { reloads.resizes = it }
+        return reloads.resizes ?: ResizeGuard(reloads.workspace.unstored).also {
+            reloads.resizes = it
+        }
     }
 
     override fun <T> scheduleTransaction(
@@ -1050,11 +1181,11 @@ open class ModelWriter(
         block: (TransactionContext) -> T,
     ) {
         if (isSuspended) {
-            val guard = model.writeReloads.resizes
+            val workspace = model.writeReloads.workspace
             transactionQueue.add(
                 object : QueuedTransaction {
                     override fun execute() {
-                        runWrite(true, onComplete, block, queued = true, guard = guard)
+                        runWrite(true, onComplete, block, true, workspace)
                     }
                 }
             )
@@ -1069,7 +1200,8 @@ open class ModelWriter(
         onComplete: ((Boolean, T?) -> Unit)?,
         block: (TransactionContext) -> T,
         queued: Boolean = false,
-        guard: ResizeGuard? = model.writeReloads.resizes,
+        workspace: WriteReloads.WorkspaceWrites = model.writeReloads.workspace,
+        shownIn: WriteReloads.WorkspaceWrites = workspace,
     ) {
         modelExecutor.execute {
             var failure: Exception? = null
@@ -1078,11 +1210,15 @@ open class ModelWriter(
             var writer: TransactionContextImpl? = null
             var started = false
             var committing: SQLiteDatabase? = null
+            val reloaded = workspace !== model.writeReloads.workspace
+            // The reload has also brought back what this removes.
+            val isRemovalUndone = shownIn !== model.writeReloads.workspace
             try {
                 val transaction =
                     if (
-                        transactional || bgDataModel.itemsIdMap.widgetStacks.isNotEmpty() ||
-                            guard?.rejected?.isNotEmpty() == true
+                        transactional || workspace.unstored.isNotEmpty() ||
+                            reloaded || model.writeReloads.workspace.hasLateWrites ||
+                            bgDataModel.itemsIdMap.widgetStacks.isNotEmpty()
                     ) {
                         model.modelDbController.newTransaction()
                     } else null
@@ -1091,7 +1227,7 @@ open class ModelWriter(
                     writer = context as? TransactionContextImpl
                     writer?.batchDeletes = t != null
                     writer?.queued = queued
-                    writer?.rejectedResizes = guard?.rejected.orEmpty()
+                    writer?.workspace = workspace
                     started = true
                     result = block(context)
                     writer?.finishWrites()
@@ -1100,6 +1236,27 @@ open class ModelWriter(
                 }
             } catch (e: Exception) {
                 failure = e
+                workspace.needsRebind = true
+                // BEGIN can fail before the block runs, and a batch can fail partway through.
+                val intent = block as? PlacementWrite
+                intent?.removed?.mapTo(workspace.unstored) { it.id }
+                if (!started && intent?.matcher != null) {
+                    try {
+                        bgDataModel.itemsIdMap.filter { intent.matcher.test(it) }
+                            .mapTo(workspace.unstored) { it.id }
+                    } catch (matchError: Exception) {
+                        e.addSuppressed(matchError)
+                    }
+                }
+                val submitted = writer?.submitted ?: intent?.places?.invoke()
+                if (e is RejectedPlacement && intent?.replacement != null) {
+                    model.writeReloads.refusedFolders[intent.replacement.id] =
+                        submitted?.keys?.singleOrNull()?.id ?: ItemInfo.NO_ID
+                }
+                submitted?.keys?.mapTo(workspace.unstored) { it.id }
+                outChangeLog.itemsModified.mapTo(workspace.unstored) { it.id }
+                outChangeLog.itemsAdded.mapTo(workspace.unstored) { it.id }
+                outChangeLog.itemsRemoved.mapTo(workspace.unstored) { it.id }
                 Log.e(TAG, "Transaction failed", e)
                 // A failed COMMIT can leave the native transaction open after endTransaction.
                 // SQLiteOpenHelper will reopen the file instead of reading uncommitted rows.
@@ -1114,14 +1271,26 @@ open class ModelWriter(
                 writer?.committed()
                 writer?.releaseWidgetIds()
                 launcherStateNotifier.notifyModelChanged(outChangeLog, this.owner)
-                writer?.reloadReason?.let { model.writeReloads.request(it) }
+                val reason = writer?.reloadReason
+                if (reason != null) model.writeReloads.request(reason)
+                else if (
+                    isRemovalUndone &&
+                        outChangeLog.itemsRemoved.isNotEmpty() &&
+                        writer?.wrote == true ||
+                        reloaded && workspace.needsRebind &&
+                            writer?.submitted?.isNotEmpty() == true
+                ) {
+                    model.writeReloads.request("Write after reload")
+                }
             } else if (failure is RejectedPlacement) {
-                // A rejected drop will not be repeated by the loader.
+                // Refused folder replacements are skipped on the next bind.
                 model.writeReloads.request("Rejected widget placement")
             } else if (
                 // Moves and resizes can already be visible before the transaction starts.
                 !started ||
                     writer?.cleared == true ||
+                    // These are already out of sight.
+                    (block as? PlacementWrite)?.removed?.isNotEmpty() == true ||
                     outChangeLog.itemsAdded.isNotEmpty() ||
                     outChangeLog.itemsModified.isNotEmpty() ||
                     outChangeLog.itemsRemoved.isNotEmpty()
@@ -1143,6 +1312,8 @@ open class ModelWriter(
                     WidgetSwap.Result.FAILED
                 }
             if (result == WidgetSwap.Result.DONE) {
+                model.writeReloads.workspace.unstored.remove(swap.removed.id)
+                model.writeReloads.workspace.unstored.remove(swap.added.id)
                 model.writeReloads.writeSucceeded()
                 // A load since then has made another object for the same row.
                 val removed = listOfNotNull(bgDataModel.itemsIdMap[swap.removed.id])
@@ -1180,24 +1351,38 @@ open class ModelWriter(
     }
 
     internal fun removeRetiredWidget(widget: StackWidget) {
-        runWrite(true, null, { transaction ->
+        runWrite(true, null, withRemovals(listOf(widget.row)) { transaction ->
             (transaction as TransactionContextImpl).deleteStackWidget(widget, null, "Host removal")
         })
     }
 
     override fun suspendWrites() {
-        if (!isSuspended) model.writeReloads.suspend()
+        if (!isSuspended) {
+            model.writeReloads.suspend()
+            suspendedIn = model.writeReloads.workspace
+        }
         isSuspended = true
     }
+
+    internal class PendingRemovals(
+        val items: List<ItemInfo>,
+        private val operation: Consumer<TransactionContext>,
+    ) : Consumer<TransactionContext> by operation
 
     override fun resumeWrites(
         pendingTransaction: Consumer<TransactionContext>?,
         discardPending: Boolean,
     ) {
         val wasSuspended = isSuspended
+        val suspendedIn = suspendedIn
+        this.suspendedIn = null
         isSuspended = false
 
-        if (pendingTransaction != null) {
+        if (pendingTransaction is PendingRemovals) {
+            val write = withRemovals(pendingTransaction.items, pendingTransaction::accept)
+            val workspace = model.writeReloads.workspace
+            runWrite(true, null, write, false, workspace, suspendedIn ?: workspace)
+        } else if (pendingTransaction != null) {
             scheduleTransaction(null) { pendingTransaction.accept(it) }
         }
 
@@ -1226,6 +1411,16 @@ open class ModelWriter(
         prepareMove(item, container, screenId, cellX, cellY)
     }
 
+    // The model and the views keep the live ItemInfo. Only the submitted placement is frozen.
+    private class Move(
+        val item: ItemInfo,
+        val position: ResizeGuard.Position? = null,
+        container: Int = item.container,
+    ) {
+        val values = placement(item, container)
+        val target get() = position?.successor ?: item
+    }
+
     private fun prepareMove(
         item: ItemInfo,
         container: Int,
@@ -1234,10 +1429,10 @@ open class ModelWriter(
         cellY: Int,
         spanX: Int? = null,
         spanY: Int? = null,
-    ): ResizeGuard.Position? {
+    ): Move {
         val guard = model.writeReloads.resizes
-        fun apply(position: ResizeGuard.Position?): ResizeGuard.Position? {
-            if (isMember(item) && position?.plain != true) return null
+        fun apply(position: ResizeGuard.Position?): Move {
+            if (isMember(item) && position?.plain != true) return Move(item)
             val pos = cellPosMapper.mapPresenterToModel(cellX, cellY, screenId, container)
             position?.moved = true
             // Until undo commits, the plain host still has a stored parent.
@@ -1252,7 +1447,7 @@ open class ModelWriter(
                 item.spanX = spanX
                 item.spanY = spanY
             }
-            return position
+            return Move(item, position, container)
         }
         if (guard == null) return apply(null)
         synchronized(guard) {
@@ -1265,15 +1460,88 @@ open class ModelWriter(
         }
     }
 
-    private fun executeMove(
-        item: ItemInfo,
-        position: ResizeGuard.Position?,
-        block: (TransactionContext) -> Unit,
+    /** A reorder includes all displacements and the final drop or resize. */
+    @JvmOverloads
+    @JvmName("commitReorder")
+    internal fun commitReorder(
+        cells: Map<ItemInfo, Cells>,
+        container: Int = Favorites.CONTAINER_DESKTOP,
     ) {
-        if (position == null) return execute(block)
-        execute {
-            val target = position.successor ?: item
-            if (target === item && !position.plain) block(it)
+        val moves = cells.map { (row, c) ->
+            prepareMove(row, container, c.page, c.x, c.y, c.spanX, c.spanY) to c
+        }
+        val places = { moves.associate { (m, _) -> m.target to m.values } }
+        val write = PlacementWrite(places) { context ->
+            for ((move, c) in moves) {
+                val row = move.target
+                if (row !== move.item || move.position?.plain == true) {
+                    context.moveItemsInDatabase(listOf(row), container, c.page)
+                } else {
+                    context.modifyItemInDatabase(row, container, c.page, c.x, c.y, c.spanX, c.spanY)
+                }
+            }
+        }
+        scheduleTransaction(block = write)
+    }
+
+    // The destination must leave its desktop cell even if the subsequent folder sort fails.
+    @JvmName("createFolderOnIcon")
+    internal fun createFolderOnIcon(
+        folder: CollectionInfo,
+        icon: ItemInfo,
+        container: Int,
+        screen: Int,
+        x: Int,
+        y: Int,
+    ) {
+        prepareMove(folder, container, screen, x, y)
+        if (folder.id == ItemInfo.NO_ID) folder.id = model.modelDbController.generateNewItemId()
+        icon.clearFreePosition()
+        icon.rank = 0
+        prepareMove(icon, folder.id, 0, 0, 0)
+        scheduleTransaction(block = withPlacements(listOf(folder, icon)) {
+            it.addItemToDatabase(folder)
+            it.moveItemsInDatabase(listOf(icon), folder.id, 0)
+        })
+    }
+
+    @JvmName("canReplaceFolder")
+    internal fun canReplaceFolder(folder: CollectionInfo): Boolean {
+        val refused = model.writeReloads.refusedFolders
+        val last = refused[folder.id] ?: return true
+        val contents = folder.getContents()
+        if (contents.size <= 1 && (contents.firstOrNull()?.id ?: ItemInfo.NO_ID) == last) {
+            return false
+        }
+        // The attempt itself has emptied the contents that were bound then.
+        if (contents.isNotEmpty()) refused.remove(folder.id, last)
+        return true
+    }
+
+    @JvmName("replaceFolder")
+    internal fun replaceFolder(folder: CollectionInfo, last: ItemInfo?) {
+        val add = last?.id == ItemInfo.NO_ID
+        val places = if (last == null) emptyMap() else {
+            val move = prepareMove(
+                last, folder.container, folder.screenId, folder.cellX, folder.cellY,
+            )
+            if (add) last.id = model.modelDbController.generateNewItemId()
+            mapOf(last to move.values)
+        }
+        val write = PlacementWrite({ places }, listOf(folder), replacement = folder) {
+            if (last != null) {
+                if (add) it.addItemToDatabase(last) else it.updateItemInDatabase(last)
+            }
+            if (it is TransactionContextImpl) it.deleteEmptyFolder(folder)
+            else it.deleteItemFromDatabase(folder, "Folder replaced")
+        }
+        scheduleTransaction(block = write)
+    }
+
+    private fun executeMove(move: Move, block: (TransactionContext) -> Unit) {
+        execute(listOf(move)) {
+            val target = move.target
+            if (target === move.item && move.position?.plain != true) block(it)
             else it.moveItemsInDatabase(listOf(target), target.container, target.screenId)
         }
     }
@@ -1289,15 +1557,32 @@ open class ModelWriter(
         cellX: Int,
         cellY: Int,
     ) {
-        val position = prepareMove(item, container, screenId, cellX, cellY)
+        val move = prepareMove(item, container, screenId, cellX, cellY)
         if (item.id == ItemInfo.NO_ID) {
             item.id = model.modelDbController.generateNewItemId()
-            execute { it.addItemToDatabase(item) }
+            execute(listOf(move)) { it.addItemToDatabase(item) }
         } else {
-            executeMove(item, position) {
+            executeMove(move) {
                 it.moveItemInDatabase(item, container, screenId, cellX, cellY)
             }
         }
+    }
+
+    private class PlacementWrite(
+        val places: () -> Map<ItemInfo, ContentValues>,
+        val removed: List<ItemInfo> = emptyList(),
+        val replacement: CollectionInfo? = null,
+        val matcher: Predicate<ItemInfo?>? = null,
+        private val block: (TransactionContext) -> Unit,
+    ) : (TransactionContext) -> Unit {
+        override fun invoke(context: TransactionContext) {
+            if (context is TransactionContextImpl) context.submitted = places()
+            block(context)
+        }
+    }
+
+    private fun execute(moves: List<Move>, block: (TransactionContext) -> Unit) {
+        execute(PlacementWrite({ moves.associate { it.target to it.values } }, block = block))
     }
 
     private fun execute(block: (TransactionContext) -> Unit) {
@@ -1363,8 +1648,8 @@ open class ModelWriter(
         cellX: Int,
         cellY: Int,
     ) {
-        val position = prepareMove(item, container, screenId, cellX, cellY)
-        executeMove(item, position) {
+        val move = prepareMove(item, container, screenId, cellX, cellY)
+        executeMove(move) {
             it.moveItemInDatabase(item, container, screenId, cellX, cellY)
         }
     }
@@ -1376,16 +1661,9 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun moveItemsInDatabase(items: List<ItemInfo>, container: Int, screen: Int) {
-        var positions: MutableMap<ItemInfo, ResizeGuard.Position>? = null
-        items.forEach { item ->
-            prepareMove(item, container, screen, item.cellX, item.cellY)?.let {
-                if (positions == null) positions = mutableMapOf()
-                positions?.put(item, it)
-            }
-        }
-        execute { context ->
-            val targets = positions?.let { map -> items.map { map[it]?.successor ?: it } } ?: items
-            context.moveItemsInDatabase(targets, container, screen)
+        val moves = items.map { prepareMove(it, container, screen, it.cellX, it.cellY) }
+        execute(moves) { context ->
+            context.moveItemsInDatabase(moves.map { it.target }, container, screen)
         }
     }
 
@@ -1404,8 +1682,8 @@ open class ModelWriter(
         spanX: Int,
         spanY: Int,
     ) {
-        val position = prepareMove(item, container, screenId, cellX, cellY, spanX, spanY)
-        executeMove(item, position) {
+        val move = prepareMove(item, container, screenId, cellX, cellY, spanX, spanY)
+        executeMove(move) {
             it.modifyItemInDatabase(item, container, screenId, cellX, cellY, spanX, spanY)
         }
     }
@@ -1419,7 +1697,10 @@ open class ModelWriter(
         if (item is LauncherAppWidgetInfo && isMember(item)) {
             // Free layout and accessibility apply a plain resize directly to the tag.
             if (model.writeReloads.resizes?.markPlainResize(item) == true) {
-                execute { it.moveItemsInDatabase(listOf(item), item.container, item.screenId) }
+                val move = Move(item, container = Favorites.CONTAINER_DESKTOP)
+                execute(listOf(move)) {
+                    it.moveItemsInDatabase(listOf(item), item.container, item.screenId)
+                }
                 return
             }
             // A package deletion can refresh this same object before the queued edit runs.
@@ -1429,7 +1710,7 @@ open class ModelWriter(
                 it.updateItemInDatabase(item)
             }
         } else {
-            execute { it.updateItemInDatabase(item) }
+            execute(listOf(Move(item))) { it.updateItemInDatabase(item) }
         }
     }
 
@@ -1446,11 +1727,11 @@ open class ModelWriter(
         cellX: Int,
         cellY: Int,
     ) {
-        updateItemModel(item, container, screenId, cellX, cellY)
+        val move = prepareMove(item, container, screenId, cellX, cellY)
         if (item.id == ItemInfo.NO_ID) {
             item.id = model.modelDbController.generateNewItemId()
         }
-        execute { it.addItemToDatabase(item) }
+        execute(listOf(move)) { it.addItemToDatabase(item) }
     }
 
     /**
@@ -1464,7 +1745,8 @@ open class ModelWriter(
                 it.id = model.modelDbController.generateNewItemId()
             }
         }
-        execute { it.addItemsToDatabase(items) }
+        val moves = items.map { Move(it) }
+        execute(moves) { it.addItemsToDatabase(moves.map { move -> move.item }) }
     }
 
     /**
@@ -1473,7 +1755,7 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun deleteItemFromDatabase(item: ItemInfo, reason: String?) {
-        execute { it.deleteItemFromDatabase(item, reason) }
+        deleteItemsFromDatabase(listOf(item), reason)
     }
 
     /**
@@ -1482,7 +1764,9 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun deleteItemsFromDatabase(matcher: Predicate<ItemInfo?>, reason: String?) {
-        execute { it.deleteItemsFromDatabase(matcher, reason) }
+        execute(PlacementWrite({ emptyMap() }, matcher = matcher) {
+            it.deleteItemsFromDatabase(matcher, reason)
+        })
     }
 
     /**
@@ -1491,7 +1775,7 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun deleteItemsFromDatabase(items: List<ItemInfo>, reason: String?) {
-        execute { it.deleteItemsFromDatabase(items, reason) }
+        execute(withRemovals(items) { it.deleteItemsFromDatabase(items, reason) })
     }
 
     /**
@@ -1500,7 +1784,9 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun deleteCollectionAndContentsFromDatabase(info: CollectionInfo) {
-        scheduleTransaction { it.deleteCollectionAndContentsFromDatabase(info) }
+        scheduleTransaction(block = withRemovals(info.getContents() + info) {
+            it.deleteCollectionAndContentsFromDatabase(info)
+        })
     }
 
     /**
@@ -1513,7 +1799,7 @@ open class ModelWriter(
         holder: LauncherWidgetHolder?,
         reason: String?,
     ) {
-        execute { it.deleteWidgetInfo(info, holder, reason) }
+        execute(withRemovals(listOf(info)) { it.deleteWidgetInfo(info, holder, reason) })
     }
 
     private abstract inner class ModelTask : Runnable {
@@ -1545,15 +1831,48 @@ open class ModelWriter(
     companion object {
         private const val TAG = "ModelWriter"
 
+        // Keep explicit removals even if BEGIN fails or a previous operation throws.
+        @JvmStatic
+        @JvmName("withRemovals")
+        internal fun withRemovals(
+            items: List<ItemInfo>,
+            block: (TransactionContext) -> Unit,
+        ): (TransactionContext) -> Unit = PlacementWrite({ emptyMap() }, items, block = block)
+
+        // Selection moves are already in model coordinates and can span both panels.
+        internal fun withPlacements(
+            items: List<ItemInfo>,
+            block: (TransactionContext) -> Unit,
+        ): (TransactionContext) -> Unit {
+            val submitted = items.associateWith { placement(it) }
+            return PlacementWrite({ submitted }, block = block)
+        }
+
+        private fun placement(item: ItemInfo, container: Int = item.container) =
+            ContentValues().apply {
+                put(Favorites.CONTAINER, container)
+                put(Favorites.SCREEN, item.screenId)
+                put(Favorites.CELLX, item.cellX)
+                put(Favorites.CELLY, item.cellY)
+                put(Favorites.SPANX, item.spanX)
+                put(Favorites.SPANY, item.spanY)
+                put(Favorites.FREEX, item.freeX)
+                put(Favorites.FREEY, item.freeY)
+                put(Favorites.FREE_SCALE, item.freeScale)
+                put(Favorites.FREE_ROTATION, item.freeRotation)
+                put(Favorites.RANK, item.rank)
+            }
+
         internal fun placesFit(
             controller: ModelDbController,
             anchors: Set<Int>,
             stale: Set<Int> = emptySet(),
             added: Collection<Int> = emptyList(),
             changed: Set<Int> = emptySet(),
+            failed: Set<Int> = emptySet(),
             moved: (Int, Cells) -> Unit = { _, _ -> },
         ): Boolean {
-            if (anchors.isEmpty() && stale.isEmpty()) return true
+            if (anchors.isEmpty() && stale.isEmpty() && failed.isEmpty()) return true
             val grid = controller.writerGrid()
             val free = WorkspaceFreeMode.isFreeDb(controller.openStoreName)
             // Check the final destinations together. Another item may have vacated the cells.
@@ -1569,10 +1888,18 @@ open class ModelWriter(
                     items[getInt(0)] = Cells(getInt(1), getInt(2), getInt(3), getInt(4), getInt(5))
                 }
             }
-            if (!free && anchors.isNotEmpty()) {
+            if (!free && failed.isNotEmpty()) {
+                for (id in failed) {
+                    val old = items[id] ?: continue
+                    if (changed.any { items[it]?.overlaps(old) == true }) return false
+                }
+            }
+            if (!free && anchors.isNotEmpty() && added.isNotEmpty()) {
                 for (addedId in added) {
                     val cells = items[addedId] ?: continue
-                    if (anchors.none { id -> items[id]?.overlaps(cells) == true }) continue
+                    if (anchors.none { it != addedId && items[it]?.overlaps(cells) == true }) {
+                        continue
+                    }
                     val next = vacantPlace(controller, cells, grid, items.values)
                     val values = ContentValues().apply {
                         put(Favorites.SCREEN, next.page)

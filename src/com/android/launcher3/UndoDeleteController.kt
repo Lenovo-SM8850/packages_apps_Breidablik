@@ -41,11 +41,17 @@ constructor(
     private val activityContext: ActivityContext,
     private val modelReloader: ModelReloader,
 ) {
+    private val removed = mutableListOf<ItemInfo>()
     private val pendingDeletes = mutableListOf<Consumer<TransactionContext>>()
     private val pendingCommits = mutableListOf<Runnable>()
 
     // The number of the waiting batch. Writing, dropping or replacing the batch ends it.
     private var batch = 0
+
+    // An animation from before an undo must not submit a fresh write after it.
+    @get:JvmName("getUndoGeneration")
+    internal var undoGeneration = 0
+        private set
 
     // Taskbar returns a new writer on every lookup. Resume the one we actually suspended.
     private var waitingWriter: IModelWriter? = null
@@ -91,6 +97,7 @@ constructor(
     fun prepareToUndoDelete() {
         batch++
         pendingDeletes.clear()
+        removed.clear()
         pendingCommits.clear()
         pendingMember = null
         singleSurvivor = null
@@ -149,7 +156,9 @@ constructor(
         pendingMember = null
         restoreMember = null
         val deletesToCommit = pendingDeletes.toList()
+        val items = removed.toList()
         pendingDeletes.clear()
+        removed.clear()
         val actions = pendingCommits.toList()
         pendingCommits.clear()
 
@@ -157,7 +166,9 @@ constructor(
             if (deletesToCommit.isEmpty()) {
                 null
             } else {
-                Consumer { context -> deletesToCommit.forEach { it.accept(context) } }
+                ModelWriter.PendingRemovals(items) { context ->
+                    deletesToCommit.forEach { it.accept(context) }
+                }
             }
         )
         actions.forEach { it.run() }
@@ -169,11 +180,13 @@ constructor(
      * before the optimistic deletions.
      */
     fun abort() {
+        undoGeneration++
         val wasPending = hasPending()
         batch++
         val writer = waitingWriter ?: activityContext.modelWriter
         waitingWriter = null
         pendingDeletes.clear()
+        removed.clear()
         pendingCommits.clear()
         restoreMember?.run()
         pendingMember = null
@@ -187,14 +200,18 @@ constructor(
     // Type-safe helper methods matching IModelWriter interfaces
 
     fun deleteItem(item: ItemInfo, reason: String?) {
+        removed.add(item)
         enqueueTransaction { it.deleteItemFromDatabase(item, reason) }
     }
 
     fun deleteItems(items: List<ItemInfo>, reason: String?) {
+        removed.addAll(items)
         enqueueTransaction { it.deleteItemsFromDatabase(items, reason) }
     }
 
     fun deleteCollection(info: CollectionInfo) {
+        removed.addAll(info.getContents())
+        removed.add(info)
         enqueueTransaction { it.deleteCollectionAndContentsFromDatabase(info) }
     }
 
@@ -212,6 +229,7 @@ constructor(
         holder: LauncherWidgetHolder,
         restore: Runnable,
     ) {
+        removed.add(widget.row)
         pendingMember = widget
         restoreMember = restore
         enqueueTransaction {
@@ -224,6 +242,7 @@ constructor(
     }
 
     fun deleteWidget(info: LauncherAppWidgetInfo, holder: LauncherWidgetHolder?, reason: String?) {
+        removed.add(info)
         val widget = (waitingWriter as? ModelWriter)?.stackWidget(info)
         enqueueTransaction {
             if (widget != null && it is ModelWriter.TransactionContextImpl)
