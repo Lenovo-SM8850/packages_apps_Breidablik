@@ -28,21 +28,32 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.PaintDrawable;
 import android.graphics.Rect;
 import android.net.Uri;
-import android.text.Selection;
-import android.text.SpannableStringBuilder;
-import android.text.method.TextKeyListener;
+import android.os.Handler;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.AttributeSet;
+import android.util.SparseBooleanArray;
+import android.util.SparseIntArray;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.View.OnTouchListener;
 import android.view.ViewGroup.MarginLayoutParams;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.ExtendedEditText;
 import com.android.launcher3.Insettable;
+import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherState;
 import com.android.launcher3.R;
 import com.android.launcher3.deviceprofile.WorkspaceProfile;
 import com.android.launcher3.qsb.QsbLayout;
@@ -58,7 +69,9 @@ import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.views.ActivityContext;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
 /**
  * Layout to contain the All-apps search UI.
@@ -67,9 +80,22 @@ public class AppsSearchContainerLayout extends ExtendedEditText
         implements SearchUiManager, SearchCallback<AdapterItem>,
         AllAppsStore.OnUpdateListener, Insettable {
 
+    // Allow a cold IME to bind, but never replay typing into a later search.
+    static final long KEY_TIMEOUT_MS = 1000;
+    // How long a held Enter or focus key waits for the results of the text.
+    static final long RESULT_TIMEOUT_MS = 500;
+
     private final ActivityContext mLauncher;
     private final AllAppsSearchBarController mSearchBarController;
-    private final SpannableStringBuilder mSearchQueryBuilder;
+    private final PendingKeys mPendingKeys = new PendingKeys();
+    private KeyEvent mDeadKey;
+    @VisibleForTesting
+    boolean mConnectionOpened;
+    private boolean mInputReleased;
+    // The text whose results are shown, null while there are none.
+    private String mResultQuery;
+    private final Runnable mKeyTimeout = this::onKeyTimeout;
+    private final Runnable mDispatchKeys = this::dispatchNextKey;
 
     private ActivityAllAppsContainerView<?> mAppsView;
 
@@ -91,9 +117,6 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
         mLauncher = ActivityContext.lookupContext(context);
         mSearchBarController = new AllAppsSearchBarController();
-
-        mSearchQueryBuilder = new SpannableStringBuilder();
-        Selection.setSelection(mSearchQueryBuilder, 0);
 
         mContentOverlap =
                 getResources().getDimensionPixelSize(R.dimen.all_apps_search_bar_content_overlap);
@@ -129,6 +152,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelPendingKeys();
+        mConnectionOpened = false;
         super.onDetachedFromWindow();
         mAppsView.getAppsStore().removeUpdateListener(this);
     }
@@ -313,12 +338,34 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     @Override
     public void resetSearch() {
+        cancelPendingKeys();
         mSearchBarController.reset();
+    }
+
+    /**
+     * The input method keeps a view that lost the focus as its target until another one takes over,
+     * which no view on Home does in touch mode. Typing would go to the field of the closed drawer.
+     */
+    public void releaseInput() {
+        InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
+        if (imm == null || !imm.isActive(this)) {
+            return;
+        }
+        clearFocus();
+        mInputReleased = true;
+        imm.restartInput(this);
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo info) {
+        return mInputReleased ? handleCreateInputConnection(null)
+                : super.onCreateInputConnection(info);
     }
 
     @Override
     public boolean focusSearchField() {
-        return mSearchBarController.focusSearchField();
+        // The drawer-open preference also calls this during a keyboard-initiated transition.
+        return mPendingKeys.isEmpty() && mSearchBarController.focusSearchField();
     }
 
     @Override
@@ -353,22 +400,477 @@ public class AppsSearchContainerLayout extends ExtendedEditText
         return keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
     }
 
+    static boolean isKeyboardPress(KeyEvent event, InputDevice device) {
+        return isHardwareKeyDown(event, device) && !isEnter(event.getKeyCode())
+                && (event.hasNoModifiers() || event.hasModifiers(KeyEvent.META_SHIFT_ON));
+    }
+
+    private static boolean isHardwareKeyDown(KeyEvent event, InputDevice device) {
+        return event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                && !event.isCanceled()
+                && (event.getFlags() & (KeyEvent.FLAG_SOFT_KEYBOARD
+                        | KeyEvent.FLAG_IS_ACCESSIBILITY_EVENT | KeyEvent.FLAG_FALLBACK)) == 0
+                && event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+                && !event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+                && device != null && device.isFullKeyboard();
+    }
+
+    static boolean isVisibleCharacter(int c) {
+        return c > 0 && Character.isValidCodePoint(c) && !Character.isISOControl(c)
+                && !Character.isWhitespace(c) && !Character.isSpaceChar(c)
+                && Character.getType(c) != Character.FORMAT
+                && Character.getType(c) != Character.NON_SPACING_MARK
+                && Character.getType(c) != Character.ENCLOSING_MARK;
+    }
+
+    /** The original event is already past ViewRootImpl's IME stage. */
+    public boolean handleSearchKey(KeyEvent event, @Nullable Launcher home) {
+        if (home == null && isFocused()) {
+            Boolean handled = mPendingKeys.handleFocusedKey(event, event.getDevice(),
+                    this::isImeReady);
+            if (handled != null) {
+                return handled;
+            }
+        }
+        if (!isKeyboardPress(event, event.getDevice())) {
+            return false;
+        }
+        int c = event.getUnicodeChar();
+        if ((c & KeyCharacterMap.COMBINING_ACCENT) != 0) {
+            mDeadKey = new KeyEvent(event);
+            removeCallbacks(mKeyTimeout);
+            postDelayed(mKeyTimeout, KEY_TIMEOUT_MS);
+            return true;
+        }
+        KeyEvent accent = mDeadKey;
+        mDeadKey = null;
+        removeCallbacks(mKeyTimeout);
+        if (!isVisibleCharacter(c)) {
+            return false;
+        }
+        if (accent != null && accent.getDeviceId() == event.getDeviceId()
+                && KeyEvent.getDeadChar(accent.getUnicodeChar()
+                        & KeyCharacterMap.COMBINING_ACCENT_MASK, c) != 0) {
+            mPendingKeys.add(accent, SystemClock.uptimeMillis());
+        }
+        mPendingKeys.add(event, SystemClock.uptimeMillis());
+        postDelayed(mKeyTimeout, KEY_TIMEOUT_MS);
+        if (home != null) {
+            // Establish the focus path before the next hardware event reaches pre-IME.
+            home.getStateManager().goToState(LauncherState.ALL_APPS, false);
+        }
+        if (!isShown() || !requestFocusExplicitly()) {
+            cancelPendingKeys();
+            return false;
+        }
+        if (Settings.Secure.getInt(getContext().getContentResolver(),
+                Settings.Secure.SHOW_IME_WITH_HARD_KEYBOARD, 0) != 0) {
+            showKeyboard();
+        }
+        InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
+        if (imm == null || imm.getCurrentInputMethodInfo() == null) {
+            mPendingKeys.useEditor();
+        }
+        dispatchNextKey();
+        return true;
+    }
+
     @Override
-    public void preDispatchKeyEvent(KeyEvent event) {
-        // Determine if the key event was actual text, if so, focus the search bar and then dispatch
-        // the key normally so that it can process this key event
-        if (!mSearchBarController.isSearchFieldFocused() &&
-                event.getAction() == KeyEvent.ACTION_DOWN) {
-            final int unicodeChar = event.getUnicodeChar();
-            final boolean isKeyNotWhitespace = unicodeChar > 0 &&
-                    !Character.isWhitespace(unicodeChar) && !Character.isSpaceChar(unicodeChar);
-            if (isKeyNotWhitespace) {
-                boolean gotKey = TextKeyListener.getInstance().onKeyDown(this, mSearchQueryBuilder,
-                        event.getKeyCode(), event);
-                if (gotKey && mSearchQueryBuilder.length() > 0) {
-                    mSearchBarController.focusSearchField();
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        // Keep new typing from overtaking the key that requested focus.
+        return mPendingKeys.holdFollowingKey(event, event.getDevice(), true)
+                || super.onKeyPreIme(keyCode, event);
+    }
+
+    @Override
+    public void onInputConnectionOpenedInternal(InputConnection ic, EditorInfo info,
+            Handler handler) {
+        // Taskbar's view looper can differ from the input method manager's looper.
+        Handler viewHandler = getHandler();
+        if (viewHandler == null) {
+            return;
+        }
+        if (!viewHandler.getLooper().isCurrentThread()) {
+            viewHandler.post(() -> onInputConnectionOpenedInternal(ic, info, handler));
+            return;
+        }
+        super.onInputConnectionOpenedInternal(ic, info, handler);
+        mConnectionOpened = true;
+        dispatchNextKey();
+    }
+
+    // Unlike the creation of a connection, which the framework may throw away, this is only
+    // reported for the connection in use, before the one that replaces it is opened.
+    @Override
+    public void onInputConnectionClosedInternal() {
+        Handler viewHandler = getHandler();
+        if (viewHandler == null) {
+            return;
+        }
+        if (!viewHandler.getLooper().isCurrentThread()) {
+            viewHandler.post(this::onInputConnectionClosedInternal);
+            return;
+        }
+        super.onInputConnectionClosedInternal();
+        mConnectionOpened = false;
+        mPendingKeys.onConnectionRestart();
+    }
+
+    private boolean isEditorTarget() {
+        return isFocused() && isShown() && hasWindowFocus() && mAppsView.isAllAppsSearchActive()
+                && mAppsView.getCurrentPage() != ActivityAllAppsContainerView.AdapterHolder.WORK;
+    }
+
+    private boolean isImeReady() {
+        if (!mConnectionOpened) {
+            return false;
+        }
+        InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
+        return imm != null && imm.hasActiveInputConnection(this);
+    }
+
+    private void onKeyTimeout() {
+        mDeadKey = null;
+        dispatchNextKey();
+    }
+
+    private void dispatchNextKey() {
+        while (!mPendingKeys.isEmpty()) {
+            if (!isEditorTarget()) {
+                cancelPendingKeys();
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (mPendingKeys.waitsForResults(now, getText().toString().equals(mResultQuery))) {
+                postDelayed(mDispatchKeys, RESULT_TIMEOUT_MS);
+                return;
+            }
+            KeyEvent key = mPendingKeys.next(now, isImeReady());
+            if (key == null) {
+                return;
+            }
+            if (mPendingKeys.usesEditor()) {
+                dispatchToEditor(key);
+                continue;
+            }
+            int result = getContext().getSystemService(InputMethodManager.class)
+                    .dispatchInputEvent(key, key, this::onKeyFinished, getHandler());
+            if (result == InputMethodManager.DISPATCH_IN_PROGRESS) {
+                return;
+            }
+            finishKey(key, result == InputMethodManager.DISPATCH_HANDLED);
+        }
+        if (mDeadKey == null) {
+            removeCallbacks(mKeyTimeout);
+        }
+    }
+
+    private void onKeyFinished(Object token, boolean handled) {
+        if (mPendingKeys.isInFlight(token)) {
+            finishKey((KeyEvent) token, handled);
+            // This can run before the text that the keyboard app sent for the key is applied.
+            post(mDispatchKeys);
+        }
+    }
+
+    private void finishKey(KeyEvent key, boolean handled) {
+        if (mPendingKeys.finish(key, handled, isImeReady()) && isEditorTarget()) {
+            dispatchToEditor(key);
+        }
+    }
+
+    private void dispatchToEditor(KeyEvent key) {
+        if (!super.dispatchKeyEvent(key) && key.getAction() == KeyEvent.ACTION_DOWN
+                && key.isCtrlPressed()) {
+            super.dispatchKeyShortcutEvent(key);
+        }
+    }
+
+    @Override
+    protected void onFocusChanged(boolean focused, int direction, Rect previous) {
+        boolean restart = focused && mInputReleased;
+        if (restart) {
+            mInputReleased = false;
+        }
+        super.onFocusChanged(focused, direction, previous);
+        if (restart) {
+            // Still the target, so the focus alone does not connect it again.
+            getContext().getSystemService(InputMethodManager.class).restartInput(this);
+        }
+        if (!focused) {
+            cancelPendingKeys();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) {
+            cancelPendingKeys();
+        }
+    }
+
+    /** Discard typing when the search field is no longer the destination. */
+    public void cancelPendingKeys() {
+        removeCallbacks(mKeyTimeout);
+        removeCallbacks(mDispatchKeys);
+        mDeadKey = null;
+        mPendingKeys.clear();
+    }
+
+    /** One outstanding IME request at a time so editor fallback stays in typing order. */
+    static final class PendingKeys {
+        // Events returning from the old IME were pressed before those caught at pre-IME.
+        private final ArrayDeque<KeyEvent> mQueue = new ArrayDeque<>();
+        private final ArrayDeque<KeyEvent> mPreIme = new ArrayDeque<>();
+        private final SparseIntArray mHeldKeys = new SparseIntArray();
+        // Dropped keys whose release is still to come.
+        private final SparseBooleanArray mDroppedKeys = new SparseBooleanArray();
+        private long mDeadline;
+        private long mResultDeadline;
+        private KeyEvent mInFlight;
+        private boolean mRestarted;
+        private boolean mUseEditor;
+        private boolean mFocusKeyDropped;
+
+        boolean isEmpty() {
+            return mInFlight == null && mQueue.isEmpty() && mPreIme.isEmpty();
+        }
+
+        // Leaving touch mode can focus the field after the event passed the IME.
+        // Return null to let that key start a new search.
+        @Nullable
+        Boolean handleFocusedKey(KeyEvent event, InputDevice device, BooleanSupplier imeReady) {
+            boolean pressed = event.getAction() == KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() == 0;
+            if (!isEmpty() || (!pressed && mDroppedKeys.get(event.getKeyCode()))) {
+                return holdFollowingKey(event, device, false);
+            }
+            if (mUseEditor || imeReady.getAsBoolean()) {
+                return false;
+            }
+            return null;
+        }
+
+        boolean holdFollowingKey(KeyEvent event, InputDevice device, boolean preIme) {
+            int code = event.getKeyCode();
+            if (mDroppedKeys.get(code)) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    mDroppedKeys.delete(code);
+                    mHeldKeys.delete(code);
+                    return true;
+                }
+                if (event.getRepeatCount() != 0) {
+                    return true;
+                }
+                mDroppedKeys.delete(code);
+            }
+            if (isEmpty()) {
+                mFocusKeyDropped = false;
+            }
+            if (!isEmpty() && isFocusKey(code) && event.getRepeatCount() != 0) {
+                // Pressed before the text, and still down.
+                return true;
+            }
+            boolean held = mHeldKeys.get(code, Integer.MIN_VALUE) == event.getDeviceId();
+            if (held && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() != 0) {
+                // Holding a delete key keeps deleting once the held keys are through.
+                return !isEmpty() || (code != KeyEvent.KEYCODE_DEL
+                        && code != KeyEvent.KEYCODE_FORWARD_DEL);
+            }
+            if (held && event.getAction() == KeyEvent.ACTION_UP) {
+                mHeldKeys.delete(code);
+                if (isEmpty()) {
+                    return false;
+                }
+            } else if (isEmpty() || !isHardwareKeyDown(event, device) || !actsOnText(event)) {
+                return false;
+            }
+            // Moving the focus now would lose the text still held, and an Enter that follows is
+            // meant for what would have got the focus, not for the first result.
+            if (event.getAction() == KeyEvent.ACTION_DOWN
+                    && (isFocusKey(code) || (mFocusKeyDropped && isEnter(code)))) {
+                mFocusKeyDropped = true;
+                mDroppedKeys.put(code, true);
+                return true;
+            }
+            if (preIme) {
+                addPreIme(event);
+            } else {
+                add(event, SystemClock.uptimeMillis());
+            }
+            return true;
+        }
+
+        private static boolean actsOnText(KeyEvent event) {
+            int code = event.getKeyCode();
+            if (isFocusKey(code)) {
+                return event.hasNoModifiers() || (code == KeyEvent.KEYCODE_TAB
+                        && event.hasModifiers(KeyEvent.META_SHIFT_ON));
+            }
+            // AltGr
+            if ((event.getMetaState() & KeyEvent.META_ALT_RIGHT_ON) != 0
+                    && !event.isCtrlPressed() && !event.isMetaPressed()) {
+                int c = event.getUnicodeChar();
+                if (isVisibleCharacter(c) || (c & KeyCharacterMap.COMBINING_ACCENT) != 0) {
+                    return true;
                 }
             }
+            if (event.hasModifiers(KeyEvent.META_CTRL_ON)) {
+                return switch (code) {
+                    case KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_V,
+                            KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_Z,
+                            KeyEvent.KEYCODE_INSERT, KeyEvent.KEYCODE_DEL,
+                            KeyEvent.KEYCODE_FORWARD_DEL -> true;
+                    default -> false;
+                };
+            }
+            if (event.hasModifiers(KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON)) {
+                return code == KeyEvent.KEYCODE_Z || code == KeyEvent.KEYCODE_V;
+            }
+            if (!event.hasNoModifiers() && !event.hasModifiers(KeyEvent.META_SHIFT_ON)) {
+                return event.hasModifiers(KeyEvent.META_ALT_ON)
+                        && (code == KeyEvent.KEYCODE_DEL || code == KeyEvent.KEYCODE_FORWARD_DEL);
+            }
+            if (isEnter(code) || code == KeyEvent.KEYCODE_DEL
+                    || code == KeyEvent.KEYCODE_FORWARD_DEL
+                    || code == KeyEvent.KEYCODE_CUT || code == KeyEvent.KEYCODE_COPY
+                    || code == KeyEvent.KEYCODE_PASTE
+                    || (code == KeyEvent.KEYCODE_INSERT && event.isShiftPressed())) {
+                return true;
+            }
+            int c = event.getUnicodeChar();
+            return isVisibleCharacter(c) || c == ' ' || (c & KeyCharacterMap.COMBINING_ACCENT) != 0;
+        }
+
+        static boolean isFocusKey(int code) {
+            return switch (code) {
+                case KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true;
+                default -> false;
+            };
+        }
+
+        void add(KeyEvent event, long now) {
+            if (isEmpty()) {
+                mDeadline = now + KEY_TIMEOUT_MS;
+            }
+            enqueue(mQueue, event);
+        }
+
+        void addPreIme(KeyEvent event) {
+            enqueue(mPreIme, event);
+        }
+
+        private void enqueue(ArrayDeque<KeyEvent> queue, KeyEvent event) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                mHeldKeys.put(event.getKeyCode(), event.getDeviceId());
+            }
+            queue.addLast(new KeyEvent(event));
+        }
+
+        private ArrayDeque<KeyEvent> head() {
+            return mQueue.isEmpty() ? mPreIme : mQueue;
+        }
+
+        /**
+         * Whether the next key is an Enter that still waits for the results of the text. It is
+         * dropped with its release when they are too late: opening nothing is better than opening
+         * the wrong app.
+         */
+        boolean waitsForResults(long now, boolean hasResults) {
+            while (mInFlight == null) {
+                ArrayDeque<KeyEvent> queue = head();
+                KeyEvent key = queue.peekFirst();
+                if (key == null || key.getAction() != KeyEvent.ACTION_DOWN || hasResults
+                        || !isEnter(key.getKeyCode())) {
+                    break;
+                }
+                if (mResultDeadline == 0) {
+                    mResultDeadline = now + RESULT_TIMEOUT_MS;
+                }
+                if (now < mResultDeadline) {
+                    return true;
+                }
+                mResultDeadline = 0;
+                queue.removeFirst();
+                int code = key.getKeyCode();
+                if (!removeRelease(mQueue, code) && !removeRelease(mPreIme, code)) {
+                    mDroppedKeys.put(code, true);
+                }
+            }
+            mResultDeadline = 0;
+            return false;
+        }
+
+        private static boolean removeRelease(ArrayDeque<KeyEvent> queue, int code) {
+            for (KeyEvent key : queue) {
+                if (key.getKeyCode() == code && key.getAction() == KeyEvent.ACTION_UP) {
+                    return queue.removeFirstOccurrence(key);
+                }
+            }
+            return false;
+        }
+
+        void useEditor() {
+            mUseEditor = true;
+        }
+
+        boolean usesEditor() {
+            return mUseEditor;
+        }
+
+        KeyEvent next(long now, boolean imeReady) {
+            if (isEmpty()) {
+                return null;
+            }
+            if (now >= mDeadline && !imeReady) {
+                useEditor();
+            }
+            // An event already sent to the IME may still commit text. Wait for its result.
+            if (mInFlight != null || (!mUseEditor && !imeReady)) {
+                return null;
+            }
+            KeyEvent key = head().removeFirst();
+            if (!mUseEditor) {
+                mInFlight = key;
+            }
+            return key;
+        }
+
+        void onConnectionRestart() {
+            mRestarted = mInFlight != null;
+        }
+
+        boolean isInFlight(Object token) {
+            return mInFlight != null && mInFlight == token;
+        }
+
+        /** Returns whether the editor should handle the finished key now. */
+        boolean finish(KeyEvent key, boolean handled, boolean imeReady) {
+            if (!isInFlight(key)) {
+                return false;
+            }
+            mInFlight = null;
+            boolean retry = mRestarted || !imeReady;
+            mRestarted = false;
+            if (!handled && retry && !mUseEditor) {
+                mQueue.addFirst(new KeyEvent(key));
+                return false;
+            }
+            return !handled;
+        }
+
+        void clear() {
+            mQueue.clear();
+            mPreIme.clear();
+            mHeldKeys.clear();
+            mDroppedKeys.clear();
+            mResultDeadline = 0;
+            mInFlight = null;
+            mRestarted = false;
+            mUseEditor = false;
+            mFocusKeyDropped = false;
         }
     }
 
@@ -380,15 +882,16 @@ public class AppsSearchContainerLayout extends ExtendedEditText
         }
         if (items != null) {
             mAppsView.setSearchResults(items);
+            mResultQuery = query;
+            if (!mPendingKeys.isEmpty()) {
+                post(mDispatchKeys);
+            }
         }
     }
 
     @Override
     public void clearSearchResult() {
-        // Clear the search query
-        mSearchQueryBuilder.clear();
-        mSearchQueryBuilder.clearSpans();
-        Selection.setSelection(mSearchQueryBuilder, 0);
+        mResultQuery = null;
         mAppsView.onClearSearchResult();
     }
 

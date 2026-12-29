@@ -173,6 +173,7 @@ import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.AllAppsTransitionController;
 import com.android.launcher3.allapps.DiscoveryBounce;
 import com.android.launcher3.allapps.folders.DrawerFolderStore;
+import com.android.launcher3.allapps.search.AppsSearchContainerLayout;
 import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.anim.PropertyListBuilder;
@@ -1221,6 +1222,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onStateSetStart(LauncherState state) {
         super.onStateSetStart(state);
+        if (state != ALL_APPS && mAppsView != null
+                && mAppsView.getSearchView() instanceof AppsSearchContainerLayout search) {
+            search.cancelPendingKeys();
+        }
         // A close can be reversed. Keep the ids and delegates until it completes.
         if (!mHomeEditController.isActive() || state == EDIT_MODE) {
             mWorkspaceSelection.onStateChanged(state == EDIT_MODE);
@@ -1309,6 +1314,14 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Clear any rotation locks when going to normal state
             getRotationHelper().setCurrentStateRequest(REQUEST_NONE);
 
+            // A reversed opening never reached the drawer: drop what was typed into it.
+            if (!ALL_APPS.equals(mPrevLauncherState) && mAppsView != null) {
+                ExtendedEditText input = mAppsView.getSearchUiManager().getEditText();
+                if (input != null && input.length() > 0) {
+                    mAppsView.getSearchUiManager().resetSearch();
+                }
+            }
+
             // Check whether launcher restart needed
             restartIfNeeded();
         }
@@ -1325,6 +1338,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             ExtendedEditText input = getAppsView().getSearchUiManager().getEditText();
             mIsKeyboardShown = (input != null && input.didDeferredShowSucceed())
                     || getAppsView().getSearchUiManager().focusSearchField();
+        }
+        if (!ALL_APPS.equals(state) && mAppsView != null
+                && mAppsView.getSearchView() instanceof AppsSearchContainerLayout search) {
+            search.releaseInput();
         }
         setTitle(state);
     }
@@ -2822,7 +2839,12 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         Boolean result = mKeyboardShortcutsDelegate.onKeyDown(keyCode, event);
-        return result != null ? result : super.onKeyDown(keyCode, event);
+        if (result != null) {
+            return result;
+        }
+        // Give focused workspace children and shortcuts first refusal.
+        return (mAppsView != null && mAppsView.handleSearchKey(event))
+                || super.onKeyDown(keyCode, event);
     }
 
     /**

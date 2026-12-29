@@ -126,7 +126,7 @@ public class ExtendedEditText extends EditText {
     }
 
     @VisibleForTesting
-    InputConnection handleCreateInputConnection(InputConnection ic) {
+    protected InputConnection handleCreateInputConnection(InputConnection ic) {
         Log.d(TAG, "handleCreateInputConnection: ic=" + ic
                 + ", mHasPendingShowKeyboardRequest=" + mHasPendingShowKeyboardRequest);
         if (ic == null) {

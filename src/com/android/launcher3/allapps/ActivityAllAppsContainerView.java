@@ -72,6 +72,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.util.Consumer;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DeviceProfile.OnDeviceProfileChangeListener;
 import com.android.launcher3.DragSource;
@@ -81,11 +82,13 @@ import com.android.launcher3.Insettable;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.InsettableFrameLayout;
 import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.LauncherState;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
 import com.android.launcher3.allapps.folders.DrawerFolderStore;
 import com.android.launcher3.allapps.search.AllAppsSearchUiDelegate;
+import com.android.launcher3.allapps.search.AppsSearchContainerLayout;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.keyboard.FocusedItemDecorator;
@@ -669,8 +672,44 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (isAllAppsSearchActive() && handleSearchKey(event)) {
+            return true;
+        }
         mSearchUiManager.preDispatchKeyEvent(event);
         return super.dispatchKeyEvent(event);
+    }
+
+    /** Search can take focus before the drawer finishes opening. */
+    public boolean isAllAppsSearchActive() {
+        return isInAllApps() || (mActivityContext instanceof Launcher launcher
+                && launcher.getStateManager().getTargetState() == LauncherState.ALL_APPS);
+    }
+
+    /** Handles unclaimed typing on Home and typing outside the drawer's search field. */
+    public boolean handleSearchKey(KeyEvent event) {
+        if (!(mSearchContainer instanceof AppsSearchContainerLayout search)
+                || !search.isAttachedToWindow() || !search.hasWindowFocus()
+                || search.getVisibility() != VISIBLE || !search.isEnabled() || !search.isFocusable()
+                || getCurrentPage() == WORK || !LauncherPrefs.DRAWER_SEARCH.get(getContext())) {
+            return false;
+        }
+        Launcher home = null;
+        if (mActivityContext instanceof Launcher launcher) {
+            if (launcher.getStateManager().isInStableState(LauncherState.NORMAL)
+                    && !launcher.getStateManager().isInTransition()) {
+                home = launcher;
+            }
+            if ((home == null && !isAllAppsSearchActive())
+                    || launcher.getWorkspace().isOverlayShown()
+                    || launcher.getHomeEditController().isActive()
+                    || launcher.getDragController().isDragging() || launcher.isSplitSelectionActive()
+                    || AbstractFloatingView.getTopOpenView(launcher) != null
+                    || !LauncherState.ALL_APPS.areElementsVisible(launcher.getLauncherUiState(),
+                            LauncherState.ALL_APPS_CONTENT)) {
+                return false;
+            }
+        }
+        return (home != null || search.isShown()) && search.handleSearchKey(event, home);
     }
 
     public String getDescription() {
@@ -706,6 +745,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     @Override
     public void onActivePageChanged(int currentActivePage) {
+        if (currentActivePage == WORK && mSearchContainer instanceof AppsSearchContainerLayout bar) {
+            bar.cancelPendingKeys();
+        }
         if (mSearchTransitionController.isRunning()) {
             // Will be called at the end of the animation.
             return;
