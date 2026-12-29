@@ -16,6 +16,9 @@ import com.android.launcher3.util.TouchController
 /** Moves the selected items with the finger that holds one of them. */
 class SelectionDrag(private val launcher: Launcher) : TouchController {
 
+    /** Where the items can be dropped on another page. Only in the small view. */
+    internal var pageTarget: PageDropTarget? = null
+
     private var view: SelectionDragView? = null
     private var pointerId = MotionEvent.INVALID_POINTER_ID
     private var touchX = 0f
@@ -32,7 +35,7 @@ class SelectionDrag(private val launcher: Launcher) : TouchController {
     fun start(items: List<View>): Boolean {
         if (!canStart || items.isEmpty()) return false
         view =
-            SelectionDragView(launcher, items) { view = null }
+            SelectionDragView(launcher, items, pageTarget) { view = null }
                 .also {
                     it.show()
                     it.moveTo(touchX, touchY)

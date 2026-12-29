@@ -24,12 +24,15 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.Utilities.mapRange
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.WorkspaceSelectionActions.Drop
+import com.android.launcher3.anim.AnimatedFloat
 import com.android.launcher3.dragndrop.DraggableView
 import com.android.launcher3.icons.BitmapRenderer
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.views.BaseDragLayer
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -40,6 +43,7 @@ import kotlin.math.roundToInt
 internal class SelectionDragView(
     private val launcher: Launcher,
     items: List<View>,
+    private val pageTarget: PageDropTarget?,
     private val onRemoved: () -> Unit,
 ) : View(launcher) {
 
@@ -61,6 +65,18 @@ internal class SelectionDragView(
 
     private var fingerX = 0f
     private var fingerY = 0f
+
+    /** Whether the finger is on the strip of pages. */
+    private var isOnStrip = false
+    private val stripBounds = RectF()
+    private val isStripAtSide = launcher.deviceProfile.isVerticalBarLayout
+
+    /** How far the items stand off the strip, so that the page under the finger can be seen. */
+    private val lift = AnimatedFloat()
+
+    /** The center of the first icon while the items are gathered. */
+    private var stackX = 0f
+    private var stackY = 0f
 
     /** Which way the finger waits to turn the page, -1 or 1, and since when. */
     private var turnTo = 0
@@ -134,8 +150,8 @@ internal class SelectionDragView(
         fun follow(slot: Int) {
             val offset = minOf(slot, STACK_SIZE - 1) * STACK_OFFSET_DP * density
             val stackScale = images[0].startScale * STACK_SCALE
-            val stackX = fingerX + if (rtl) -offset else offset
-            val stackY = fingerY - offset
+            val slotX = stackX + if (rtl) -offset else offset
+            val slotY = stackY - offset
             var homeX = startX
             var homeY = startY
             var homeScale = startScale
@@ -149,8 +165,8 @@ internal class SelectionDragView(
                 homeX = corners[0]
                 homeY = corners[1]
             }
-            x = mapRange(gathered, homeX, stackX)
-            y = mapRange(gathered, homeY, stackY)
+            x = mapRange(gathered, homeX, slotX)
+            y = mapRange(gathered, homeY, slotY)
             val size = icon.width().coerceAtLeast(1)
             scale = mapRange(gathered, homeScale, stackScale * images[0].icon.width() / size)
         }
@@ -199,6 +215,7 @@ internal class SelectionDragView(
                 .apply { ignoreInsets = true },
         )
         images.forEach { it.item.visibility = INVISIBLE }
+        pageTarget?.open()
         gatherTo(1f, GATHER_MS)
         postOnAnimation(frame)
     }
@@ -222,6 +239,7 @@ internal class SelectionDragView(
     }
 
     private fun remove() {
+        pageTarget?.close()
         if (parent == null) return
         images.forEach { it.item.visibility = VISIBLE }
         dragLayer.removeView(this)
@@ -254,6 +272,7 @@ internal class SelectionDragView(
 
     override fun onDraw(canvas: Canvas) {
         if (!releasing) drawOutlines(canvas)
+        placeStack()
         for (i in images.indices.reversed()) {
             images[i].follow(i)
             images[i].draw(canvas, i)
@@ -263,17 +282,58 @@ internal class SelectionDragView(
     /** Returns false if the items cannot be moved any more. */
     private fun update(): Boolean {
         if (!actions.canContinueDrag() || images.any { !it.item.isAttachedToWindow }) return false
-        if (workspace.isPageInTransition) {
+        // After the finger was lifted the pages must not move away from under it.
+        val onStrip = pageTarget?.aim(fingerX, fingerY, canScroll = isHeld) == true
+        if (onStrip) {
+            pageTarget?.readBounds(stripBounds)
+            turnTo = 0
+        }
+        if (onStrip != isOnStrip) {
+            isOnStrip = onStrip
+            val animator = lift.animateToValue(if (onStrip) 1f else 0f).setDuration(LIFT_MS)
+            animator.interpolator = Interpolators.EMPHASIZED_DECELERATE
+            animator.start()
+        }
+        val isMoving = workspace.isPageInTransition
+        if (isMoving || onStrip) {
             target = null
             drop = null
         } else {
             aim()
-            if (isHeld) turnPage() else finish()
         }
+        if (isMoving) return true
+        if (!isHeld) finish() else if (!onStrip) turnPage()
         return true
     }
 
+    /** Puts the items under the finger, or beside the strip: above a row, inwards of a column. */
+    private fun placeStack() {
+        stackX = fingerX
+        stackY = fingerY
+        if (lift.value == 0f) return
+        val held = images[0]
+        val scale = held.startScale * STACK_SCALE
+        val gap = LIFT_GAP_DP * density
+        if (isStripAtSide) {
+            val stack = (STACK_SIZE - 1) * STACK_OFFSET_DP * density
+            val distance = held.icon.width() * scale / 2 + stack + gap
+            val x =
+                if (stripBounds.centerX() > width / 2f) min(fingerX, stripBounds.left - distance)
+                else max(fingerX, stripBounds.right + distance)
+            stackX = mapRange(lift.value, fingerX, x)
+        } else {
+            val y = min(fingerY, stripBounds.top - held.icon.height() * scale / 2 - gap)
+            stackY = mapRange(lift.value, fingerY, y)
+        }
+    }
+
     private fun finish() {
+        if (isOnStrip) {
+            releasing = true
+            pageTarget?.screenIds?.let(actions::moveToPage)
+            gatherTo(0f, SPREAD_MS, ::remove)
+            return
+        }
         val result = if (isFree) target?.let { freeDrop(it.page) } else drop
         releasing = true
         result?.let { actions.dropSelection(images.map { image -> image.item }, it) }
@@ -444,6 +504,8 @@ internal class SelectionDragView(
         const val STACK_SCALE = 0.95f
         const val GATHER_MS = 300L
         const val SPREAD_MS = 400L
+        const val LIFT_MS = 200L
+        const val LIFT_GAP_DP = 8f
         const val TURN_DELAY_MS = 500L
         const val EDGE_DP = 24f
         const val PAGE_SLACK_DP = 32f

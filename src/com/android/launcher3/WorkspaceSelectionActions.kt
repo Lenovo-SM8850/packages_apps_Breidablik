@@ -33,7 +33,14 @@ import com.android.launcher3.views.Snackbar
 import java.util.WeakHashMap
 
 /** Activity-local edit mode. Only ids, in tap order, survive a bind or rotation. */
-class WorkspaceSelectionActions(private val launcher: Launcher) {
+class WorkspaceSelectionActions
+@JvmOverloads
+constructor(
+    private val launcher: Launcher,
+    private val showPageFull: () -> Unit = {
+        Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
+    },
+) {
     private val workspace
         get() = launcher.workspace
 
@@ -257,7 +264,7 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
             return
         }
         // Undo of an earlier removal drops every write that waits behind it.
-        launcher.undoDeleteController.commit()
+        if (plan.places.isNotEmpty()) launcher.undoDeleteController.commit()
         move(views, pages, plan, loadId)
         // Pages were added or removed if there is no scroll position before the next layout.
         workspace.runOnPageScrollsInitialized {
@@ -304,9 +311,6 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
             plan.places.getValue(item.id).second
         }
     }
-
-    private fun showPageFull() =
-        Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
 
     /** Leaves the selecting mode if everything found a place. */
     private fun finishMove() {

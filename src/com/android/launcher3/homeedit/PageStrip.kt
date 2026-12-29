@@ -11,9 +11,11 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.icu.text.NumberFormat
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
 import android.widget.Button
 import android.widget.FrameLayout
@@ -27,6 +29,57 @@ import com.android.launcher3.R
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sign
+
+/** The [PageStrip] while items are held, to drop them on a page. Points are in the drag layer. */
+internal interface PageDropTarget {
+    /** The page, or both in two panels, that is marked. */
+    val screenIds: List<Int>?
+
+    /** Shows the strip, if the items can be moved to a page. */
+    fun open()
+
+    /**
+     * Marks the page at a point and returns whether the strip is there. [canScroll] near its ends.
+     * Called for every frame.
+     */
+    fun aim(x: Float, y: Float, canScroll: Boolean): Boolean
+
+    fun readBounds(out: RectF)
+
+    /** Brings back what was there before [open]. */
+    fun close()
+}
+
+/**
+ * The index of the child of [cells] at a point of [scroller], which shows a part of them, or -1. A
+ * margin above a child belongs to it.
+ */
+internal fun childAt(scroller: View, cells: ViewGroup, x: Float, y: Float): Int {
+    if (x < 0 || y < 0 || x >= scroller.width || y >= scroller.height) return -1
+    val cellX = x + scroller.scrollX - cells.left
+    val cellY = y + scroller.scrollY - cells.top
+    for (i in 0 until cells.childCount) {
+        val child = cells.getChildAt(i)
+        val top = child.top - (child.layoutParams as ViewGroup.MarginLayoutParams).topMargin
+        if (cellX >= child.left && cellX < child.right && cellY >= top && cellY < child.bottom) {
+            return i
+        }
+    }
+    return -1
+}
+
+/** From -1 at the start to 1 at the end of [size], and 0 farther than [edge] from both. */
+internal fun scrollSpeed(position: Float, size: Int, edge: Float): Float {
+    val zone = min(edge, size / 3f)
+    return when {
+        zone <= 0 -> 0f
+        position < zone -> -min(1 - position / zone, 1f)
+        position > size - zone -> min(1 - (size - position) / zone, 1f)
+        else -> 0f
+    }
+}
 
 /**
  * The pages that the selected items can be moved to, beside each other, or below each other in a
@@ -42,6 +95,7 @@ internal class PageStrip(
 
     private val workspace = launcher.workspace
     private val actions = launcher.workspaceSelection
+    private val density = resources.displayMetrics.density
     private val gap = resources.getDimensionPixelSize(R.dimen.home_edit_gap)
     private val maxPreviewHeight =
         resources.getDimensionPixelSize(R.dimen.home_edit_page_preview_height)
@@ -80,6 +134,19 @@ internal class PageStrip(
     var tiles: List<PageStripTile> = emptyList()
         private set
 
+    /** The tile under the finger that holds the items. */
+    var target: PageStripTile? = null
+        private set(value) {
+            if (field === value) return
+            field?.isActivated = false
+            field = value
+            value?.isActivated = true
+        }
+
+    /** Which way the strip scrolls under the finger, -1 or 1, and up to when it did or waits. */
+    private var scrollSide = 0
+    private var scrollTime = 0L
+
     /** What can be focused, in order. */
     val buttons: List<View>
         get() = listOf<View>(close) + tiles
@@ -102,6 +169,10 @@ internal class PageStrip(
             addView(close, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             addView(scroller, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         }
+    }
+
+    fun showClose(show: Boolean) {
+        close.visibility = if (show) VISIBLE else GONE
     }
 
     /** [aspect] is the width of a page, or of both beside each other, as a part of its height. */
@@ -137,6 +208,7 @@ internal class PageStrip(
         val shown = pages.map { old[it.screenIds] ?: createTile(it.screenIds) }
         tiles.filterNot(shown::contains).forEach(cells::removeView)
         tiles = shown
+        if (target !in shown) target = null
         shown.forEachIndexed { i, tile ->
             if (cells.getChildAt(i) !== tile) {
                 cells.removeView(tile)
@@ -172,13 +244,49 @@ internal class PageStrip(
         }
     }
 
-    /** Scrolls to the page in sight and moves the focus there. */
-    fun focusPage() {
-        val tile = tiles.find { it.isSelected } ?: tiles.firstOrNull() ?: return
+    /** Marks the tile at a point of this view, and scrolls near the ends. */
+    fun aim(x: Float, y: Float, canScroll: Boolean) {
+        val scrollerX = x - scroller.left
+        val scrollerY = y - scroller.top
+        if (canScroll) scrollNear(if (vertical) scrollerY else scrollerX)
+        target = tiles.getOrNull(childAt(scroller, cells, scrollerX, scrollerY))
+    }
+
+    fun stopAiming() {
+        target = null
+        scrollSide = 0
+    }
+
+    private fun scrollNear(position: Float) {
+        val size = if (vertical) scroller.height else scroller.width
+        val speed = scrollSpeed(position, size, SCROLL_EDGE_DP * density)
+        val side = speed.sign.toInt()
+        val now = SystemClock.uptimeMillis()
+        if (side != scrollSide) {
+            scrollSide = side
+            // Leaves time to drop the items on the first or last tile in sight.
+            scrollTime = now + SCROLL_DELAY_MS
+        }
+        if (side == 0 || now <= scrollTime) return
+        val step = (speed * SCROLL_DP_PER_MS * density * (now - scrollTime)).roundToInt()
+        if (step == 0) return
+        scrollTime = now
+        scroller.scrollBy(if (vertical) 0 else step, if (vertical) step else 0)
+    }
+
+    /** Scrolls to the page in sight, and returns its tile. */
+    fun showPage(): PageStripTile? {
+        val tile = tiles.find { it.isSelected } ?: tiles.firstOrNull() ?: return null
         scroller.scrollTo(
             if (vertical) 0 else tile.left - (scroller.width - tile.width) / 2,
             if (vertical) tile.top - (scroller.height - tile.height) / 2 else 0,
         )
+        return tile
+    }
+
+    /** Scrolls to the page in sight and moves the focus there. */
+    fun focusPage() {
+        val tile = showPage() ?: return
         if (!isInTouchMode) tile.requestFocus()
         tile.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
     }
@@ -207,6 +315,12 @@ internal class PageStrip(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val SCROLL_EDGE_DP = 40
+        const val SCROLL_DELAY_MS = 300L
+        const val SCROLL_DP_PER_MS = 0.6f
     }
 }
 
@@ -306,11 +420,14 @@ internal class PagePreview(context: Context, attrs: AttributeSet?) : View(contex
         paint.color = content
         val isPressed = android.R.attr.state_pressed in drawableState
         val isFocused = android.R.attr.state_focused in drawableState
-        if (isPressed || isFocused || android.R.attr.state_hovered in drawableState) {
-            paint.alpha = if (isPressed || isFocused) PRESSED_ALPHA else HOVERED_ALPHA
+        // The held items would go here. The finger hides all but the edge.
+        val isTarget = isActivated
+        if (isTarget && !isSelected) paint.color = context.getColor(R.color.materialColorPrimary)
+        if (isTarget || isPressed || isFocused || android.R.attr.state_hovered in drawableState) {
+            paint.alpha = if (isTarget || isPressed || isFocused) PRESSED_ALPHA else HOVERED_ALPHA
             drawCard(canvas, 0f)
         }
-        if (isFocused) {
+        if (isTarget || isFocused) {
             paint.alpha = 255
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = FOCUS_WIDTH_DP * density

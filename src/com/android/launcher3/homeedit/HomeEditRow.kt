@@ -6,6 +6,7 @@ package com.android.launcher3.homeedit
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.RectF
 import android.icu.text.BreakIterator
 import android.util.AttributeSet
 import android.view.Gravity
@@ -198,7 +199,7 @@ internal open class HomeEditBar(private val launcher: Launcher, private val vert
 /**
  * The buttons of the small view: a row below the pages, or a column beside them where the dock is
  * at the side. While items are selected, [SelectionRow] stands there instead, or [PageStrip] while
- * a page is chosen for them.
+ * a page is chosen for them or they are held.
  */
 @SuppressLint("ViewConstructor", "RtlHardcoded")
 class HomeEditRow(
@@ -220,6 +221,14 @@ class HomeEditRow(
         }
 
     private var isChoosingPage = false
+
+    /** Whether the items are held and can be dropped on [pageStrip]. */
+    private var isDropping = false
+
+    private val isStripShown
+        get() = isChoosingPage || isDropping
+
+    private val corners = FloatArray(4)
     private var pages: List<HomeEditPage> = emptyList()
 
     private var bounds: Bounds? = null
@@ -289,7 +298,7 @@ class HomeEditRow(
         transitionAlpha = progress.coerceIn(0f, 1f)
         val offset = (1 - progress) * distance
         if (vertical) translationX = offset else translationY = offset
-        if (isChoosingPage) pageStrip.markPage()
+        if (isStripShown) pageStrip.markPage()
         if (menuButton == null) return
         if (isMenuOpen()) menuShown = true else if (menuShown) releaseMenuButton()
     }
@@ -309,7 +318,10 @@ class HomeEditRow(
 
     fun bind() {
         val mode = controller.mode
-        if (mode != Mode.SELECTING || !launcher.workspaceSelection.showMove) isChoosingPage = false
+        if (mode != Mode.SELECTING || !launcher.workspaceSelection.showMove) {
+            isChoosingPage = false
+            isDropping = false
+        }
         if (mode == Mode.NONE) return
         pagesBar.show(pageButtons())
         bindSelection()
@@ -319,18 +331,19 @@ class HomeEditRow(
     private fun showBar() {
         val isSelecting = controller.mode == Mode.SELECTING
         fade(pagesBar, controller.mode == Mode.PAGES)
-        fade(selectionRow, isSelecting && !isChoosingPage)
-        fade(pageStrip, isSelecting && isChoosingPage)
+        fade(selectionRow, isSelecting && !isStripShown)
+        fade(pageStrip, isSelecting && isStripShown)
     }
 
     /** Sets what [pageStrip] shows, whether it is open or not. */
     fun bindPages(newPages: List<HomeEditPage>) {
         pages = newPages
-        if (isChoosingPage) pageStrip.bind(pages)
+        if (isStripShown) pageStrip.bind(pages)
     }
 
     private fun choosePage() {
         isChoosingPage = true
+        pageStrip.showClose(true)
         pageStrip.bind(pages)
         showBar()
         // The tiles have no place before the next layout.
@@ -346,11 +359,60 @@ class HomeEditRow(
         return true
     }
 
+    /** The pages to drop the held items on. Null if the finger is on none. */
+    internal val dropScreenIds: List<Int>?
+        get() = if (isDropping) pageStrip.target?.screenIds else null
+
+    /** Shows [pageStrip] while the selected items are held. */
+    fun startDropping() {
+        if (controller.mode != Mode.SELECTING || !launcher.workspaceSelection.showMove) return
+        isDropping = true
+        // It stays as it is if it was open already.
+        if (isChoosingPage) return
+        pageStrip.showClose(false)
+        pageStrip.bind(pages)
+        showBar()
+        // The tiles have no place before the next layout.
+        post { if (isDropping) pageStrip.showPage() }
+    }
+
+    /** Returns whether a point of the drag layer is in [pageStrip], and marks the tile there. */
+    fun aimDrop(x: Float, y: Float, canScroll: Boolean): Boolean {
+        if (!isDropping || !isAttachedToWindow) return false
+        corners[0] = x
+        corners[1] = y
+        launcher.dragLayer.mapCoordInSelfToDescendant(pageStrip, corners)
+        val isInside =
+            corners[0] >= 0 &&
+                corners[1] >= 0 &&
+                corners[0] < pageStrip.width &&
+                corners[1] < pageStrip.height
+        if (isInside) pageStrip.aim(corners[0], corners[1], canScroll) else pageStrip.stopAiming()
+        return isInside
+    }
+
+    /** Reads the bounds of [pageStrip] in the drag layer. */
+    fun readStripBounds(out: RectF) {
+        corners[0] = 0f
+        corners[1] = 0f
+        corners[2] = pageStrip.width.toFloat()
+        corners[3] = pageStrip.height.toFloat()
+        launcher.dragLayer.getDescendantCoordRelativeToSelf(pageStrip, corners)
+        out.set(corners[0], corners[1], corners[2], corners[3])
+    }
+
+    fun stopDropping() {
+        pageStrip.stopAiming()
+        if (!isDropping) return
+        isDropping = false
+        showBar()
+    }
+
     /** Keeps the last buttons while the selection fades out. */
     fun bindSelection() {
         if (controller.mode != Mode.SELECTING) return
         selectionRow.bind()
-        if (isChoosingPage) pageStrip.bind(pages)
+        if (isStripShown) pageStrip.bind(pages)
     }
 
     fun focusSelection() = selectionRow.focusFirst()

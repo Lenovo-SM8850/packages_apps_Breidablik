@@ -9,6 +9,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -114,6 +115,20 @@ class HomeEditView(private val launcher: Launcher) :
     private var rowLayout: HomeEditLayout? = null
     private val selectionListener: () -> Unit = { row.bindSelection() }
 
+    private val dropTarget =
+        object : PageDropTarget {
+            override val screenIds
+                get() = row.dropScreenIds
+
+            override fun open() = row.startDropping()
+
+            override fun aim(x: Float, y: Float, canScroll: Boolean) = row.aimDrop(x, y, canScroll)
+
+            override fun readBounds(out: RectF) = row.readStripBounds(out)
+
+            override fun close() = row.stopDropping()
+        }
+
     private var geometry: HomeEditLayout? = null
     private var tileWidth = 0
     private var tileHeight = 0
@@ -143,6 +158,7 @@ class HomeEditView(private val launcher: Launcher) :
         super.onAttachedToWindow()
         controller.listener = this
         launcher.workspaceSelection.onChanged = selectionListener
+        launcher.workspaceSelection.drag.pageTarget = dropTarget
         launcher.stateManager.addStateListener(this)
         viewTreeObserver.addOnPreDrawListener(this)
         placeRow()
@@ -156,6 +172,7 @@ class HomeEditView(private val launcher: Launcher) :
         if (controller.listener === this) controller.listener = null
         val selection = launcher.workspaceSelection
         if (selection.onChanged === selectionListener) selection.onChanged = null
+        if (selection.drag.pageTarget === dropTarget) selection.drag.pageTarget = null
         closeDialog()
         super.onDetachedFromWindow()
     }
