@@ -52,6 +52,7 @@ import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.InstanceIdSequence;
 import com.android.launcher3.model.data.CollectionInfo;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.model.data.WorkspaceData;
 import com.android.launcher3.pm.UserCache;
@@ -244,6 +245,10 @@ public class QuickstepModelDelegate extends ModelDelegate {
   static CollectionInfo getContainer(ItemInfo info, WorkspaceData itemsIdMap) {
         if (info.container > 0) {
             ItemInfo containerInfo = itemsIdMap.get(info.container);
+            if (info instanceof LauncherAppWidgetInfo
+                    && containerInfo instanceof LauncherAppWidgetInfo) {
+                return null;
+            }
 
             if (!(containerInfo instanceof CollectionInfo)) {
         Log.e(

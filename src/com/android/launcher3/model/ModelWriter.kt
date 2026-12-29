@@ -173,8 +173,9 @@ open class ModelWriter(
                 "removing items from db ${items.map { it.targetPackage ?: "" }}. Reason: [${reason ?: "unknown"}]",
             )
             outChangeLog.itemsRemoved.addAll(items)
-            for (item in items) {
-                model.modelDbController.delete(itemIdMatch(item.id), null)
+            if (items.isNotEmpty()) {
+                val ids = items.joinToString { it.id.toString() }
+                model.modelDbController.delete("${Favorites._ID} IN ($ids)", null)
             }
             bgDataModel.removeItems(context, items, modificationSource)
         }

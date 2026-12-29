@@ -32,16 +32,17 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
-import com.android.launcher3.Utilities.firstPagePinnedItemEnabled
-import com.android.launcher3.Workspace
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.DESKTOP_ICON_FLAG
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.LauncherSettings.Favorites.RESTORED
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.Utilities
+import com.android.launcher3.Utilities.firstPagePinnedItemEnabled
+import com.android.launcher3.Workspace
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
@@ -103,8 +104,11 @@ constructor(
     var launcherActivityInfo: LauncherActivityInfo? = null
         private set
 
-    override fun moveToNext(): Boolean {
-        val result = super.moveToNext()
+    override fun moveToNext() = readRow(super.moveToNext())
+
+    override fun moveToPosition(position: Int) = readRow(super.moveToPosition(position))
+
+    private fun readRow(result: Boolean): Boolean {
         if (result) {
             launcherActivityInfo = null
 
@@ -306,22 +310,39 @@ constructor(
         restoreEventLogger?.logSingleFavoritesItemRestoreFailed(itemType, errorType)
     }
 
-    /**
-     * Removes any items marked for removal.
-     *
-     * @return true is any item was removed.
-     */
-    fun commitDeleted(): Boolean = synchronized(loader ?: this) {
-        // Serialize the final check and deletion with LoaderTask.stopLocked().
-        loader?.verifyWorkspaceCurrent(checkNotNull(workspaceGrid))
-        if (itemsToRemove.size() > 0) {
-            // Remove dead items
-            model.modelDbController.delete(
-                Utilities.createDbSelectionQuery(_ID, itemsToRemove),
-                null,
-            )
-            true
-        } else {
+    internal fun retain(id: Int) = itemsToRemove.removeValue(id)
+
+    internal fun pendingPromotions(stacks: WidgetStackRows.Groups) =
+        WidgetStackRows.promotions(
+            model.modelDbController.getTable(),
+            stacks,
+            itemsToRemove.toSet(),
+        )
+
+    internal var promotions: Map<Int, Int> = emptyMap()
+        private set
+
+    internal fun <T> withCurrentWorkspace(block: () -> T): T =
+        synchronized(loader ?: this) {
+            loader?.verifyWorkspaceCurrent(checkNotNull(workspaceGrid))
+            block()
+        }
+
+    /** Only publish promotions after the transaction has closed successfully. */
+    fun commitDeleted(): Boolean = withCurrentWorkspace {
+        if (itemsToRemove.size() == 0) return@withCurrentWorkspace false
+        val selection = Utilities.createDbSelectionQuery(_ID, itemsToRemove)
+        try {
+            val result =
+                WidgetStackRows.deleteAndPromote(
+                    model.modelDbController.getTable(),
+                    selection,
+                    null,
+                )
+            promotions = result.promotions
+            result.count > 0
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Failed to delete workspace rows", e)
             false
         }
     }
@@ -368,9 +389,8 @@ constructor(
         info.freeY = freeY
         info.freeScale = WorkspaceFreeMode.sanitizeScale(freeScale)
         info.freeRotation = WorkspaceFreeMode.sanitizeRotation(freeRotation)
-        // Positive containers are folders and app pairs. Their children are ranked, so a
-        // free coordinate carried in from the desktop must not survive the load.
-        if (container >= 0) {
+        // Folder and app pair children are ranked. Stack members keep their own row values.
+        if (container >= 0 && itemType != ITEM_TYPE_APPWIDGET) {
             info.clearFreePosition()
         }
     }
@@ -438,13 +458,23 @@ constructor(
         loader = task
     }
 
+    internal fun recordStackAnchor() {
+        restoreEventLogger?.logSingleFavoritesItemRestored(ITEM_TYPE_APPWIDGET)
+    }
+
     /** Use the same capacity as relocation even if the profile changes during this load. */
     fun setHotseatCapacity(count: Int) {
         occupied.put(CONTAINER_HOTSEAT, GridOccupancy(count, 1))
     }
 
     /** check & update map of what's occupied; used to discard overlapping/invalid items */
-    fun checkItemPlacement(item: ItemInfo): Boolean {
+    fun checkItemPlacement(item: ItemInfo): Boolean = checkItemPlacement(item, false)
+
+    internal fun checkItemPlacement(
+        item: ItemInfo,
+        quiet: Boolean,
+        claim: Boolean = true,
+    ): Boolean {
         val containerIndex = item.screenId
         val allowOverlap = allowOverlappingItems(item)
         if (item.container == CONTAINER_HOTSEAT) {
@@ -469,7 +499,7 @@ constructor(
                 )
                 return false
             }
-            hotseatOccupancy.cells[item.screenId][0] = true
+            if (claim) hotseatOccupancy.cells[item.screenId][0] = true
             return true
         } else if (item.container != CONTAINER_DESKTOP) {
             // Skip further checking if it is not the hotseat or workspace container
@@ -495,6 +525,7 @@ constructor(
             if (allowOverlap) {
                 return true
             }
+            if (quiet) return false
             Log.e(
                 TAG,
                 "Error loading shortcut $item into cell ($containerIndex-${item.screenId}:${item.cellX},${item.cellY}) out of screen bounds ($countX x $countY)",
@@ -515,7 +546,7 @@ constructor(
 
         // Free layout allows overlapping items; keep them even when the nearest cell is shared.
         if (allowOverlap) {
-            occupancy.markCells(item, true)
+            if (claim) occupancy.markCells(item, true)
             return true
         }
 
@@ -530,9 +561,10 @@ constructor(
 
         // Check if any workspace icons overlap with each other
         if (occupancy.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY)) {
-            occupancy.markCells(item, true)
+            if (claim) occupancy.markCells(item, true)
             return true
         } else {
+            if (quiet) return false
             Log.e(
                 TAG,
                 "Error loading shortcut $item into cell ($containerIndex-${item.screenId}:${item.cellX},${item.cellX},${item.spanX},${item.spanY}) already occupied",

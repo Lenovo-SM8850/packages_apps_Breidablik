@@ -37,7 +37,9 @@ constructor(
     private val widgetHelper = WidgetManagerHelper(context)
 
     fun inflateAppWidget(item: LauncherAppWidgetInfo): InflationResult {
-        if (isSafeModeEnabled) return InflationResult(TYPE_PENDING)
+        if (isSafeModeEnabled ||
+            (item.deferWidgetRestore && item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID))
+        ) return InflationResult(TYPE_PENDING)
 
         val appWidgetInfo: LauncherAppWidgetProviderInfo?
         var removalReason = ""
@@ -78,6 +80,8 @@ constructor(
                 }
             }
         }
+
+        if (item.deferWidgetRestore && appWidgetInfo == null) return InflationResult(TYPE_PENDING)
 
         // Use requested spans instead of the default widget size for the grid.
         // See b/408934352

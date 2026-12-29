@@ -80,6 +80,7 @@ constructor(
     private val mPrefName = "preview-${UUID.randomUUID()}"
     private val mDbDir = File(base.cacheDir, mPrefName)
     private val mHasOwnLayout = !layoutXml.isNullOrEmpty()
+    val hasOwnWidgetHost = mHasOwnLayout && widgetHostId != LauncherWidgetHolder.APPWIDGET_HOST_ID
     private val mCopiedStores = mutableSetOf<String>()
 
     init {

@@ -55,6 +55,8 @@ open class SQLiteTable(private val db: SQLiteDatabase, private val tableName: St
 
     fun newTransaction() = SQLiteTransaction(db)
 
+    internal fun inTransaction() = db.inTransaction()
+
     open fun update(
         values: ContentValues,
         selection: String?,

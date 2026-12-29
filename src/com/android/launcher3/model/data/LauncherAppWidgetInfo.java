@@ -110,6 +110,9 @@ public class LauncherAppWidgetInfo extends ItemInfo {
 
     public ComponentName providerName;
 
+    /** This load cannot restore a widget on a shared preview host or an unavailable profile. */
+    public boolean deferWidgetRestore;
+
     /**
      * Indicates the restore status of the widget.
      */

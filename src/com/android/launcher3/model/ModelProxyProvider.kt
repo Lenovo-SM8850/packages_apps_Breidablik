@@ -30,6 +30,7 @@ import android.os.Bundle
 import android.os.Process
 import android.text.TextUtils
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherSettings.Favorites.APPWIDGET_ID
 import com.android.launcher3.LauncherSettings.Favorites.APPWIDGET_PROVIDER
@@ -121,8 +122,12 @@ constructor(
         }
 
     override fun insert(uri: Uri, values: ContentValues): Uri? =
-        executeControllerTask(uri) { _, _ ->
-            val itemType = values.getAsInteger(ITEM_TYPE) ?: return@executeControllerTask null
+        executeControllerTask(uri) { _, _ -> insertItem(uri, values) }
+
+    @VisibleForTesting
+    fun insertItem(uri: Uri, values: ContentValues): Uri? =
+        modelDbController.newTransaction().use { transaction ->
+            val itemType = values.getAsInteger(ITEM_TYPE) ?: return null
 
             // 1. Ensure that externally added items have a valid item id. Don't update Folder ids
             // because items inside the folder need to reference the original ID as their container
@@ -134,16 +139,20 @@ constructor(
             )
                 values.put(_ID, modelDbController.generateNewItemId())
 
+            if (!WidgetStackRows.permitsInsert(transaction.db, values)) return null
+
             // 2. In the case of an app widget, and if no app widget id is specified, we
             // attempt allocate and bind the widget.
             if (itemType == ITEM_TYPE_APPWIDGET && !values.containsKey(APPWIDGET_ID)) {
                 values.put(
                     APPWIDGET_ID,
                     ComponentName.unflattenFromString(values.getAsString(APPWIDGET_PROVIDER))
-                        ?.bindAppWidgetId() ?: return@executeControllerTask null,
+                        ?.bindAppWidgetId() ?: return null,
                 )
             }
-            ContentUris.withAppendedId(uri, modelDbController.insert(values).toLong())
+            val id = modelDbController.insert(values)
+            transaction.commit()
+            ContentUris.withAppendedId(uri, id.toLong())
         }
 
     private fun ComponentName.bindAppWidgetId(): Int? {
@@ -177,7 +186,17 @@ constructor(
         extras: Bundle?,
     ): Int =
         executeControllerTask(uri, selection, selectionArgs) { parsedWhere, parsedArgs ->
-            modelDbController.update(values, parsedWhere, parsedArgs)
+            updateItems(values, parsedWhere, parsedArgs)
+        }
+
+    @VisibleForTesting
+    fun updateItems(values: ContentValues, where: String?, args: Array<String>?): Int =
+        modelDbController.newTransaction().use { transaction ->
+            val before = WidgetStackRows.widgetLinks(transaction.db)
+            val count = modelDbController.update(values, where, args)
+            if (count == 0 || before != WidgetStackRows.widgetLinks(transaction.db)) return 0
+            transaction.commit()
+            count
         }
 
     /** Parses the [url] and executes the [task] with the parsed where and arg clause. */

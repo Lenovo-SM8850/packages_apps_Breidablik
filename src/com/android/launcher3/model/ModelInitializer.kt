@@ -40,6 +40,7 @@ import com.android.launcher3.icons.IconCache
 import com.android.launcher3.icons.IconChangeTracker
 import com.android.launcher3.icons.LauncherIcons.IconPool
 import com.android.launcher3.logging.FileLog
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.tasks.AutomationChangedTask
 import com.android.launcher3.model.tasks.PackageUpdatedTask
 import com.android.launcher3.model.tasks.ShortcutsChangedTask
@@ -253,7 +254,7 @@ constructor(
             }
     }
 
-    private fun handleUserEvent(model: LauncherModel, event: UserChangeEvent) {
+    internal fun handleUserEvent(model: LauncherModel, event: UserChangeEvent) {
         val oldUser = event.oldUser
         val newUser = event.newUser
 
@@ -275,12 +276,10 @@ constructor(
                     if (isWork && mShouldReloadWorkProfile && !newUser.isQuietModeEnabled) {
                         // Force reload the first time work profile's quiet mode is disabled
                         model.reloadIfActive("first-time-work-profile")
-                    } else {
-                        if (isWork) mShouldReloadWorkProfile = false
-                        model.enqueueModelUpdateTask(
-                            UserAvailabilityChangedTask(newUser.iconInfo.user)
-                        )
+                        return
                     }
+                    if (isWork) mShouldReloadWorkProfile = false
+                    model.enqueueModelUpdateTask(UserAvailabilityChangedTask(newUser.iconInfo.user))
                     handled = true
                 }
                 if (newUser.isUnlocked != oldUser.isUnlocked) {
@@ -291,7 +290,21 @@ constructor(
                 }
 
                 // We don't know what changed, just reload to be safe
-                if (!handled) model.reloadIfActive("unknown-user-event")
+                if (!handled) {
+                    model.reloadIfActive("unknown-user-event")
+                } else if (newUser.isUnlocked && !newUser.isQuietModeEnabled) {
+                    model.enqueueModelUpdateTask { _, data, _ ->
+                        val deferred =
+                            synchronized(data) {
+                                data.itemsIdMap.any {
+                                    it is LauncherAppWidgetInfo &&
+                                        it.user == newUser.iconInfo.user &&
+                                        it.deferWidgetRestore
+                                }
+                            }
+                        if (deferred) model.reloadIfActive("deferred-widgets")
+                    }
+                }
             }
         }
     }

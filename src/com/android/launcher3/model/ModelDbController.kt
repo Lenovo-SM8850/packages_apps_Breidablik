@@ -315,7 +315,7 @@ constructor(
     /** Refer [SQLiteDatabase.delete] */
     @WorkerThread
     fun delete(selection: String?, selectionArgs: Array<String>?): Int =
-        getTable().delete(selection, selectionArgs)
+        WidgetStackRows.delete(getTable(), selection, selectionArgs)
 
     /** Refer [SQLiteDatabase.update] */
     @WorkerThread
@@ -425,6 +425,8 @@ constructor(
         if (openHelper.databaseName != swap.store) return false
         newTransaction().use { transaction ->
             val db = transaction.db
+            val stacks = WidgetStackRows.read(getTable())
+            if (swap.removed.id in stacks || swap.added.id in stacks) return false
             val row = widgetRow(db, swap.removed)
             if (row == null && swap.mustExist) return false
             swap.place(row, desktopCells(db, swap.removed.id))

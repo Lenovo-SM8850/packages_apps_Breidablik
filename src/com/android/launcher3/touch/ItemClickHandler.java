@@ -201,6 +201,7 @@ public class ItemClickHandler {
         }
 
         final LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) v.getTag();
+        if (info.deferWidgetRestore) return;
         if (v.isReadyForClickSetup()) {
             LauncherAppWidgetProviderInfo appWidgetInfo = new WidgetManagerHelper(launcher)
                     .findProvider(info.providerName, info.user);

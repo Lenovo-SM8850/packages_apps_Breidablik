@@ -24,6 +24,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.Utilities.firstPagePinnedItemEnabled
 import com.android.launcher3.Workspace
 import com.android.launcher3.model.HomePages
+import com.android.launcher3.model.WidgetStackRows
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.util.IntSet
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,6 +36,25 @@ import java.util.stream.StreamSupport
  * items)
  */
 sealed class WorkspaceData : Iterable<ItemInfo> {
+
+    /** Desktop widget id to ordered member row ids, excluding the anchor itself. */
+    abstract val widgetStacks: Map<Int, List<Int>>
+
+    protected fun collectWidgetStacks(): Map<Int, List<Int>> {
+        val members = mutableMapOf<Int, MutableList<LauncherAppWidgetInfo>>()
+        for (item in this) {
+            if (item !is LauncherAppWidgetInfo || item.container <= 0) continue
+            val anchor = get(item.container) as? LauncherAppWidgetInfo ?: continue
+            if (anchor.container != CONTAINER_DESKTOP) continue
+            members.getOrPut(anchor.id) { mutableListOf() }.add(item)
+        }
+        return buildMap {
+            for ((anchor, items) in members) {
+                items.sortWith(compareBy({ WidgetStackRows.position(it.options) }, { it.id }))
+                put(anchor, buildList { items.mapTo(this) { it.id } })
+            }
+        }
+    }
 
     /** Creates an array of valid workspace screens: those with items and the kept ones. */
     fun collectWorkspaceScreens(context: Context): IntArray {
@@ -79,6 +99,10 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
 
         val itemsIdMap = SparseArray<ItemInfo>()
 
+        @Volatile
+        override var widgetStacks: Map<Int, List<Int>> = emptyMap()
+            private set
+
         override var version: Int = VERSION_COUNTER.incrementAndGet()
 
         override var modificationId: Int = 0
@@ -91,13 +115,15 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
         fun replaceDataMap(items: SparseArray<ItemInfo>) {
             itemsIdMap.clear()
             itemsIdMap.putAll(items)
+            widgetStacks = collectWidgetStacks()
             version = VERSION_COUNTER.incrementAndGet()
             modificationId = 0
         }
 
         /** Performs some modification on the dataset and updates the [modificationId] */
-        inline fun modifyItems(block: SparseArray<ItemInfo>.() -> Unit) {
+        fun modifyItems(block: SparseArray<ItemInfo>.() -> Unit) {
             block.invoke(itemsIdMap)
+            widgetStacks = collectWidgetStacks()
             modificationId++
         }
 
@@ -113,6 +139,8 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
     ) : WorkspaceData() {
 
         private val itemsIdMap = items.clone()
+
+        override val widgetStacks = collectWidgetStacks()
 
         override fun iterator() = itemsIdMap.valueIterator()
 

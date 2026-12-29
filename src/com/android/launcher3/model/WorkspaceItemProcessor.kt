@@ -26,6 +26,7 @@ import android.content.pm.ShortcutInfo
 import android.database.SQLException
 import android.net.Uri
 import android.os.Process
+import android.os.UserHandle
 import android.os.UserManager
 import android.text.TextUtils
 import android.util.Log
@@ -64,6 +65,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.PackageInstallInfo
 import com.android.launcher3.pm.UserManagerState
+import com.android.launcher3.preview.PreviewContext
 import com.android.launcher3.provider.LauncherDbUtils.asSequence
 import com.android.launcher3.shortcuts.ShortcutKey
 import com.android.launcher3.shortcuts.ShortcutRequest
@@ -72,8 +74,10 @@ import com.android.launcher3.util.ApplicationInfoWrapper
 import com.android.launcher3.util.IntSparseArrayMap
 import com.android.launcher3.util.PackageManagerHelper
 import com.android.launcher3.util.PackageUserKey
+import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.WidgetInflater
+import com.android.launcher3.widget.WidgetManagerHelper
 import com.android.launcher3.widget.util.WidgetSizeHandler
 import java.util.concurrent.CompletableFuture
 
@@ -110,19 +114,36 @@ class WorkspaceItemProcessor(
 
     private val loadedItems = IntSparseArrayMap<ItemInfo>()
 
+    private var stacks = WidgetStackRows.Groups(emptyMap(), emptySet())
+    private val anchorPositions = mutableListOf<Int>()
+    private val placements = mutableMapOf<Int, ItemInfo>()
+    private var isPreview = false
+    private val widgetManager by lazy { WidgetManagerHelper(context) }
+
+    fun prepareWidgetStacks(table: SQLiteTable, preview: Boolean) {
+        isPreview = preview
+        stacks = WidgetStackRows.read(table)
+    }
+
     private val tempPackageKey = PackageUserKey(null, null)
 
     private val hiddenApps = HiddenApps.INSTANCE[context]
 
     // Asks the system, as the cached state also misses profiles that are just not accessible.
-    private val profileSerials: Set<Long>? by lazy {
-        val userManager = context.getSystemService(UserManager::class.java)
-        userManager
-            ?.userProfiles
-            ?.map { userManager.getSerialNumberForUser(it) }
-            ?.toSet()
-            ?.takeIf { userManager.getSerialNumberForUser(Process.myUserHandle()) in it }
+    private val profilesBySerial: Map<Long, UserHandle>? by lazy {
+        val manager = context.getSystemService(UserManager::class.java) ?: return@lazy null
+        try {
+            manager.userProfiles
+                ?.associateBy { manager.getSerialNumberForUser(it) }
+                ?.takeIf { Process.myUserHandle() in it.values }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot read user profiles", e)
+            null
+        }
     }
+
+    var deferredWidgetUsers: Set<UserHandle> = emptySet()
+        private set
 
     /**
      * This is the entry point for processing 1 workspace item. This method is like the midfielder
@@ -134,9 +155,17 @@ class WorkspaceItemProcessor(
      */
     fun processItem() {
         try {
-            if (profileSerials?.contains(c.serialNumber) == false) {
+            if (profilesBySerial?.containsKey(c.serialNumber) == false) {
                 // The cursor would hand it to the current user.
                 c.markDeleted("User of item id=${c.id} was removed", RestoreError.PROFILE_DELETED)
+                return
+            }
+            if (c.id in stacks.brokenLinks) {
+                FileLog.w(TAG, "Ignoring broken widget stack link: ${c.id}")
+                return
+            }
+            if (c.id in stacks.members) {
+                anchorPositions.add(c.position)
                 return
             }
             when (c.itemType) {
@@ -580,9 +609,26 @@ class WorkspaceItemProcessor(
      * depending on the type of widget. Custom widgets are treated differently than non-custom
      * widgets, installing / restoring widgets are treated differently, etc.
      */
-    private fun processWidget() {
-        val component = ComponentName.unflattenFromString(c.appWidgetProvider!!)!!
-        if (hiddenApps.isHidden(component.packageName, c.user)) {
+    private fun processWidget(anchor: Boolean = false) {
+        val member = stacks.members[c.container]?.contains(c.id) == true
+        val stacked = anchor || member
+        val user = if (stacked) profilesBySerial?.get(c.serialNumber) else c.user
+        val unavailable = stacked && (user == null || !isProfileAvailable(user))
+        val component =
+            c.appWidgetProvider?.let(ComponentName::unflattenFromString)
+                ?: if (unavailable) {
+                    // Reserve the cells even if the profile cannot supply a component yet.
+                    ComponentName("", "")
+                } else {
+                    if (stacked) {
+                        c.markDeleted(
+                            "Invalid widget provider on row ${c.id}",
+                            RestoreError.MISSING_WIDGET_PROVIDER,
+                        )
+                    }
+                    return
+                }
+        if (user != null && hiddenApps.isHidden(component.packageName, user)) {
             c.markDeleted("Hidden by the user", RestoreError.APP_NO_LAUNCH_INTENT)
             return
         }
@@ -593,9 +639,21 @@ class WorkspaceItemProcessor(
         appWidgetInfo.options = c.options
         // The free layout draws by it.
         appWidgetInfo.rank = c.rank
-        appWidgetInfo.user = c.user
+        appWidgetInfo.user = user ?: c.user
         appWidgetInfo.sourceContainer = c.appWidgetSource
         appWidgetInfo.restoreStatus = c.restoreFlag
+        appWidgetInfo.deferWidgetRestore =
+            unavailable ||
+                (isPreview &&
+                    !appWidgetInfo.isWidgetIdAllocated &&
+                    (context as? PreviewContext)?.hasOwnWidgetHost != true)
+        if (appWidgetInfo.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG)) {
+            appWidgetInfo.bindOptions = c.parseIntent()
+        }
+        if (member) {
+            loadMember(appWidgetInfo)
+            return
+        }
         if (appWidgetInfo.spanX <= 0 || appWidgetInfo.spanY <= 0) {
             c.markDeleted(
                 "processWidget: Widget has invalid size: ${appWidgetInfo.spanX}x${appWidgetInfo.spanY}" +
@@ -617,8 +675,9 @@ class WorkspaceItemProcessor(
             )
             return
         }
-        if (appWidgetInfo.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG)) {
-            appWidgetInfo.bindOptions = c.parseIntent()
+        if (appWidgetInfo.deferWidgetRestore && !appWidgetInfo.isWidgetIdAllocated) {
+            addWidget(appWidgetInfo, anchor)
+            return
         }
         val inflationResult = widgetInflater.inflateAppWidget(appWidgetInfo)
         var shouldUpdate = inflationResult.isUpdate
@@ -640,10 +699,15 @@ class WorkspaceItemProcessor(
                 return
             }
             WidgetInflater.TYPE_PENDING -> {
-                tempPackageKey.update(component.packageName, c.user)
+                if (appWidgetInfo.deferWidgetRestore && lapi == null) {
+                    addWidget(appWidgetInfo, anchor)
+                    return
+                }
+                tempPackageKey.update(component.packageName, appWidgetInfo.user)
                 val si = installingPkgs[tempPackageKey]
                 val isArchived =
-                    ApplicationInfoWrapper(context, component.packageName, c.user).isArchived()
+                    ApplicationInfoWrapper(context, component.packageName, appWidgetInfo.user)
+                        .isArchived()
                 if (
                     !c.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_RESTORE_STARTED) &&
                         !isSafeMode &&
@@ -684,12 +748,14 @@ class WorkspaceItemProcessor(
                     }
                 iconCache.getTitleAndIconForApp(appWidgetInfo.pendingItemInfo, iconLookupFlag)
             }
-            WidgetInflater.TYPE_REAL ->
+            WidgetInflater.TYPE_REAL -> {
+                appWidgetInfo.deferWidgetRestore = false
                 widgetSizeHandler.updateSizeRangesAsync(
                     appWidgetInfo.appWidgetId,
                     appWidgetInfo.spanX,
                     appWidgetInfo.spanY,
                 )
+            }
         }
 
         if (shouldUpdate) {
@@ -711,7 +777,127 @@ class WorkspaceItemProcessor(
                 logWidgetInfo(idp, lapi)
             }
         }
-        c.checkAndAddItem(appWidgetInfo, loadedItems, memoryLogger)
+        addWidget(appWidgetInfo, anchor)
+    }
+
+    private fun addWidget(info: LauncherAppWidgetInfo, anchor: Boolean) {
+        if (anchor) {
+            loadedItems.put(info.id, info)
+        } else {
+            c.checkAndAddItem(info, loadedItems, memoryLogger)
+        }
+    }
+
+    private fun isProfileAvailable(user: UserHandle): Boolean {
+        val profile = userManagerState.getCachedInfoOrNull(user) ?: return false
+        return profile.iconInfo.userSerial == c.serialNumber &&
+            profile.isUnlocked &&
+            !profile.isQuietModeEnabled
+    }
+
+    private fun loadMember(info: LauncherAppWidgetInfo) {
+        // Inflation can allocate and bind an id, clear restore flags and publish stale sizes.
+        if (!isSafeMode && info.restoreStatus == LauncherAppWidgetInfo.RESTORE_COMPLETED) {
+            val provider =
+                widgetManager.getLauncherAppWidgetInfo(info.appWidgetId, info.providerName)
+            if (provider == null && !info.deferWidgetRestore) {
+                c.markDeleted(
+                    "Missing widget provider on row ${info.id}",
+                    RestoreError.INVALID_WIDGET_ID,
+                )
+                return
+            }
+            if (provider != null) {
+                info.deferWidgetRestore = false
+                info.minSpanX = provider.minSpanX
+                info.minSpanY = provider.minSpanY
+                info.updateWidgetFeatures(provider)
+            }
+        }
+        loadedItems.put(info.id, info)
+    }
+
+    /** Ordinary items claim cells first. Even a replacement needs the anchor's exact footprint. */
+    fun resolveWidgetStacks() {
+        for (position in anchorPositions) {
+            check(c.moveToPosition(position))
+            val place =
+                ItemInfo().also {
+                    c.applyCommonProperties(it)
+                    it.itemType = c.itemType
+                    it.spanX = c.spanX
+                    it.spanY = c.spanY
+                    it.rank = c.rank
+                }
+            if (
+                place.spanX <= 0 ||
+                    place.spanY <= 0 ||
+                    !c.checkItemPlacement(place, quiet = true, claim = false)
+            ) {
+                skipStack(place.id)
+                continue
+            }
+            placements[c.id] = place
+            try {
+                processWidget(anchor = true)
+            } catch (e: Exception) {
+                Log.e(TAG, "Desktop items loading interrupted", e)
+            }
+        }
+        if (placements.isEmpty()) return
+
+        // A promotion changes the row order on the next load. Use that order on this load too.
+        val promotions = c.pendingPromotions(stacks)
+        for (place in placements.values.sortedBy { promotions[it.id] ?: it.id }) {
+            val owner = promotions[place.id] ?: place.id
+            if (loadedItems[owner] == null) continue
+            if (c.checkItemPlacement(place, quiet = true)) {
+                c.recordStackAnchor()
+            } else {
+                skipStack(place.id)
+            }
+        }
+    }
+
+    private fun skipStack(anchor: Int) {
+        FileLog.w(TAG, "Cannot place widget stack $anchor, keeping its rows")
+        c.retain(anchor)
+        stacks.members.getValue(anchor).forEach(c::retain)
+        loadedItems.remove(anchor)
+        placements.remove(anchor)
+    }
+
+    private fun publishWidgetStacks(table: SQLiteTable) {
+        for ((anchor, members) in stacks.members) {
+            if (loadedItems[anchor] != null) continue
+            val promoted = c.promotions[anchor]?.let { loadedItems[it] as? LauncherAppWidgetInfo }
+            val place = placements[anchor]
+            if (promoted == null || place == null) {
+                members.forEach { loadedItems.remove(it) }
+                continue
+            }
+            promoted.apply {
+                container = place.container
+                screenId = place.screenId
+                cellX = place.cellX
+                cellY = place.cellY
+                spanX = place.spanX
+                spanY = place.spanY
+                rank = place.rank
+                freeX = place.freeX
+                freeY = place.freeY
+                freeScale = place.freeScale
+                freeRotation = place.freeRotation
+                options = options and WidgetStackRows.POSITION_MASK.inv()
+            }
+            for (id in members) {
+                if (id != promoted.id) loadedItems[id]?.container = promoted.id
+            }
+        }
+        for (id in WidgetStackRows.duplicateIds(table, stacks)) {
+            FileLog.w(TAG, "Ignoring duplicate app widget id on row $id")
+            loadedItems.remove(id)
+        }
     }
 
     /** Restores file system items coming from the DB ([LoaderCursor]). */
@@ -811,25 +997,34 @@ class WorkspaceItemProcessor(
         modelDbController: ModelDbController,
     ): IntSparseArrayMap<ItemInfo> {
         delegate.loadAndAddExtraModelItems(loadedItems)
-
-        // Remove dead items
         val itemsDeleted = c.commitDeleted()
-
-        // Drop incomplete groups before computing folder ranks and preview icons.
-        val groupsDeleted = modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
+        c.withCurrentWorkspace {
+            if (stacks.members.isNotEmpty()) publishWidgetStacks(modelDbController.getTable())
+            // Drop incomplete groups before computing folder ranks and preview icons.
+            val groupsDeleted = modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
+            c.commitRestoredItems()
+            if (itemsDeleted || groupsDeleted) {
+                modelDbController.deleteItemsBasedOnItemIdQuery(EMPTY_FOLDER_QUERY)
+            }
+            // Reparenting is complete. Broken links are kept only while their parent exists.
+            modelDbController.deleteItemsBasedOnItemIdQuery(
+                if (stacks.brokenLinks.isEmpty()) ORPHAN_APPS_QUERY else ORPHAN_TREE_QUERY
+            )
+        }
         processFolderItems()
         // After all items have been processed and added to the BgDataModel, this method
         // requests high-res icons for the items that are part of an app pair.
-        loadedItems.forEach { if (it is AppPairInfo) it.fetchHiResIconsIfNeeded(iconCache) }
-        c.commitRestoredItems()
-        if (itemsDeleted || groupsDeleted) {
-            // Remove any empty folder
-            modelDbController.deleteItemsBasedOnItemIdQuery(EMPTY_FOLDER_QUERY)
+        loadedItems.forEach {
+            if (it is AppPairInfo) it.fetchHiResIconsIfNeeded(iconCache)
+            if (
+                it is LauncherAppWidgetInfo &&
+                    it.deferWidgetRestore &&
+                    profilesBySerial != null &&
+                    it.user !in deferredWidgetUsers
+            ) {
+                deferredWidgetUsers += it.user
+            }
         }
-
-        // Deletes any app with a container id that doesn't exist.
-        modelDbController.deleteItemsBasedOnItemIdQuery(ORPHAN_APPS_QUERY)
-
         return loadedItems
     }
 
@@ -870,6 +1065,11 @@ class WorkspaceItemProcessor(
             "$ITEM_TYPE = $ITEM_TYPE_FOLDER AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME)"
         private const val ORPHAN_APPS_QUERY =
             "$CONTAINER >= 0 AND $CONTAINER NOT IN (SELECT $_ID FROM $TABLE_NAME )"
+        private const val ORPHAN_TREE_QUERY =
+            "$_ID IN (WITH RECURSIVE orphans(id) AS (" +
+                "SELECT $_ID FROM $TABLE_NAME WHERE $ORPHAN_APPS_QUERY UNION ALL " +
+                "SELECT f.$_ID FROM $TABLE_NAME f JOIN orphans o ON f.$CONTAINER = o.id" +
+                ") SELECT id FROM orphans)"
         // A deleted leaf must not turn a four-way split into a triple or a triple into a pair.
         val BAD_APP_PAIR_QUERY =
             "$ITEM_TYPE = $ITEM_TYPE_APP_GROUP AND $_ID NOT IN (" +

@@ -20,7 +20,9 @@ import android.content.Context
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.model.BgDataModel
+import com.android.launcher3.model.ModelDbController
 import com.android.launcher3.model.TransactionContext
+import com.android.launcher3.model.WidgetStackRows
 import com.android.launcher3.model.WorkspaceItemSpaceFinder
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -40,6 +42,7 @@ constructor(
     private val bgDataModel: BgDataModel,
     private val spaceFinder: WorkspaceItemSpaceFinder,
     private val homeScreenRepository: HomeScreenRepository,
+    private val dbController: ModelDbController,
 ) : TransactionContext by delegate {
 
     @AssistedFactory
@@ -152,11 +155,22 @@ constructor(
      * @param screenId The ID of the screen to delete.
      */
     fun deleteScreen(screenId: Int) {
+        val workspace = homeScreenRepository.workspaceState.value
         val itemsToDelete =
-            homeScreenRepository.workspaceState.value.filter {
+            workspace.filter {
                 it.container == Favorites.CONTAINER_DESKTOP && it.screenId == screenId
             }
-        this.deleteItemsFromDatabase(itemsToDelete, "Screen deleted")
+        val members = mutableListOf<ItemInfo>()
+        for ((id, parent) in WidgetStackRows.onScreen(dbController.getTable(), screenId)) {
+            val item = workspace[id]
+            check(item != null && item.container == parent) { "Missing stack row $id" }
+            if (parent == Favorites.CONTAINER_DESKTOP) {
+                check(item.screenId == screenId) { "Stack $id moved to another page" }
+            } else {
+                members.add(item)
+            }
+        }
+        this.deleteItemsFromDatabase(itemsToDelete + members, "Screen deleted")
 
         val itemsToShift =
             homeScreenRepository.workspaceState.value.filter {

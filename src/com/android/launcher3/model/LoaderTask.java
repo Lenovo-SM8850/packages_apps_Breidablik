@@ -168,6 +168,7 @@ public class LoaderTask implements Runnable {
     private final IconCache mIconCache;
 
     private final UserManagerState mUserManagerState;
+    private Set<UserHandle> mDeferredWidgetUsers = Collections.emptySet();
     private Map<ShortcutKey, ShortcutInfo> mShortcutKeyToPinnedShortcuts;
     private HashMap<PackageUserKey, SessionInfo> mInstallingPkgsCached;
 
@@ -290,7 +291,8 @@ public class LoaderTask implements Runnable {
                 mFirstScreenBroadcastHelper.createModelsForFirstScreenBroadcast(
                         firstScreenItems,
                         mInstallingPkgsCached,
-                        mBgDataModel.itemsIdMap.stream().filter(WIDGET_FILTER).toList(),
+                        mBgDataModel.itemsIdMap.stream().filter(WIDGET_FILTER)
+                                .filter(item -> item.container <= 0).toList(),
                         shouldAttachArchivingExtras
                 );
         logASplit("Sending first screen broadcast with shouldAttachArchivingExtras="
@@ -319,7 +321,8 @@ public class LoaderTask implements Runnable {
         // TODO(b/384731096): Write Unit Test to make sure sanitizeWidgetsShortcutsAndPackages
         //  actually re-pins shortcuts that are in model but not in ShortcutManager, if possible
         //  after a simulated restore.
-        if (Objects.equals(mIDP.dbFile, mDbName) && mParams.getSanitizeData()) {
+        if (Objects.equals(mIDP.dbFile, mDbName) && mParams.getSanitizeData()
+                && mParams.getWorkspaceSelection().isEmpty()) {
             verifyNotStopped();
             sanitizeWidgetsShortcutsAndPackages();
             logASplit("sanitizeData finished");
@@ -468,6 +471,20 @@ public class LoaderTask implements Runnable {
         }
         MODEL_EXECUTOR.restorePriority(CALLER_LOADER_TASK);
         TraceHelper.INSTANCE.endSection();
+
+        // A profile event ahead of this task on the model thread missed the unloaded model.
+        if (!mDeferredWidgetUsers.isEmpty() && mModel.isModelLoaded()) {
+            UserManagerState current = mUserCache.getUserManagerState();
+            for (UserHandle user : mDeferredWidgetUsers) {
+                CachedUserInfo before = mUserManagerState.getCachedInfoOrNull(user);
+                CachedUserInfo now = current.getCachedInfoOrNull(user);
+                if ((before == null || !before.isUnlocked() || before.isQuietModeEnabled())
+                        && now != null && now.isUnlocked() && !now.isQuietModeEnabled()) {
+                    mModel.reloadIfActive("deferred-widgets");
+                    break;
+                }
+            }
+        }
     }
 
     void verifyWorkspaceCurrent(GridFit.Grid grid) {
@@ -529,7 +546,7 @@ public class LoaderTask implements Runnable {
 
             mShortcutKeyToPinnedShortcuts = new HashMap<>();
             final LoaderCursor c = mLoaderCursorFactory.createLoaderCursor(
-                    dbController.query(null, selection, null, null),
+                    dbController.query(null, WidgetStackRows.selectionForLoad(selection), null, null),
                     mUserManagerState,
                     mIsRestoreFromBackup ? restoreEventLogger : null);
             c.setHotseatCapacity(hotseatCount);
@@ -553,10 +570,13 @@ public class LoaderTask implements Runnable {
                 if (mStopped) {
                     Log.w(TAG, "loadWorkspaceImpl: Loader stopped, skipping item processing");
                 } else {
+                    itemProcessor.prepareWidgetStacks(dbController.getTable(),
+                            !mParams.getSanitizeData());
                     itemProcessor.processPreloadedItems(mExtraItemsProvider.get());
                     while (!mStopped && c.moveToNext()) {
                         itemProcessor.processItem();
                     }
+                    if (!mStopped) itemProcessor.resolveWidgetStacks();
                 }
                 mIconCache.getTitlesAndIconsInBulk(
                         mWorkspaceIconRequestInfos, "LoadWorkspaceIconsInBulk");
@@ -580,6 +600,8 @@ public class LoaderTask implements Runnable {
                                 mModelTaskController.getModelWriter()).performMigration();
             }
 
+            verifyWorkspaceCurrent(grid);
+            mDeferredWidgetUsers = itemProcessor.getDeferredWidgetUsers();
             mBgDataModel.dataLoadComplete(loadedItems, name /* reason */);
         }
     }
