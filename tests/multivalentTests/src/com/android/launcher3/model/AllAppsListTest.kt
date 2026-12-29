@@ -19,7 +19,10 @@ package com.android.launcher3.model
 import android.content.pm.LauncherApps
 import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.launcher3.model.data.AppsListData.Companion.FLAG_QUIET_MODE_ENABLED
+import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_SUSPENDED
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.android.launcher3.util.FlagOp
 import com.android.launcher3.util.LauncherModelHelper.TEST_PACKAGE
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.TestUtil
@@ -82,6 +85,45 @@ class AllAppsListTest {
             appsList.updatePackage(context, TEST_PACKAGE, user)
             assertTrue(appsList.getAndResetChangeFlag())
             assertEquals(2, appsList.data.size)
+        }
+    }
+
+    @Test
+    fun setFlags_reports_only_changes() {
+        TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
+            appsList.setFlags(FLAG_QUIET_MODE_ENABLED, false)
+            assertFalse(appsList.getAndResetChangeFlag())
+
+            appsList.setFlags(FLAG_QUIET_MODE_ENABLED, true)
+            appsList.setFlags(FLAG_QUIET_MODE_ENABLED, true)
+            assertTrue(appsList.getAndResetChangeFlag())
+        }
+    }
+
+    @Test
+    fun updateRuntimeFlags_reports_only_changes() {
+        TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
+            appsList.updatePackage(context, TEST_PACKAGE, user)
+            appsList.getAndResetChangeFlag()
+
+            appsList.updateRuntimeFlags({ true }, FlagOp.NO_OP.removeFlag(FLAG_DISABLED_SUSPENDED))
+            assertFalse(appsList.getAndResetChangeFlag())
+
+            appsList.updateRuntimeFlags({ true }, FlagOp.NO_OP.addFlag(FLAG_DISABLED_SUSPENDED))
+            assertTrue(appsList.getAndResetChangeFlag())
+        }
+    }
+
+    @Test
+    fun clear_reports_removed_apps() {
+        TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
+            appsList.clear()
+            assertFalse(appsList.getAndResetChangeFlag())
+
+            appsList.updatePackage(context, TEST_PACKAGE, user)
+            appsList.getAndResetChangeFlag()
+            appsList.clear()
+            assertTrue(appsList.getAndResetChangeFlag())
         }
     }
 }

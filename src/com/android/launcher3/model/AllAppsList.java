@@ -133,12 +133,13 @@ public class AllAppsList {
      * Sets or clears the provided flag
      */
     public void setFlags(int flagMask, boolean enabled) {
+        final int oldFlags = mFlags;
         if (enabled) {
             mFlags |= flagMask;
         } else {
             mFlags &= ~flagMask;
         }
-        mDataChanged = true;
+        mDataChanged |= oldFlags != mFlags;
     }
 
     /** Returns an immutable representation of the current data */
@@ -230,8 +231,8 @@ public class AllAppsList {
     }
 
     public void clear() {
+        mDataChanged = !data.isEmpty();
         data.clear();
-        mDataChanged = false;
         // Reset the index as locales might have changed
         mIndex = new AlphabeticIndexCompat(LocaleList.getDefault());
     }
@@ -253,8 +254,9 @@ public class AllAppsList {
         for (int i = data.size() - 1; i >= 0; i--) {
             AppInfo info = data.get(i);
             if (matcher.test(info)) {
-                info.runtimeStatusFlags = op.apply(info.runtimeStatusFlags);
-                mDataChanged = true;
+                final int oldFlags = info.runtimeStatusFlags;
+                info.runtimeStatusFlags = op.apply(oldFlags);
+                mDataChanged |= oldFlags != info.runtimeStatusFlags;
             }
         }
     }
