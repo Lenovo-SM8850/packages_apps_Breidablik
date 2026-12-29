@@ -47,6 +47,9 @@ constructor(
         fun onModeChanged(mode: Mode)
 
         fun onPagesChanged() {}
+
+        /** Returns whether it closed something that stands in the small view. */
+        fun onBackInvoked() = false
     }
 
     companion object {
@@ -260,6 +263,7 @@ constructor(
     }
 
     fun onBackInvoked() {
+        if (listener?.onBackInvoked() == true) return
         if (mode == Mode.SELECTING) stopSelecting() else exit()
     }
 

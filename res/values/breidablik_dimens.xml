@@ -63,6 +63,7 @@
     <dimen name="home_edit_gap">8dp</dimen>
     <dimen name="home_edit_margin">16dp</dimen>
     <dimen name="home_edit_dots_size">24dp</dimen>
+    <dimen name="home_edit_page_preview_height">72dp</dimen>
     <dimen name="folder_apps_row_height">56dp</dimen>
     <dimen name="folder_apps_icon_size">40dp</dimen>
     <dimen name="folder_apps_sheet_max_width">640dp</dimen>

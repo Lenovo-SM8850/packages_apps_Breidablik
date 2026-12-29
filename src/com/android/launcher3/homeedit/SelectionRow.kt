@@ -34,12 +34,15 @@ data class SelectionRowState(
 internal class SelectionRow(
     launcher: Launcher,
     vertical: Boolean,
+    private val onChoosePage: () -> Unit,
     private val isReady: () -> Boolean,
 ) : HomeEditBar(launcher, vertical) {
 
     private val actions = launcher.workspaceSelection
 
     private val move = button(R.string.move_here, R.drawable.home_edit_move) { actions.moveHere() }
+    private val moveToPage =
+        button(R.string.move_to_page, R.drawable.home_edit_move_page) { onChoosePage() }
     private val folder =
         button(R.string.create_folder, R.drawable.ic_create_new_folder) { actions.createFolder() }
     private val remove =
@@ -51,13 +54,23 @@ internal class SelectionRow(
 
     fun bind() {
         val state = SelectionRowState.of(actions)
-        show(listOfNotNull(move.takeIf { state.showMove }, folder, remove, done))
+        show(
+            if (state.showMove) listOf(move, moveToPage, folder, remove, done)
+            else listOf(folder, remove, done)
+        )
         setEnabled(R.string.move_here, state.canMove)
+        setEnabled(R.string.move_to_page, state.canMove)
         setEnabled(R.string.create_folder, state.canCreateFolder)
         setEnabled(R.string.dialog_remove, state.canRemove)
     }
 
     fun focusFirst() {
         post { buttons.firstOrNull()?.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null) }
+    }
+
+    fun focusChoosePage() {
+        val button = buttonOf(R.string.move_to_page) ?: return
+        if (!isInTouchMode) button.requestFocus()
+        button.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
     }
 }

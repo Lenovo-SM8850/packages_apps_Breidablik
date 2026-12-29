@@ -283,6 +283,94 @@ class WorkspaceSelectionManagerImplTest {
         assertEquals(mapOf(incoming.id to Point(1, 0)), moves)
     }
 
+    private fun panel(columns: Int, rows: Int, rtl: Boolean = false, vararg taken: Point) =
+        WorkspaceSelectionActions.Panel(
+            GridOccupancy(columns, rows).apply {
+                taken.forEach { markCells(it.x, it.y, 1, 1, true) }
+            },
+            columns,
+            rows,
+            rtl,
+        )
+
+    private fun items(vararg spans: Int) =
+        spans.mapIndexed { i, span ->
+            ItemInfo().apply {
+                id = i + 1
+                screenId = 7
+                spanX = span
+                spanY = span
+            }
+        }
+
+    @Test
+    fun planForFreePageTakesTheFirstCellsAndChangesNothing() {
+        val panel = panel(3, 2)
+        val items = items(1, 2)
+        val plan = WorkspaceSelectionActions.planPage(items, emptySet(), listOf(panel))
+
+        assertEquals(mapOf(1 to (0 to Point(0, 0)), 2 to (0 to Point(1, 0))), plan.places)
+        assertFalse(plan.isFull)
+        assertTrue(panel.occupied.isRegionVacant(0, 0, 3, 2))
+        assertTrue(items.all { it.screenId == 7 })
+        assertEquals(listOf(1, 2), items.map { it.spanX })
+    }
+
+    @Test
+    fun planForPartlyFullPageLeavesOutWhatHasNoRoom() {
+        val panel = panel(2, 2, taken = arrayOf(Point(0, 0)))
+        val plan = WorkspaceSelectionActions.planPage(items(2, 1), emptySet(), listOf(panel))
+
+        assertEquals(mapOf(2 to (0 to Point(1, 0))), plan.places)
+        assertFalse(plan.isFull)
+    }
+
+    @Test
+    fun planForPageWithoutRoomForAnyItemIsFull() {
+        val taken = panel(1, 1, taken = arrayOf(Point(0, 0)))
+        assertTrue(
+            WorkspaceSelectionActions.planPage(items(1, 1), emptySet(), listOf(taken)).isFull
+        )
+        // Free cells do not help a large icon, which is never made smaller.
+        val gaps = panel(2, 2, taken = arrayOf(Point(1, 1)))
+        val plan = WorkspaceSelectionActions.planPage(items(2), emptySet(), listOf(gaps))
+        assertTrue(plan.isFull)
+        assertTrue(plan.places.isEmpty())
+    }
+
+    @Test
+    fun planForPairFillsTheFirstPanelAndGoesOnInTheSecond() {
+        val panels = listOf(panel(2, 1, taken = arrayOf(Point(0, 0))), panel(2, 1))
+        val plan = WorkspaceSelectionActions.planPage(items(1, 1, 1, 1), emptySet(), panels)
+
+        assertEquals(
+            mapOf(1 to (0 to Point(1, 0)), 2 to (1 to Point(0, 0)), 3 to (1 to Point(1, 0))),
+            plan.places,
+        )
+        assertFalse(plan.isFull)
+    }
+
+    @Test
+    fun planForRtlPageStartsAtTheRight() {
+        val panel = panel(3, 1, rtl = true, Point(2, 0))
+        val plan = WorkspaceSelectionActions.planPage(items(1, 1), emptySet(), listOf(panel))
+
+        assertEquals(mapOf(1 to (0 to Point(1, 0)), 2 to (0 to Point(0, 0))), plan.places)
+    }
+
+    @Test
+    fun planKeepsItemsThatAreThereAlready() {
+        val panel = panel(2, 1, taken = arrayOf(Point(0, 0)))
+        val plan = WorkspaceSelectionActions.planPage(items(1, 1), setOf(1), listOf(panel))
+        assertEquals(setOf(1), plan.staying)
+        assertEquals(mapOf(2 to (0 to Point(1, 0))), plan.places)
+
+        val full = panel(1, 1, taken = arrayOf(Point(0, 0)))
+        // Nothing is left to be moved, unlike with a second item that has no room.
+        assertFalse(WorkspaceSelectionActions.planPage(items(1), setOf(1), listOf(full)).isFull)
+        assertTrue(WorkspaceSelectionActions.planPage(items(1, 1), setOf(1), listOf(full)).isFull)
+    }
+
     @Test
     fun folderAcceptsAppsAndShortcutsButRejectsMixedCollections() {
         val app = WorkspaceItemInfo()

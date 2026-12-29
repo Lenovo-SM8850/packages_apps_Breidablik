@@ -188,6 +188,8 @@ class HomeEditView(private val launcher: Launcher) :
         refresh()
     }
 
+    override fun onBackInvoked() = row.stopChoosingPage()
+
     override fun onStateTransitionComplete(finalState: LauncherState) {
         if (finalState != EDIT_MODE) return
         refresh()
@@ -238,6 +240,7 @@ class HomeEditView(private val launcher: Launcher) :
         old.values.filterNot(shown::contains).forEach { it.detach() }
         pages = shown
         shown.forEachIndexed { i, page -> page.bind(states[i]) }
+        row.bindPages(states)
         showCard()
 
         val removed = removing ?: return
@@ -264,9 +267,10 @@ class HomeEditView(private val launcher: Launcher) :
             removeView(row)
             row = createRow()
             addView(row)
+            row.bindPages(pages.map { it.state })
             row.bind()
         }
-        row.place(layout.row)
+        row.place(layout)
     }
 
     override fun onPreDraw(): Boolean {
@@ -443,7 +447,7 @@ class HomeEditView(private val launcher: Launcher) :
 
     private fun nextFocus(focused: View, direction: Int): View? {
         val page = pages.find { focused === it.tile || focused in it.buttonViews }
-        val rowButtons: List<View> = row.buttons
+        val rowButtons = row.buttons
         val inRow = focused in rowButtons
         val current = pageAt(workspace.nextPage)?.tile
         val start = listOf<View>(card.switch)

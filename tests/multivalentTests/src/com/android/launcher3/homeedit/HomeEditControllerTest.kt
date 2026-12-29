@@ -257,4 +257,20 @@ class HomeEditControllerTest {
         assertEquals(Mode.PAGES, edit.mode)
         verify(states, never()).goToState(NORMAL)
     }
+
+    @Test
+    fun backClosesThePageStripBeforeItEndsTheSelection() {
+        edit.restore(Mode.SELECTING.name, true)
+        var isOpen = true
+        edit.listener =
+            object : HomeEditController.Listener {
+                override fun onModeChanged(mode: Mode) {}
+
+                override fun onBackInvoked() = isOpen.also { isOpen = false }
+            }
+        EDIT_MODE.onBackInvoked(launcher)
+        assertEquals(Mode.SELECTING, edit.mode)
+        EDIT_MODE.onBackInvoked(launcher)
+        assertEquals(Mode.PAGES, edit.mode)
+    }
 }

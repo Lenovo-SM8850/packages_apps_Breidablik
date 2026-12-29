@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: Apache-2.0
+-->
+<com.android.launcher3.homeedit.PageStripTile
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:clickable="true"
+    android:defaultFocusHighlightEnabled="false"
+    android:focusable="true"
+    android:gravity="bottom|center_horizontal"
+    android:minWidth="48dp"
+    android:minHeight="48dp"
+    android:orientation="vertical"
+    android:paddingHorizontal="4dp">
+
+    <com.android.launcher3.homeedit.PagePreview
+        android:id="@+id/home_edit_page_preview"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:duplicateParentState="true"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/home_edit_page_number"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="variable-label-medium"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:lineHeight="16sp"
+        android:maxLines="1"
+        android:shadowColor="?attr/workspaceShadowColor"
+        android:shadowRadius="2"
+        android:textColor="?attr/workspaceTextColor"
+        android:textSize="12sp" />
+</com.android.launcher3.homeedit.PageStripTile>

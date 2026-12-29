@@ -507,6 +507,7 @@
     <!-- Selecting several home screen items -->
     <string name="select_items">Select items</string>
     <string name="move_here">Move here</string>
+    <string name="move_to_page">Move to page</string>
     <string name="create_folder">Create folder</string>
     <string name="page_full">Not enough space on this page</string>
 
@@ -547,6 +548,8 @@
     <string name="page_removed">Page removed</string>
     <string name="page_tidy">Tidy up page %1$d</string>
     <string name="page_tidied">Page tidied</string>
+    <string name="page_move_to">Move to page %1$d</string>
+    <string name="page_move_new">Move to new page</string>
     <string name="page_layout_locked">Layout is locked</string>
     <string name="home_edit_wallpaper">Wallpaper</string>
     <string name="home_edit_settings">Settings</string>

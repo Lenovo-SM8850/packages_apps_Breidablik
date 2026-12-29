@@ -240,46 +240,77 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
             if (launcher.homeEditController.isActive) {
                 listOfNotNull(page, workspace.getScreenPair(page))
             } else listOf(page)
-        val items = views.map { it.tag as ItemInfo }
+        move(views, pages, plan(views, pages), loadId)
+        finishMove()
+    }
+
+    /** Moves the items to the page or pair of [screenIds] as [moveHere] does, and shows it. */
+    fun moveToPage(screenIds: List<Int>) {
+        val loadId = launcher.model.lastLoadId
+        if (!ready() || !showMove) return
+        val pages = pagesOf(screenIds) ?: return
+        val views = selectedViews()
+        if (views.isEmpty()) return
+        val plan = plan(views, pages)
+        if (plan.isFull) {
+            showPageFull()
+            return
+        }
+        // Undo of an earlier removal drops every write that waits behind it.
+        launcher.undoDeleteController.commit()
+        move(views, pages, plan, loadId)
+        // Pages were added or removed if there is no scroll position before the next layout.
+        workspace.runOnPageScrollsInitialized {
+            val index = workspace.indexOfChild(pages[0])
+            if (index >= 0 && index != workspace.nextPage) workspace.snapToPage(index)
+            // After the scroll has started, as the focus goes to the page in sight.
+            workspace.post { if (isSelecting) finishMove() }
+        }
+    }
+
+    /** What [moveToPage] would do. Null if the page or a selected item is gone. Only reads. */
+    fun planFor(screenIds: List<Int>): PagePlan? {
+        val pages = pagesOf(screenIds) ?: return null
+        val views = selectedViews()
+        return if (views.isEmpty()) null else plan(views, pages)
+    }
+
+    private fun pagesOf(screenIds: List<Int>): List<CellLayout>? =
+        screenIds.map { workspace.getScreenWithId(it) ?: return null }.ifEmpty { null }
+
+    private fun plan(views: List<View>, pages: List<CellLayout>): PagePlan {
         val onPage =
             views.filter {
                 val parent = workspace.getParentCellLayoutForView(it)
                 parent != null && parent in pages
             }
-        val stationary = onPage.mapTo(mutableSetOf()) { (it.tag as ItemInfo).id }
-        ids.removeAll(stationary)
-        onPage.forEach(::bind)
-        val moves = mutableMapOf<Int, Pair<CellLayout, Point>>()
-        val occupancies =
-            pages.map { target ->
-                GridOccupancy(target.countX, target.countY).also { target.occupied.copyTo(it) }
-            }
-        pages.forEachIndexed { index, target ->
-            val rtl =
-                Utilities.isRtl(launcher.resources) &&
-                    !target.shortcutsAndWidgets.invertLayoutHorizontally()
-            planMoves(
-                    items,
-                    occupancies[index],
-                    target.countX,
-                    target.countY,
-                    rtl,
-                    stationary + moves.keys,
-                )
-                .forEach { (id, cell) -> moves[id] = target to cell }
-        }
-        moveTo(views, moves.mapValues { it.value.first }, loadId) { item, _ ->
-            item.clearFreePosition()
-            moves.getValue(item.id).second
-        }
-        finishMove()
+        return planPage(
+            views.map { it.tag as ItemInfo },
+            onPage.mapTo(mutableSetOf()) { (it.tag as ItemInfo).id },
+            pages.map { page ->
+                val rtl =
+                    Utilities.isRtl(launcher.resources) &&
+                        !page.shortcutsAndWidgets.invertLayoutHorizontally()
+                Panel(page.occupied, page.countX, page.countY, rtl)
+            },
+        )
     }
+
+    private fun move(views: List<View>, pages: List<CellLayout>, plan: PagePlan, loadId: Int) {
+        ids.removeAll(plan.staying)
+        views.filter { (it.tag as ItemInfo).id in plan.staying }.forEach(::bind)
+        moveTo(views, plan.places.mapValues { pages[it.value.first] }, loadId) { item, _ ->
+            item.clearFreePosition()
+            plan.places.getValue(item.id).second
+        }
+    }
+
+    private fun showPageFull() =
+        Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
 
     /** Leaves the selecting mode if everything found a place. */
     private fun finishMove() {
-        if (ids.isNotEmpty()) {
-            Toast.makeText(launcher, R.string.page_full, Toast.LENGTH_SHORT).show()
-        }
+        if (ids.isNotEmpty()) showPageFull()
         if (ids.isEmpty()) close() else onChanged?.invoke()
     }
 
@@ -346,6 +377,19 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
         /** To any point of [page]: the top left corners of the views on it. */
         class Free(val page: CellLayout, val corners: List<Point>) : Drop
     }
+
+    /** The cells of a page, or of one of two that are beside each other. */
+    class Panel(val occupied: GridOccupancy, val columns: Int, val rows: Int, val rtl: Boolean)
+
+    /**
+     * Where items go on a page: those [staying] are there already, the others get [places], the
+     * index of the panel and the cell. Those without room are in neither.
+     */
+    class PagePlan(
+        val staying: Set<Int>,
+        val places: Map<Int, Pair<Int, Point>>,
+        val isFull: Boolean,
+    )
 
     val drag = SelectionDrag(launcher)
 
@@ -595,6 +639,25 @@ class WorkspaceSelectionActions(private val launcher: Launcher) {
                 if (item is CollectionInfo) addAll(removalBatch(item.getContents()))
                 add(item)
             }
+        }
+
+        /** Finds places for all but the [staying] items. The cells of [panels] do not change. */
+        fun planPage(items: List<ItemInfo>, staying: Set<Int>, panels: List<Panel>): PagePlan {
+            val places = mutableMapOf<Int, Pair<Int, Point>>()
+            panels.forEachIndexed { index, panel ->
+                val occupied = GridOccupancy(panel.columns, panel.rows)
+                panel.occupied.copyTo(occupied)
+                planMoves(
+                        items,
+                        occupied,
+                        panel.columns,
+                        panel.rows,
+                        panel.rtl,
+                        staying + places.keys,
+                    )
+                    .forEach { (id, cell) -> places[id] = index to cell }
+            }
+            return PagePlan(staying, places, places.isEmpty() && items.any { it.id !in staying })
         }
 
         /** Reserve entire spans on a copy. A skipped item keeps its original cells. */

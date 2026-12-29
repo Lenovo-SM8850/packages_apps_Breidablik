@@ -9,6 +9,7 @@ import android.content.Context
 import android.icu.text.BreakIterator
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -157,8 +158,10 @@ internal open class HomeEditBar(private val launcher: Launcher, private val vert
     }
 
     fun setEnabled(label: Int, enabled: Boolean) {
-        buttons.getOrNull(labels.indexOf(label))?.isEnabled = enabled
+        buttonOf(label)?.isEnabled = enabled
     }
+
+    protected fun buttonOf(label: Int) = buttons.getOrNull(labels.indexOf(label))
 
     fun resize(width: Int, height: Int) {
         areaWidth = width
@@ -194,7 +197,8 @@ internal open class HomeEditBar(private val launcher: Launcher, private val vert
 
 /**
  * The buttons of the small view: a row below the pages, or a column beside them where the dock is
- * at the side. While items are selected, [SelectionRow] stands there instead.
+ * at the side. While items are selected, [SelectionRow] stands there instead, or [PageStrip] while
+ * a page is chosen for them.
  */
 @SuppressLint("ViewConstructor", "RtlHardcoded")
 class HomeEditRow(
@@ -207,9 +211,19 @@ class HomeEditRow(
     private val density = resources.displayMetrics.density
     private val pagesBar = HomeEditBar(launcher, vertical)
     private val selectionRow =
-        SelectionRow(launcher, vertical) { isStable() && controller.mode == Mode.SELECTING }
+        SelectionRow(launcher, vertical, ::choosePage) {
+            isStable() && controller.mode == Mode.SELECTING && !isChoosingPage
+        }
+    private val pageStrip =
+        PageStrip(launcher, vertical, { stopChoosingPage() }) {
+            isStable() && controller.mode == Mode.SELECTING && isChoosingPage
+        }
+
+    private var isChoosingPage = false
+    private var pages: List<HomeEditPage> = emptyList()
 
     private var bounds: Bounds? = null
+    private var pageAspect = 0f
 
     /** Where the row comes from, relative to its place. */
     private var distance = 0f
@@ -220,19 +234,23 @@ class HomeEditRow(
     private val menuTimeout = Runnable { if (!menuShown) releaseMenuButton() }
 
     /** The buttons that can be used in the present mode. */
-    internal val buttons: List<HomeEditRowButton>
+    internal val buttons: List<View>
         get() =
             when (controller.mode) {
                 Mode.PAGES -> pagesBar.buttons
-                Mode.SELECTING -> selectionRow.buttons
+                Mode.SELECTING -> if (isChoosingPage) pageStrip.buttons else selectionRow.buttons
                 Mode.NONE -> emptyList()
             }
 
     init {
-        for (view in arrayOf(pagesBar, selectionRow)) {
+        for (view in arrayOf(pagesBar, selectionRow, pageStrip)) {
             view.alpha = 0f
             view.visibility = INVISIBLE
-            addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+        }
+        // Touches beside it are for the pages.
+        pageStrip.updateLayoutParams {
+            if (vertical) height = WRAP_CONTENT else width = WRAP_CONTENT
         }
     }
 
@@ -241,22 +259,29 @@ class HomeEditRow(
         super.onDetachedFromWindow()
     }
 
-    fun place(newBounds: Bounds) {
-        if (bounds == newBounds) return
+    fun place(layout: HomeEditLayout) {
+        val newBounds = layout.row
+        val tile = layout.tile
+        val newAspect = if (tile.width > 0 && tile.height > 0) tile.width / tile.height else 1f
+        if (bounds == newBounds && pageAspect == newAspect) return
         bounds = newBounds
-        val width =
-            (if (vertical) newBounds.width else min(newBounds.width, MAX_WIDTH_DP * density))
-                .toInt()
+        pageAspect = newAspect
+        val fullWidth = newBounds.width.toInt()
+        val barWidth = if (vertical) fullWidth else min(fullWidth, (MAX_WIDTH_DP * density).toInt())
         val height = newBounds.height.toInt()
         layoutParams =
-            LayoutParams(width, height, Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = (newBounds.centerX - width / 2f).toInt()
+            LayoutParams(fullWidth, height, Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = newBounds.left.toInt()
                 topMargin = newBounds.top.toInt()
             }
         val slide = SLIDE_DP * density
         distance = if (vertical && launcher.deviceProfile.isSeascape) -slide else slide
-        pagesBar.resize(width, height)
-        selectionRow.resize(width, height)
+        for (bar in arrayOf(pagesBar, selectionRow)) {
+            bar.updateLayoutParams { width = barWidth }
+            bar.resize(barWidth, height)
+        }
+        // There can be many pages, so it may take the whole width.
+        pageStrip.resize(fullWidth, height, newAspect)
     }
 
     /** Called for every frame with how far the row is shown. */
@@ -264,6 +289,7 @@ class HomeEditRow(
         transitionAlpha = progress.coerceIn(0f, 1f)
         val offset = (1 - progress) * distance
         if (vertical) translationX = offset else translationY = offset
+        if (isChoosingPage) pageStrip.markPage()
         if (menuButton == null) return
         if (isMenuOpen()) menuShown = true else if (menuShown) releaseMenuButton()
     }
@@ -283,16 +309,48 @@ class HomeEditRow(
 
     fun bind() {
         val mode = controller.mode
+        if (mode != Mode.SELECTING || !launcher.workspaceSelection.showMove) isChoosingPage = false
         if (mode == Mode.NONE) return
         pagesBar.show(pageButtons())
         bindSelection()
-        fade(pagesBar, mode == Mode.PAGES)
-        fade(selectionRow, mode == Mode.SELECTING)
+        showBar()
+    }
+
+    private fun showBar() {
+        val isSelecting = controller.mode == Mode.SELECTING
+        fade(pagesBar, controller.mode == Mode.PAGES)
+        fade(selectionRow, isSelecting && !isChoosingPage)
+        fade(pageStrip, isSelecting && isChoosingPage)
+    }
+
+    /** Sets what [pageStrip] shows, whether it is open or not. */
+    fun bindPages(newPages: List<HomeEditPage>) {
+        pages = newPages
+        if (isChoosingPage) pageStrip.bind(pages)
+    }
+
+    private fun choosePage() {
+        isChoosingPage = true
+        pageStrip.bind(pages)
+        showBar()
+        // The tiles have no place before the next layout.
+        post { if (isChoosingPage) pageStrip.focusPage() }
+    }
+
+    /** Returns whether a page was being chosen. */
+    fun stopChoosingPage(): Boolean {
+        if (!isChoosingPage) return false
+        isChoosingPage = false
+        showBar()
+        post { if (selectionRow.isShown) selectionRow.focusChoosePage() }
+        return true
     }
 
     /** Keeps the last buttons while the selection fades out. */
     fun bindSelection() {
-        if (controller.mode == Mode.SELECTING) selectionRow.bind()
+        if (controller.mode != Mode.SELECTING) return
+        selectionRow.bind()
+        if (isChoosingPage) pageStrip.bind(pages)
     }
 
     fun focusSelection() = selectionRow.focusFirst()
