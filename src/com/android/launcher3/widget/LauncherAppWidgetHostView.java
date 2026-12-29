@@ -98,6 +98,8 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     private boolean mReapplyOnResumeUpdates = false;
 
     private boolean mTrackingWidgetUpdate = false;
+    // Whether a screen reader was in this widget of a stack when the last update began.
+    private boolean mWasReadBeforeUpdate = false;
 
     private int mFocusRectOutsets = 0;
 
@@ -201,13 +203,23 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     }
 
     @Override
+    protected void applyRemoteViews(@Nullable RemoteViews remoteViews, boolean useAsync) {
+        // A layout that is applied again can lose the view in focus before applyContent.
+        mWasReadBeforeUpdate = getParent() instanceof WidgetStackView stack && stack.isRead(this);
+        super.applyRemoteViews(remoteViews, useAsync);
+    }
+
+    @Override
     protected void applyContent(@Nullable View content, boolean recycled, @Nullable Exception e) {
-        super.applyContent(content, recycled, e);
-        if (getParent() instanceof WidgetStackView) {
-            // An asynchronous reapply can finish without adding a child.
-            if (recycled && getVisibility() == GONE) finishStackAnimations();
-            checkIfAutoAdvance();
+        if (!(getParent() instanceof WidgetStackView stack)) {
+            super.applyContent(content, recycled, e);
+            return;
         }
+        stack.updateContent(this, !recycled, mWasReadBeforeUpdate,
+                () -> super.applyContent(content, recycled, e));
+        // An asynchronous reapply can finish without adding a child.
+        if (recycled && getVisibility() == GONE) finishStackAnimations();
+        checkIfAutoAdvance();
     }
 
     void finishStackAnimations() {

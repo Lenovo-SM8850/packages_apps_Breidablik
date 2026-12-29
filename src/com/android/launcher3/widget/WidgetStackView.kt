@@ -6,9 +6,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.util.Log
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewRootImpl
+import android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED
+import android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.R
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
@@ -38,6 +44,60 @@ internal class WidgetStackPages {
     @Synchronized
     fun forget(rows: List<LauncherAppWidgetInfo>) {
         for (row in rows) orders.remove(row.id)?.forEach { orders.remove(it) }
+    }
+}
+
+/** What put a widget of a stack on screen, which decides what a screen reader says about it. */
+internal enum class StackChange {
+    /** Nobody asked for another widget, so nothing is said. */
+    BIND,
+    /** A finger, a wheel or a touchpad. A screen reader has its own rules for that. */
+    SWIPE,
+    /** An accessibility action or a key. The new widget is announced. */
+    COMMAND,
+}
+
+/** Whether a screen reader is at [view] or at something inside it. */
+private fun hasReaderFocus(view: View): Boolean {
+    val focused = view.viewRootImpl?.accessibilityFocusedHost ?: return false
+    return ViewRootImpl.isViewDescendantOf(focused, view)
+}
+
+/** What a change took from the widgets of a stack, for one receiver after the change. */
+private class TakenFocus {
+    var isInput = false
+    var isReader = false
+    var announces = false
+}
+
+/** Hands the focus of plain widgets over to the stack that takes their place. */
+internal class WidgetStackHandover {
+    private var root: ViewGroup? = null
+    private var inputRow = 0
+    private var readerRow: Int? = null
+
+    /** Runs [detach] for the [plain] widget, whose focus then waits for [giveTo]. */
+    fun take(plain: View, detach: () -> Unit) {
+        val row = (plain.tag as ItemInfo).id
+        if (hasReaderFocus(plain)) readerRow = row
+        val root = if (plain.hasFocus()) plain.rootView as? ViewGroup else null
+        if (root == null) return detach()
+        this.root = root
+        inputRow = row
+        // Otherwise the first item on screen gets the focus until the stack is there.
+        val focusability = root.descendantFocusability
+        root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        try {
+            detach()
+        } finally {
+            root.descendantFocusability = focusability
+        }
+    }
+
+    /** Asks [find] for the view that has the widget of a row now. */
+    fun giveTo(find: (Int) -> View?) {
+        root?.let { if (find(inputRow)?.requestFocus() != true) it.requestFocus() }
+        readerRow?.let(find)?.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
     }
 }
 
@@ -75,6 +135,10 @@ internal constructor(
     private var drawn = false
     private var trimmed = false
     private var pageVisible = false
+
+    /** Not null while the widgets change. */
+    private var taken: TakenFocus? = null
+    private var readerWaitsForPlain = false
     private val anchor
         get() = storedMembers.first()
 
@@ -200,11 +264,17 @@ internal constructor(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != VISIBLE) swipe.finish()
+        if (visibility != VISIBLE) {
+            keepFocus {
+                swipe.finish()
+                // The stack can be on its way out of a window that stays visible.
+                taken?.announces = false
+            }
+        }
     }
 
     override fun onDetachedFromWindow() {
-        swipe.leave()
+        takeFocus { swipe.leave() }
         holder.mVisibilityTracker?.detach(this)
         drawn = false
         super.onDetachedFromWindow()
@@ -248,6 +318,9 @@ internal constructor(
         require(direction == 1 || direction == -1)
         return members.getOrNull(shownIndex + direction)?.let { obtain(it) }
     }
+
+    /** During a movement, this counts from where it is going. */
+    fun hasNeighbour(direction: Int) = swipe.destination + direction in members.indices
 
     private fun missing(index: Int) = index in members.indices && childFor(members[index]) == null
 
@@ -297,7 +370,7 @@ internal constructor(
         host.onFocusChangeListener = null
         host.accessibilityDelegate = null
         host.customActionsListener = null
-        host.visibility = if (row === shown) VISIBLE else GONE
+        setShown(host, row === shown)
         addView(host, MATCH_PARENT, MATCH_PARENT)
         if (row !== shown) {
             host.stopVisibilityTracking()
@@ -305,21 +378,120 @@ internal constructor(
         }
     }
 
-    private fun drop(host: LauncherAppWidgetHostView) {
+    private fun setShown(host: View, isShown: Boolean) {
+        host.visibility = if (isShown) VISIBLE else GONE
+        // The stack speaks for its widget, whose controls are still there one by one.
+        host.importantForAccessibility =
+            if (isShown) IMPORTANT_FOR_ACCESSIBILITY_NO
+            else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
+    private fun drop(host: LauncherAppWidgetHostView) = keepFocus {
+        takeFocusFrom(host)
+        removeHost(host)
+    }
+
+    private fun removeHost(host: LauncherAppWidgetHostView) {
         host.stopVisibilityTracking()
         removeView(host)
         holder.dropView(host)
     }
 
-    fun release() {
-        swipe.reset()
-        swipe.leave()
-        holder.mVisibilityTracker?.detach(this)
-        bound = false
-        for (i in childCount - 1 downTo 0) drop(getChildAt(i) as LauncherAppWidgetHostView)
+    /**
+     * Runs a [change] of the widgets. The stack gets the focus of a widget that goes away, which
+     * otherwise goes to the first item on screen. A screen reader hears of it after the change.
+     */
+    private fun keepFocus(change: () -> Unit) {
+        if (taken != null) return change()
+        val focus = takeFocus(change)
+        if (focus.isInput && isFocused) sendAccessibilityEvent(TYPE_VIEW_FOCUSED)
+        val isRead =
+            focus.isReader &&
+                viewRootImpl?.accessibilityFocusedHost == null &&
+                performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
+        if (focus.announces && !isRead && windowVisibility == VISIBLE) {
+            announceForAccessibility(contentDescription)
+        }
     }
 
+    private inline fun takeFocus(change: () -> Unit): TakenFocus {
+        val focus = TakenFocus()
+        val outer = taken
+        taken = focus
+        try {
+            change()
+        } finally {
+            taken = outer
+        }
+        return focus
+    }
+
+    private fun takeFocusFrom(host: View) {
+        val focus = taken ?: return
+        if (host.hasFocus() && requestFocus()) focus.isInput = true
+        if (hasReaderFocus(host)) focus.isReader = true
+    }
+
+    override fun sendAccessibilityEvent(eventType: Int) {
+        // The description can still be the one of the old widget.
+        if (taken == null || eventType != TYPE_VIEW_FOCUSED) super.sendAccessibilityEvent(eventType)
+    }
+
+    /** Whether a screen reader reads something inside [host]. */
+    fun isRead(host: LauncherAppWidgetHostView) = hasReaderFocus(host)
+
+    /**
+     * Runs an [update] of the content of [host]. If the content is not [new][isNew], the old layout
+     * was applied again, and [wasRead] tells whether a screen reader was inside before that.
+     */
+    fun updateContent(
+        host: LauncherAppWidgetHostView,
+        isNew: Boolean,
+        wasRead: Boolean,
+        update: Runnable,
+    ) {
+        if (host.tag !== shown) return update.run()
+        keepFocus {
+            if (isNew) takeFocusFrom(host)
+            // Someone can read another window by the time an asynchronous update is there.
+            if (wasRead && hasWindowFocus()) taken?.isReader = true
+            update.run()
+        }
+    }
+
+    /** For the [plain] widget that takes the place of this stack on the page. */
+    fun giveFocusTo(plain: View) {
+        val isRead = readerWaitsForPlain || hasReaderFocus(this)
+        readerWaitsForPlain = false
+        if (hasFocus()) plain.requestFocus()
+        if (isRead) plain.performAccessibilityAction(ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    /** For the end of the whole stack, which does not keep the focus of its widgets. */
+    fun release() {
+        takeFocus {
+            swipe.reset()
+            swipe.leave()
+            holder.mVisibilityTracker?.detach(this)
+            bound = false
+            // The window looks for another item when the widget in focus goes away.
+            val wasFocusable = isFocusable
+            isFocusable = false
+            for (i in childCount - 1 downTo 0) {
+                removeHost(getChildAt(i) as LauncherAppWidgetHostView)
+            }
+            isFocusable = wasFocusable
+        }
+    }
+
+    /** The focus waits for [giveFocusTo]. */
     internal fun asPlainWidget(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView? {
+        var plain: LauncherAppWidgetHostView? = null
+        readerWaitsForPlain = takeFocus { plain = inflatePlainWidget(row) }.isReader
+        return plain
+    }
+
+    private fun inflatePlainWidget(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView? {
         // The end of a movement could inflate the widget again, and take its id from the plain
         // host.
         swipe.finish()
@@ -385,39 +557,86 @@ internal constructor(
         showMember(pages.selected(members))
     }
 
-    fun showMember(index: Int) {
+    fun showMember(index: Int) = showMember(index, StackChange.BIND)
+
+    internal fun showMember(index: Int, change: StackChange) = keepFocus {
         require(index in members.indices)
         swipe.reset()
+        if (change == StackChange.COMMAND && index != shownIndex) taken?.announces = true
         shownIndex = index
         trimmed = false
         drawn = false
         if (isAttachedToWindow) dropOutside(1)
         val host = obtain(shown)
+        describe(host, change)
         for (i in 0 until childCount) {
             val child = getChildAt(i) as LauncherAppWidgetHostView
-            if (child !== host && child.visibility != GONE) child.finishStackAnimations()
-            child.visibility = if (child === host) VISIBLE else GONE
+            if (child !== host && child.visibility != GONE) {
+                takeFocusFrom(child)
+                child.finishStackAnimations()
+            }
+            setShown(child, child === host)
         }
         updateScrollability()
         requestLayout()
-        contentDescription = shown.contentDescription
         if (bound) {
             pages.remember(members, index)
             holder.mVisibilityTracker?.onStackChanged(this)
         }
     }
 
-    fun reinflate(host: LauncherAppWidgetHostView) {
+    private fun describe(host: LauncherAppWidgetHostView, change: StackChange) {
+        // The same label as for a plain widget, which a widget that waits for its app has not.
+        val label =
+            sequenceOf(
+                    host.contentDescription,
+                    shown.contentDescription,
+                    shown.pendingItemInfo?.title,
+                )
+                .firstOrNull { !it.isNullOrBlank() }
+        val position = shownIndex + 1
+        val description =
+            if (label == null)
+                resources.getString(R.string.widget_stack_position, position, members.size)
+            else
+                resources.getString(
+                    R.string.widget_stack_description,
+                    label,
+                    position,
+                    members.size,
+                )
+        if (description == contentDescription) return
+        // TalkBack reads a new description of the item in focus by itself, but not always. With
+        // this, the view reports a change of its content instead of its description.
+        // A stack that is hidden while items are selected stays hidden.
+        if (
+            change != StackChange.SWIPE &&
+                importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_YES
+        ) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        contentDescription = description
+    }
+
+    fun reinflate(host: LauncherAppWidgetHostView) = keepFocus {
         swipe.finish()
         val row = host.tag as LauncherAppWidgetInfo
-        if (childFor(row) !== host) return
+        if (childFor(row) !== host) return@keepFocus
         drop(host)
-        obtain(row)
-        if (row === shown) updateScrollability()
+        val newHost = obtain(row)
+        if (row === shown) {
+            describe(newHost, StackChange.BIND)
+            updateScrollability()
+        }
         if (bound) holder.mVisibilityTracker?.onStackChanged(this)
     }
 
-    internal fun rebind(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
+    internal fun rebind(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) =
+        keepFocus {
+            bindRows(stored, changed)
+        }
+
+    private fun bindRows(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
         // Finishing a swipe remembers the old order. Preserve a newly selected addition.
         val added = stored.getOrNull(pages.selected(stored))?.takeIf { it !in storedMembers }
         swipe.leave()

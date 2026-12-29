@@ -59,6 +59,7 @@ class WidgetStackSwipe(private val stack: WidgetStackView, private val launcher:
     private var travel = 0f
     private var animator: ValueAnimator? = null
     private var endsAtNeighbour = false
+    private var change = StackChange.SWIPE
 
     private var dots: WidgetStackDots? = null
 
@@ -85,6 +86,13 @@ class WidgetStackSwipe(private val stack: WidgetStackView, private val launcher:
 
     private val isNearNeighbour
         get() = abs(offset) > abs(travel) / 2
+
+    private val goesToNeighbour
+        get() = isMoving && if (animator != null) endsAtNeighbour else isNearNeighbour
+
+    /** The index that [finish] shows. */
+    val destination
+        get() = stack.shownIndex + if (goesToNeighbour) direction else 0
 
     fun dispatchTouchEvent(ev: MotionEvent, toWidget: (MotionEvent) -> Boolean): Boolean {
         val action = ev.actionMasked
@@ -135,7 +143,10 @@ class WidgetStackSwipe(private val stack: WidgetStackView, private val launcher:
         val catches = isMoving && rest >= slop / 3 && pages.canSwipeStacks()
         val isFirstFinger = pages.setStackUnderFinger(stack, ev, catches)
         val isCaught = catches && isFirstFinger
-        if (isCaught) stopAnimator() else finish()
+        if (isCaught) {
+            stopAnimator()
+            change = StackChange.SWIPE
+        } else finish()
         if (!isFirstFinger) return
         gesture = if (isCaught) Gesture.OWNED else Gesture.WAITING
         isWidgetTouched = !isCaught
@@ -193,9 +204,25 @@ class WidgetStackSwipe(private val stack: WidgetStackView, private val launcher:
         return true
     }
 
+    /**
+     * Shows the next (1) or previous (-1) widget for an accessibility action or a key. A second one
+     * goes on from where the first one was going.
+     */
+    fun step(direction: Int): Boolean {
+        val pages = workspace ?: return false
+        if (isTouched || pages.isSwitchingState || !pages.canSwipeStacks()) return false
+        if (!stack.hasNeighbour(direction)) return false
+        finish()
+        if (!begin(direction)) return false
+        change = StackChange.COMMAND
+        settle(true, 0)
+        return true
+    }
+
     private fun begin(step: Int): Boolean {
         if (isMoving || stack.width == 0 || stack.neighbour(step) == null) return false
         direction = step
+        change = StackChange.SWIPE
         travel = if ((step > 0) != isRtl) -stack.width.toFloat() else stack.width.toFloat()
         stack.outlineProvider = frame
         if (dots == null) dots = WidgetStackDots(stack)
@@ -283,12 +310,12 @@ class WidgetStackSwipe(private val stack: WidgetStackView, private val launcher:
     }
 
     /** Ends a movement at once where it is going, or at the nearest widget. */
-    fun finish() = end(if (animator != null) endsAtNeighbour else isNearNeighbour)
+    fun finish() = end(goesToNeighbour)
 
     private fun end(atNeighbour: Boolean) {
         if (!isMoving) return
         moveTo(if (atNeighbour) travel else 0f)
-        stack.showMember(stack.shownIndex + if (atNeighbour) direction else 0)
+        stack.showMember(stack.shownIndex + if (atNeighbour) direction else 0, change)
     }
 
     /** Forgets a movement. For [WidgetStackView.showMember], which has the widgets in place. */

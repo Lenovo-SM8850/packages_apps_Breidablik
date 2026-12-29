@@ -91,6 +91,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     protected static final int MOVE_TO_WORKSPACE = R.id.action_move_to_workspace;
     protected static final int RESIZE = R.id.action_resize;
     protected static final int REPLACE_WIDGET = R.id.action_replace_widget;
+    protected static final int NEXT_WIDGET = R.id.action_next_widget;
+    protected static final int PREVIOUS_WIDGET = R.id.action_previous_widget;
     public static final int DEEP_SHORTCUTS = R.id.action_deep_shortcuts;
     public static final int CLOSE = R.id.action_close;
 
@@ -115,6 +117,11 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 RESIZE, R.string.action_resize, KeyEvent.KEYCODE_R));
         mActions.put(REPLACE_WIDGET, new LauncherAction(
                 REPLACE_WIDGET, R.string.replace_widget, KeyEvent.KEYCODE_W));
+        mActions.put(NEXT_WIDGET, new LauncherAction(
+                NEXT_WIDGET, R.string.next_widget, KeyEvent.KEYCODE_N));
+        // Nothing else uses P on a widget of the home screen.
+        mActions.put(PREVIOUS_WIDGET, new LauncherAction(
+                PREVIOUS_WIDGET, R.string.previous_widget, KeyEvent.KEYCODE_P));
         mActions.put(DEEP_SHORTCUTS, new LauncherAction(DEEP_SHORTCUTS,
                 R.string.action_deep_shortcut, KeyEvent.KEYCODE_S));
         mActions.put(CLOSE, new LauncherAction(CLOSE,
@@ -131,6 +138,11 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         // exposed as a direct shortcut
         if (isNotInShortcutMenu(host) && ShortcutUtil.supportsShortcuts(item)) {
             out.add(mActions.get(DEEP_SHORTCUTS));
+        }
+
+        if (host instanceof WidgetStackView stack) {
+            if (stack.hasNeighbour(1)) out.add(mActions.get(NEXT_WIDGET));
+            if (stack.hasNeighbour(-1)) out.add(mActions.get(PREVIOUS_WIDGET));
         }
 
         // Get all visible / non-visible drop targets so we can provide them as quick actions for
@@ -242,6 +254,10 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             if (mContext.getModel().isWidgetStackAnchor(item)) return false;
             AppWidgetSystemShortcuts.showReplacements(mContext, item);
             return true;
+        } else if (action == NEXT_WIDGET || action == PREVIOUS_WIDGET) {
+            // A finger may go on, because the page would take its swipe instead.
+            return !mContext.isStackEditing() && host instanceof WidgetStackView stack
+                    && stack.getSwipe().step(action == NEXT_WIDGET ? 1 : -1);
         } else if (action == DEEP_SHORTCUTS) {
             BubbleTextView btv = host instanceof BubbleTextView ? (BubbleTextView) host
                     : (host instanceof BubbleTextHolder

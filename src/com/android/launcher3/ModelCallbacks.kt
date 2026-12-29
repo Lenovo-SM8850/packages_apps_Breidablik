@@ -51,6 +51,7 @@ import com.android.launcher3.util.RunnableList
 import com.android.launcher3.util.TraceHelper
 import com.android.launcher3.util.ViewOnDrawExecutor
 import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.WidgetStackHandover
 import com.android.launcher3.widget.WidgetStackView
 import com.android.launcher3.widget.model.WidgetsListBaseEntry
 import java.util.concurrent.CompletableFuture
@@ -367,11 +368,12 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             }
             false
         }
+        val focus = WidgetStackHandover()
         // Release page hosts before any stack can register their ids, in either page order.
         for (view in affected) {
             if (view is WidgetStackView) continue
             closeWidgetControls(view)
-            workspace.detachWorkspaceItem(view)
+            focus.take(view) { workspace.detachWorkspaceItem(view) }
             launcher.appWidgetHolder?.dropView(view)
         }
         for (view in affected) {
@@ -381,6 +383,12 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 val anchor = view.tag as LauncherAppWidgetInfo
                 if (anchor.container == CONTAINER_DESKTOP && removed?.test(anchor) != true)
                     bindItems(listOf(anchor), false)
+            }
+        }
+        focus.giveTo { id ->
+            workspace.mapOverItems { info, view ->
+                if (view is WidgetStackView) view.storedMembers.any { it.id == id }
+                else info?.id == id
             }
         }
         val survivor = undo?.singleSurvivor ?: return

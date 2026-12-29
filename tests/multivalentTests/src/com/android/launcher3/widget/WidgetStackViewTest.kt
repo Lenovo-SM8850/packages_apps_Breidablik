@@ -79,6 +79,14 @@ open class WidgetStackHosts {
                             id == R.dimen.page_indicator_gap_width -> 4
                             else -> 0
                         }
+
+                    override fun getText(id: Int): CharSequence =
+                        when (id) {
+                            R.string.widget_stack_description ->
+                                "%1\$s, widget stack, %2\$d of %3\$d"
+                            R.string.widget_stack_position -> "Widget stack, %1\$d of %2\$d"
+                            else -> super.getText(id)
+                        }
                 }
 
             override fun getResources(): Resources = res

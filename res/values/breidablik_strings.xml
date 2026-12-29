@@ -554,6 +554,12 @@
     <string name="replace_widget_done">Widget replaced</string>
     <string name="replace_widget_moved">Widget replaced. It needs more space, so it is on another page.</string>
     <string name="replace_widget_failed">Could not replace the widget</string>
+    <string name="next_widget">Next widget</string>
+    <string name="previous_widget">Previous widget</string>
+    <!-- Read by screen readers for a place on the home screen that holds several widgets -->
+    <string name="widget_stack_description"><xliff:g id="widget" example="Clock">%1$s</xliff:g>, widget stack, <xliff:g id="position" example="2">%2$d</xliff:g> of <xliff:g id="count" example="4">%3$d</xliff:g></string>
+    <!-- The same without the name of the widget, while its app is not installed -->
+    <string name="widget_stack_position">Widget stack, <xliff:g id="position" example="2">%1$d</xliff:g> of <xliff:g id="count" example="4">%2$d</xliff:g></string>
 
     <!-- Home edit screen -->
     <string name="page_add">Add page</string>

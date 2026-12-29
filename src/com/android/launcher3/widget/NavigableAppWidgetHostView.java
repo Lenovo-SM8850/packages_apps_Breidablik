@@ -63,7 +63,11 @@ public abstract class NavigableAppWidgetHostView extends AppWidgetHostView
 
     @Override
     public int getDescendantFocusability() {
-        if (getParent() instanceof WidgetStackView) return FOCUS_AFTER_DESCENDANTS;
+        if (getParent() instanceof WidgetStackView stack) {
+            // Two widgets are on screen while they move, but only one can have focus.
+            return stack.getShownHost() == this
+                    ? FOCUS_AFTER_DESCENDANTS : FOCUS_BLOCK_DESCENDANTS;
+        }
         return mChildrenFocused ? ViewGroup.FOCUS_BEFORE_DESCENDANTS
                 : ViewGroup.FOCUS_BLOCK_DESCENDANTS;
     }

@@ -5183,6 +5183,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         plain.setHapticFeedbackEnabled(false);
         plain.setOnLongClickListener(getWorkspaceChildOnLongClickListener());
         children.addView(plain, children.indexOfChild(stack), stack.getLayoutParams());
+        stack.giveFocusTo(plain);
         children.removeView(stack);
         stack.release();
         mLauncher.getWorkspaceSelection().bind(plain);
