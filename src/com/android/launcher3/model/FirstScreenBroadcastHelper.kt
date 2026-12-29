@@ -112,7 +112,7 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
 
                     if (shouldAttachArchivingExtras) {
                         addInstalledItems(installer, installedItemInstallerMap)
-                        addAllScreenWidgets(installer, allInstalledWidgetsMap, firstPages)
+                        addAllScreenWidgets(installer, allInstalledWidgetsMap)
                     }
                     truncateModelForBroadcast()
                 }
@@ -201,15 +201,10 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
     private fun FirstScreenBroadcastModel.addAllScreenWidgets(
         installer: String,
         allInstalledWidgetsMap: Map<String, List<ItemInfo>>,
-        firstPages: Set<Int>,
     ) {
+        // Those of the first page come first and stay there, also if another page has the same app.
         allInstalledWidgetsMap[installer]?.forEach { widget ->
-            val packageName: String = getPackageName(widget) ?: return@forEach
-            if (widget.screenId in firstPages) {
-                installedWidgets.add(packageName)
-            } else {
-                installedWidgets.addLast(packageName)
-            }
+            getPackageName(widget)?.let(installedWidgets::add)
         }
     }
 

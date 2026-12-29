@@ -113,6 +113,16 @@ class WidgetStackReportingTest {
     }
 
     @Test
+    fun widgetOnTheFirstAndAnotherPageKeepsItsPriority() {
+        val again = LauncherAppWidgetInfo(9, first.providerName)
+        again.id = 9
+        again.container = CONTAINER_DESKTOP
+        again.screenId = 1
+        model.initItems(first, other, again)
+        assertThat(broadcast().installedWidgets).containsExactly("pkg3", "pkg1").inOrder()
+    }
+
+    @Test
     fun ordinaryWidgetKeepsItsOwnLocationAndSnapshot() {
         model.initItems(first)
         val items = model.itemsIdMap.copy()
