@@ -118,7 +118,7 @@ open class WidgetStackHosts {
         }
 
     protected fun stack(rows: List<LauncherAppWidgetInfo>) =
-        WidgetStackView(context, rows, pages, holder) { row, _ ->
+        WidgetStackView(context, rows, pages, holder) { row, _, _ ->
                 holder.createView(row.appWidgetId, provider) as LauncherAppWidgetHostView
             }
             .apply { bind() }
@@ -181,7 +181,10 @@ class WidgetStackViewTest : WidgetStackHosts() {
         stack.showMember(2)
         val first = stack.viewForId(101)
         val shown = stack.shownHost
-        rows.first().screenId++
+        stack.rebind(rows, listOf(rows.first()))
+        assertThat(stack.viewForId(101)).isSameInstanceAs(first)
+        rows.first().screenId += 2
+        stack.rebind(rows, listOf(rows.first()))
         stack.rebind(rows, listOf(rows.first()))
         rows.first().spanX++
         stack.rebind(rows, listOf(rows.first()))
@@ -190,6 +193,31 @@ class WidgetStackViewTest : WidgetStackHosts() {
         assertThat(stack.shownHost).isSameInstanceAs(shown)
         assertThat(stack.viewForId(101)).isSameInstanceAs(first)
         assertThat(inflations).isEqualTo(3)
+    }
+
+    @Test
+    fun scrollabilityFollowsShownHostImmediatelyAndAfterLayout() {
+        val group = rows(3)
+        val stack = stack(group)
+        val list = android.widget.ListView(context)
+        stack.shownHost!!.addView(list)
+        val dragLayer = (context as ActivityContext).dragLayer
+        stack.layout(0, 0, 400, 400)
+        stack.beforeDragStart()
+        verify(dragLayer).requestDisallowInterceptTouchEvent(false)
+        stack.showMember(1)
+        stack.beforeDragStart()
+        stack.layout(0, 0, 401, 400)
+        stack.beforeDragStart()
+        verify(dragLayer, times(1)).requestDisallowInterceptTouchEvent(false)
+        stack.showMember(0)
+        stack.beforeDragStart()
+        verify(dragLayer, times(2)).requestDisallowInterceptTouchEvent(false)
+        stack.hidden = group.first()
+        stack.rebind(group, emptyList())
+        stack.beforeDragStart()
+        verify(dragLayer, times(2)).requestDisallowInterceptTouchEvent(false)
+        assertThat(stack.shownHost?.tag).isSameInstanceAs(group[1])
     }
 
     @Test
@@ -281,7 +309,7 @@ class WidgetStackViewTest : WidgetStackHosts() {
         whenever(LauncherAppState.INSTANCE[any()]).thenReturn(state)
         var pending = true
         val stack =
-            WidgetStackView(context, rows(2), pages, holder) { row, _ ->
+            WidgetStackView(context, rows(2), pages, holder) { row, _, _ ->
                 if (pending && row.id == 2)
                     PendingAppWidgetHostView(context, holder, row.appWidgetId, provider)
                 else holder.createView(row.appWidgetId, provider) as LauncherAppWidgetHostView
@@ -426,5 +454,25 @@ class WidgetStackViewTest : WidgetStackHosts() {
         assertThat(inflater.inflateItem(grouped.last())).isNull()
         assertThat(inflations).isEqualTo(3)
         verify(widgets, times(2)).inflateAppWidget(grouped[3], anchor)
+
+        val workspace = mock<Workspace<*>>()
+        whenever(launcher.workspace).thenReturn(workspace)
+        whenever(model.stackRows(anchor.id)).thenReturn(listOf(anchor))
+        whenever(widgets.inflateAppWidget(anchor, anchor))
+            .thenReturn(WidgetInflater.InflationResult(WidgetInflater.TYPE_DELETE, "missing"))
+        ModelCallbacks(launcher).refreshStack(incremental, emptyList(), true)
+        verify(writer).deleteItemFromDatabase(anchor, "missing")
+        verify(workspace).removeWorkspaceItem(incremental)
+        verifyNoMoreInteractions(workspace)
+
+        incremental.hidden = anchor
+        val survivor = grouped[1]
+        whenever(model.stackRows(anchor.id)).thenReturn(listOf(anchor, survivor))
+        whenever(widgets.inflateAppWidget(survivor, anchor))
+            .thenReturn(WidgetInflater.InflationResult(WidgetInflater.TYPE_DELETE, "retired"))
+        ModelCallbacks(launcher).refreshStack(incremental, emptyList(), true)
+        verify(writer).deleteItemFromDatabase(survivor, "retired")
+        verify(workspace, times(2)).removeWorkspaceItem(incremental)
+        verifyNoMoreInteractions(workspace)
     }
 }

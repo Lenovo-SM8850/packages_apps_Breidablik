@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL
 import android.view.View
 import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.ModelWriter
+import com.android.launcher3.model.ResizeGuard
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
@@ -73,10 +74,16 @@ internal constructor(
         width = target.spanX
         height = target.spanY
         pending++
+        val guard = (writer as? ModelWriter)?.resizeGuard() ?: ResizeGuard()
+        val positions = guard.capture(moved.keys + anchor)
+        val position = positions.getValue(anchor)
+        synchronized(guard) { position.planned = target }
         writer.scheduleTransaction<Unit>({ success, _ ->
+            synchronized(guard) { if (position.planned === target) position.planned = null }
+            if (!success) guard.rejected.addAll(positions.keys.map { it.id })
             MAIN_EXECUTOR.execute {
                 pending--
-                if (success && view.tag === anchor)
+                if (success && view.members.first() === anchor)
                     view.updateSizeRanges(target.spanX, target.spanY)
             }
         }) {
@@ -87,6 +94,8 @@ internal constructor(
                 fromY,
                 target,
                 moved,
+                guard,
+                positions,
             )
         }
     }

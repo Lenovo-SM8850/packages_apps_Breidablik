@@ -1676,6 +1676,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 // location
                 if (widget == null || widget.parent == null) return
                 val activityContext = cellLayout.mActivity
+                if ((activityContext as? Launcher)?.isStackEditing == true) return
 
                 if (Flags.fixWidgetSinglePtrResize()) {
                     AppWidgetResizeFrameCompose.show(activityContext, widget, cellLayout)
@@ -1725,6 +1726,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             if (folderInfo.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) return
 
             val activityContext = cellLayout.mActivity
+            if ((activityContext as? Launcher)?.isStackEditing == true) return
             val dragLayer = activityContext.dragLayer as DragLayer
 
             closeAllOpenViewsExcept(activityContext, TYPE_ACTION_POPUP)
@@ -1773,6 +1775,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         @JvmStatic
         fun showForIcon(icon: BubbleTextView, cellLayout: CellLayout) {
             val activityContext = cellLayout.mActivity
+            if ((activityContext as? Launcher)?.isStackEditing == true) return
             if (icon.parent == null || !HomeIconSpan.canResize(icon.context, icon.tag)) return
             val dragLayer = activityContext.dragLayer as DragLayer
 

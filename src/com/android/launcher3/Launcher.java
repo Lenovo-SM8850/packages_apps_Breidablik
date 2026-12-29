@@ -204,6 +204,8 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.IModelWriter;
 import com.android.launcher3.model.ItemInstallQueue;
 import com.android.launcher3.model.LayoutBackupManager;
+import com.android.launcher3.model.ModelWriter;
+import com.android.launcher3.model.StackWidget;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.model.data.CollectionInfo;
 import com.android.launcher3.model.data.FolderInfo;
@@ -548,7 +550,12 @@ public class Launcher extends StatefulActivity<LauncherState>
         mAppWidgetManager = new WidgetManagerHelper(this);
         mAppWidgetHolder = LauncherWidgetHolder.newInstance(this);
         mAppWidgetHolder.setAppWidgetRemovedCallback(
-                appWidgetId -> getWorkspace().removeWidget(appWidgetId));
+                appWidgetId -> {
+                    if (getUndoDeleteController().onWidgetIdRemoved(appWidgetId)) return;
+                    if (mModelWriter instanceof ModelWriter writer
+                            && writer.removeStackWidgetId(appWidgetId)) return;
+                    getWorkspace().removeWidget(appWidgetId);
+                });
 
         setupViews();
         mAppsView.getAppsStore().addUpdateListener(mFolderAppsRestore::onAppsUpdated);
@@ -2253,10 +2260,17 @@ public class Launcher extends StatefulActivity<LauncherState>
             }
             getWorkspace().removeWorkspaceItem(v);
             LauncherWidgetHolder holder = getAppWidgetHolder();
+            String store = getModel().getModelDbController().getOpenStoreName();
+            List<StackWidget> rows = new ArrayList<>();
+            rows.add(new StackWidget(widget, store));
+            for (LauncherAppWidgetInfo member : members) rows.add(new StackWidget(member, store));
             getModelWriter().scheduleTransaction(null, transaction -> {
-                transaction.deleteWidgetInfo(widget, holder, reason);
-                for (LauncherAppWidgetInfo member : members) {
-                    transaction.deleteWidgetInfo(member, holder, reason);
+                for (StackWidget row : rows) {
+                    if (transaction instanceof ModelWriter.TransactionContextImpl writer) {
+                        writer.deleteStackWidget(row, holder, reason);
+                    } else {
+                        transaction.deleteWidgetInfo(row.getRow(), holder, reason);
+                    }
                 }
                 return null;
             });
@@ -2527,6 +2541,10 @@ public class Launcher extends StatefulActivity<LauncherState>
                 view = getAppWidgetHolder().attachViewToHostAndGetAttachedView(lv);
             }
             workspace.addInScreenFromBind(view, item);
+            if (view instanceof WidgetStackView stack) {
+                modelCallbacks.refreshStack(stack, List.of(), true);
+                if (stack.getParent() == null) continue;
+            }
             mWorkspaceSelection.bind(view);
             lastAddedView = view;
             if (boundAnim != null) {
@@ -3158,8 +3176,12 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     // Getters and Setters
 
+    public boolean isStackEditing() {
+        return getModel() != null && getModel().stackEditPending;
+    }
+
     public boolean isWorkspaceLocked() {
-        return isWorkspaceLoading() || mPendingRequestArgs != null
+        return isStackEditing() || isWorkspaceLoading() || mPendingRequestArgs != null
                 || mWidgetReplaceController.isOpen();
     }
 
@@ -3177,7 +3199,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     public boolean isDraggingEnabled() {
         // We prevent dragging when we are loading the workspace as it is possible to pick up a view
         // that is subsequently removed from the workspace in startBinding().
-        return !isWorkspaceLoading();
+        return !isStackEditing() && !isWorkspaceLoading();
     }
 
     public boolean isNaturalScrollingEnabled() {

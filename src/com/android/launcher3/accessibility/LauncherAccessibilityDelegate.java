@@ -218,6 +218,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         } else if (action == MOVE_TO_WORKSPACE) {
             return moveToWorkspace(item);
         } else if (action == RESIZE) {
+            if (mContext.isStackEditing()) return false;
             final View itemView = (host instanceof AppWidgetResizeFrameBase)
                     ? ((AppWidgetResizeFrameBase) host).getViewForAccessibility() : host;
             List<PopupData> actions = item instanceof LauncherAppWidgetInfo info
@@ -336,7 +337,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
 
     @Override
     protected boolean beginAccessibleDrag(View item, ItemInfo info, boolean fromKeyboard) {
-        if (!itemSupportsAccessibleDrag(info)) {
+        if (mContext.isStackEditing() || !itemSupportsAccessibleDrag(info)) {
             return false;
         }
 
@@ -428,6 +429,10 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      */
     public boolean addToWorkspace(ItemInfo item, boolean accessibility,
             @Nullable Consumer<Boolean> finishCallback) {
+        if (mContext.isStackEditing()) {
+            if (finishCallback != null) finishCallback.accept(false);
+            return false;
+        }
         // Dismiss widget resize frame if it is showing. The frame marks its cells as unoccupied
         // while it is showing, so findSpaceOnWorkspace may try to use those cells.
         AbstractFloatingView.closeOpenViews(mContext, /* animate= */ false,
@@ -551,6 +556,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      * @return true if the item could be successfully added
      */
     public boolean moveToWorkspace(ItemInfo item) {
+        if (mContext.isStackEditing()) return false;
         Folder folder = Folder.getOpen(mContext);
         folder.close(true);
         if (folder.getInfo().getSourceId() != null) {

@@ -319,7 +319,12 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        mIsScrollable = checkScrollableRecursively(this);
+        updateScrollability();
+    }
+
+    protected final void updateScrollability() {
+        ViewGroup root = this instanceof WidgetStackView stack ? stack.getShownHost() : this;
+        mIsScrollable = root != null && checkScrollableRecursively(root);
     }
 
     /**

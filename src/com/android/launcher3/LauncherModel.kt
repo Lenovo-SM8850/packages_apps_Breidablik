@@ -98,6 +98,9 @@ constructor(
     @GuardedBy("mLock") private var mLoadCompleteFuture = CompletableFuture<Unit>()
     private val mPendingRebind = AtomicBoolean(false)
 
+    // Main thread only. A replacement activity shares the edit until the UI callback finishes.
+    @JvmField internal var stackEditPending = false
+
     internal val writeReloads = WriteReloads(this, mBgDataModel) { MAIN_EXECUTOR.post(it) }
 
     // Indicates whether the current model data is valid or not.

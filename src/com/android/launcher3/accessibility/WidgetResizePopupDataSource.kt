@@ -142,6 +142,7 @@ object WidgetResizePopupDataSource {
         info: ItemInfo,
         host: View,
     ) {
+        if ((context as? Launcher)?.isStackEditing == true) return
         if (host is WidgetStackView) {
             if (context !is Launcher || host.tag !== info) return
             val layout = host.parent?.parent as? CellLayout ?: return

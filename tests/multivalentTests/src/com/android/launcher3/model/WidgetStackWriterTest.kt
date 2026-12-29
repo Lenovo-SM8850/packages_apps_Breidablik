@@ -20,6 +20,7 @@ import com.android.launcher3.CellLayout
 import com.android.launcher3.DeleteDropTarget
 import com.android.launcher3.DropTarget
 import com.android.launcher3.DropTargetHandler
+import com.android.launcher3.HomePageActions
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherAppState
@@ -39,6 +40,7 @@ import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dragndrop.LauncherDragController
+import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.model.BgDataModel.ModificationSource.ModelTask
 import com.android.launcher3.model.WidgetStackRows.POSITION_MASK
 import com.android.launcher3.model.data.FolderInfo
@@ -52,6 +54,7 @@ import com.android.launcher3.model.tasks.WidgetFeaturesUpdateTask
 import com.android.launcher3.organizer.OrganizerTransactionContext
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.RestoreDbTask
+import com.android.launcher3.ui.DefaultLauncherUiStateNotifier
 import com.android.launcher3.ui.LauncherUiStateNotifier
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.GridOccupancy
@@ -66,6 +69,9 @@ import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.LauncherWidgetHolder
 import com.android.launcher3.widget.PendingAddWidgetInfo
+import com.android.launcher3.widget.PendingAppWidgetHostView
+import com.android.launcher3.widget.StackSize
+import com.android.launcher3.widget.WidgetInflater
 import com.android.launcher3.widget.WidgetManagerHelper
 import com.android.launcher3.widget.WidgetReplaceController
 import com.android.launcher3.widget.WidgetReplacePlacement
@@ -111,11 +117,12 @@ class WidgetStackWriterTest {
     private var now = 0L
     private val requests = WriteReloads(model, data, { now }, direct)
     private val slot = 1 shl POSITION_MASK.countTrailingZeroBits()
-    private val writer = writer()
+    private var delayed: ArrayDeque<Runnable>? = null
+    private val writer = writer(Executor { task -> delayed?.add(task) ?: task.run() })
     private lateinit var undo: UndoDeleteController
 
-    private fun writer() =
-        ModelWriter(app, model, data, CellPosMapper.DEFAULT, ModelTask, notifier, null, direct)
+    private fun writer(executor: Executor = direct) =
+        ModelWriter(app, model, data, CellPosMapper.DEFAULT, ModelTask, notifier, null, executor)
 
     @Before
     fun setup() {
@@ -556,21 +563,43 @@ class WidgetStackWriterTest {
 
     private inner class QueuedHome : WidgetStackHosts() {
         val main = ArrayDeque<() -> Unit>()
+        val grid = GridOccupancy(10, 8)
+        val container = FrameLayout(context)
         val loader = ArrayDeque<() -> Unit>()
         val workspace =
             mock<Workspace<*>>(
                 defaultAnswer =
                     org.mockito.stubbing.Answer {
-                        if (it.method.name == "replaceStack") it.callRealMethod()
-                        else org.mockito.Mockito.RETURNS_DEFAULTS.answer(it)
+                        when (it.method.name) {
+                            "replaceStack" -> it.callRealMethod()
+                            "detachWorkspaceItem" -> {
+                                container.removeView(it.getArgument<View>(0))
+                                grid.markCells(1, 2, 3, 4, false)
+                                null
+                            }
+                            else -> org.mockito.Mockito.RETURNS_DEFAULTS.answer(it)
+                        }
                     }
             )
         val launcher = mock<Launcher>()
         val drag = mock<LauncherDragController>()
         val callbacks = ModelCallbacks(launcher).apply { hasBoundStacks = true }
-        val view = stack((1..4).map(::item))
-        val grid = GridOccupancy(10, 8)
-        val container = FrameLayout(context)
+        var restoring: WidgetInflater? = null
+        var view =
+            WidgetStackView(context, (1..4).map(::item), pages, holder) { row, anchor, _ ->
+                    val result = if (row.id == 3) restoring?.inflateAppWidget(row, anchor) else null
+                    if (result?.type == WidgetInflater.TYPE_PENDING) {
+                        val id = row.appWidgetId
+                        val pending = spy(PendingAppWidgetHostView(context, holder, id, provider))
+                        doReturn(false).whenever(pending).isDeferredWidget
+                        doReturn(true).whenever(pending).isAttachedToWindow
+                        pending
+                    } else {
+                        if (result != null) check(result.type == WidgetInflater.TYPE_REAL)
+                        holder.createView(row.appWidgetId, provider) as LauncherAppWidgetHostView
+                    }
+                }
+                .apply { bind() }
         val layout = mock<CellLayout>()
         val children = mock<ShortcutAndWidgetContainer>()
         val slot = CellLayoutLayoutParams(1, 2, 3, 4)
@@ -614,7 +643,7 @@ class WidgetStackWriterTest {
                     it.getArgument<ItemOperator>(0).evaluate(child.tag as ItemInfo, child)
                 null
             }
-            whenever(workspace.getParentCellLayoutForView(view)).thenReturn(layout)
+            whenever(workspace.getParentCellLayoutForView(any())).thenReturn(layout)
             whenever(layout.shortcutsAndWidgets).thenReturn(children)
             doAnswer {
                     assertOccupied()
@@ -628,7 +657,7 @@ class WidgetStackWriterTest {
                     container.removeView(view)
                 }
                 .whenever(children)
-                .removeView(view)
+                .removeView(any())
             doAnswer {
                     container.removeView(view)
                     grid.markCells(1, 2, 3, 4, false)
@@ -655,15 +684,130 @@ class WidgetStackWriterTest {
                     loader.add {
                         load(reason)
                         main.add {
-                            callbacks.refreshWidgetStacks(
-                                listOf(item(if (data.itemsIdMap[1] == null) 2 else 1))
-                            )
+                            val anchor =
+                                (1..4)
+                                    .mapNotNull { data.itemsIdMap[it] }
+                                    .firstOrNull { it.container == CONTAINER_DESKTOP }
+                            val group = anchor?.let { model.stackRows(it.id) }
+                            if (
+                                container.getChildAt(0) !is WidgetStackView &&
+                                    group != null &&
+                                    group.size > 1
+                            ) {
+                                container.removeAllViews()
+                                view = stack(group)
+                                container.addView(view)
+                                view.layoutParams = slot
+                            } else if (anchor != null) callbacks.refreshWidgetStacks(listOf(anchor))
                         }
                     }
                     CompletableFuture.completedFuture(Unit)
                 }
                 .whenever(model)
                 .reloadIfActive(any())
+        }
+
+        val results = mutableListOf<StackEditResult>()
+        val releases = mock<LauncherWidgetHolder>()
+        val offers = mutableListOf<Pair<Runnable, Runnable>>()
+        val binding = mock<ModelCallbacks>()
+        val edits by lazy {
+            whenever(launcher.modelWriter).thenReturn(writer)
+            whenever(launcher.undoDeleteController).thenReturn(undo)
+            whenever(launcher.appWidgetHolder).thenReturn(releases)
+            whenever(launcher.isStarted).thenReturn(true)
+            whenever(launcher.cellPosMapper).thenReturn(CellPosMapper.DEFAULT)
+            doReturn(mock<StatsLogManager>(defaultAnswer = org.mockito.Mockito.RETURNS_DEEP_STUBS))
+                .whenever(launcher)
+                .statsLogManager
+            Launcher::class.java.getDeclaredField("modelCallbacks").apply {
+                isAccessible = true
+                set(launcher, binding)
+            }
+            whenever(workspace.getViewByItemId(any())).thenAnswer {
+                val child = container.getChildAt(0)
+                child?.takeIf { v -> (v.tag as ItemInfo).id == it.getArgument<Int>(0) }
+            }
+            whenever(workspace.getScreenIdForPageIndex(0)).thenReturn(1)
+            whenever(workspace.getScreenWithId(1)).thenReturn(layout)
+            whenever(layout.countX).thenReturn(10)
+            whenever(layout.countY).thenReturn(8)
+            whenever(layout.isRegionVacant(any(), any(), any(), any())).thenAnswer {
+                grid.isRegionVacant(it.getArgument(0), it.getArgument(1), 1, 1)
+            }
+            spy(HomePageActions(launcher, direct, Executor { main.add(it::run) }) { _, _ -> })
+                .also { actions ->
+                    doReturn(true).whenever(actions).canEdit()
+                    actions.showMemberUndo = { dismiss, restore -> offers.add(dismiss to restore) }
+                }
+        }
+
+        fun remove(id: Int) = edits.removeStackMember(view, id, results::add)
+
+        fun take(id: Int) {
+            val providers = mock<WidgetManagerHelper>()
+            whenever(providers.getLauncherAppWidgetInfo(any(), any())).thenAnswer { call ->
+                check(db.inTransaction())
+                object : LauncherAppWidgetProviderInfo() {
+                    init {
+                        provider = call.getArgument(1)
+                        spanX = 4
+                        spanY = 3
+                        resizeMode = RESIZE_HORIZONTAL
+                        minSpanX = 2
+                        minSpanY = 1
+                        maxSpanX = 6
+                        maxSpanY = 6
+                    }
+                }
+            }
+            edits.editStack(view, null, id, providers, results::add)
+        }
+
+        fun drainMain() {
+            while (main.isNotEmpty()) dispatch()
+        }
+
+        fun reloaded() {
+            loader.removeFirst().invoke()
+            drainMain()
+        }
+
+        fun otherStack() = stack(listOf(item(5), item(6)))
+
+        fun onlyTwo() {
+            writer.deleteItemsFromDatabase(listOf(item(3), item(4)), "package")
+            dispatch()
+        }
+
+        fun bindOlderSnapshot() {
+            container.removeAllViews()
+            view.release()
+            view = stack((1..4).map(::item))
+            view.layoutParams = slot
+            bindSnapshot()
+        }
+
+        fun bindSnapshot() {
+            container.removeView(view)
+            whenever(launcher.cellPosMapper).thenReturn(CellPosMapper.DEFAULT)
+            whenever(launcher.applicationContext).thenReturn(context.applicationContext)
+            whenever(prefs.get(LauncherPrefs.WORKSPACE_FREE_MODE)).thenReturn(false)
+            for ((key, value) in
+                listOf(
+                    "mWorkspace" to workspace,
+                    "modelCallbacks" to callbacks,
+                    "mWorkspaceSelection" to launcher.workspaceSelection,
+                )) {
+                Launcher::class.java.getDeclaredField(key).apply {
+                    isAccessible = true
+                    set(launcher, value)
+                }
+            }
+            val old = view.tag as ItemInfo
+            doAnswer { container.addView(view) }.whenever(workspace).addInScreenFromBind(view, old)
+            doCallRealMethod().whenever(launcher).bindInflatedItems(any(), isNull())
+            launcher.bindInflatedItems(listOf(android.util.Pair<ItemInfo, View>(old, view)), null)
         }
 
         fun assertOccupied() {
@@ -677,6 +821,7 @@ class WidgetStackWriterTest {
         val home = QueuedHome()
         try {
             home.block()
+            assertThat(model.stackEditPending).isFalse()
             assertThat(home.loader).isEmpty()
         } finally {
             home.tearDown()
@@ -684,12 +829,922 @@ class WidgetStackWriterTest {
     }
 
     @Test
-    fun promotionQueuedDuringDropAndPushKeepsOriginalCellsOccupied() = queuedHome {
+    fun hiddenShownMemberReturnsAtItsIndexOnUndo() = queuedHome {
+        useWidgetStores()
+        view.showMember(2)
+        val before = rows()
+        remove(3)
+        assertThat(results).containsExactly(StackEditResult.DONE)
+        assertThat(view.members.map { it.id }).containsExactly(1, 2, 4).inOrder()
+        assertThat(view.members[view.shownIndex].id).isEqualTo(4)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(item(3).container).isEqualTo(1)
+        verifyNoInteractions(releases)
+        offers.single().second.run()
+        offers.single().first.run()
+        reloaded()
+        assertThat(view.members.map { it.id }).containsExactly(1, 2, 3, 4).inOrder()
+        assertThat(view.shownIndex).isEqualTo(2)
+        assertThat(rows()).isEqualTo(before)
+        assertOccupied()
+        verifyNoInteractions(releases)
+    }
+
+    @Test
+    fun anchorUndoAndTimeoutKeepPlacementAndReleaseOnce() = queuedHome {
+        useWidgetStores()
+        val before = rows()
+        remove(1)
+        assertOccupied()
+        assertThat(view.members.first().id).isEqualTo(2)
+        assertThat(rows()).isEqualTo(before)
+        offers.single().second.run()
+        reloaded()
+        assertThat(view.tag).isSameInstanceAs(item(1))
+        assertThat(view.shownIndex).isEqualTo(0)
+        remove(1)
+        verifyNoInteractions(releases)
+        repeat(2) { offers.last().first.run() }
+        assertPromoted(2)
+        dispatch()
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        assertOccupied()
+        verify(releases).deleteAppWidgetId(101)
+        verifyNoMoreInteractions(releases)
+    }
+
+    @Test
+    fun lastPairIsPlainBeforeCommitAndUndoRestoresStack() = queuedHome {
+        onlyTwo()
+        val before = rows()
+        remove(1)
+        assertThat(container.getChildAt(0)).isNotInstanceOf(WidgetStackView::class.java)
+        assertThat(container.getChildAt(0).tag).isSameInstanceAs(item(2))
+        assertThat(rows()).isEqualTo(before)
+        assertOccupied()
+        offers.single().second.run()
+        reloaded()
+        assertThat(view.members.map { it.id }).containsExactly(1, 2).inOrder()
+        assertThat(rows()).isEqualTo(before)
+        remove(1)
+        offers.last().first.run()
+        dispatch()
+        val plain = container.getChildAt(0)
+        assertThat(plain).isNotInstanceOf(WidgetStackView::class.java)
+        assertThat(plain.tag).isSameInstanceAs(item(2))
+        assertThat(item(2).screenId).isEqualTo(1)
+        assertOccupied()
+    }
+
+    @Test
+    fun secondRemovalWaitsForPromotionAndLateUndoCannotCancelIt() = queuedHome {
+        useWidgetStores()
+        remove(1)
+        remove(2)
+        offers.first().second.run()
+        drainMain()
+        assertThat(offers).hasSize(2)
+        assertThat(view.members.map { it.id }).containsExactly(3, 4)
+        offers.last().second.run()
+        reloaded()
+        assertPromoted(2)
+        assertThat(view.members.map { it.id }).containsExactly(2, 3, 4).inOrder()
+        verify(releases).deleteAppWidgetId(101)
+        verifyNoMoreInteractions(releases)
+        assertOccupied()
+    }
+
+    @Test
+    fun uninstallDuringUndoOnlyRestoresTheRequestedRow() = queuedHome {
+        remove(3)
+        writer().deleteItemFromDatabase(item(1), "uninstalled")
+        dispatch()
+        assertThat(view.members.map { it.id }).containsExactly(2, 4)
+        offers.single().second.run()
+        reloaded()
+        assertPromoted(2)
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        assertOccupied()
+    }
+
+    @Test
+    fun hostRemovalWhileWaitingIsIndependentOfUndo() = queuedHome {
+        useWidgetStores()
+        remove(2)
+        assertThat(writer.removeStackWidgetId(103)).isTrue()
+        assertThat(writer.removeStackWidgetId(107)).isFalse()
+        dispatch()
+        assertThat(view.members.map { it.id }).containsExactly(1, 4)
+        offers.single().second.run()
+        reloaded()
+        assertThat(view.members.map { it.id }).containsExactly(1, 2, 4)
+        verifyNoInteractions(releases)
+    }
+
+    @Test
+    fun hiddenWidgetAlreadyGoneIsNotReleasedAgain() = queuedHome {
+        useWidgetStores()
+        remove(1)
+        assertThat(writer.removeStackWidgetId(101)).isTrue()
+        dispatch()
+        offers.single().first.run()
+        reloaded()
+        assertPromoted(2)
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        verifyNoInteractions(releases)
+    }
+
+    @Test
+    fun uninstallOfHiddenMemberDoesNotResurrectItOnUndo() = queuedHome {
+        useWidgetStores()
+        remove(3)
+        writer().deleteItemFromDatabase(item(3), "package")
+        dispatch()
+        offers.single().second.run()
+        reloaded()
+        assertThat(view.members.map { it.id }).containsExactly(1, 2, 4).inOrder()
+        assertThat(rows()).doesNotContainKey(3)
+        verifyNoInteractions(releases)
+    }
+
+    @Test
+    fun hiddenIdRetiredEvenAfterTheOtherMemberDisappears() = queuedHome {
+        useWidgetStores()
+        onlyTwo()
+        remove(1)
+        writer().deleteItemFromDatabase(item(2), "package")
+        assertThat(undo.onWidgetIdRemoved(101)).isTrue()
+        offers.single().second.run()
+        reloaded()
+        assertThat(rows().keys).containsExactly(5, 6, 7)
+        assertThat(container.childCount).isEqualTo(0)
+        verify(releases, never()).deleteAppWidgetId(any())
+    }
+
+    @Test
+    fun undoAfterTakingOtherMemberOffPairRestoresShownMember() = queuedHome {
+        onlyTwo()
+        view.showMember(1)
+        remove(2)
+        assertThat(container.getChildAt(0).tag).isSameInstanceAs(item(1))
+        offers.single().second.run()
+        reloaded()
+        assertThat(view.shownIndex).isEqualTo(1)
+        assertThat(view.tag).isSameInstanceAs(item(1))
+        assertOccupied()
+    }
+
+    @Test
+    fun processLossKeepsAllRowsAndGridSwitchCannotDeleteAnotherStore() = queuedHome {
+        val before = rows()
+        remove(2)
+        load()
+        assertThat(rows()).isEqualTo(before)
+        assertThat(data.itemsIdMap.widgetStacks[1]).containsExactly(2, 3, 4)
+        whenever(controller.openStoreName).thenReturn("new.db")
+        offers.single().first.run()
+        reloaded()
+        assertThat(rows()).isEqualTo(before)
+        verify(controller, never()).releaseWidgetId(any(), eq(releases))
+    }
+
+    @Test
+    fun taskbarUndoAndReloadThenTimeoutDeleteTheSameWidgetOnce() = queuedHome {
+        useWidgetStores()
+        val other = mock<ActivityContext>()
+        whenever(other.modelWriter).thenAnswer { writer() }
+        val bar = UndoDeleteController(other) { model.reloadIfActive("taskbar") }
+        remove(2)
+        bar.begin()
+        bar.deleteItem(item(7), "taskbar")
+        bar.abort()
+        reloaded()
+        offers.single().first.run()
+        reloaded()
+        assertThat(rows()).containsKey(7)
+        assertThat(view.members.map { it.id }).containsExactly(1, 3, 4)
+        verify(releases).deleteAppWidgetId(102)
+        verifyNoMoreInteractions(releases)
+    }
+
+    @Test
+    fun wholeStackWaitsForOneUndoAndSkipsAnAlreadyRetiredId() = queuedHome {
+        useWidgetStores()
+        val surface = launcherForRemoval(releases)
+        undo.begin()
+        assertThat(surface.removeItem(view, item(1), true, "whole")).isTrue()
+        assertThat(writer.removeStackWidgetId(103)).isTrue()
+        undo.commit()
+        drainMain()
+        assertThat(container.childCount).isEqualTo(0)
+        assertThat(rows().keys).containsExactly(5, 6, 7)
+        verify(releases).deleteAppWidgetId(101)
+        verify(releases).deleteAppWidgetId(102)
+        verify(releases).deleteAppWidgetId(104)
+        verifyNoMoreInteractions(releases)
+        reloaded()
+    }
+
+    private fun queuedEdit(
+        pair: Boolean = false,
+        block: QueuedHome.(ArrayDeque<Runnable>) -> Unit,
+    ) = queuedHome {
+        if (pair) onlyTwo()
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        block(queue)
+        assertThat(queue).isEmpty()
+        assertThat(results).containsExactly(StackEditResult.DONE)
+    }
+
+    private fun QueuedHome.useDragChecks(home: Launcher = launcher): Launcher {
+        whenever(home.model).thenReturn(model)
+        whenever(home.dragController).thenReturn(drag)
+        Launcher::class.java.getDeclaredField("mWidgetReplaceController").apply {
+            isAccessible = true
+            set(home, mock<WidgetReplaceController>())
+        }
+        doCallRealMethod().whenever(home).isStackEditing
+        doCallRealMethod().whenever(home).isWorkspaceLocked
+        return home
+    }
+
+    private fun canStart(home: Launcher) =
+        com.android.launcher3.touch.ItemLongClickListener.canStartDrag(home)
+
+    @Test
+    fun takeOutBlocksDragUntilUiCallbackAndSkipsNewMemoryCells() = queuedEdit { queue ->
+        useDragChecks()
+        assertThat(canStart(launcher)).isTrue()
+        take(1)
+        assertThat(canStart(launcher)).isFalse()
+        // A writer can already have a destination that neither the view nor the store has.
+        writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 1, 4, 0)
+        queue.removeFirst().run()
+        val edited = rows()
+        assertThat(item(1).cellY).isAtLeast(4)
+        assertThat(canStart(launcher)).isFalse()
+        dispatch()
+        assertThat(canStart(launcher)).isFalse()
+        dispatch()
+        assertThat(canStart(launcher)).isTrue()
+        queue.removeFirst().run()
+        drainMain()
+        assertReload(edited, 7 to Cells(1, 4, 0, 3, 4))
+    }
+
+    @Test
+    fun reorderLocksReplacementUntilCallbackEvenAcrossLoad() = queuedHome {
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        val replacement = useDragChecks(mock())
+        edits.reorderStack(view, listOf(2, 1, 3, 4), results::add)
+        assertThat(canStart(replacement)).isFalse()
+        queue.removeFirst().run()
+        whenever(launcher.isDestroyed).thenReturn(true)
+        val edited = rows()
+        load()
+        assertThat(canStart(replacement)).isFalse()
+        drainMain()
+        assertThat(results).isEmpty()
+        assertThat(canStart(replacement)).isTrue()
+        assertReload(edited)
+    }
+
+    @Test
+    fun reorderHoldsLockInsideCompletionAndReleasesOnReturn() = queuedEdit { queue ->
+        useDragChecks()
+        edits.reorderStack(view, listOf(3, 2, 1, 4)) {
+            assertThat(canStart(launcher)).isFalse()
+            results.add(it)
+        }
+        queue.removeFirst().run()
+        drainMain()
+        assertThat(canStart(launcher)).isTrue()
+        assertThat(view.tag).isSameInstanceAs(item(3))
+        assertReload(rows())
+    }
+
+    @Test
+    fun takeOutDuringRebindBindsDetachedRowOnceAfterSnapshot() = queuedEdit { queue ->
+        take(2)
+        val rebinding = spy(callbacks)
+        doNothing().whenever(rebinding).bindItems(any(), any())
+        Launcher::class.java.getDeclaredField("modelCallbacks").apply {
+            isAccessible = true
+            set(launcher, rebinding)
+        }
+        whenever(launcher.isWorkspaceLoading).thenReturn(true)
+        queue.removeFirst().run()
+        drainMain()
+        verify(rebinding, never()).bindItems(any(), any())
+        whenever(launcher.isWorkspaceLoading).thenReturn(false)
+        rebinding.bindPendingTakeOut()
+        rebinding.bindPendingTakeOut()
+        verify(rebinding).bindItems(listOf(item(2)), false)
+        assertThat(item(2).container).isEqualTo(CONTAINER_DESKTOP)
+        assertReload(rows())
+    }
+
+    private fun runResize(queue: ArrayDeque<Runnable>) {
+        org.mockito.Mockito.mockConstruction(WidgetManagerHelper::class.java) { helper, _ ->
+                configureProviders(helper, -1)
+            }
+            .use { queue.removeFirst().run() }
+    }
+
+    @Test
+    fun takeOutRefusedDuringDragPendingDropAndQueuedResize() = queuedHome {
+        val before = rows()
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        dragging = true
+        take(2)
+        dragging = false
+        whenever(workspace.childCount).thenReturn(1)
+        whenever(workspace.getChildAt(0)).thenReturn(layout)
+        whenever(layout.isDropPending).thenReturn(true)
+        take(2)
+        whenever(layout.isDropPending).thenReturn(false)
+        val next = Cells(1, 1, 2, 4, 3)
+        view.beginResize(model, StackSize(3, 4, emptyList())).commit(writer, next, emptyMap())
+        take(2)
+        assertThat(results).hasSize(3)
+        assertThat(results.toSet()).containsExactly(StackEditResult.REFUSED)
+        runResize(queue)
+        drainMain()
+        assertThat(queue).isEmpty()
+        assertReload(before, 1 to next)
+    }
+
+    @Test
+    fun survivorUpdateAfterCommitBeforePromotionKeepsPlainHost() =
+        queuedEdit(pair = true) { queue ->
+            remove(1)
+            val plain = container.getChildAt(0)
+            offers.single().first.run()
+            assertThat(undo.hasPending()).isFalse()
+            assertThat(item(2).container).isEqualTo(1)
+            callbacks.refreshWidgetStacks(listOf(item(2)))
+            assertThat(container.getChildAt(0)).isSameInstanceAs(plain)
+            queue.removeFirst().run()
+            drainMain()
+            assertThat(item(2).container).isEqualTo(CONTAINER_DESKTOP)
+            assertThat(container.getChildAt(0)).isSameInstanceAs(plain)
+            assertReload(rows())
+        }
+
+    @Test
+    fun moveThenTopLeftResizeBeforePromotionPublishesNewOrigin() = queuedEdit { queue ->
+        remove(1)
+        writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 2, 2)
+        val next = Cells(2, 1, 1, 4, 5)
+        view.beginResize(model, StackSize(3, 4, emptyList())).commit(writer, next, emptyMap())
+        offers.single().first.run()
+        queue.removeFirst().run()
+        val promoted = rows()
+        queue.removeFirst().run()
+        assertThat(item(2).screenId).isEqualTo(2)
+        runResize(queue)
+        drainMain()
+        assertReload(promoted, 2 to next)
+    }
+
+    @Test fun otherResizePushesPlainSurvivorBeforeItsMove() = pushSurvivor(moveAgain = true)
+
+    @Test fun otherResizePublishesPushAfterSurvivorPromotion() = pushSurvivor(moveAgain = false)
+
+    private fun pushSurvivor(moveAgain: Boolean) {
+        db.execSQL("UPDATE $TABLE_NAME SET $SCREEN=1,$CELLX=4 WHERE $_ID=5")
+        load()
+        queuedEdit(pair = true) { queue ->
+            remove(1)
+            val next = Cells(1, 3, 2, 4, 4)
+            val session = otherStack().beginResize(model, StackSize(3, 4, emptyList()))
+            val push = Cells(1, 0, 2, 3, 4)
+            session.commit(writer, next, mapOf(item(2) to push))
+            if (moveAgain) writer.moveItemInDatabase(item(2), CONTAINER_DESKTOP, 2, 2, 1)
+            offers.single().first.run()
+            queue.removeFirst().run()
+            val promoted = rows()
+            runResize(queue)
+            assertThat(rows().getValue(2).getAsInteger(CELLX)).isEqualTo(0)
+            if (moveAgain) {
+                assertThat(item(2).screenId).isEqualTo(2)
+                queue.removeFirst().run()
+            }
+            drainMain()
+            val destination = if (moveAgain) Cells(2, 2, 1, 3, 4) else push
+            assertReload(promoted, 5 to next, 2 to destination)
+        }
+    }
+
+    @Test
+    fun queuedPairResizeSuppliesSpansToFollowingSurvivorMove() =
+        queuedEdit(pair = true) { queue ->
+            val next = Cells(1, 0, 1, 4, 3)
+            view.beginResize(model, StackSize(3, 4, emptyList())).commit(writer, next, emptyMap())
+            remove(1)
+            writer.moveItemInDatabase(item(2), CONTAINER_DESKTOP, 2, 3, 2)
+            offers.single().first.run()
+            runResize(queue)
+            queue.removeFirst().run()
+            val promoted = rows()
+            assertThat(promoted.getValue(2).getAsInteger(SPANX)).isEqualTo(4)
+            queue.removeFirst().run()
+            drainMain()
+            assertReload(promoted, 2 to Cells(2, 3, 2, 4, 3))
+        }
+
+    @Test
+    fun writerMoveSubmittedBeforeReorderRunsFollowsNewAnchor() = queuedEdit { queue ->
+        edits.reorderStack(view, listOf(3, 1, 2, 4), results::add)
+        writer.modifyItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 2, 1, 3, 4)
+        queue.removeFirst().run()
+        val edited = rows()
+        assertThat(edited.getValue(3).getAsInteger(SCREEN)).isEqualTo(1)
+        assertThat(item(3).screenId).isEqualTo(2)
+        assertThat(item(1).container).isEqualTo(3)
+        queue.removeFirst().run()
+        drainMain()
+        assertThat(view.tag).isSameInstanceAs(item(3))
+        assertReload(edited, 3 to Cells(2, 2, 1, 3, 4))
+        assertThat(data.itemsIdMap.widgetStacks[3]).isEqualTo(listOf(1, 2, 4))
+    }
+
+    @Test
+    fun writerMoveBeforeAnchorTakeOutRunsLeavesDetachedWidgetAtPickerSize() = queuedEdit { queue ->
+        take(1)
+        writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 3, 2)
+        queue.removeFirst().run()
+        val edited = rows()
+        assertThat(item(2).screenId).isEqualTo(2)
+        assertThat(item(1).screenId).isEqualTo(1)
+        assertThat(item(1).spanX).isEqualTo(4)
+        assertThat(item(1).spanY).isEqualTo(3)
+        queue.removeFirst().run()
+        drainMain()
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        verify(binding).bindItems(listOf(item(1)), false)
+        assertReload(edited, 2 to Cells(2, 3, 2, 3, 4))
+        assertThat(data.itemsIdMap.widgetStacks[2]).isEqualTo(listOf(3, 4))
+    }
+
+    @Test
+    fun writerMoveBeforeMemberTakeOutRunsKeepsStackDestination() = queuedEdit { queue ->
+        take(2)
+        writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 2, 2)
+        queue.removeFirst().run()
+        val edited = rows()
+        assertThat(item(1).screenId).isEqualTo(2)
+        assertThat(item(2).container).isEqualTo(CONTAINER_DESKTOP)
+        queue.removeFirst().run()
+        drainMain()
+        assertReload(edited, 1 to Cells(2, 2, 2, 3, 4))
+        assertThat(data.itemsIdMap.widgetStacks[1]).isEqualTo(listOf(3, 4))
+    }
+
+    @Test
+    fun writerMoveBeforePairMemberTakeOutRunsKeepsOldAnchorInSlot() =
+        queuedEdit(pair = true) { queue ->
+            take(2)
+            writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 3, 2)
+            queue.removeFirst().run()
+            val edited = rows()
+            queue.removeFirst().run()
+            drainMain()
+            assertThat(container.getChildAt(0).tag).isSameInstanceAs(item(1))
+            verify(binding).bindItems(listOf(item(2)), false)
+            assertReload(edited, 1 to Cells(2, 3, 2, 3, 4))
+        }
+
+    @Test
+    fun writerMoveBeforePairAnchorTakeOutRunsKeepsNewAnchorInSlot() =
+        queuedEdit(pair = true) { queue ->
+            take(1)
+            writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 3, 2)
+            queue.removeFirst().run()
+            val edited = rows()
+            queue.removeFirst().run()
+            drainMain()
+            assertThat(container.getChildAt(0).tag).isSameInstanceAs(item(2))
+            verify(binding).bindItems(listOf(item(1)), false)
+            assertReload(edited, 2 to Cells(2, 3, 2, 3, 4))
+        }
+
+    @Test
+    fun writerResizeWithoutPushBeforeMemberTakeOutRunsKeepsNewSize() = queuedEdit { queue ->
+        take(3)
+        val next = Cells(1, 1, 2, 4, 3)
+        val session = view.beginResize(model, StackSize(3, 4, emptyList()))
+        session.commit(writer, next, emptyMap())
+        queue.removeFirst().run()
+        val edited = rows()
+        assertThat(item(3).container).isEqualTo(CONTAINER_DESKTOP)
+        org.mockito.Mockito.mockConstruction(WidgetManagerHelper::class.java) { helper, _ ->
+                configureProviders(helper, -1)
+            }
+            .use { queue.removeFirst().run() }
+        drainMain()
+        assertReload(edited, 1 to next)
+        assertThat(data.itemsIdMap.widgetStacks[1]).isEqualTo(listOf(2, 4))
+    }
+
+    @Test
+    fun movePlainSurvivorBeforeUndoTimeoutKeepsDestination() =
+        queuedEdit(pair = true) { queue ->
+            useWidgetStores()
+            val stores = spy(model.modelDbController)
+            doReturn(GridFit.Grid(10, 8, true)).whenever(stores).writerGrid()
+            whenever(model.modelDbController).thenReturn(stores)
+            remove(1)
+            val survivor = container.getChildAt(0).tag as LauncherAppWidgetInfo
+            assertThat(survivor).isSameInstanceAs(item(2))
+            assertThat(survivor.screenId).isEqualTo(1)
+            assertThat(survivor.cellX).isEqualTo(1)
+            writer.modifyItemInDatabase(survivor, CONTAINER_DESKTOP, 2, 3, 2, 3, 4)
+            assertThat(survivor.container).isEqualTo(1)
+            assertThat(rows().getValue(2).getAsInteger(CONTAINER)).isEqualTo(1)
+            assertThat(queue).isEmpty()
+            offers.single().first.run()
+            queue.removeFirst().run()
+            val promoted = rows()
+            assertThat(promoted.getValue(2).getAsInteger(SCREEN)).isEqualTo(1)
+            assertThat(survivor.screenId).isEqualTo(2)
+            queue.removeFirst().run()
+            drainMain()
+            assertReload(promoted, 2 to Cells(2, 3, 2, 3, 4))
+            assertThat(item(2).container).isEqualTo(CONTAINER_DESKTOP)
+            verify(releases).deleteAppWidgetId(101)
+        }
+
+    private enum class RemovalTiming {
+        WAITING,
+        COMMIT_QUEUED,
+        PROMOTED,
+        UNDO,
+    }
+
+    private fun resizeDuringRemoval(
+        removed: Int,
+        timing: RemovalTiming,
+        pair: Boolean = false,
+        directUpdate: Boolean = false,
+    ) =
+        queuedEdit(pair) { queue ->
+            if (!pair) {
+                writer().deleteItemFromDatabase(item(4), "package")
+                dispatch()
+            }
+            val before = rows()
+            remove(removed)
+            val anchor = if (removed == 1) 2 else 1
+            val next = Cells(1, 0, 1, 4, 3)
+            if (timing == RemovalTiming.COMMIT_QUEUED || timing == RemovalTiming.PROMOTED) {
+                offers.single().first.run()
+            }
+            if (timing == RemovalTiming.PROMOTED) queue.removeFirst().run()
+            if (pair) {
+                val survivor = container.getChildAt(0).tag as LauncherAppWidgetInfo
+                assertThat(survivor).isSameInstanceAs(item(anchor))
+                if (directUpdate) {
+                    survivor.cellX = next.x
+                    survivor.cellY = next.y
+                    survivor.spanX = next.spanX
+                    survivor.spanY = next.spanY
+                    writer.updateItemInDatabase(survivor)
+                } else {
+                    writer.modifyItemInDatabase(survivor, CONTAINER_DESKTOP, 1, 0, 1, 4, 3)
+                }
+            } else {
+                val session = view.beginResize(model, StackSize(3, 4, emptyList()))
+                session.commit(writer, next, emptyMap())
+                assertThat(view.beginResize(model, session.limits)).isSameInstanceAs(session)
+            }
+            if (timing == RemovalTiming.UNDO || timing == RemovalTiming.WAITING) {
+                assertThat(undo.hasPending()).isTrue()
+                assertThat(queue).isEmpty()
+                assertThat(rows()).isEqualTo(before)
+                if (timing == RemovalTiming.UNDO) {
+                    offers.single().second.run()
+                    reloaded()
+                    assertThat(view.members.map { it.id })
+                        .isEqualTo(if (pair) listOf(1, 2) else listOf(1, 2, 3))
+                    assertReload(before)
+                    return@queuedEdit
+                }
+                offers.single().first.run()
+            }
+            if (timing != RemovalTiming.PROMOTED) queue.removeFirst().run()
+            val committed = rows()
+            assertThat(committed).doesNotContainKey(removed)
+            assertThat(committed.getValue(anchor).getAsInteger(SPANX)).isEqualTo(3)
+            org.mockito.Mockito.mockConstruction(WidgetManagerHelper::class.java) { helper, _ ->
+                    configureProviders(helper, -1)
+                }
+                .use { queue.removeFirst().run() }
+            drainMain()
+            assertThat(container.getChildAt(0).tag).isSameInstanceAs(item(anchor))
+            assertReload(committed, anchor to next)
+            assertThat(data.itemsIdMap.widgetStacks[anchor].orEmpty())
+                .isEqualTo(if (pair) emptyList<Int>() else listOf(3))
+        }
+
+    @Test
+    fun queueResizeWhileAnchorRemovalAwaitsCommit() = resizeDuringRemoval(1, RemovalTiming.WAITING)
+
+    @Test
+    fun submitResizeBeforeAnchorPromotionRuns() =
+        resizeDuringRemoval(1, RemovalTiming.COMMIT_QUEUED)
+
+    @Test fun resizeAfterPromotionBeforeBind() = resizeDuringRemoval(1, RemovalTiming.PROMOTED)
+
+    @Test fun undoHiddenAnchorAfterResize() = resizeDuringRemoval(1, RemovalTiming.UNDO)
+
+    @Test fun resizePlainSurvivor() = resizeDuringRemoval(1, RemovalTiming.WAITING, pair = true)
+
+    @Test
+    fun submitPlainResizeBeforePromotionRuns() =
+        resizeDuringRemoval(1, RemovalTiming.COMMIT_QUEUED, pair = true)
+
+    @Test
+    fun submitDirectPlainResizeBeforePromotion() =
+        resizeDuringRemoval(1, RemovalTiming.WAITING, pair = true, directUpdate = true)
+
+    @Test
+    fun undoAfterPlainSurvivorResize() = resizeDuringRemoval(1, RemovalTiming.UNDO, pair = true)
+
+    @Test
+    fun queueResizeWhileMemberRemovalAwaitsCommit() = resizeDuringRemoval(2, RemovalTiming.WAITING)
+
+    @Test
+    fun submitResizeBeforeMemberRemovalRuns() = resizeDuringRemoval(2, RemovalTiming.COMMIT_QUEUED)
+
+    @Test fun undoHiddenMemberAfterResize() = resizeDuringRemoval(2, RemovalTiming.UNDO)
+
+    @Test
+    fun unrelatedPlainResizeDuringMemberUndoUsesItsOwnSpans() = queuedEdit { queue ->
+        remove(1)
+        writer.modifyItemInDatabase(item(7), CONTAINER_DESKTOP, 7, 7, 2, 2, 3)
+        assertThat(undo.hasPending()).isTrue()
+        assertThat(queue).isEmpty()
+        offers.single().first.run()
+        queue.removeFirst().run()
+        val committed = rows()
+        queue.removeFirst().run()
+        drainMain()
+        assertReload(committed, 7 to Cells(7, 7, 2, 2, 3))
+    }
+
+    @Test
+    fun hiddenAnchorDoesNotCancelDragOnPlacementOrRecreateShownHost() = queuedHome {
+        remove(1)
+        val shown = view.shownHost
+        callbacks.refreshWidgetStacks(listOf(item(1)))
+        assertThat(view.shownHost).isSameInstanceAs(shown)
+        dragging = true
+        callbacks.refreshWidgetStacks(listOf(item(1)))
+        verify(drag, never()).cancelDrag()
+        WidgetFeaturesUpdateTask(102, mock()).execute(mock(), data, mock())
+        callbacks.refreshWidgetStacks(listOf(item(2)))
+        verify(drag).cancelDrag()
+        assertThat(view.shownHost).isNotSameInstanceAs(shown)
+        assertThat(view.members.map { it.id }).isEqualTo(listOf(2, 3, 4))
+        offers.single().second.run()
+        reloaded()
+    }
+
+    @Test
+    fun olderSnapshotDoesNotRevealHiddenMemberWhileUndoWaits() = queuedHome {
+        remove(3)
+        bindOlderSnapshot()
+        assertThat(view.members.map { it.id }).isEqualTo(listOf(1, 2, 4))
+        assertThat(view.storedMembers.map { it.id }).isEqualTo(listOf(1, 2, 3, 4))
+        offers.single().second.run()
+        reloaded()
+        assertThat(view.members.map { it.id }).isEqualTo(listOf(1, 2, 3, 4))
+    }
+
+    @Test
+    fun takeOutAnchorUsesMinimumAndKeepsPayloadAndShownSibling() = queuedHome {
+        // The picker size no longer fits, but a 2x3 slot remains beside the stack.
+        grid.markCells(6, 0, 4, 8, true)
+        view.showMember(2)
+        val before = rows()
+        take(1)
+        assertThat(results).isEmpty()
+        drainMain()
+        assertThat(results).containsExactly(StackEditResult.DONE)
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        assertThat(view.members[view.shownIndex].id).isEqualTo(3)
+        assertPromoted(2)
+        assertThat(item(1).container).isEqualTo(CONTAINER_DESKTOP)
+        assertThat(item(1).screenId).isEqualTo(1)
+        assertThat(item(1).spanX).isEqualTo(2)
+        assertThat(item(1).spanY).isEqualTo(3)
+        assertThat(grid.isRegionVacant(item(1).cellX, item(1).cellY, 2, 3)).isTrue()
+        val after = rows()
+        for (id in 1..4) for (key in listOf(APPWIDGET_ID, APPWIDGET_PROVIDER, INTENT, RESTORED)) {
+            assertThat(after.getValue(id)[key]).isEqualTo(before.getValue(id)[key])
+        }
+        verify(binding).bindItems(listOf(item(1)), false)
+        verifyNoInteractions(releases)
+        assertOccupied()
+    }
+
+    @Test
+    fun takeOutMemberOfPairLeavesTwoPlainWidgets() = queuedHome {
+        onlyTwo()
+        take(2)
+        drainMain()
+        assertThat(results).containsExactly(StackEditResult.DONE)
+        assertThat(container.getChildAt(0).tag).isSameInstanceAs(item(1))
+        assertThat(item(2).container).isEqualTo(CONTAINER_DESKTOP)
+        assertThat(item(2).options).isEqualTo(9)
+        assertThat(item(2).spanX).isEqualTo(4)
+        assertThat(item(2).spanY).isEqualTo(3)
+        verify(binding).bindItems(listOf(item(2)), false)
+        assertOccupied()
+    }
+
+    @Test
+    fun noRoomOnShownPageLeavesEverythingAlone() = queuedHome {
+        val before = rows()
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        grid.markCells(0, 0, 10, 8, true)
+        take(2)
+        queue.removeFirst().run()
+        assertThat(model.stackEditPending).isTrue()
+        drainMain()
+        assertThat(model.stackEditPending).isFalse()
+        assertThat(results).containsExactly(StackEditResult.NO_ROOM)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(view.members).hasSize(4)
+        verify(controller, never()).writerNewPage(any())
+        verifyNoInteractions(binding, releases)
+    }
+
+    @Test
+    fun reorderChangesAnchorButKeepsPlacementSelectionAndOptions() = queuedHome {
+        view.showMember(1)
+        val order = listOf(4, 2, 1, 3)
+        edits.reorderStack(view, order, results::add)
+        assertThat(results).isEmpty()
+        drainMain()
+        assertThat(results).containsExactly(StackEditResult.DONE)
+        assertThat(view.tag).isSameInstanceAs(item(4))
+        assertThat(view.members.map { it.id }).isEqualTo(order)
+        assertThat(view.members[view.shownIndex].id).isEqualTo(2)
+        assertOccupied()
+        load()
+        assertThat(item(4).screenId).isEqualTo(1)
+        assertThat(item(4).freeRotation).isEqualTo(23.5f)
+        assertThat(item(4).rank).isEqualTo(5)
+        assertThat(data.itemsIdMap.widgetStacks[4]).isEqualTo(order.drop(1))
+        for ((index, id) in order.withIndex()) {
+            assertThat(item(id).options).isEqualTo(9 + index * this@WidgetStackWriterTest.slot)
+        }
+    }
+
+    @Test
+    fun invalidAndStaleOrderAreRefusedAndDestroyedLauncherReceivesNothing() = queuedHome {
+        val before = rows()
+        for (order in listOf(listOf(1, 1, 3, 4), listOf(1, 2, 3), listOf(1, 2, 3, 7))) {
+            edits.reorderStack(view, order, results::add)
+            drainMain()
+        }
+        assertThat(rows()).isEqualTo(before)
+        db.execSQL("DELETE FROM $TABLE_NAME WHERE $_ID = 4")
+        edits.reorderStack(view, listOf(2, 1, 3, 4), results::add)
+        drainMain()
+        assertThat(results).hasSize(4)
+        assertThat(results.toSet()).containsExactly(StackEditResult.REFUSED)
+        edits.reorderStack(view, listOf(2, 1, 3, 4), results::add)
+        whenever(launcher.isDestroyed).thenReturn(true)
+        drainMain()
+        remove(1)
+        assertThat(results).hasSize(4)
+    }
+
+    @Test
+    fun unusedMemberCoordinatesMayBeNullDuringReorderAndPromotion() = queuedHome {
+        db.execSQL("UPDATE $TABLE_NAME SET $CELLX=NULL, $SCREEN=NULL WHERE $_ID=3")
+        edits.reorderStack(view, listOf(2, 1, 3, 4), results::add)
+        drainMain()
+        assertThat(results).containsExactly(StackEditResult.DONE)
+        remove(2)
+        offers.single().first.run()
+        drainMain()
+        assertThat(view.tag).isSameInstanceAs(item(1))
+        assertThat(view.members.map { it.id }).containsExactly(1, 3, 4).inOrder()
+        assertThat(rows().getValue(3)[CELLX]).isNull()
+        assertOccupied()
+    }
+
+    @Test
+    fun evenImmediateRefusalsReturnThroughMainWhenCalledOffThread() = queuedHome {
+        val actions = edits
+        val caller = Thread {
+            actions.removeStackMember(view, 77, results::add)
+            actions.reorderStack(view, listOf(1, 2), results::add)
+        }
+        caller.start()
+        caller.join()
+        assertThat(results).isEmpty()
+        drainMain()
+        assertThat(results).containsExactly(StackEditResult.REFUSED, StackEditResult.REFUSED)
+    }
+
+    @Test
+    fun failedTakeOutRollsBackAllLinksAndReportsRefusal() = queuedHome {
+        val before = rows()
+        db.execSQL(
+            """CREATE TRIGGER fail_edit BEFORE UPDATE ON $TABLE_NAME
+            WHEN OLD.$_ID = 3 BEGIN SELECT RAISE(ABORT,'late'); END"""
+        )
+        val queue = ArrayDeque<Runnable>()
+        delayed = queue
+        take(1)
+        queue.removeFirst().run()
+        assertThat(model.stackEditPending).isTrue()
+        drainMain()
+        assertThat(model.stackEditPending).isFalse()
+        assertThat(results).containsExactly(StackEditResult.REFUSED)
+        assertThat(rows()).isEqualTo(before)
+        assertThat(view.members).hasSize(4)
+        assertThat(item(2).container).isEqualTo(1)
+        verifyNoInteractions(binding, releases)
+    }
+
+    @Test
+    fun lateBindReconcilesBothDeletedMemberAndPromotedAnchor() = queuedHome {
+        view.showMember(2)
+        writer.deleteItemFromDatabase(item(3), "member")
+        writer.deleteItemFromDatabase(item(1), "anchor")
+        assertThat(view.members.map { it.id }).containsExactly(1, 2, 3, 4)
+        main.clear()
+        bindSnapshot()
+        assertThat(view.members.map { it.id }).containsExactly(2, 4).inOrder()
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        assertThat(view.shownHost?.tag).isSameInstanceAs(item(4))
+    }
+
+    @Test
+    fun lateBindWithoutSurvivorsRemovesTheStack() = queuedHome {
+        writer.deleteItemsFromDatabase(view.members, "all")
+        main.clear()
+        bindSnapshot()
+        verify(workspace).removeWorkspaceItem(view)
+        assertThat(view.parent).isNull()
+    }
+
+    @Test
+    fun ownerNotifierRefreshesStackAndDeliversRemovalToOtherCallbacks() = queuedHome {
+        val other = mock<BgDataModel.Callbacks>()
+        whenever(model.callbacks).thenReturn(arrayOf(callbacks, other))
+        val ui = DefaultLauncherUiStateNotifier(Executor { main.add(it::run) }, data, true, model)
+        val ownerWriter =
+            ModelWriter(
+                this@WidgetStackWriterTest.app,
+                model,
+                data,
+                CellPosMapper.DEFAULT,
+                ModelTask,
+                ui,
+                callbacks,
+                direct,
+            )
+        val old = item(1)
+        ownerWriter.deleteItemFromDatabase(old, "anchor")
+        assertThat(view.tag).isSameInstanceAs(old)
+        dispatch()
+        assertThat(view.tag).isSameInstanceAs(item(2))
+        verify(other).bindWorkspaceComponentsRemoved(argThat { test(old) && !test(item(2)) })
+    }
+
+    @Test
+    fun lateMoveAndResizeDoNotCancelDragButProviderChangeDoes() = queuedHome {
+        dragging = true
+        val anchor = item(1)
+        writer.moveItemInDatabase(anchor, CONTAINER_DESKTOP, 2, 1, 2)
+        resize(to = target.copy(page = 2))
+        dispatch()
+        dispatch()
+        verify(drag, never()).cancelDrag()
+        val old = view.shownHost
+        WidgetFeaturesUpdateTask(101, mock()).execute(mock(), data, mock())
+        callbacks.refreshWidgetStacks(listOf(anchor))
+        verify(drag).cancelDrag()
+        assertThat(view.shownHost).isNotSameInstanceAs(old)
+    }
+
+    @Test
+    fun promotionRebindKeepsAnchorCellsAfterTwoOtherRowsMove() = queuedHome {
         writer.deleteItemFromDatabase(item(1), "package")
         assertThat((view.tag as ItemInfo).id).isEqualTo(1)
         assertPromoted(2)
         assertOccupied()
-        // X cannot drop here. Nor may a reorder push Y into the stack's slot.
         val destination = IntArray(2)
         assertThat(grid.findVacantCell(destination, 3, 4)).isTrue()
         assertThat(destination[0]).isAtLeast(4)
@@ -1009,6 +2064,46 @@ class WidgetStackWriterTest {
             assertThat(item(3).deferWidgetRestore).isEqualTo(to != active)
             assertThat(item(7).deferWidgetRestore).isFalse()
             assertThat(view.shownIndex).isEqualTo(2)
+        }
+
+        val row = item(3)
+        row.restoreStatus =
+            LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY or LauncherAppWidgetInfo.FLAG_ID_NOT_VALID
+        val state = mock<LauncherAppState>()
+        LauncherAppState.INSTANCE = mock()
+        whenever(LauncherAppState.INSTANCE[any()]).thenReturn(state)
+        val available = mock<LauncherAppWidgetProviderInfo>()
+        available.provider = row.providerName
+        val allocator = mock<LauncherWidgetHolder>()
+        whenever(allocator.allocateAppWidgetId()).thenReturn(203)
+        org.mockito.Mockito.mockStatic(LauncherWidgetHolder::class.java).use { factory ->
+            factory
+                .`when`<LauncherWidgetHolder> { LauncherWidgetHolder.newInstance(any()) }
+                .thenReturn(allocator)
+            org.mockito.Mockito.mockConstruction(WidgetManagerHelper::class.java) { helper, _ ->
+                    whenever(helper.findProvider(any(), any())).thenReturn(available)
+                    whenever(helper.bindAppWidgetIdIfAllowed(eq(203), eq(available), anyOrNull()))
+                        .thenReturn(true)
+                }
+                .use {
+                    restoring = WidgetInflater(container.context, false)
+                    initializer.handleUserEvent(
+                        model,
+                        com.android.launcher3.pm.UserCache.UserChangeEvent(active, locked),
+                    )
+                    dispatch()
+                    val pending = view.shownHost
+                    assertThat(pending).isInstanceOf(PendingAppWidgetHostView::class.java)
+                    initializer.handleUserEvent(
+                        model,
+                        com.android.launcher3.pm.UserCache.UserChangeEvent(locked, active),
+                    )
+                    dispatch()
+                    assertThat(view.shownHost).isNotSameInstanceAs(pending)
+                    assertThat(view.shownHost).isNotInstanceOf(PendingAppWidgetHostView::class.java)
+                    assertThat(view.shownHost?.appWidgetId).isEqualTo(203)
+                    assertThat(view.shownHost?.tag).isSameInstanceAs(row)
+                }
         }
     }
 
@@ -1593,6 +2688,25 @@ class WidgetStackWriterTest {
         narrow: Int = -1,
     ) {
         val providers = mock<WidgetManagerHelper>()
+        configureProviders(providers, narrow)
+        val guard = writer.resizeGuard()
+        val positions = guard.capture(moved.keys + anchor)
+        writer.scheduleTransaction {
+            (it as ModelWriter.TransactionContextImpl).resizeWidgetStack(
+                anchor,
+                store,
+                3,
+                4,
+                to,
+                moved,
+                guard,
+                positions,
+                providers,
+            )
+        }
+    }
+
+    private fun configureProviders(providers: WidgetManagerHelper, narrow: Int) {
         whenever(providers.getLauncherAppWidgetInfo(any(), any())).thenAnswer { call ->
             check(db.inTransaction())
             object : LauncherAppWidgetProviderInfo() {
@@ -1606,17 +2720,126 @@ class WidgetStackWriterTest {
                 }
             }
         }
-        writer.scheduleTransaction {
-            (it as ModelWriter.TransactionContextImpl).resizeWidgetStack(
-                anchor,
-                store,
-                3,
-                4,
-                to,
-                moved,
-                providers,
-            )
+    }
+
+    private val pushed = Cells(1, 6, 2, 3, 4)
+
+    private fun queuedResize(
+        narrow: Int = -1,
+        block: QueuedHome.(ModelWriter, ArrayDeque<Runnable>) -> Unit,
+    ) {
+        db.execSQL("UPDATE $TABLE_NAME SET $SCREEN=1,$CELLX=4 WHERE $_ID=7")
+        db.execSQL(
+            "UPDATE $TABLE_NAME SET $CONTAINER=$CONTAINER_DESKTOP,$SPANX=1,$SPANY=1 " +
+                "WHERE $_ID=6"
+        )
+        load()
+        queuedHome {
+            val queue = ArrayDeque<Runnable>()
+            val queued =
+                ModelWriter(
+                    app,
+                    model,
+                    data,
+                    CellPosMapper.DEFAULT,
+                    ModelTask,
+                    notifier,
+                    null,
+                    Executor { queue.add(it) },
+                )
+            org.mockito.Mockito.mockConstruction(WidgetManagerHelper::class.java) { helper, _ ->
+                    configureProviders(helper, narrow)
+                }
+                .use {
+                    block(queued, queue)
+                    assertThat(queue).isEmpty()
+                }
         }
+    }
+
+    private fun assertReload(expected: Map<Int, ContentValues>, vararg places: Pair<Int, Cells>) {
+        val columns = listOf(SCREEN, CELLX, CELLY, SPANX, SPANY)
+        fun placement(info: ItemInfo) =
+            listOf(info.screenId, info.cellX, info.cellY, info.spanX, info.spanY)
+        val stored = rows()
+        val destinations = places.toMap()
+        assertThat(stored.keys).isEqualTo(expected.keys)
+        for ((id, row) in expected) {
+            val actual = stored.getValue(id)
+            val place = destinations[id]
+            val cells =
+                if (place == null) columns.map { row.getAsInteger(it) }
+                else with(place) { listOf(page, x, y, spanX, spanY) }
+            assertThat(placement(item(id))).isEqualTo(cells)
+            assertThat(columns.map { actual.getAsInteger(it) }).isEqualTo(cells)
+            for (key in row.keySet() - columns) assertThat(actual[key]).isEqualTo(row[key])
+        }
+        load()
+        assertThat(rows()).isEqualTo(stored)
+        for ((id, row) in stored) {
+            assertThat(placement(item(id))).isEqualTo(columns.map { row.getAsInteger(it) })
+            assertThat(item(id).container).isEqualTo(row.getAsInteger(CONTAINER))
+            assertThat(item(id).options).isEqualTo(row.getAsInteger(OPTIONS))
+            assertThat(item(id).appWidgetId).isEqualTo(row.getAsInteger(APPWIDGET_ID))
+        }
+    }
+
+    @Test
+    fun displacedRowMovesAgainBeforeResizeRuns() = queuedResize { queued, queue ->
+        val before = rows()
+        val session = view.beginResize(model, StackSize(3, 4, emptyList()))
+        session.commit(queued, target, mapOf(item(7) to pushed))
+        queued.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 2, 2, 1)
+        queue.removeFirst().run()
+        assertThat(rows().getValue(7).getAsInteger(CELLX)).isEqualTo(pushed.x)
+        assertThat(item(7).screenId).isEqualTo(2)
+        queue.removeFirst().run()
+        assertReload(before, 1 to target, 7 to Cells(2, 2, 1, 3, 4))
+    }
+
+    @Test
+    fun anchorMovesAgainBeforeResizeRuns() = queuedResize { queued, queue ->
+        val before = rows()
+        val session = view.beginResize(model, StackSize(3, 4, emptyList()))
+        session.commit(queued, target, mapOf(item(7) to pushed))
+        queued.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 2, 2, 1)
+        queue.removeFirst().run()
+        assertThat(rows().getValue(1).getAsInteger(SCREEN)).isEqualTo(1)
+        assertThat(item(1).screenId).isEqualTo(2)
+        assertThat(item(1).spanX).isEqualTo(target.spanX)
+        queue.removeFirst().run()
+        assertReload(before, 1 to Cells(2, 2, 1, 4, 3), 7 to pushed)
+    }
+
+    @Test
+    fun refusedResizeCannotLeavePlainDropOverTheOriginalRow() =
+        queuedResize(101) { queued, queue ->
+            val before = rows()
+            val session = view.beginResize(model, StackSize(3, 4, emptyList()))
+            session.commit(queued, target, mapOf(item(7) to pushed))
+            // Column 5 is free in the preview, but still occupied if the provider refuses width 4.
+            queued.moveItemInDatabase(item(6), CONTAINER_DESKTOP, 1, 5, 2)
+            queue.removeFirst().run()
+            queue.removeFirst().run()
+            assertThat(rows()).isEqualTo(before)
+            assertThat(loader).isNotEmpty()
+            while (loader.isNotEmpty()) loader.removeFirst().invoke()
+            assertReload(before)
+        }
+
+    @Test
+    fun twoQueuedResizesPublishBothFinalDestinations() = queuedResize { queued, queue ->
+        val before = rows()
+        val session = view.beginResize(model, StackSize(3, 4, emptyList()))
+        val next = Cells(1, 0, 1, 5, 3)
+        val other = pushed.copy(x = 7)
+        session.commit(queued, target.copy(x = 2), mapOf(item(7) to pushed))
+        session.commit(queued, next, mapOf(item(7) to other))
+        queue.removeFirst().run()
+        assertThat(item(1).cellX).isEqualTo(2)
+        assertThat(item(7).cellX).isEqualTo(6)
+        queue.removeFirst().run()
+        assertReload(before, 1 to next, 7 to other)
     }
 
     @Test

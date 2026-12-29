@@ -44,6 +44,9 @@ public class LauncherAppWidgetInfo extends ItemInfo {
     // A drop can finish after promotion but before the main thread receives the new tag.
     @Nullable public volatile LauncherAppWidgetInfo placementSuccessor;
 
+    // A provider or package update can leave the component and widget id unchanged.
+    public volatile int stackProviderVersion;
+
     public static final int RESTORE_COMPLETED = 0;
 
     /**

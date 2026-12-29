@@ -42,8 +42,10 @@ import com.android.launcher3.util.ContentWriter
 import com.android.launcher3.util.Executors
 import com.android.launcher3.widget.Cells
 import com.android.launcher3.widget.LauncherWidgetHolder
+import com.android.launcher3.widget.SpanLimits
 import com.android.launcher3.widget.StackSize
 import com.android.launcher3.widget.WidgetManagerHelper
+import java.util.WeakHashMap
 import java.util.concurrent.Executor
 import java.util.function.Consumer
 import java.util.function.Predicate
@@ -61,6 +63,9 @@ internal class WriteReloads(
     // Block while a repair is pending, then briefly while binding can repeat the same write.
     private var repairBlockedUntil = -1L
     private var repairSkipped = false
+
+    // Queued writes keep the guard for the workspace on which they were submitted.
+    @Volatile var resizes: ResizeGuard? = null
 
     // External coordinates and suspended writes need not come from the current workspace.
     val promoted = mutableSetOf<Int>()
@@ -88,7 +93,11 @@ internal class WriteReloads(
             promoted.removeAll(deleted.keys)
             promoted.addAll(promotions.values)
             synchronized(data) {
-                survivors.forEach { (item, row) -> ModelWriter.restoreWidget(item, row) }
+                val guard = resizes
+                survivors.forEach { (item, row) ->
+                    if (guard == null) ModelWriter.restoreWidget(item, row)
+                    else guard.restoreSurvivor(item, row)
+                }
                 for ((old, next) in promotions) {
                     val anchor = data.itemsIdMap[old] as? LauncherAppWidgetInfo ?: continue
                     anchor.placementSuccessor = data.itemsIdMap[next] as? LauncherAppWidgetInfo
@@ -125,6 +134,7 @@ internal class WriteReloads(
     @Synchronized
     fun onLoadCompleted(name: String) {
         promoted.clear()
+        resizes = null
         repairSkipped = false
         repairBlockedUntil = if (name == REPAIR) elapsedRealtime() + REPAIR_WINDOW_MS else -1L
     }
@@ -172,6 +182,141 @@ internal class WriteReloads(
     }
 }
 
+enum class StackEditResult { DONE, NO_ROOM, REFUSED }
+
+/** The identity at the start of undo. Neither the parent nor its place identifies a widget. */
+class StackWidget(val row: LauncherAppWidgetInfo, val store: String) {
+    val id = row.id
+    val widgetId = row.appWidgetId
+    val provider = row.providerName
+}
+
+internal class ResizeGuard {
+    val rejected = mutableSetOf<Int>()
+    private val positions = WeakHashMap<ItemInfo, Position>()
+
+    // Consecutive resizes share the expected position until a new drop takes ownership.
+    class Position(row: ItemInfo) {
+        var page = row.screenId
+        var x = row.cellX
+        var y = row.cellY
+        var planned: Cells? = null
+        var moved = false
+        var plain = false
+        var successor: LauncherAppWidgetInfo? = null
+        val width = row.spanX
+        val height = row.spanY
+
+        fun matches(row: ItemInfo) =
+            !moved && row.container == Favorites.CONTAINER_DESKTOP &&
+                page == row.screenId && x == row.cellX && y == row.cellY
+    }
+
+    @Synchronized
+    fun capture(rows: Collection<ItemInfo>) = rows.associateWith { row ->
+        positions[row]?.takeIf {
+            it.matches(row) || (row.container > 0 && !it.moved && it.planned != null)
+        } ?: Position(row).also {
+            it.plain = positions[row]?.plain == true
+            positions[row] = it
+        }
+    }
+
+    @Synchronized
+    fun position(row: ItemInfo) = positions[row]
+
+    @Synchronized
+    fun hasPendingResize() = positions.values.any { it.planned != null }
+
+    @Synchronized
+    fun inheritPlace(row: ItemInfo) {
+        val position = positions[row] ?: return
+        if (position.moved) return
+        position.page = row.screenId
+        position.x = row.cellX
+        position.y = row.cellY
+    }
+
+    @Synchronized
+    fun markPlainResize(row: ItemInfo): Boolean {
+        val position = positions[row] ?: return false
+        if (!position.plain || (row.spanX == position.width && row.spanY == position.height)) {
+            return false
+        }
+        position.moved = true
+        return true
+    }
+
+    @Synchronized
+    fun trackSurvivor(row: LauncherAppWidgetInfo, anchor: LauncherAppWidgetInfo) {
+        if (row === anchor) return
+        copyPlace(anchor, row)
+        row.spanX = anchor.spanX
+        row.spanY = anchor.spanY
+        positions[row] = Position(row).apply { plain = true }
+    }
+
+    @Synchronized
+    fun restoreSurvivor(row: LauncherAppWidgetInfo, stored: ContentValues) {
+        val position = positions[row]
+        val move = if (position?.plain == true && position.moved) row.makeShallowCopy() else null
+        ModelWriter.restoreWidget(row, stored)
+        if (position == null) return
+        if (row.container != Favorites.CONTAINER_DESKTOP) return
+        if (move != null) {
+            // Keep the queued move's plain token, but let a preceding resize supply the spans.
+            positions.remove(row)
+            copyPlace(move, row)
+            if (move.spanX != position.width || move.spanY != position.height) {
+                row.spanX = move.spanX
+                row.spanY = move.spanY
+            }
+        } else {
+            position.plain = false
+            inheritPlace(row)
+        }
+    }
+
+    // Retarget only moves submitted for the old slot. A detached widget can move on its own.
+    @Synchronized
+    fun publishEdit(
+        old: LauncherAppWidgetInfo,
+        next: LauncherAppWidgetInfo,
+        expected: Position,
+        rows: Map<LauncherAppWidgetInfo, ContentValues>,
+    ) {
+        val move = if (!expected.matches(old)) old.makeShallowCopy() else null
+        rows.forEach { (row, values) -> ModelWriter.restoreWidget(row, values) }
+        if (move != null) copyPlace(move, next)
+        if (old !== next) {
+            expected.successor = next
+            positions.remove(old)
+        }
+    }
+
+    private fun copyPlace(from: ItemInfo, to: ItemInfo) {
+        to.screenId = from.screenId
+        to.cellX = from.cellX
+        to.cellY = from.cellY
+        to.freeX = from.freeX
+        to.freeY = from.freeY
+        to.freeScale = from.freeScale
+        to.freeRotation = from.freeRotation
+        to.rank = from.rank
+    }
+
+    @Synchronized
+    fun publish(row: ItemInfo, expected: Position, cells: Cells) {
+        if (positions[row] !== expected || !expected.matches(row)) return
+        row.screenId = cells.page
+        row.cellX = cells.x
+        row.cellY = cells.y
+        expected.page = cells.page
+        expected.x = cells.x
+        expected.y = cells.y
+    }
+}
+
 open class ModelWriter(
     private val context: Context,
     private val model: LauncherModel,
@@ -211,6 +356,7 @@ open class ModelWriter(
             private set
         internal var batchDeletes = false
         internal var queued = false
+        internal var rejectedResizes: Set<Int> = emptySet()
         private var pendingDeletes: MutableMap<Int, ItemInfo>? = null
         private var promotions: Map<Int, Int> = emptyMap()
         private var publishRemoval: (() -> Unit)? = null
@@ -276,6 +422,7 @@ open class ModelWriter(
             target.freeScale = item.freeScale
             target.freeRotation = item.freeRotation
             target.rank = item.rank
+            model.writeReloads.resizes?.inheritPlace(target)
             return target
         }
 
@@ -399,9 +546,12 @@ open class ModelWriter(
             // A live reorder writes displaced items before the drop vacates its old cells.
             // Only a suspended edit can predate a promotion on an occupied workspace.
             val previous = if (queued) model.writeReloads.promoted else emptySet()
-            val protect = placed && (previous.isNotEmpty() || promotions.isNotEmpty())
+            // The preview freed cells that a failed resize still owns in the database.
+            val protect = placed &&
+                (previous.isNotEmpty() || promotions.isNotEmpty() || rejectedResizes.isNotEmpty())
             if (!protect && staleAnchors == null) return
-            val anchors = if (protect) previous + promotions.values else emptySet()
+            val anchors =
+                if (protect) previous + promotions.values + rejectedResizes else emptySet()
             val additions = outChangeLog.itemsAdded.associateBy { it.id }
             val fits =
                 placesFit(
@@ -496,6 +646,8 @@ open class ModelWriter(
             fromY: Int,
             target: Cells,
             moved: Map<ItemInfo, Cells>,
+            guard: ResizeGuard,
+            positions: Map<ItemInfo, ResizeGuard.Position>,
             providers: WidgetManagerHelper = WidgetManagerHelper(context),
         ) {
             outChangeLog.itemsModified.add(item)
@@ -539,11 +691,11 @@ open class ModelWriter(
             publishResize = {
                 synchronized(bgDataModel) {
                     for ((row, cells) in places) {
-                        row.screenId = cells.page
-                        row.cellX = cells.x
-                        row.cellY = cells.y
-                        row.spanX = cells.spanX
-                        row.spanY = cells.spanY
+                        guard.publish(row, positions.getValue(row), cells)
+                        if (row === item) {
+                            row.spanX = cells.spanX
+                            row.spanY = cells.spanY
+                        }
                     }
                     bgDataModel.updateItems(places.keys.toList(), modificationSource)
                 }
@@ -590,7 +742,211 @@ open class ModelWriter(
             return StackSize(width, height, infos)
         }
 
+        private fun matches(widget: StackWidget): Boolean {
+            val controller = model.modelDbController
+            if (controller.openStoreName != widget.store) return false
+            val columns = arrayOf(Favorites.APPWIDGET_PROVIDER)
+            val where = itemIdMatch(widget.id) +
+                " AND ${Favorites.ITEM_TYPE} = ${Favorites.ITEM_TYPE_APPWIDGET}" +
+                " AND ${Favorites.APPWIDGET_ID} = ${widget.widgetId}"
+            return controller.writerTable().query(columns, where) {
+                moveToFirst() && getString(0)?.let(ComponentName::unflattenFromString) ==
+                    widget.provider
+            }
+        }
+
+        fun deleteStackWidget(
+            widget: StackWidget,
+            holder: LauncherWidgetHolder?,
+            reason: String?,
+        ) {
+            // An uninstall or host callback may already have removed this exact row.
+            if (!matches(widget)) {
+                reloadReason = "Widget changed during removal"
+                return
+            }
+            val current = bgDataModel.itemsIdMap[widget.id] as? LauncherAppWidgetInfo
+            val row = current ?: widget.row
+            if (row.appWidgetId != widget.widgetId || row.providerName != widget.provider) {
+                reloadReason = "Widget changed during removal"
+                return
+            }
+            deleteWidgetInfo(row, holder, reason)
+        }
+
+        private var publishStackEdit: (() -> Unit)? = null
+
+        internal fun editStack(
+            rows: List<StackWidget>,
+            order: List<Int>,
+            takeOut: Int?,
+            pages: Set<Int>,
+            occupied: List<Cells>,
+            guard: ResizeGuard,
+            position: ResizeGuard.Position,
+            providers: WidgetManagerHelper? = null,
+        ): StackEditResult {
+            val refused = StackEditResult.REFUSED
+            val controller = model.modelDbController
+            val table = controller.writerTable()
+            if (rows.size < 2) return refused
+            val old = rows.first().id
+            val ids = rows.map { it.id }
+            if (rows.any { bgDataModel.itemsIdMap[it.id] !== it.row || !matches(it) }) {
+                return refused
+            }
+            val groups = WidgetStackRows.read(table)
+            if (groups.members[old] != ids.drop(1) ||
+                (groups.brokenLinks.isNotEmpty() && table.query(
+                    arrayOf(Favorites._ID),
+                    "${Favorites.CONTAINER} IN (${ids.joinToString()}) AND " +
+                        "${Favorites._ID} IN (${groups.brokenLinks.joinToString()})",
+                ) { moveToFirst() }) ||
+                WidgetStackRows.duplicateIds(table, groups).any { it in ids }
+            ) return refused
+            val remaining = ids.filterNot { it == takeOut }
+            if (order.size != remaining.size || order.toSet() != remaining.toSet() ||
+                order.isEmpty() || order.size > 8
+            ) return refused
+
+            val detached = if (takeOut != null) {
+                val widget = rows.singleOrNull { it.id == takeOut } ?: return refused
+                val info = widget.row
+                if (info.deferWidgetRestore || info.appWidgetId <= 0 ||
+                    info.restoreStatus != LauncherAppWidgetInfo.RESTORE_COMPLETED ||
+                    !table.query(arrayOf(Favorites.RESTORED), itemIdMatch(takeOut)) {
+                        moveToFirst() && getInt(0) == LauncherAppWidgetInfo.RESTORE_COMPLETED
+                    }
+                ) return refused
+                val helper = providers ?: WidgetManagerHelper(context)
+                val provider = helper.getLauncherAppWidgetInfo(widget.widgetId, widget.provider)
+                    ?.takeIf { it.provider == widget.provider } ?: return refused
+                val grid = controller.writerGrid()
+                val x = SpanLimits.horizontal(provider)
+                val y = SpanLimits.vertical(provider)
+                val width = (1..grid.columns).firstOrNull(x::allows)
+                    ?: return StackEditResult.NO_ROOM
+                val height = (1..grid.rows).firstOrNull(y::allows)
+                    ?: return StackEditResult.NO_ROOM
+                val anchor = rows.first().row
+                // A move or resize submitted behind the extraction already owns its preview.
+                val used = synchronized(guard) {
+                    val plan = position.planned
+                    when {
+                        !position.matches(anchor) -> occupied + Cells(anchor.screenId,
+                            anchor.cellX, anchor.cellY, anchor.spanX, anchor.spanY)
+                        plan == null -> occupied
+                        else -> {
+                            val pos = cellPosMapper.mapPresenterToModel(
+                                plan.x, plan.y, plan.page, Favorites.CONTAINER_DESKTOP,
+                            )
+                            occupied + plan.copy(page = pos.screenId, x = pos.cellX, y = pos.cellY)
+                        }
+                    }
+                }
+                vacantOnPage(pages, x.default, y.default, width, height, grid, used)
+                    ?: return StackEditResult.NO_ROOM
+            } else null
+
+            val next = order.first()
+            if (next != old) {
+                // Preserve NULLs and exact free-layout coordinates, just as on promotion.
+                val place = widgetPlacement.joinToString()
+                table.execSQL(
+                    "UPDATE ${Favorites.TABLE_NAME} SET ($place) = " +
+                        "(SELECT $place FROM ${Favorites.TABLE_NAME} WHERE ${itemIdMatch(old)}) " +
+                        "WHERE ${itemIdMatch(next)}"
+                )
+            }
+            val mask = WidgetStackRows.POSITION_MASK
+            val updated = rows.associate { widget ->
+                val id = widget.id
+                val index = order.indexOf(id)
+                val values = ContentValues()
+                val stored = checkNotNull(widgetRow(controller, id))
+                val oldOptions = stored.getAsInteger(Favorites.OPTIONS)
+                val position = index.coerceAtLeast(0) shl mask.countTrailingZeroBits()
+                values.put(Favorites.OPTIONS, (oldOptions and mask.inv()) or position)
+                val parent = if (index > 0) next else Favorites.CONTAINER_DESKTOP
+                values.put(Favorites.CONTAINER, parent)
+                if (id == takeOut && detached != null) {
+                    values.put(Favorites.SCREEN, detached.page)
+                    values.put(Favorites.CELLX, detached.x)
+                    values.put(Favorites.CELLY, detached.y)
+                    values.put(Favorites.SPANX, detached.spanX)
+                    values.put(Favorites.SPANY, detached.spanY)
+                    values.put(Favorites.FREEX, WorkspaceFreeMode.UNSET)
+                    values.put(Favorites.FREEY, WorkspaceFreeMode.UNSET)
+                    values.put(Favorites.FREE_SCALE, 1f)
+                    values.put(Favorites.FREE_ROTATION, 0f)
+                    values.put(Favorites.RANK, 0)
+                }
+                check(table.update(values, itemIdMatch(id)) == 1)
+                stored.putAll(values)
+                widget.row to stored
+            }
+            check(WidgetStackRows.read(table).members[next].orEmpty() == order.drop(1))
+            wrote = true
+            outChangeLog.itemsModified.addAll(updated.keys)
+            publishStackEdit = {
+                synchronized(bgDataModel) {
+                    guard.publishEdit(rows.first().row, rows.first { it.id == next }.row,
+                        position, updated)
+                    bgDataModel.updateItems(updated.keys.toList(), modificationSource)
+                }
+            }
+            return StackEditResult.DONE
+        }
+
+        private fun vacantOnPage(
+            pages: Set<Int>,
+            defaultWidth: Int,
+            defaultHeight: Int,
+            minWidth: Int,
+            minHeight: Int,
+            grid: GridFit.Grid,
+            occupied: List<Cells>,
+        ): Cells? {
+            val controller = model.modelDbController
+            val columns = arrayOf(
+                Favorites.SCREEN, Favorites.CELLX, Favorites.CELLY,
+                Favorites.SPANX, Favorites.SPANY,
+            )
+            val used = occupied.toMutableList()
+            synchronized(bgDataModel) {
+                for (item in bgDataModel.itemsIdMap) {
+                    if (item.container == Favorites.CONTAINER_DESKTOP && item.screenId in pages) {
+                        used.add(
+                            Cells(item.screenId, item.cellX, item.cellY, item.spanX, item.spanY)
+                        )
+                    }
+                }
+            }
+            val desktop = "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}"
+            controller.writerTable().query(columns, desktop) {
+                while (moveToNext()) {
+                    used.add(Cells(getInt(0), getInt(1), getInt(2), getInt(3), getInt(4)))
+                }
+            }
+            fun find(width: Int, height: Int): Cells? {
+                if (width !in 1..grid.columns || height !in 1..grid.rows) return null
+                for (page in pages) {
+                    if (page < 0) continue
+                    val top = if (page == 0 && grid.pinnedFirstRow) 1 else 0
+                    for (y in top..grid.rows - height) {
+                        for (x in 0..grid.columns - width) {
+                            val cells = Cells(page, x, y, width, height)
+                            if (used.none(cells::overlaps)) return cells
+                        }
+                    }
+                }
+                return null
+            }
+            return find(defaultWidth, defaultHeight) ?: find(minWidth, minHeight)
+        }
+
         internal fun committed() {
+            publishStackEdit?.invoke()
             publishResize?.invoke()
             val reloads = model.writeReloads
             if (cleared) reloads.promoted.clear()
@@ -655,15 +1011,21 @@ open class ModelWriter(
         }
     }
 
+    internal fun resizeGuard(): ResizeGuard {
+        val reloads = model.writeReloads
+        return reloads.resizes ?: ResizeGuard().also { reloads.resizes = it }
+    }
+
     override fun <T> scheduleTransaction(
         onComplete: ((success: Boolean, result: T?) -> Unit)?,
         block: (TransactionContext) -> T,
     ) {
         if (isSuspended) {
+            val guard = model.writeReloads.resizes
             transactionQueue.add(
                 object : QueuedTransaction {
                     override fun execute() {
-                        runWrite(true, onComplete, block, queued = true)
+                        runWrite(true, onComplete, block, queued = true, guard = guard)
                     }
                 }
             )
@@ -678,6 +1040,7 @@ open class ModelWriter(
         onComplete: ((Boolean, T?) -> Unit)?,
         block: (TransactionContext) -> T,
         queued: Boolean = false,
+        guard: ResizeGuard? = model.writeReloads.resizes,
     ) {
         modelExecutor.execute {
             var failure: Exception? = null
@@ -689,7 +1052,8 @@ open class ModelWriter(
             try {
                 val transaction =
                     if (
-                        transactional || bgDataModel.itemsIdMap.widgetStacks.isNotEmpty()
+                        transactional || bgDataModel.itemsIdMap.widgetStacks.isNotEmpty() ||
+                            guard?.rejected?.isNotEmpty() == true
                     ) {
                         model.modelDbController.newTransaction()
                     } else null
@@ -698,6 +1062,7 @@ open class ModelWriter(
                     writer = context as? TransactionContextImpl
                     writer?.batchDeletes = t != null
                     writer?.queued = queued
+                    writer?.rejectedResizes = guard?.rejected.orEmpty()
                     started = true
                     result = block(context)
                     writer?.finishWrites()
@@ -767,6 +1132,30 @@ open class ModelWriter(
         }
     }
 
+    internal fun stackWidget(info: LauncherAppWidgetInfo): StackWidget? =
+        if (bgDataModel.itemsIdMap.isStackWidget(info))
+            StackWidget(info, model.modelDbController.openStoreName)
+        else null
+
+    /** The host already retired this id. A UI undo must never discard its notification. */
+    fun removeStackWidgetId(id: Int): Boolean {
+        val data = bgDataModel.itemsIdMap
+        if (data.widgetStacks.isEmpty()) return false
+        val row = synchronized(bgDataModel) {
+            data.firstOrNull {
+                it is LauncherAppWidgetInfo && it.appWidgetId == id && data.isStackWidget(it)
+            } as? LauncherAppWidgetInfo
+        } ?: return false
+        removeRetiredWidget(StackWidget(row, model.modelDbController.openStoreName))
+        return true
+    }
+
+    internal fun removeRetiredWidget(widget: StackWidget) {
+        runWrite(true, null, { transaction ->
+            (transaction as TransactionContextImpl).deleteStackWidget(widget, null, "Host removal")
+        })
+    }
+
     override fun suspendWrites() {
         if (!isSuspended) model.writeReloads.suspend()
         isSuspended = true
@@ -805,14 +1194,54 @@ open class ModelWriter(
 
     /** Updates the location properties of the item */
     fun updateItemModel(item: ItemInfo, container: Int, screenId: Int, cellX: Int, cellY: Int) {
-        if (isMember(item)) return
-        val modelPos = cellPosMapper.mapPresenterToModel(cellX, cellY, screenId, container)
-        item.container = container
-        item.cellX = modelPos.cellX
-        item.cellY = modelPos.cellY
-        item.screenId = modelPos.screenId
-        if (container != Favorites.CONTAINER_DESKTOP && HomeIconSpan.supports(item)) {
-            HomeIconSpan.setSpan(item, 1)
+        prepareMove(item, container, screenId, cellX, cellY)
+    }
+
+    private fun prepareMove(
+        item: ItemInfo,
+        container: Int,
+        screenId: Int,
+        cellX: Int,
+        cellY: Int,
+        spanX: Int? = null,
+        spanY: Int? = null,
+    ): ResizeGuard.Position? {
+        val guard = model.writeReloads.resizes
+        fun apply(position: ResizeGuard.Position?): ResizeGuard.Position? {
+            if (isMember(item) && position?.plain != true) return null
+            val pos = cellPosMapper.mapPresenterToModel(cellX, cellY, screenId, container)
+            position?.moved = true
+            // Until undo commits, the plain host still has a stored parent.
+            if (position?.plain != true) item.container = container
+            item.cellX = pos.cellX
+            item.cellY = pos.cellY
+            item.screenId = pos.screenId
+            if (container != Favorites.CONTAINER_DESKTOP && HomeIconSpan.supports(item)) {
+                HomeIconSpan.setSpan(item, 1)
+            }
+            if (spanX != null && spanY != null) {
+                item.spanX = spanX
+                item.spanY = spanY
+            }
+            return position
+        }
+        if (guard == null) return apply(null)
+        // Promotion restores the row and removes its old membership under the model lock.
+        return synchronized(bgDataModel) {
+            synchronized(guard) { apply(guard.position(item)) }
+        }
+    }
+
+    private fun executeMove(
+        item: ItemInfo,
+        position: ResizeGuard.Position?,
+        block: (TransactionContext) -> Unit,
+    ) {
+        if (position == null) return execute(block)
+        execute {
+            val target = position.successor ?: item
+            if (target === item && !position.plain) block(it)
+            else it.moveItemsInDatabase(listOf(target), target.container, target.screenId)
         }
     }
 
@@ -827,12 +1256,14 @@ open class ModelWriter(
         cellX: Int,
         cellY: Int,
     ) {
-        updateItemModel(item, container, screenId, cellX, cellY)
+        val position = prepareMove(item, container, screenId, cellX, cellY)
         if (item.id == ItemInfo.NO_ID) {
             item.id = model.modelDbController.generateNewItemId()
             execute { it.addItemToDatabase(item) }
         } else {
-            execute { it.moveItemInDatabase(item, container, screenId, cellX, cellY) }
+            executeMove(item, position) {
+                it.moveItemInDatabase(item, container, screenId, cellX, cellY)
+            }
         }
     }
 
@@ -899,8 +1330,10 @@ open class ModelWriter(
         cellX: Int,
         cellY: Int,
     ) {
-        updateItemModel(item, container, screenId, cellX, cellY)
-        execute { it.moveItemInDatabase(item, container, screenId, cellX, cellY) }
+        val position = prepareMove(item, container, screenId, cellX, cellY)
+        executeMove(item, position) {
+            it.moveItemInDatabase(item, container, screenId, cellX, cellY)
+        }
     }
 
     /**
@@ -910,8 +1343,17 @@ open class ModelWriter(
      * TODO(b/457449059): Remove this method.
      */
     override fun moveItemsInDatabase(items: List<ItemInfo>, container: Int, screen: Int) {
-        items.forEach { updateItemModel(it, container, screen, it.cellX, it.cellY) }
-        execute { it.moveItemsInDatabase(items, container, screen) }
+        var positions: MutableMap<ItemInfo, ResizeGuard.Position>? = null
+        items.forEach { item ->
+            prepareMove(item, container, screen, item.cellX, item.cellY)?.let {
+                if (positions == null) positions = mutableMapOf()
+                positions?.put(item, it)
+            }
+        }
+        execute { context ->
+            val targets = positions?.let { map -> items.map { map[it]?.successor ?: it } } ?: items
+            context.moveItemsInDatabase(targets, container, screen)
+        }
     }
 
     /**
@@ -929,12 +1371,10 @@ open class ModelWriter(
         spanX: Int,
         spanY: Int,
     ) {
-        updateItemModel(item, container, screenId, cellX, cellY)
-        if (!isMember(item)) {
-            item.spanX = spanX
-            item.spanY = spanY
+        val position = prepareMove(item, container, screenId, cellX, cellY, spanX, spanY)
+        executeMove(item, position) {
+            it.modifyItemInDatabase(item, container, screenId, cellX, cellY, spanX, spanY)
         }
-        execute { it.modifyItemInDatabase(item, container, screenId, cellX, cellY, spanX, spanY) }
     }
 
     /**
@@ -944,6 +1384,11 @@ open class ModelWriter(
      */
     override fun updateItemInDatabase(item: ItemInfo) {
         if (item is LauncherAppWidgetInfo && isMember(item)) {
+            // Free layout and accessibility apply a plain resize directly to the tag.
+            if (model.writeReloads.resizes?.markPlainResize(item) == true) {
+                execute { it.moveItemsInDatabase(listOf(item), item.container, item.screenId) }
+                return
+            }
             // A package deletion can refresh this same object before the queued edit runs.
             val options = item.options and WidgetStackRows.POSITION_MASK.inv()
             execute {
@@ -1146,7 +1591,11 @@ open class ModelWriter(
         }
 
         internal fun restoreWidget(item: LauncherAppWidgetInfo, row: ContentValues) {
-            item.readFromValues(row)
+            // A hidden member can have NULL placement. Only its link and order matter then.
+            val parent = row.getAsInteger(Favorites.CONTAINER)
+            if (parent > 0 && widgetPlacement.any { !row.containsKey(it) }) {
+                item.container = parent
+            } else item.readFromValues(row)
             item.options = row.getAsInteger(Favorites.OPTIONS)
         }
 

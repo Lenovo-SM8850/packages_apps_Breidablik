@@ -168,6 +168,7 @@ public abstract class BaseItemDragListener<T extends ActivityContext>
     }
 
     protected boolean onDragStart(DragEvent event, DragOptions.PreDragCondition preDragCondition) {
+        if (mContext instanceof Launcher launcher && launcher.isStackEditing()) return false;
         ClipDescription desc =  event.getClipDescription();
         if (desc == null || !desc.hasMimeType(getMimeType())) {
             Log.e(TAG, "Someone started a dragAndDrop before us.");

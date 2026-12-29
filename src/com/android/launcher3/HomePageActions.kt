@@ -4,6 +4,8 @@
 
 package com.android.launcher3
 
+import android.graphics.Rect
+import android.os.Looper
 import android.util.Log
 import android.view.View
 import androidx.annotation.VisibleForTesting
@@ -13,12 +15,19 @@ import com.android.launcher3.homescreenfiles.isFileSystemItem
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.HomePages
 import com.android.launcher3.model.HomePages.MoveResult
+import com.android.launcher3.model.ModelWriter
+import com.android.launcher3.model.ResizeGuard
+import com.android.launcher3.model.StackEditResult
+import com.android.launcher3.model.StackWidget
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.IntSet
 import com.android.launcher3.views.Snackbar
+import com.android.launcher3.widget.Cells
+import com.android.launcher3.widget.WidgetManagerHelper
+import com.android.launcher3.widget.WidgetStackView
 import java.util.concurrent.Executor
 
 /** Edits of whole home pages. */
@@ -57,6 +66,220 @@ constructor(
             launcher.model.isModelLoaded() &&
             !workspace.isPageInTransition &&
             !launcher.dragController.isDragging
+
+    @VisibleForTesting
+    internal var showMemberUndo: (Runnable, Runnable) -> Unit = { dismiss, undo ->
+        Snackbar.show(launcher, R.string.item_removed, R.string.undo, dismiss, undo)
+    }
+
+    private fun currentStack(view: WidgetStackView): List<LauncherAppWidgetInfo>? {
+        if (isMoving || removals != 0 || !canEdit() || !launcher.isStarted) return null
+        val rows = view.members
+        if (rows.size < 2 || workspace.getViewByItemId(rows.first().id) !== view) return null
+        return rows.takeIf { launcher.model.stackRows(rows.first().id) == it }
+    }
+
+    /** DONE means that the member is hidden and the user can still undo the removal. */
+    fun removeStackMember(view: WidgetStackView, rowId: Int, done: (StackEditResult) -> Unit) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainExecutor.execute { removeStackMember(view, rowId, done) }
+            return
+        }
+        if (launcher.isDestroyed) return
+        if (view.members.none { it.id == rowId }) {
+            done(StackEditResult.REFUSED)
+            return
+        }
+        val undo = launcher.undoDeleteController
+        if (undo.hasPending()) {
+            // Wait for the previous promotion and its UI notification before taking the snapshot.
+            undo.commit()
+            modelExecutor.execute {
+                mainExecutor.execute {
+                    if (!launcher.isDestroyed) {
+                        if (undo.hasPending()) done(StackEditResult.REFUSED)
+                        else startMemberRemoval(view, rowId, done)
+                    }
+                }
+            }
+        } else startMemberRemoval(view, rowId, done)
+    }
+
+    private fun startMemberRemoval(
+        view: WidgetStackView,
+        rowId: Int,
+        done: (StackEditResult) -> Unit,
+    ) {
+        val rows = currentStack(view)
+        val row = rows?.singleOrNull { it.id == rowId }
+        val holder = launcher.appWidgetHolder
+        if (rows == null || row == null || holder == null || launcher.modelWriter !is ModelWriter) {
+            done(StackEditResult.REFUSED)
+            return
+        }
+        val model = launcher.model
+        val pages = model.widgetStackPages
+        val shown = view.shownIndex
+        val undo = launcher.undoDeleteController
+        val token = undo.begin()
+        val widget = StackWidget(row, model.modelDbController.openStoreName)
+        undo.deleteMember(widget, holder) {
+            view.hidden = null
+            if (widget.store == model.modelDbController.openStoreName) pages.remember(rows, shown)
+        }
+        view.hidden = row
+        if (rows.size == 2) {
+            val survivor = rows.single { it !== row }
+            undo.showSurvivor(survivor, rows.first())
+            val plain = view.asPlainWidget(survivor)
+            if (plain == null) workspace.removeWorkspaceItem(view)
+            else workspace.replaceStack(view, plain)
+        } else view.rebind(rows, emptyList())
+        showMemberUndo({ undo.commit(token) }) {
+            if (undo.isCurrent(token)) {
+                launcher.setPagesToBindSynchronously(workspace.currentPageScreenIds)
+                undo.abort(token)
+                launcher.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
+            }
+        }
+        done(StackEditResult.DONE)
+    }
+
+    private fun placementInProgress(): Boolean {
+        val frames =
+            AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME or
+                AbstractFloatingView.TYPE_FREE_ICON_TRANSFORM
+        return launcher.isInState(LauncherState.EDIT_MODE) ||
+            workspace.dragInfo != null ||
+            AbstractFloatingView.getAnyView<AbstractFloatingView>(launcher, frames) != null ||
+            (0 until workspace.childCount).any {
+                (workspace.getChildAt(it) as? CellLayout)?.isDropPending == true
+            } ||
+            launcher.model.writeReloads.resizes?.hasPendingResize() == true
+    }
+
+    fun reorderStack(view: WidgetStackView, order: List<Int>, done: (StackEditResult) -> Unit) {
+        editStack(view, order.toList(), null, null, done)
+    }
+
+    fun takeOutStackMember(view: WidgetStackView, rowId: Int, done: (StackEditResult) -> Unit) {
+        editStack(view, null, rowId, null, done)
+    }
+
+    @VisibleForTesting
+    internal fun editStack(
+        view: WidgetStackView,
+        order: List<Int>?,
+        takeOut: Int?,
+        providers: WidgetManagerHelper?,
+        done: (StackEditResult) -> Unit,
+    ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainExecutor.execute { editStack(view, order, takeOut, providers, done) }
+            return
+        }
+        if (launcher.isDestroyed) return
+        val rows = currentStack(view)
+        if (rows == null || launcher.undoDeleteController.hasPending() || placementInProgress()) {
+            done(StackEditResult.REFUSED)
+            return
+        }
+        val model = launcher.model
+        val store = model.modelDbController.openStoreName
+        val requested = order ?: rows.map { it.id }.filterNot { it == takeOut }
+        val widgets = rows.map { StackWidget(it, store) }
+        val shown = if (takeOut == null) IntSet() else pagesAt(workspace.currentPage)
+        if (
+            takeOut != null &&
+                (shown.isEmpty || shown.any { workspace.getScreenWithId(it) == null })
+        ) {
+            done(StackEditResult.NO_ROOM)
+            return
+        }
+        val pages = storedScreens(shown).toSet()
+        val occupied = occupiedCells(shown, WorkspaceFreeMode.isFreeDb(store))
+        val writer = launcher.modelWriter
+        val guard = (writer as? ModelWriter)?.resizeGuard() ?: ResizeGuard()
+        val position = guard.capture(listOf(rows.first())).getValue(rows.first())
+        if (takeOut != null) view.takingOut = takeOut
+        model.stackEditPending = true
+        writer.scheduleTransaction<StackEditResult>({ success, result ->
+            mainExecutor.execute {
+                try {
+                    val status = if (success && result != null) result else StackEditResult.REFUSED
+                    if (status != StackEditResult.DONE && view.takingOut == takeOut)
+                        view.takingOut = null
+                    if (status == StackEditResult.DONE && takeOut != null)
+                        bindTakenOut(view, rows, takeOut)
+                    if (!launcher.isDestroyed) done(status)
+                } finally {
+                    model.stackEditPending = false
+                }
+            }
+        }) {
+            (it as? ModelWriter.TransactionContextImpl)?.editStack(
+                widgets,
+                requested,
+                takeOut,
+                pages,
+                occupied,
+                guard,
+                position,
+                providers,
+            ) ?: StackEditResult.REFUSED
+        }
+    }
+
+    private fun bindTakenOut(view: WidgetStackView, rows: List<LauncherAppWidgetInfo>, id: Int) {
+        val home =
+            if (!launcher.isDestroyed) launcher
+            else Launcher.ACTIVITY_TRACKER.getCreatedContext<Launcher>() ?: return
+        if (home.isDestroyed || home.model !== launcher.model) return
+        val detached = home.model.stackRows(id)?.singleOrNull() ?: return
+        if (rows.none { it === detached }) return
+        if (home.isWorkspaceLoading) {
+            home.modelCallbacks.pendingTakeOut = detached
+            return
+        }
+        // A repository notification can still be waiting behind this callback.
+        if (home === launcher && view.parent != null && detached in view.storedMembers)
+            home.modelCallbacks.refreshStack(view, rows, false)
+        if (home.workspace.getViewByItemId(id) == null)
+            home.modelCallbacks.bindItems(listOf(detached), false)
+    }
+
+    // Check the visible cells as well as stored rows. Free placement can cover other cells.
+    private fun occupiedCells(shown: IntSet, free: Boolean): List<Cells> = buildList {
+        for (screen in shown) {
+            val layout = workspace.getScreenWithId(screen) ?: continue
+            val children = layout.shortcutsAndWidgets
+            val bounds =
+                if (free)
+                    List(children.childCount) { index ->
+                        Rect().also { children.getChildAt(index).getHitRect(it) }
+                    }
+                else emptyList()
+            val cell = Rect()
+            for (y in 0 until layout.countY) {
+                for (x in 0 until layout.countX) {
+                    if (layout.isRegionVacant(x, y, 1, 1)) {
+                        if (!free) continue
+                        layout.cellToRect(x, y, 1, 1, cell)
+                        cell.offset(-children.left, -children.top)
+                        if (bounds.none { Rect.intersects(it, cell) }) continue
+                    }
+                    val pos =
+                        launcher.cellPosMapper.mapPresenterToModel(
+                            x,
+                            y,
+                            screen,
+                            Favorites.CONTAINER_DESKTOP,
+                        )
+                    add(Cells(pos.screenId, pos.cellX, pos.cellY, 1, 1))
+                }
+            }
+        }
+    }
 
     private fun openPages() = homePages(launcher.model.modelDbController.openStoreName)
 

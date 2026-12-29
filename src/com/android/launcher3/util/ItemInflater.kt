@@ -163,8 +163,10 @@ class ItemInflater<T>(
                 val stack =
                     WidgetStackView(context, rows, context.model.widgetStackPages, widgetHolder) {
                         row,
-                        place ->
-                        inflateAppWidget(row, writer, place) as LauncherAppWidgetHostView
+                        place,
+                        stackChild ->
+                        inflateAppWidget(row, writer, place, stackChild)
+                            as LauncherAppWidgetHostView?
                     }
                 prepareAppWidget(stack, item)
                 return stack
@@ -177,6 +179,7 @@ class ItemInflater<T>(
         item: LauncherAppWidgetInfo,
         writer: IModelWriter,
         place: LauncherAppWidgetInfo?,
+        stackChild: Boolean = false,
     ): View? {
         TraceHelper.INSTANCE.beginSection("BIND_WIDGET_id=" + item.appWidgetId)
         try {
@@ -191,7 +194,7 @@ class ItemInflater<T>(
                 }
             if (type == WidgetInflater.TYPE_DELETE && !failed) {
                 writer.deleteItemFromDatabase(item, reason)
-                if (place == null) return null
+                if (!stackChild) return null
             }
             if (isUpdate) {
                 writer.updateItemInDatabase(item)

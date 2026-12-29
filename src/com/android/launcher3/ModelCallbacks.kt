@@ -71,6 +71,18 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     var pendingExecutor: ViewOnDrawExecutor? = null
     var workspaceLoading = true
     var hasBoundStacks = false
+    internal var pendingTakeOut: LauncherAppWidgetInfo? = null
+
+    internal fun bindPendingTakeOut() {
+        val row = pendingTakeOut ?: return
+        pendingTakeOut = null
+        if (
+            launcher.model.stackRows(row.id)?.singleOrNull() === row &&
+                launcher.workspace.getViewByItemId(row.id) == null
+        ) {
+            bindItems(listOf(row), false)
+        }
+    }
 
     var hybridHotseatOrganizer: HybridHotseatOrganizer? = null
 
@@ -207,6 +219,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         val deviceProfile = launcher.deviceProfile
         launcher.workspace.restoreInstanceStateForRemainingPages()
         workspaceLoading = false
+        bindPendingTakeOut()
         hybridHotseatOrganizer?.fillGapsWithPrediction(true)
         launcher.processActivityResult()
         // When undoing the removal of the last item on a page, return to that page.
@@ -325,12 +338,21 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             if (info is LauncherAppWidgetInfo && view is LauncherAppWidgetHostView) {
                 if (view is WidgetStackView) {
                     if (
-                        view.members.any { row ->
+                        view.storedMembers.any { row ->
                             removed?.test(row) == true ||
                                 changes.any { it.id == row.id || it.container == info.id }
                         }
                     )
                         affected.add(view)
+                } else if (
+                    removed?.test(info) == true && launcher.model.stackRows(info.id) == null
+                ) {
+                    affected.add(view)
+                } else if (
+                    info.container > 0 && launcher.undoDeleteController?.singleSurvivor === info
+                ) {
+                    // The plain host already occupies this slot while its old link is stored.
+                    return@mapOverItems false
                 } else if (
                     changes.any { it.id == info.id || it.container == info.id } &&
                         (info.container > 0 || launcher.model.isWidgetStackAnchor(info))
@@ -347,7 +369,8 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 val anchor = view.tag as LauncherAppWidgetInfo
                 workspace.detachWorkspaceItem(view)
                 launcher.appWidgetHolder?.dropView(view)
-                if (anchor.container == CONTAINER_DESKTOP) bindItems(listOf(anchor), false)
+                if (anchor.container == CONTAINER_DESKTOP && removed?.test(anchor) != true)
+                    bindItems(listOf(anchor), false)
             }
         }
     }
@@ -357,10 +380,17 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     fun cancelChangingStackDrag(changes: Collection<ItemInfo>, removed: Predicate<ItemInfo?>?) {
         val stack = launcher.workspace.dragInfo?.cell as? WidgetStackView ?: return
         if (
-            stack.members.any { row ->
-                removed?.test(row) == true || changes.any { it.id == row.id }
+            stack.storedMembers.none { row ->
+                removed?.test(row) == true ||
+                    changes.any {
+                        it.id == row.id || it.container == stack.storedMembers.first().id
+                    }
             }
-        ) {
+        )
+            return
+        val rows = currentRows(stack)
+        if (rows == null && launcher.model.stackLoadPending) return
+        if (stack.bindingChanged(rows)) {
             // Pre-drag cancellation skips Workspace.onDropCompleted.
             if (launcher.dragController.isInPreDrag) {
                 (stack.parent as? DragView)?.detachContentView(true)
@@ -370,11 +400,26 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         }
     }
 
+    private fun currentRows(stack: WidgetStackView): List<LauncherAppWidgetInfo>? {
+        // Taking out the anchor leaves two desktop rows. Prefer the original slot.
+        val groups = stack.storedMembers.mapNotNull { launcher.model.stackRows(it.id) }
+        return groups.firstOrNull { stack.occupies(it.first()) }
+            ?: groups.firstOrNull { it.size > 1 }
+            // A moved pair can leave two plain rows, neither at the old coordinates.
+            ?: groups.firstOrNull { it.first().id != stack.takingOut }
+            ?: groups.firstOrNull()
+    }
+
     fun refreshStack(stack: WidgetStackView, changes: Collection<ItemInfo>, removal: Boolean) {
-        val rows = stack.members.firstNotNullOfOrNull { launcher.model.stackRows(it.id) }
+        val rows = currentRows(stack)
         if (rows == null && (!removal || launcher.model.stackLoadPending)) return
 
-        if (rows == null || rows.size == 1 || rows != stack.members) {
+        val undo: UndoDeleteController? = launcher.undoDeleteController
+        if (rows != null && undo?.hasPending() == true) {
+            stack.hidden = undo.hiddenMember(rows, launcher.model.modelDbController.openStoreName)
+        }
+        val visible = if (stack.hidden == null) rows else rows?.filterNot { it === stack.hidden }
+        if (visible == null || visible.size <= 1 || visible != stack.members) {
             PopupContainer.getOpen(launcher)?.takeIf { it.originalView === stack }?.close(false)
             AbstractFloatingView.getOpenView<AppWidgetResizeFrameBase>(
                     launcher,
@@ -384,12 +429,17 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 ?.close(false)
         }
         when {
-            rows == null -> {
-                launcher.model.widgetStackPages.forget(stack.members)
+            rows == null || visible.isNullOrEmpty() -> {
+                launcher.model.widgetStackPages.forget(stack.storedMembers)
                 launcher.workspace.removeWorkspaceItem(stack)
             }
-            rows.size == 1 ->
-                launcher.workspace.replaceStack(stack, stack.asPlainWidget(rows.single()))
+            visible.size == 1 -> {
+                val survivor = visible.single()
+                if (rows.size > 1) undo?.showSurvivor(survivor, rows.first())
+                val plain = stack.asPlainWidget(survivor)
+                if (plain == null) launcher.workspace.removeWorkspaceItem(stack)
+                else launcher.workspace.replaceStack(stack, plain)
+            }
             else -> stack.rebind(rows, changes)
         }
     }

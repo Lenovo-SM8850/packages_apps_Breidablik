@@ -38,6 +38,7 @@ class WidgetFeaturesUpdateTask(
             if (it is LauncherAppWidgetInfo && it.appWidgetId == appWidgetId) {
                 it.updateWidgetFeatures(info)
                 if (dataModel.itemsIdMap.isStackWidget(it)) {
+                    it.stackProviderVersion++
                     dataModel.updateItems(listOf(it), BgDataModel.ModificationSource.ModelTask)
                     taskController.bindUpdatedWorkspaceItems(listOf(it))
                 }

@@ -45,8 +45,23 @@ internal constructor(
     rows: List<LauncherAppWidgetInfo>,
     private val pages: WidgetStackPages,
     private val holder: LauncherWidgetHolder,
-    private val inflate: (LauncherAppWidgetInfo, LauncherAppWidgetInfo) -> LauncherAppWidgetHostView,
+    private val inflate:
+        (LauncherAppWidgetInfo, LauncherAppWidgetInfo, Boolean) -> LauncherAppWidgetHostView?,
 ) : LauncherAppWidgetHostView(context) {
+    // Keep the real anchor and its placement until the undo batch reaches the model.
+    var storedMembers = rows
+        private set
+
+    internal var hidden: LauncherAppWidgetInfo? = null
+    internal var takingOut: Int? = null
+
+    private var placement = rows.first().makeShallowCopy()
+
+    internal fun occupies(row: LauncherAppWidgetInfo) =
+        placement.screenId == row.screenId &&
+            placement.cellX == row.cellX &&
+            placement.cellY == row.cellY
+
     var members = rows
         private set
 
@@ -55,15 +70,33 @@ internal constructor(
 
     private var bound = false
     private val anchor
-        get() = members.first()
+        get() = storedMembers.first()
 
     private val shown
         get() = members[shownIndex]
 
     private val providers by lazy { WidgetManagerHelper(context) }
-    private var placement = anchor.makeShallowCopy()
-    private var restoreStatus = anchor.restoreStatus
-    private var deferred = anchor.deferWidgetRestore
+
+    private class Binding(row: LauncherAppWidgetInfo) {
+        private val widgetId = row.appWidgetId
+        private val provider = row.providerName
+        private val version = row.stackProviderVersion
+        private val status = row.restoreStatus
+        private val deferred = row.deferWidgetRestore
+
+        fun sameWidget(row: LauncherAppWidgetInfo) =
+            widgetId == row.appWidgetId &&
+                provider == row.providerName &&
+                deferred == row.deferWidgetRestore
+
+        fun matches(row: LauncherAppWidgetInfo) =
+            sameWidget(row) && version == row.stackProviderVersion && status == row.restoreStatus
+    }
+
+    private val bindings = rows.associateWithTo(mutableMapOf(), ::Binding)
+
+    internal fun bindingChanged(rows: List<LauncherAppWidgetInfo>?) =
+        rows != storedMembers || storedMembers.any { bindings[it]?.matches(it) != true }
 
     var resize: WidgetStackResize? = null
         private set
@@ -76,7 +109,7 @@ internal constructor(
             tmpCellY = cellY
         }
         resize
-            ?.takeIf { it.awaitingCommit(anchor) }
+            ?.takeIf { it.awaitingCommit(members.first()) }
             ?.let {
                 return it
             }
@@ -162,6 +195,7 @@ internal constructor(
             ?.let { getChildAt(it) as LauncherAppWidgetHostView }
 
     private fun addHost(host: LauncherAppWidgetHostView, row: LauncherAppWidgetInfo) {
+        bindings[row] = Binding(row)
         host.tag = row
         host.isFocusable = false
         host.onFocusChangeListener = null
@@ -181,10 +215,10 @@ internal constructor(
         for (i in childCount - 1 downTo 0) drop(getChildAt(i) as LauncherAppWidgetHostView)
     }
 
-    internal fun asPlainWidget(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView {
+    internal fun asPlainWidget(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView? {
         pages.forget(members)
-        // Inflate with workspace actions, including a pending host if the provider just vanished.
-        val plain = withPendingFallback(row) { inflate(row, row) }
+        val place = if (hidden == null) row else anchor
+        val plain = withPendingFallback(row) { inflate(row, place, false) ?: return null }
         plain.tag = row
         return holder.attachViewToHostAndGetAttachedView(plain) as LauncherAppWidgetHostView
     }
@@ -203,7 +237,7 @@ internal constructor(
         }
         val host =
             withPendingFallback(row) {
-                val child = inflate(row, anchor)
+                val child = checkNotNull(inflate(row, anchor, true))
                 if (bound) holder.attachStackChild(child) else child
             }
         addHost(host, row)
@@ -248,6 +282,7 @@ internal constructor(
             val child = getChildAt(i)
             child.visibility = if (child === host) VISIBLE else GONE
         }
+        updateScrollability()
         requestLayout()
         contentDescription = shown.contentDescription
         if (bound) pages.remember(members, index)
@@ -258,55 +293,38 @@ internal constructor(
         if (childFor(row) !== host) return
         drop(host)
         obtain(row)
+        if (row === shown) updateScrollability()
     }
 
-    internal fun rebind(rows: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
+    internal fun rebind(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
+        if (hidden !in stored) hidden = null
+        val rows = if (hidden == null) stored else stored.filterNot { it === hidden }
         val index = pages.selected(rows)
-        val moved =
-            with(placement) {
-                id == anchor.id &&
-                    (screenId != anchor.screenId ||
-                        cellX != anchor.cellX ||
-                        cellY != anchor.cellY ||
-                        spanX != anchor.spanX ||
-                        spanY != anchor.spanY ||
-                        freeX != anchor.freeX ||
-                        freeY != anchor.freeY ||
-                        freeScale != anchor.freeScale ||
-                        freeRotation != anchor.freeRotation ||
-                        rank != anchor.rank)
-            }
         for (i in childCount - 1 downTo 0) {
             val host = getChildAt(i) as LauncherAppWidgetHostView
             val row = host.tag as LauncherAppWidgetInfo
-            if (rows.none { it === row }) {
+            val previous = bindings[row]
+            if (row !in rows || previous?.sameWidget(row) != true) {
                 drop(host)
-            } else if (changed.any { it.id == row.id }) {
-                // The writer also reports placement changes through the widget update callback.
-                if (
-                    row === anchor &&
-                        moved &&
-                        row.appWidgetId == host.appWidgetId &&
-                        row.providerName == placement.targetComponent &&
-                        row.restoreStatus == restoreStatus &&
-                        row.deferWidgetRestore == deferred
-                )
-                    continue
-                if (
-                    host is PendingAppWidgetHostView &&
-                        !host.isDeferredWidget &&
-                        host.isAttachedToWindow &&
-                        (!host.isReinflateIfNeeded || host.appWidgetInfo == null)
-                ) {
-                    host.applyState()
-                    host.postProviderAvailabilityCheck()
-                } else drop(host)
-            }
+            } else if (
+                host is PendingAppWidgetHostView &&
+                    changed.any { it.id == row.id } &&
+                    !host.isDeferredWidget &&
+                    host.isAttachedToWindow &&
+                    (previous.matches(row) ||
+                        (host.appWidgetInfo == null && host.isReinflateIfNeeded))
+            ) {
+                // Package delivery can precede AppWidgetService's provider registration.
+                host.applyState()
+                host.postProviderAvailabilityCheck()
+            } else if (!previous.matches(row)) drop(host)
         }
+        if (stored.none { it.id == takingOut }) takingOut = null
+        storedMembers = stored
         members = rows
         placement = anchor.makeShallowCopy()
-        restoreStatus = anchor.restoreStatus
-        deferred = anchor.deferWidgetRestore
+        bindings.keys.retainAll(stored)
+        for (row in stored) bindings[row] = Binding(row)
         tag = anchor
         id = anchor.viewId
         showMember(index)

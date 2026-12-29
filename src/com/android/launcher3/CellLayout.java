@@ -1549,7 +1549,10 @@ public class CellLayout extends ViewGroup {
                 CellPos presenterPos = mActivity.getCellPosMapper().mapModelToPresenter(info);
                 final boolean requiresDbUpdate = (presenterPos.cellX != lp.getTmpCellX()
                         || presenterPos.cellY != lp.getTmpCellY() || info.spanX != lp.cellHSpan
-                        || info.spanY != lp.cellVSpan || presenterPos.screenId != screenId);
+                        || info.spanY != lp.cellVSpan || presenterPos.screenId != screenId
+                        // A second resize can return a displaced child to its still-stored cell.
+                        || (resize != null && (lp.getCellX() != lp.getTmpCellX()
+                                || lp.getCellY() != lp.getTmpCellY())));
 
                 lp.setCellX(lp.getTmpCellX());
                 lp.setCellY(lp.getTmpCellY());

@@ -110,6 +110,10 @@ class WidgetPickerDragItemListener(
             if (dragStarted) {
                 return@Runnable
             }
+            if (mContext.isStackEditing) {
+                postCleanup()
+                return@Runnable
+            }
             dragStarted = true
 
             val view = View(mContext)

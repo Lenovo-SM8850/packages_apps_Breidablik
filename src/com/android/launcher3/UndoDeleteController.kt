@@ -17,6 +17,8 @@ package com.android.launcher3
 
 import com.android.launcher3.dagger.ActivityContextSingleton
 import com.android.launcher3.model.IModelWriter
+import com.android.launcher3.model.ModelWriter
+import com.android.launcher3.model.StackWidget
 import com.android.launcher3.model.TransactionContext
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
@@ -47,6 +49,29 @@ constructor(
 
     // Taskbar returns a new writer on every lookup. Resume the one we actually suspended.
     private var waitingWriter: IModelWriter? = null
+    internal var singleSurvivor: LauncherAppWidgetInfo? = null
+    private var pendingMember: StackWidget? = null
+
+    internal fun hiddenMember(
+        rows: List<LauncherAppWidgetInfo>,
+        store: String,
+    ): LauncherAppWidgetInfo? {
+        val widget = pendingMember ?: return null
+        if (widget.store != store) return null
+        return rows.firstOrNull {
+            it.id == widget.id &&
+                it.appWidgetId == widget.widgetId &&
+                it.providerName == widget.provider
+        }
+    }
+
+    internal fun showSurvivor(row: LauncherAppWidgetInfo, anchor: LauncherAppWidgetInfo) {
+        if (singleSurvivor === row) return
+        singleSurvivor = row
+        (waitingWriter as? ModelWriter)?.resizeGuard()?.trackSurvivor(row, anchor)
+    }
+
+    private var restoreMember: Runnable? = null
     private var destroyed = false
 
     init {
@@ -67,6 +92,9 @@ constructor(
         batch++
         pendingDeletes.clear()
         pendingCommits.clear()
+        pendingMember = null
+        singleSurvivor = null
+        restoreMember = null
         if (!destroyed && waitingWriter == null) {
             waitingWriter = activityContext.modelWriter.also { it.suspendWrites() }
         }
@@ -118,6 +146,8 @@ constructor(
         batch++
         val writer = waitingWriter ?: activityContext.modelWriter
         waitingWriter = null
+        pendingMember = null
+        restoreMember = null
         val deletesToCommit = pendingDeletes.toList()
         pendingDeletes.clear()
         val actions = pendingCommits.toList()
@@ -145,6 +175,10 @@ constructor(
         waitingWriter = null
         pendingDeletes.clear()
         pendingCommits.clear()
+        restoreMember?.run()
+        pendingMember = null
+        singleSurvivor = null
+        restoreMember = null
         writer.resumeWrites(null, discardPending = true)
         modelReloader.reloadIfActive()
         if (wasPending) onEnded?.run()
@@ -164,8 +198,38 @@ constructor(
         enqueueTransaction { it.deleteCollectionAndContentsFromDatabase(info) }
     }
 
+    // Losing the last sibling can already have made the hidden row a plain widget.
+    fun onWidgetIdRemoved(id: Int): Boolean {
+        val widget = pendingMember ?: return false
+        if (widget.widgetId != id) return false
+        val writer = waitingWriter as? ModelWriter ?: return false
+        writer.removeRetiredWidget(widget)
+        return true
+    }
+
+    internal fun deleteMember(
+        widget: StackWidget,
+        holder: LauncherWidgetHolder,
+        restore: Runnable,
+    ) {
+        pendingMember = widget
+        restoreMember = restore
+        enqueueTransaction {
+            (it as ModelWriter.TransactionContextImpl).deleteStackWidget(
+                widget,
+                holder,
+                "Widget stack removal",
+            )
+        }
+    }
+
     fun deleteWidget(info: LauncherAppWidgetInfo, holder: LauncherWidgetHolder?, reason: String?) {
-        enqueueTransaction { it.deleteWidgetInfo(info, holder, reason) }
+        val widget = (waitingWriter as? ModelWriter)?.stackWidget(info)
+        enqueueTransaction {
+            if (widget != null && it is ModelWriter.TransactionContextImpl)
+                it.deleteStackWidget(widget, holder, reason)
+            else it.deleteWidgetInfo(info, holder, reason)
+        }
     }
 
     private companion object {

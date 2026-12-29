@@ -204,6 +204,9 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                     }
                     return true;
                 }, widget -> {
+                    boolean stackUpdate = dataModel.itemsIdMap.isStackWidget(widget)
+                            && mPackages.contains(widget.providerName.getPackageName());
+                    if (stackUpdate) widget.stackProviderVersion++;
                     if (widget.hasRestoreFlag(FLAG_PROVIDER_NOT_READY)
                             && mPackages.contains(widget.providerName.getPackageName())) {
                         widget.restoreStatus &=
@@ -218,8 +221,7 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                         taskController.getModelWriter().updateItemInDatabase(widget);
                         return true;
                     }
-                    return dataModel.itemsIdMap.isStackWidget(widget)
-                            && mPackages.contains(widget.providerName.getPackageName());
+                    return stackUpdate;
                 });
 
         taskController.bindUpdatedWorkspaceItems(updatedItems);

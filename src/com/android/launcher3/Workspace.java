@@ -5620,7 +5620,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
                 if (child instanceof WidgetStackView stack
                         && (persistChanges || !matcher.test(info))) {
-                    if (stack.getMembers().stream().anyMatch(matcher)) {
+                    if (stack.getStoredMembers().stream().anyMatch(matcher)) {
                         mLauncher.modelCallbacks.refreshStack(stack, List.of(), persistChanges);
                     }
                     continue;
