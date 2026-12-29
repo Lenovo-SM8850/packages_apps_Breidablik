@@ -196,7 +196,7 @@ public class LauncherWidgetHolder {
      */
     public void deleteAppWidgetId(int appWidgetId) {
         mWidgetHost.deleteAppWidgetId(appWidgetId);
-        mViews.remove(appWidgetId);
+        MAIN_EXECUTOR.execute(() -> mViews.remove(appWidgetId));
     }
 
     /**

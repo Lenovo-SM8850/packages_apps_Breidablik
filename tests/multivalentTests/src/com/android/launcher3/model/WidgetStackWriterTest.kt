@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.launcher3.LauncherApplication
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.*
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.UndoDeleteController
@@ -33,6 +34,7 @@ import com.android.launcher3.util.SQLiteTable
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.WriteProtectedSQLiteTable
 import com.android.launcher3.views.ActivityContext
+import com.android.launcher3.widget.LauncherWidgetHolder
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
@@ -170,14 +172,152 @@ class WidgetStackWriterTest {
         assertThat(data.itemsIdMap.widgetStacks[id]).isEqualTo(((id + 1)..4).toList())
     }
 
+    // Keep the writer's SQLite connection and use the real controller for ownership checks.
+    private fun useWidgetStores(
+        pendingId: Int = -1,
+        cleanupHolder: LauncherWidgetHolder? = null,
+    ): LauncherPrefs {
+        val prefs = mock<LauncherPrefs>()
+        whenever(prefs.get(LauncherPrefs.DB_FILE)).thenReturn("home.db")
+        whenever(prefs.get(LauncherPrefs.PENDING_WIDGET_ID)).thenReturn(pendingId)
+        whenever(app.getDatabasePath("home_free.db"))
+            .thenReturn(folder.root.resolve("home_free.db"))
+        val helper = mock<DatabaseHelper>()
+        whenever(helper.databaseName).thenReturn("home.db")
+        whenever(helper.readableDatabase).thenAnswer { db }
+        whenever(helper.writableDatabase).thenAnswer { db }
+        if (cleanupHolder != null) {
+            whenever(helper.newLauncherWidgetHolder()).thenReturn(cleanupHolder)
+            doCallRealMethod().whenever(helper).removeGhostWidgets(any(), any())
+        }
+        val stores = ModelDbController(app, mock(), prefs, mock(), mock(), mock())
+        ModelDbController::class.java.getDeclaredField("openHelper").apply {
+            isAccessible = true
+            set(stores, helper)
+        }
+        whenever(model.modelDbController).thenReturn(stores)
+        return prefs
+    }
+
+    @Test
+    fun plainWidgetReleasedOnceAfterCommitWithoutStacks() {
+        useWidgetStores()
+        db.execSQL("DELETE FROM $TABLE_NAME WHERE $CONTAINER > 0")
+        load()
+        val holder = mock<LauncherWidgetHolder>()
+        doAnswer {
+                assertThat(db.inTransaction()).isFalse()
+                assertThat(rows()).doesNotContainKey(7)
+                Unit
+            }
+            .whenever(holder)
+            .deleteAppWidgetId(107)
+        writer.deleteWidgetInfo(item(7), holder, "plain")
+        verify(holder).deleteAppWidgetId(107)
+        verifyNoMoreInteractions(holder)
+    }
+
+    @Test
+    fun rollbackAfterDeletionKeepsWidgetId() {
+        useWidgetStores()
+        val holder = mock<LauncherWidgetHolder>()
+        writer.scheduleTransaction<Unit> {
+            it.deleteWidgetInfo(item(7), holder, "rollback")
+            assertThat(rows()).doesNotContainKey(7)
+            error("rollback")
+        }
+        assertThat(rows()).containsKey(7)
+        verifyNoInteractions(holder)
+    }
+
+    @Test
+    fun otherStoreMemberKeepsWidgetId() {
+        useWidgetStores()
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("home_free.db"), null).use {
+            addTableToDb(it, 0, false)
+            it.execSQL(
+                """INSERT INTO $TABLE_NAME ($_ID,$CONTAINER,$ITEM_TYPE,$APPWIDGET_ID,$OPTIONS)
+                VALUES (8,$CONTAINER_DESKTOP,$ITEM_TYPE_APPWIDGET,108,0),
+                       (9,8,$ITEM_TYPE_APPWIDGET,107,$slot)"""
+            )
+        }
+        val holder = mock<LauncherWidgetHolder>()
+        writer.deleteWidgetInfo(item(7), holder, "shared")
+        assertThat(rows()).doesNotContainKey(7)
+        verifyNoInteractions(holder)
+    }
+
+    @Test
+    fun unreadableOtherStoreDefersRelease() {
+        useWidgetStores()
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("home_free.db"), null).use {
+            it.execSQL("CREATE TABLE unrelated (id INTEGER)")
+        }
+        val holder = mock<LauncherWidgetHolder>()
+        writer.deleteWidgetInfo(item(7), holder, "unreadable")
+        assertThat(rows()).doesNotContainKey(7)
+        verifyNoInteractions(holder)
+    }
+
+    @Test
+    fun survivingMemberWithSameWidgetIdKeepsIt() {
+        useWidgetStores()
+        db.execSQL("UPDATE $TABLE_NAME SET $APPWIDGET_ID=107 WHERE $_ID=3")
+        val holder = mock<LauncherWidgetHolder>()
+        writer.deleteWidgetInfo(item(7), holder, "duplicate")
+        assertThat(rows().getValue(3).getAsInteger(APPWIDGET_ID)).isEqualTo(107)
+        assertThat(rows()).doesNotContainKey(7)
+        verifyNoInteractions(holder)
+    }
+
+    @Test
+    fun removalDoesNotConsumeReplacementUndoId() {
+        val prefs = useWidgetStores(pendingId = 107)
+        val holder = mock<LauncherWidgetHolder>()
+        writer.deleteWidgetInfo(item(7), holder, "pending")
+        verifyNoInteractions(holder)
+        verify(prefs, never()).removeSync(LauncherPrefs.PENDING_WIDGET_ID)
+        model.modelDbController.releaseWidgetId(107) { holder.deleteAppWidgetId(107) }
+        verify(holder).deleteAppWidgetId(107)
+        verify(prefs).removeSync(LauncherPrefs.PENDING_WIDGET_ID)
+    }
+
+    @Test
+    fun destroyedHolderDoesNotFailTheCommitOrBlockOtherReleases() {
+        val fresh = mock<LauncherWidgetHolder>()
+        whenever(fresh.appWidgetIds).thenReturn(intArrayOf(102, 103, 104, 107))
+        useWidgetStores(cleanupHolder = fresh)
+        val gone = mock<LauncherWidgetHolder>()
+        val active = mock<LauncherWidgetHolder>()
+        doThrow(IllegalStateException("destroyed")).whenever(gone).deleteAppWidgetId(107)
+        val token = undo.begin()
+        undo.deleteWidget(item(7), gone, "plain")
+        undo.deleteWidget(item(1), active, "anchor")
+        gone.destroy()
+        undo.commit(token)
+        assertThat(rows()).doesNotContainKey(7)
+        verify(gone).deleteAppWidgetId(107)
+        verify(active).deleteAppWidgetId(101)
+        verify(notifier).notifyModelChanged(any(), isNull())
+        assertPromoted(2)
+        model.modelDbController.removeGhostWidgets()
+        verify(fresh).deleteAppWidgetId(107)
+        verify(fresh, times(1)).deleteAppWidgetId(any())
+    }
+
     @Test
     fun dragWaitsForCommitAndUndoDiscardsTheDelete() {
+        useWidgetStores()
+        val holder = mock<LauncherWidgetHolder>()
         repeat(2) { attempt ->
             val token = undo.begin()
-            writer.deleteWidgetInfo(item(1), null, "drag")
+            writer.deleteWidgetInfo(item(1), holder, "drag")
             assertThat(rows()).hasSize(7)
+            verifyNoInteractions(holder)
             if (attempt == 0) undo.abort(token) else undo.commit(token)
         }
+        verify(holder).deleteAppWidgetId(101)
+        verifyNoMoreInteractions(holder)
         assertThat(reloads).containsExactly("Undo", "Widget promotion").inOrder()
         assertPromoted(2)
     }
@@ -833,6 +973,8 @@ class WidgetStackWriterTest {
 
     @Test
     fun failedCloseRepairsOnceAndDefersAutomaticInflation() {
+        useWidgetStores()
+        val holder = mock<LauncherWidgetHolder>()
         db.execSQL(
             """CREATE TABLE child (owner INTEGER REFERENCES $TABLE_NAME($_ID)
                        DEFERRABLE INITIALLY DEFERRED)"""
@@ -840,7 +982,9 @@ class WidgetStackWriterTest {
         db.execSQL("INSERT INTO child VALUES (1)")
         val before = rows()
         repeat(2) {
-            writer.scheduleTransaction { it.deleteItemFromDatabase(item(1), "inflate") }
+            writer.scheduleTransaction { it.deleteWidgetInfo(item(1), holder, "inflate") }
+            verifyNoInteractions(holder)
+            requests.onLoadStarted("ModelWriter rollback")
             assertThat(rows()).isEqualTo(before)
             assertThat(item(1).cellX).isEqualTo(1)
             assertThat(writer.failedWidget(1)).isTrue()

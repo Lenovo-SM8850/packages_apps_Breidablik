@@ -409,25 +409,41 @@ constructor(
         }
     }
 
-    /**
-     * Runs [delete] for the widget [id] if neither store of the open grid has it. The id stays
-     * pending if that cannot be told, so that the next start tries again.
-     */
+    // An ordinary removal must not finish a pending replacement or its undo.
     @WorkerThread
-    fun releaseWidgetId(id: Int, delete: () -> Unit) {
-        createDbIfNotExists()
-        if (isStandInStore()) return
-        val name = openHelper.databaseName
-        val other =
-            WorkspaceFreeMode.widgetIdsInStore(context, WorkspaceFreeMode.otherDbName(name))
-                ?: return
-        val selection = "$APPWIDGET_ID=$id AND $ITEM_TYPE=$ITEM_TYPE_APPWIDGET"
-        val isUsed =
-            other.contains(id) ||
-                DatabaseUtils.queryNumEntries(openHelper.readableDatabase, TABLE_NAME, selection) > 0
-        synchronized(pendingWidgetLock) {
-            if (!isUsed) delete()
-            if (prefs.get(LauncherPrefs.PENDING_WIDGET_ID) == id) setPendingWidgetId(-1)
+    fun releaseWidgetId(id: Int, holder: LauncherWidgetHolder) {
+        releaseWidgetId(id, finishPending = false) { holder.deleteAppWidgetId(id) }
+    }
+
+    // Only the replacement owner can retire its pending id, once both stores are readable.
+    @WorkerThread
+    fun releaseWidgetId(id: Int, delete: () -> Unit) =
+        releaseWidgetId(id, finishPending = true, delete)
+
+    private fun releaseWidgetId(id: Int, finishPending: Boolean, delete: () -> Unit) {
+        if (id <= 0) return
+        try {
+            createDbIfNotExists()
+            if (isStandInStore()) return
+            val db = openHelper.readableDatabase
+            if (db.inTransaction()) return
+            val name = openHelper.databaseName
+            val other =
+                WorkspaceFreeMode.widgetIdsInStore(context, WorkspaceFreeMode.otherDbName(name))
+                    ?: return
+            val selection = "$APPWIDGET_ID=$id AND $ITEM_TYPE=$ITEM_TYPE_APPWIDGET"
+            val isUsed =
+                other.contains(id) || DatabaseUtils.queryNumEntries(db, TABLE_NAME, selection) > 0
+            synchronized(pendingWidgetLock) {
+                if (prefs.get(LauncherPrefs.PENDING_WIDGET_ID) == id) {
+                    if (!finishPending) return
+                    setPendingWidgetId(-1)
+                }
+                if (!isUsed) delete()
+            }
+        } catch (e: RuntimeException) {
+            // The next load checks for ghost widgets with a fresh holder.
+            Log.w(TAG, "Could not release widget $id", e)
         }
     }
 

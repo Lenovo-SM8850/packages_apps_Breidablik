@@ -188,6 +188,7 @@ open class ModelWriter(
         private var publishRemoval: (() -> Unit)? = null
         private var wrote = false
         private var placed = false
+        private val widgetReleases = mutableMapOf<Int, LauncherWidgetHolder>()
 
         override fun addItemToDatabase(item: ItemInfo) {
             this.addItemsToDatabase(listOf(item))
@@ -460,9 +461,15 @@ open class ModelWriter(
         ) {
             outChangeLog.itemsRemoved.add(info)
             if (holder != null && !info.isCustomWidget && info.isWidgetIdAllocated) {
-                holder.deleteAppWidgetId(info.appWidgetId)
+                widgetReleases[info.appWidgetId] = holder
             }
             this.deleteItemFromDatabase(info, reason)
+        }
+
+        internal fun releaseWidgetIds() {
+            widgetReleases.forEach { (id, holder) ->
+                model.modelDbController.releaseWidgetId(id, holder)
+            }
         }
 
         override fun deleteAllItems() {
@@ -532,6 +539,7 @@ open class ModelWriter(
 
             if (success) {
                 writer?.committed()
+                writer?.releaseWidgetIds()
                 launcherStateNotifier.notifyModelChanged(outChangeLog, this.owner)
                 writer?.reloadReason?.let { model.writeReloads.request(it) }
             } else if (

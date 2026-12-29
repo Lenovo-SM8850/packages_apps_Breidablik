@@ -1082,7 +1082,18 @@ public class Launcher extends StatefulActivity<LauncherState>
                 }
             };
         } else if (resultCode == RESULT_CANCELED) {
-            mAppWidgetHolder.deleteAppWidgetId(appWidgetId);
+            // Configuration may already have placed a pending widget on the workspace.
+            LauncherAppWidgetHostView view = mWorkspace.getWidgetForAppWidgetId(appWidgetId);
+            if (appWidgetId == requestArgs.getWidgetId()
+                    && view instanceof PendingAppWidgetHostView
+                    && view.getTag() instanceof LauncherAppWidgetInfo info
+                    && info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_UI_NOT_READY)) {
+                removeItem(view, info, true, "Widget configuration canceled");
+            } else {
+                LauncherWidgetHolder holder = mAppWidgetHolder;
+                MODEL_EXECUTOR.execute(() ->
+                        mModel.getModelDbController().releaseWidgetId(appWidgetId, holder));
+            }
             animationType = Workspace.CANCEL_TWO_STAGE_WIDGET_DROP_ANIMATION;
         }
         if (mDragLayer.getAnimatedView() != null) {
