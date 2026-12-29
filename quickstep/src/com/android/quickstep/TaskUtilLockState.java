@@ -28,7 +28,6 @@ public class TaskUtilLockState {
     private static boolean updateSpecifiedTaskLockState(Context context, ComponentName componentName, Task.TaskKey taskKey) {
         boolean taskLockState = LauncherLockedStateController.getInstance(context)
                 .getTaskLockState(componentName.toShortString(), taskKey.userId);
-        Log.d(TAG, "updateSpecifiedTaskLockState: Checking if the task is locked: " + taskLockState);
         if (taskLockState) {
             setTaskLockState(context, taskKey.baseIntent.getComponent(), taskLockState, taskKey);
             Log.i(TAG, "updateSpecifiedTaskLockState: Task is locked, clearing the lock state.");
