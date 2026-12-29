@@ -7,12 +7,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.ThemeEngine;
 import android.os.Handler;
 import android.os.UserHandle;
 import android.util.Log;
+
+import androidx.annotation.VisibleForTesting;
 
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 
@@ -22,6 +26,8 @@ import com.android.launcher3.util.SandboxContext;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -74,7 +80,8 @@ public class IconPackManager extends BroadcastReceiver {
     private static final String META_DATA_THEMED = "org.derpfest.iconpack.THEMED";
 
     private final Context mContext;
-    private final Map<String, IconPack> mProviders = new ConcurrentHashMap<>();
+    @VisibleForTesting
+    final Map<String, IconPack> mProviders = new ConcurrentHashMap<>();
     private final Map<String, Boolean> mThemedPacks = new ConcurrentHashMap<>();
     private final Handler mHandler = new Handler(MODEL_EXECUTOR.getLooper());
     private final ThemeEngine mThemeEngine;
@@ -228,6 +235,59 @@ public class IconPackManager extends BroadcastReceiver {
             providerTitles.put(pack.getKey(), pack.getValue().getTitle());
         }
         return providerTitles;
+    }
+
+    /** Returns where those packs that are installed are. An update moves a pack. */
+    public List<String> getSourceDirs(Collection<String> packPackages) {
+        List<String> dirs = new ArrayList<>();
+        for (String packPackage : packPackages) {
+            IconPack pack = mProviders.get(packPackage);
+            if (pack != null) {
+                dirs.add(pack.getAi().sourceDir);
+            }
+        }
+        return dirs;
+    }
+
+    /**
+     * Whether a pack draws an icon of the package by date. Parses the pack, so call this on a
+     * worker thread.
+     * @param dbContext see {@link #resolve(Context, ComponentKey)}
+     */
+    public boolean drawsByDate(Context dbContext, String packageName, UserHandle user) {
+        for (String packPackage : IconDatabase.getPacks(dbContext, packageName, user)) {
+            IconPack pack = mProviders.get(packPackage);
+            if (pack == null) continue;
+            try {
+                IconPack.Data data = pack.getData(mContext.getPackageManager());
+                for (ComponentName component : data.calendarPrefix.keySet()) {
+                    if (component.getPackageName().equals(packageName)
+                            && packPackage.equals(IconDatabase.getByComponent(
+                                    dbContext, new ComponentKey(component, user)))) {
+                        return true;
+                    }
+                }
+            } catch (PackageManager.NameNotFoundException | XmlPullParserException
+                    | IOException e) {
+                Log.e(TAG, "Failed to read the calendars of pack " + packPackage, e);
+            }
+        }
+        return false;
+    }
+
+    /** Returns the apps of the user with an icon that a pack draws by date. */
+    public Set<String> getDateDrawnPackages(Context dbContext, UserHandle user) {
+        Set<String> packages = new HashSet<>();
+        if (IconDatabase.usesPacks(dbContext)) {
+            for (LauncherActivityInfo info : dbContext.getSystemService(LauncherApps.class)
+                    .getActivityList(null, user)) {
+                String packageName = info.getComponentName().getPackageName();
+                if (drawsByDate(dbContext, packageName, user)) {
+                    packages.add(packageName);
+                }
+            }
+        }
+        return packages;
     }
 
     public boolean packContainsActivity(String packPackage, ComponentName componentName) {

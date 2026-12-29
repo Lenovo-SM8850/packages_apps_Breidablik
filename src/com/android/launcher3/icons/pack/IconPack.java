@@ -6,6 +6,8 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.util.SparseArray;
 
+import androidx.annotation.VisibleForTesting;
+
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
@@ -20,7 +22,8 @@ import java.util.Map;
 public class IconPack {
     private final ApplicationInfo mAi;
     private final CharSequence mPackageLabel;
-    private Data mData;
+    @VisibleForTesting
+    volatile Data mData;
     private Resources mRes;
     private List<IconEntry> mAllEntries;
 
@@ -41,12 +44,15 @@ public class IconPack {
         return mPackageLabel;
     }
 
+    /** Does not lock, so that no caller on the UI thread waits for a worker thread. */
     Data getData(PackageManager pm)
             throws PackageManager.NameNotFoundException, XmlPullParserException, IOException {
-        if (mData == null) {
-            mData = IconPackParser.parsePackage(pm, getResources(pm), getPackage());
+        Data data = mData;
+        if (data == null) {
+            data = IconPackParser.parsePackage(pm, getResources(pm), getPackage());
+            mData = data;
         }
-        return mData;
+        return data;
     }
 
     int getDrawableId(PackageManager pm, ComponentName name)

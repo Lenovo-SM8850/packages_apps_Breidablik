@@ -27,6 +27,9 @@ class IconPackParser {
         int resId = res.getIdentifier("appfilter", "xml", pkg);
         if (resId != 0) {
             XmlResourceParser parseXml = pm.getXml(pkg, resId, null);
+            if (parseXml == null) {
+                throw new IOException("Unable to read the icons of " + pkg);
+            }
             while (parseXml.next() != XmlPullParser.END_DOCUMENT) {
                 if (parseXml.getEventType() == XmlPullParser.START_TAG) {
                     switch (parseXml.getName()) {

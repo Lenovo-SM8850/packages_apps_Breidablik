@@ -17,11 +17,14 @@ package com.android.launcher3.icons;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.os.UserHandle;
 import android.util.ArrayMap;
 import android.util.Log;
+
+import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.R;
 import com.android.launcher3.config.FeatureFlags;
@@ -34,6 +37,7 @@ import com.android.launcher3.icons.pack.IconPackManager;
 import org.xmlpull.v1.XmlPullParser;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import javax.inject.Inject;
@@ -98,13 +102,38 @@ public class LauncherIconProvider extends ThirdPartyIconProvider {
             state = state.withAdditionalValues(THEMED_ICON_MAP_STATE);
         }
         if (info != null) {
-            String photos = IconDatabase.getPhotoState(
-                    mContext, info.packageName, UserHandle.getUserHandleForUid(info.uid));
+            UserHandle user = UserHandle.getUserHandleForUid(info.uid);
+            String photos = IconDatabase.getPhotoState(mContext, info.packageName, user);
             if (!photos.isEmpty()) {
                 state = state.withAdditionalValues(photos);
             }
+            state = withPackState(state, info.packageName, user);
         }
         return state;
+    }
+
+    /** Adds what changes the icons that packs draw, so that they are not kept in the cache. */
+    private PersistedItemState withPackState(
+            PersistedItemState state, String packageName, UserHandle user) {
+        IconPackManager packs = IconPackManager.get(mContext);
+        List<String> sourceDirs =
+                packs.getSourceDirs(IconDatabase.getPacks(mContext, packageName, user));
+        if (sourceDirs.isEmpty()) {
+            return state;
+        }
+        int night = mContext.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+        state = state.withAdditionalValues(sourceDirs.toArray(new String[0]))
+                .withAdditionalValues("night:" + night);
+        if (packs.drawsByDate(mContext, packageName, user)) {
+            state = state.withAdditionalValues("day:" + getToday());
+        }
+        return state;
+    }
+
+    @VisibleForTesting
+    protected int getToday() {
+        return getDay();
     }
 
     private Map<String, ThemeData> getThemedIconMap() {

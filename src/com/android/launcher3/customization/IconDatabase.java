@@ -20,7 +20,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 public class IconDatabase {
 
@@ -33,6 +35,8 @@ public class IconDatabase {
 
     /** The photos of each package and user in {@link #sIndexedPrefs}, for {@link #getPhotos}. */
     private static Map<String, Map<String, String>> sPhotoIndex = Collections.emptyMap();
+    /** The packs chosen for apps of each package and user, for {@link #getPacks}. */
+    private static Map<String, Set<String>> sPackIndex = Collections.emptyMap();
     /** Null if the index is outdated. */
     @Nullable private static SharedPreferences sIndexedPrefs;
 
@@ -70,8 +74,22 @@ public class IconDatabase {
         if (raw == null || isPhoto(raw)) {
             return getGlobal(context);
         }
-        int idx = raw.indexOf(DRAWABLE_SEPARATOR);
-        return idx == -1 ? raw : raw.substring(0, idx);
+        return toPack(raw);
+    }
+
+    /** Returns the icon packs that are selected for icons of the package. */
+    public static Set<String> getPacks(Context context, String packageName, UserHandle user) {
+        Set<String> packs = new TreeSet<>(getPackIndex(getIconPackPrefs(context))
+                .getOrDefault(toIndexKey(packageName, user), Collections.emptySet()));
+        packs.add(getGlobal(context));
+        packs.remove(VALUE_DEFAULT);
+        return packs;
+    }
+
+    /** Whether an icon pack is selected, globally or for any app. */
+    public static boolean usesPacks(Context context) {
+        return !getGlobal(context).isEmpty()
+                || !getPackIndex(getIconPackPrefs(context)).isEmpty();
     }
 
     public static void setForComponent(Context context, ComponentKey key, String value) {
@@ -130,26 +148,47 @@ public class IconDatabase {
     /** Like {@link #getPhotos(Context)} for the components of one package. Do not change it. */
     static Map<String, String> getPhotos(Context context, String packageName, UserHandle user) {
         return getPhotoIndex(getIconPackPrefs(context))
-                .getOrDefault(packageName + "#" + user.hashCode(), Collections.emptyMap());
+                .getOrDefault(toIndexKey(packageName, user), Collections.emptyMap());
     }
 
-    /** Loading the icons asks for the photos of every app, so this does not read all each time. */
+    private static String toIndexKey(String packageName, UserHandle user) {
+        return packageName + "#" + user.hashCode();
+    }
+
     private static synchronized Map<String, Map<String, String>> getPhotoIndex(
             SharedPreferences prefs) {
-        if (sIndexedPrefs != prefs) {
-            Map<String, Map<String, String>> index = new HashMap<>();
-            getPhotos(prefs.getAll()).forEach((key, photo) -> {
-                int packageEnd = key.indexOf('/');
-                int userStart = key.lastIndexOf('#');
-                // A restored backup can have any text as a key.
-                if (packageEnd < 0 || userStart < packageEnd) return;
-                index.computeIfAbsent(key.substring(0, packageEnd) + key.substring(userStart),
-                        k -> new TreeMap<>()).put(key, photo);
-            });
-            sPhotoIndex = index;
-            sIndexedPrefs = prefs;
-        }
+        updateIndex(prefs);
         return sPhotoIndex;
+    }
+
+    private static synchronized Map<String, Set<String>> getPackIndex(SharedPreferences prefs) {
+        updateIndex(prefs);
+        return sPackIndex;
+    }
+
+    /** Loading the icons asks for the choices of every app, so this does not read all each time. */
+    private static synchronized void updateIndex(SharedPreferences prefs) {
+        if (sIndexedPrefs == prefs) return;
+        Map<String, Map<String, String>> photos = new HashMap<>();
+        Map<String, Set<String>> packs = new HashMap<>();
+        prefs.getAll().forEach((key, value) -> {
+            int packageEnd = key.indexOf('/');
+            int userStart = key.lastIndexOf('#');
+            // A restored backup can have any text as a key.
+            if (packageEnd < 0 || userStart < packageEnd || !(value instanceof String raw)) return;
+            String app = key.substring(0, packageEnd) + key.substring(userStart);
+            if (isPhoto(raw)) {
+                String photo = toPhoto(raw);
+                if (photo != null) {
+                    photos.computeIfAbsent(app, k -> new TreeMap<>()).put(key, photo);
+                }
+            } else if (!toPack(raw).equals(VALUE_DEFAULT)) {
+                packs.computeIfAbsent(app, k -> new TreeSet<>()).add(toPack(raw));
+            }
+        });
+        sPhotoIndex = photos;
+        sPackIndex = packs;
+        sIndexedPrefs = prefs;
     }
 
     /** Has to be called after every change of the stored values. */
@@ -184,6 +223,12 @@ public class IconDatabase {
     /** Waits until all changes are on the disk. Returns whether that worked. */
     static boolean flush(Context context) {
         return getIconPackPrefs(context).edit().commit();
+    }
+
+    /** Returns the pack of a stored value that is not a photo. */
+    private static String toPack(String raw) {
+        int idx = raw.indexOf(DRAWABLE_SEPARATOR);
+        return idx == -1 ? raw : raw.substring(0, idx);
     }
 
     private static boolean isPhoto(String raw) {

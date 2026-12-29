@@ -24,11 +24,14 @@ import android.content.Intent.ACTION_TIMEZONE_CHANGED
 import android.content.Intent.ACTION_TIME_CHANGED
 import android.os.Process.myUserHandle
 import android.os.UserHandle
+import android.os.UserManager
 import android.text.TextUtils
+import androidx.annotation.VisibleForTesting
 import com.android.launcher3.concurrent.annotations.LightweightBackground
 import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
+import com.android.launcher3.icons.pack.IconPackManager
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.LooperExecutor
@@ -43,7 +46,7 @@ import javax.inject.Inject
 class IconChangeTracker
 @Inject
 constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     @LightweightBackground(LightweightBackgroundPriority.UI) executor: LooperExecutor,
     private val userCache: UserCache,
     lifecycleTracker: DaggerSingletonTracker,
@@ -56,17 +59,17 @@ constructor(
     val changes = _changes.asListenable()
 
     init {
-        if (calendar != null || clock != null) {
-            val receiver =
-                SimpleBroadcastReceiver(context = context, executor = executor) { handleIntent(it) }
-            receiver.register(
-                actionsFilter(ACTION_TIMEZONE_CHANGED, ACTION_TIME_CHANGED, ACTION_DATE_CHANGED)
-            )
-            lifecycleTracker.addCloseable(receiver)
-        }
+        // Also without a calendar or clock, as an icon pack can be selected at any time.
+        val receiver =
+            SimpleBroadcastReceiver(context = context, executor = executor) { handleIntent(it) }
+        receiver.register(
+            actionsFilter(ACTION_TIMEZONE_CHANGED, ACTION_TIME_CHANGED, ACTION_DATE_CHANGED)
+        )
+        lifecycleTracker.addCloseable(receiver)
     }
 
-    private fun handleIntent(intent: Intent) {
+    @VisibleForTesting
+    fun handleIntent(intent: Intent) {
         when (intent.action) {
             ACTION_TIMEZONE_CHANGED -> {
                 if (clock != null) notifyIconChanged(clock.packageName, myUserHandle())
@@ -79,8 +82,16 @@ constructor(
     }
 
     private fun dispatchCalendarIconChanged() {
-        if (calendar != null)
-            userCache.userProfiles.forEach { notifyIconChanged(calendar.packageName, it) }
+        // Packs cannot be found before the first unlock, and no icons are cached then.
+        val unlocked = context.getSystemService(UserManager::class.java)!!.isUserUnlocked
+        userCache.userProfiles.forEach { user ->
+            if (calendar != null) notifyIconChanged(calendar.packageName, user)
+            if (!unlocked) return@forEach
+            IconPackManager.get(context)
+                .getDateDrawnPackages(context, user)
+                .filter { it != calendar?.packageName }
+                .forEach { notifyIconChanged(it, user) }
+        }
     }
 
     /** Notifies icon change event for [packageName] corresponding to [user] */
