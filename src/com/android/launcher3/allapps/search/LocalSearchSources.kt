@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
 import android.os.Process
 import android.os.SystemClock
 import android.os.UserHandle
@@ -24,9 +25,12 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem
 import com.android.launcher3.icons.cache.CacheLookupFlag.Companion.DEFAULT_LOOKUP_FLAG
 import com.android.launcher3.model.HiddenApps
+import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_SUSPENDED
 import com.android.launcher3.model.data.PackageItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.UserCache
+import com.android.launcher3.popup.PopupPopulator
 import com.android.launcher3.search.StringMatcherUtility
 import com.android.launcher3.shortcuts.ShortcutRequest
 import java.text.Collator
@@ -43,6 +47,8 @@ constructor(
     loadSettings: () -> List<Entry>,
     private val isHidden: (String, UserHandle) -> Boolean,
     private val isPaused: (UserHandle) -> Boolean,
+    /** Published shortcuts of one app, in the order of the app menu. */
+    private val appShortcutsOf: (ComponentName, UserHandle) -> List<Entry>,
 ) {
 
     /** Something that can be found. [item] is only built once it is shown. */
@@ -50,6 +56,8 @@ constructor(
         val title: String,
         val packageName: String,
         val user: UserHandle,
+        /** Of an app shortcut, null for anything else. */
+        val shortcutId: String? = null,
         buildItem: () -> WorkspaceItemInfo,
     ) {
         val item by lazy(buildItem)
@@ -57,6 +65,7 @@ constructor(
 
     private val shortcuts by lazy(loadShortcuts)
     private val settings by lazy(loadSettings)
+    private val appShortcuts = HashMap<Pair<ComponentName, UserHandle>, List<Entry>>()
 
     constructor(
         context: Context
@@ -65,6 +74,7 @@ constructor(
         { loadSettings(context) },
         HiddenApps.INSTANCE.get(context)::isHidden,
         context.getSystemService(UserManager::class.java)!!::isQuietModeEnabled,
+        { app, user -> loadAppShortcuts(context, app, user) },
     )
 
     /** Loads the lists, so that they are ready when the query is long enough. */
@@ -73,12 +83,34 @@ constructor(
         settings.size
     }
 
-    /** Returns the titled groups to show below the apps matching [query]. */
-    fun search(query: String): List<AdapterItem> {
-        if (query.length < MIN_QUERY_LENGTH) return emptyList()
+    /**
+     * Returns what to show below [apps], the app results for [query]: the shortcuts of the app that
+     * [query] names, then the titled groups.
+     */
+    fun search(query: String, apps: List<AdapterItem> = emptyList()): List<AdapterItem> {
+        val result = ArrayList<AdapterItem>()
+        val named =
+            namedApp(query, apps)
+                ?.let { app ->
+                    val component = app.componentName ?: return@let null
+                    appShortcuts.getOrPut(component to app.user) {
+                        appShortcutsOf(component, app.user)
+                    }
+                }
+                .orEmpty()
+                .take(MAX_APP_SHORTCUTS)
+        named.forEach { result.add(AdapterItem.asSearchRow(it.item)) }
+        if (query.length < MIN_QUERY_LENGTH) return result
         val queryLower = query.lowercase(Locale.getDefault())
         val matcher = StringMatcherUtility.StringMatcher.getInstance()
-        val result = ArrayList<AdapterItem>()
+
+        fun isShown(entry: Entry) =
+            entry.shortcutId != null &&
+                named.any {
+                    it.shortcutId == entry.shortcutId &&
+                        it.packageName == entry.packageName &&
+                        it.user == entry.user
+                }
 
         fun addGroup(titleRes: Int, entries: List<Entry>) {
             val matches =
@@ -87,6 +119,7 @@ constructor(
                     .filter { StringMatcherUtility.matches(queryLower, it.title, matcher) }
                     // Checked for each query, as both can change during a search.
                     .filterNot { isHidden(it.packageName, it.user) || isPaused(it.user) }
+                    .filterNot(::isShown)
                     .take(MAX_PER_GROUP)
                     .toList()
             if (matches.isEmpty()) return
@@ -97,6 +130,24 @@ constructor(
         addGroup(R.string.shortcuts_popup_menu_button, shortcuts)
         addGroup(R.string.search_section_settings, settings)
         return result
+    }
+
+    /** The only app titled exactly [query], unless its shortcuts must not be offered. */
+    private fun namedApp(query: String, apps: List<AdapterItem>): AppInfo? {
+        // Compared as the app results are.
+        val queryLower = query.lowercase(Locale.ROOT)
+        return apps
+            .mapNotNull { it.itemInfo }
+            .filter { it.title.toString().lowercase(Locale.ROOT) == queryLower }
+            .singleOrNull()
+            ?.takeUnless {
+                // The button that installs private apps has no component.
+                val component = it.componentName ?: return@takeUnless true
+                isHidden(component.packageName, it.user) ||
+                    isPaused(it.user) ||
+                    it.isAppLockEnabled ||
+                    it.runtimeStatusFlags and FLAG_DISABLED_SUSPENDED != 0
+            }
     }
 
     fun calculation(query: String): AdapterItem? =
@@ -117,6 +168,7 @@ constructor(
         private const val TAG = "LocalSearchSources"
         private const val MIN_QUERY_LENGTH = 2
         private const val MAX_PER_GROUP = 4
+        private const val MAX_APP_SHORTCUTS = 3
 
         /** Public settings screens, the more common first. */
         private val SETTINGS_ACTIONS =
@@ -159,10 +211,38 @@ constructor(
                 Settings.ACTION_DEVICE_INFO_SETTINGS,
             )
 
+        private fun shortcutEntry(context: Context, shortcut: ShortcutInfo): Entry? {
+            val title = Utilities.trim(shortcut.shortLabel)
+            if (title.isEmpty()) return null
+            return Entry(title, shortcut.getPackage(), shortcut.userHandle, shortcut.id) {
+                WorkspaceItemInfo(shortcut, context).also {
+                    val iconCache = LauncherAppState.getInstance(context).iconCache
+                    it.container = Favorites.CONTAINER_ALL_APPS
+                    // Kept when the shortcut has no icon of its own.
+                    it.bitmap = iconCache.getDefaultIcon(shortcut.userHandle)
+                    iconCache.getShortcutIcon(it, shortcut)
+                }
+            }
+        }
+
+        private fun loadAppShortcuts(
+            context: Context,
+            app: ComponentName,
+            user: UserHandle,
+        ): List<Entry> {
+            val published =
+                ShortcutRequest(context, user)
+                    .withContainer(app)
+                    .query(ShortcutRequest.PUBLISHED)
+                    .filter { it.isEnabled }
+            return PopupPopulator.sortAndFilterShortcuts(published).mapNotNull {
+                shortcutEntry(context, it)
+            }
+        }
+
         /** Enabled shortcuts of all profiles, by title. */
         private fun loadShortcuts(context: Context): List<Entry> {
             val start = SystemClock.elapsedRealtime()
-            val iconCache = LauncherAppState.getInstance(context).iconCache
             val shortcuts =
                 UserCache.INSTANCE.get(context).userProfiles.flatMap { user ->
                     ShortcutRequest(context, user).query(ShortcutRequest.ALL)
@@ -170,18 +250,7 @@ constructor(
             val entries =
                 shortcuts
                     .filter { it.isEnabled }
-                    .mapNotNull { shortcut ->
-                        val title = Utilities.trim(shortcut.shortLabel)
-                        if (title.isEmpty()) return@mapNotNull null
-                        Entry(title, shortcut.getPackage(), shortcut.userHandle) {
-                            WorkspaceItemInfo(shortcut, context).also {
-                                it.container = Favorites.CONTAINER_ALL_APPS
-                                // Kept when the shortcut has no icon of its own.
-                                it.bitmap = iconCache.getDefaultIcon(shortcut.userHandle)
-                                iconCache.getShortcutIcon(it, shortcut)
-                            }
-                        }
-                    }
+                    .mapNotNull { shortcutEntry(context, it) }
                     .sortedWith(compareBy(Collator.getInstance()) { it.title })
             Log.d(
                 TAG,

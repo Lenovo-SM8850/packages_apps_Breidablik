@@ -90,7 +90,7 @@ public class DefaultAppSearchAlgorithm implements SearchAlgorithm<AdapterItem> {
             if (calculation != null) result.add(0, calculation);
             int firstNear = result.size();
             while (firstNear > 0 && result.get(firstNear - 1).nearMatch) firstNear--;
-            result.addAll(firstNear, localSources.search(query));
+            result.addAll(firstNear, localSources.search(query, result));
             if (mAddNoResultsMessage && result.isEmpty()) {
                 result.add(getEmptyMessageAdapterItem(query));
             }
