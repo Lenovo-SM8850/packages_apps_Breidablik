@@ -17,13 +17,13 @@ import com.android.launcher3.SessionCommitReceiver
 import com.android.launcher3.Utilities
 import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.allapps.AppDrawerStyle
-import com.android.launcher3.derpfest.DerpFestUtils
 import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_LANDSCAPE
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.taskbar.TaskbarManagerImpl.ENABLE_TASKBAR_URI
 import com.android.launcher3.util.GestureActions
 import com.android.launcher3.util.NavigationMode
+import com.android.launcher3.util.PackageUtils
 import com.android.launcher3.util.SettingsCache
 import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
 import com.android.launcher3.util.window.WindowManagerProxy
@@ -52,7 +52,7 @@ object SettingsEntries {
             LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME.sharedPrefKey -> idp.deviceType != TYPE_DESKTOP
             LauncherPrefs.SMARTSPACER_ENABLED.sharedPrefKey -> isSmartspacerInstalled(context)
             SettingsHomescreen.INSTALL_SMARTSPACER_KEY -> !isSmartspacerInstalled(context)
-            "pref_hidden_apps" -> DerpFestUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
+            "pref_hidden_apps" -> PackageUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
             LauncherPrefs.SEARCH_BAR_ABOVE_DOCK.sharedPrefKey ->
                 idp.inlineQsb[INDEX_LANDSCAPE] && !idp.isFixedLandscape
             LauncherPrefs.TASKBAR_SHOW_RECENTS.sharedPrefKey -> isTaskbarPresent(context)
@@ -141,7 +141,7 @@ object SettingsEntries {
         }
 
     private fun isSmartspacerInstalled(context: Context): Boolean =
-        DerpFestUtils.isPackageEnabled(context, SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
+        PackageUtils.isPackageEnabled(context, SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
 
     @JvmStatic
     fun isTaskbarPresent(context: Context): Boolean =

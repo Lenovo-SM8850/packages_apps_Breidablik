@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: DerpFest AOSP
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Categories -->
+    <string name="home_category_title">Startbildschirm</string>
+    <string name="home_category_summary">Google-Now-Panel einstellen und mehr</string>
+    <string name="icons_category_title">Symbole</string>
+    <string name="icons_category_summary">Symbolgröße und weiteres anpassen</string>
+    <string name="app_drawer_category_title">App-Übersicht</string>
+    <string name="app_drawer_category_summary">App-Übersicht konfigurieren</string>
+    <string name="recents_category_title">App-Verlauf</string>
+    <string name="recents_category_summary">Anpassen des App-Verlaufs</string>
+    <string name="misc_category_title">Sonstiges</string>
+    <string name="misc_category_summary">Andere Optionen</string>
+    <string name="general_category_title">Allgemein</string>
+    <string name="interface_category_title">Benutzeroberfläche</string>
+    <string name="search_bar_category_title">Suchleiste</string>
+    <string name="actions_category_title">Schnellaktionen</string>
+
+    <!-- Developer options -->
+    <string name="dev_options_title">Entwickler-Optionen</string>
+    <string name="dev_options_summary">Einige versteckte Funktionen auf eigene Gefahr aktivieren</string>
+
+    <!-- Edit workspace -->
+    <string name="settings_lock_layout_title">Layout sperren</string>
+    <string name="settings_lock_layout_summary_on">Symbole und Widgets können nicht auf dem Startbildschirm hinzugefügt, entfernt und verschoben werden</string>
+    <string name="settings_lock_layout_summary_off">Symbole und Widgets können auf dem Startbildschirm hinzugefügt, entfernt und verschoben werden</string>
+    <string name="settings_edit_widgets_error">Es ist nicht möglich, Widgets zum Startbildschirm hinzuzufügen</string>
+
+    <!-- Free layout -->
+    <string name="workspace_free_mode_title">Freies Layout</string>
+    <string name="workspace_free_mode_description">Widgets und Symbole auf dem Startbildschirm frei platzieren, ohne am Raster einzurasten</string>
+    <string name="workspace_free_mode_clear_title">Daten des freien Layouts löschen</string>
+    <string name="workspace_free_mode_clear_description">Löscht alle Änderungen im freien Layout. Der normale Startbildschirm bleibt unverändert.</string>
+    <string name="workspace_free_mode_clear_warning">Änderungen im freien Layout werden gelöscht und können nicht rückgängig gemacht werden. Der normale Startbildschirm ist nicht betroffen.</string>
+    <string name="workspace_free_mode_clear_confirm">Löschen</string>
+
+    <!-- Two-line labels in app drawer -->
+
+    <!-- Notification badge counts -->
+    <string name="notification_badge_counts_title">Benachrichtigungsanzahl</string>
+    <string name="notification_badge_counts_summary">Ungelesene Anzahl auf App-Symbolen anstelle von Punkten anzeigen</string>
+
+    <!-- All apps themed icons -->
+
+    <!-- Open keyboard -->
+    <string name="drawer_open_keyboard_title">Zum Suchen wischen</string>
+    <string name="drawer_open_keyboard_summary">Tastatur öffnen, sobald die App-Übersicht sichtbar wird</string>
+
+    <!-- Google Feed -->
+    <string name="msg_minus_one_on_left">Beim Wischen nach rechts vom Startbildschirm</string>
+    <string name="msg_minus_one_on_right">Beim Wischen nach links vom Startbildschirm</string>
+
+    <!-- Suggestions -->
+    <string name="suggestion_pref_screen_title">Vorschläge</string>
+    <string name="suggestion_pref_screen_desc">Für App-Übersicht- und Startbildschirm-Vorschläge</string>
+
+    <!-- Hotseat QSB -->
+    <string name="label_search">Suche</string>
+    <string name="label_voice_search">Sprachsuche</string>
+    <string name="label_lens">Google Lens</string>
+    <string name="label_ai_mode">Assistentensuche</string>
+    <string name="first_page_pinned_item_title">Auf einen Blick</string>
+    <string name="first_page_pinned_item_subtitle">Das Companion-Widget wird hier angezeigt</string>
+
+    <!-- At a Glance / search bar -->
+    <string name="pref_show_at_a_glance_title">Auf einen Blick anzeigen</string>
+    <string name="pref_show_at_a_glance_summary">Status-Widget oben auf dem ersten Startbildschirm anzeigen</string>
+    <string name="pref_show_search_bar_title">Suchleiste anzeigen</string>
+    <string name="pref_show_search_bar_summary">Google-Suchleiste in der Dockleiste anzeigen</string>
+    <string name="dock_ai_music_search_title">Musiksuche</string>
+    <string name="dock_ai_music_search_summary">Musiksuche beim Drücken der KI-Modus-Taste starten</string>
+    <string name="qsb_outer_opacity_title">Suchleiste äußere Transparenz</string>
+    <string name="qsb_outer_opacity_summary">Transparenz der äußeren Suchleisten-Form anpassen</string>
+
+    <!-- Hotseat Background -->
+    <string name="hotseat_bg_title">Hintergrund im Dock</string>
+    <string name="hotseat_bg_summary">Transparenten Hintergrund im Dock anzeigen</string>
+
+    <!-- Wallpaper carousel -->
+
+    <!-- Wallpaper scrolling -->
+    <string name="allow_wallpaper_scrolling">Hintergrundbild-Bewegung</string>
+    <string name="allow_wallpaper_scrolling_summary">Hintergrundbild-Bewegung beim Seitenwechsel</string>
+
+    <!-- Wallpaper zooming -->
+    <string name="allow_wallpaper_zooming">Hintergrundbild-Zoomeffekt</string>
+
+    <!-- Homescreen Statusbar -->
+    <string name="show_statusbar_title">Statusleiste anzeigen</string>
+    <string name="show_statusbar_summary">Statusleiste auf dem Startbildschirm anzeigen</string>
+
+    <!-- Top shadow -->
+    <string name="show_top_shadow_title">Schatten oben anzeigen</string>
+    <string name="show_top_shadow_summary">Schatten oben auf dem Startbildschirm anzeigen</string>
+
+    <!-- About info -->
+    <string name="about_app_subtitle">Basierend auf AOSP Launcher3</string>
+    <string name="about_app_version_text">Version</string>
+    <string name="about_thanks_cat">Besonderen Dank an</string>
+    <string name="about">Über</string>
+
+    <!-- Icon pack -->
+    <string name="icon_pack_default_label">Standard</string>
+
+    <!-- Icon size -->
+    <string name="icon_size_title">Symbolgröße</string>
+    <string name="folder_follows_icon_shape_title">Ordner folgen der Symbolform</string>
+    <string name="folder_follows_icon_shape_summary">Ordnerhintergrund in der aktuellen Symbolform zeichnen</string>
+
+    <!-- Font size -->
+    <string name="font_size_title">Schriftgröße</string>
+
+    <!-- Kill App recents action shortcut -->
+    <string name="recent_task_option_kill_app">Beenden</string>
+    <string name="recents_app_killed" formatted="false">%s beendet</string>
+    <!-- Gestures -->
+    <string name="gestures_category_title">Gesten</string>
+    <string name="pref_homescreen_dt_gestures_title">Doppeltes Tippen</string>
+    <string name="pref_homescreen_dt_gestures_summary">Wähle die Aktion der Doppeltipp-Geste auf dem Startbildschirm aus</string>
+    <string name="pref_homescreen_swipe_down_gestures_title">Nach unten wischen</string>
+    <string name="pref_homescreen_swipe_down_gestures_summary">Nach unten wischen Geste auf dem Startbildschirm konfigurieren</string>
+    <string name="pref_swipe_down_side_title">Wisch-nach-unten-Seite</string>
+    <string name="pref_swipe_down_side_summary">Wähle aus, welche Seite(n) des Bildschirms auf Wisch-nach-unten-Gesten reagieren</string>
+    <string name="pref_swipe_down_side_both">Beide Seiten</string>
+    <string name="pref_swipe_down_side_left">Nur linke Seite</string>
+    <string name="pref_swipe_down_side_right">Nur rechte Seite</string>
+    <string name="pref_homescreen_gestures_none">Keine</string>
+    <string name="pref_homescreen_gestures_sleep">Bildschirm ausschalten</string>
+    <string name="pref_homescreen_gestures_torch">Taschenlampe</string>
+    <string name="pref_homescreen_gestures_volume_panel">Lautstärkeregler</string>
+    <string name="pref_homescreen_gestures_clear_notifications">Benachrichtigungen löschen</string>
+    <string name="pref_homescreen_gestures_screenshot">Screenshot</string>
+    <string name="pref_homescreen_gestures_notifications">Benachrichtigungen</string>
+    <string name="pref_homescreen_gestures_qs_panel">Schnelleinstellungen</string>
+    <string name="pref_homescreen_gestures_powermenu">Ein-/Aus-Menü</string>
+    <string name="pref_homescreen_gestures_clear_all_apps">Alle Apps schließen</string>
+    <string name="recents_shake_clear_all_title">Telefon schütteln zum Schließen aller Apps</string>
+    <string name="recents_shake_clear_all_summary">Alle Apps schließen, wenn du das Telefon schüttelst</string>
+    <string name="restarting_launcher_changes">Launcher wird neu gestartet, um die Änderungen anzuwenden…</string>
+
+    <!-- Memory info -->
+    <string name="meminfo_text">Frei: %1$s | Gesamt: %2$s</string>
+    <string name="recents_meminfo_title">RAM-Info</string>
+    <string name="recents_meminfo_summary">RAM-Auslastung unten anzeigen</string>
+
+    <!-- App drawer searchbar -->
+    <string name="drawer_search_title">App-Suchleiste</string>
+    <string name="drawer_search_summary">Suchleiste oben in der App-Übersicht</string>
+
+    <!-- Dark app drawer text -->
+    <string name="all_apps_dark_text_title">Dunkle App-Beschriftungen</string>
+    <string name="all_apps_dark_text_summary">Immer dunklen Text für App-Namen in App-Übersicht verwenden</string>
+
+    <!-- App drawer styles -->
+    <string name="drawer_style_title">Stil der App-Übersicht</string>
+
+    <!-- App drawer sorting -->
+    <string name="app_drawer_sort_mode_title">Sortierung in der App-Übersicht</string>
+    <string name="app_drawer_sort_alphabetical">Alphabetisch sortieren</string>
+    <string name="app_drawer_sort_install_date">Nach Installationsdatum sortieren</string>
+    <string name="app_drawer_sort_usage">Nach Nutzung sortieren</string>
+
+    <!-- App drawer background color -->
+    <string name="pref_app_drawer_custom_color_summary">Benutzerdefinierte Farbe für den Hintergrund der App-Übersicht verwenden</string>
+    <string name="pref_app_drawer_custom_color_light_title">Farbe für helles Design</string>
+    <string name="pref_app_drawer_custom_color_dark_title">Farbe für dunkles Design</string>
+
+    <!-- Parallax -->
+    <string name="short_parallax_title">Kurzes Parallax Scrollen erlauben</string>
+    <string name="short_parallax_summary">Beschränkt den Scroll-Effekt auf eine kleinere Seitenanzahl, anstatt das Hintergrundbild zu beschneiden</string>
+    <string name="single_page_center_title">Bei nur einer Seite zentrieren</string>
+    <string name="single_page_center_summary">Zentriert das Hintergrundbild, wenn nur eine einzelne Seite verwendet wird</string>
+
+    <!-- Dark Status Bar -->
+    <string name="perf_dark_status_bar_title">Dunkle Statusleiste</string>
+    <string name="perf_dark_status_bar_summary">Dunkle Statusleiste auf dem Startbildschirm verwenden</string>
+
+    <!-- Recents icons -->
+    <string name="recents_chips_title">Kompaktes Aktionsdesign verwenden</string>
+    <string name="recents_chips_summary">Kann bei vielen Aktionen erforderlich sein, damit alle angezeigt werden</string>
+    <string name="recents_screenshot_title">Screenshot</string>
+    <string name="recents_clear_all_title">Alle Apps schließen</string>
+    <string name="recents_lens_title">Lens</string>
+    <string name="recents_split_screen_title">Geteilter Bildschirm</string>
+
+    <!-- A widget category label for grouping widgets related to battery. [CHAR_LIMIT=30] -->
+    <string name="widget_category_battery">Akku</string>
+
+    <!-- A widget category label for grouping widgets related to bubbles. [CHAR_LIMIT=30] -->
+    <string name="widget_category_bubbles">Blasen</string>
+
+    <!-- A widget category label for grouping widgets related to snapshot. [CHAR_LIMIT=30] -->
+    <string name="widget_category_snapshot">Schnappschuss</string>
+
+    <!-- A widget category label for grouping widgets related to weather. [CHAR_LIMIT=30] -->
+    <string name="widget_category_weather">Wetter</string>
+
+    <!-- Background blur -->
+    <string name="background_blur_title">Tiefenschärfegrad des Hintergrunds</string>
+
+    <!-- Background opacity -->
+    <string name="background_opacity_title">Hintergrundtransparenz</string>
+
+    <!-- Extra icon shapes for customization picker -->
+    <string name="ios_rounded_square_shape_title">Abgerundetes iOS-Quadrat</string>
+    <string name="meow_shape_title">Meow</string>
+    <string name="flower_shape_title">Blume</string>
+    <string name="heart_shape_title">Herz</string>
+    <string name="hexagon_shape_title">Sechseck</string>
+    <string name="leaf_shape_title">Blatt</string>
+    <string name="cloudy_shape_title">Wolkig</string>
+    <string name="cylindrical_shape_title">Zylindrisch</string>
+    <string name="stretched_shape_title">Gestreckt</string>
+    <string name="pebble_shape_title">Kiesel</string>
+    <string name="pure_square_shape_title">Reines Quadrat</string>
+    <string name="rice_balls_shape_title">Reisbällchen</string>
+    <string name="rounded_rect_shape_title">Abgerundetes Rechteck</string>
+    <string name="squircle_shape_title">Squircle</string>
+    <string name="tapered_rect_shape_title">Verjüngtes Rechteck</string>
+    <string name="teardrop_shape_title">Tropfen</string>
+    <string name="vessel_shape_title">Gefäß</string>
+    <string name="rounded_hexagon_shape_title">Abgerundetes Sechseck</string>
+    <string name="diamond_shape_title">Diamant</string>
+    <string name="egg_shape_title">Ei</string>
+    <string name="very_sunny_shape_title">Sehr sonnig</string>
+    <string name="complex_clover_shape_title">Komplexes Kleeblatt</string>
+
+    <!-- App drawer categories -->
+    <string name="system_apps_category_label">System-Apps</string>
+    <string name="google_apps_category_label">Google-Apps</string>
+    <string name="category_art_and_design">Kunst &amp; Design</string>
+    <string name="category_auto_and_vehicles">Auto &amp; Fahrzeuge</string>
+    <string name="category_beauty">Beauty</string>
+    <string name="category_books_and_reference">Bücher &amp; Nachschlagewerke</string>
+    <string name="category_business">Business</string>
+    <string name="category_comics">Comics</string>
+    <string name="category_communication">Kommunikation</string>
+    <string name="category_dating">Dating</string>
+    <string name="category_education">Bildung</string>
+    <string name="category_entertainment">Unterhaltung</string>
+    <string name="category_events">Events</string>
+    <string name="category_finance">Finanzen</string>
+    <string name="category_food_and_drink">Essen &amp; Trinken</string>
+    <string name="category_game">Spiele</string>
+    <string name="category_health_and_fitness">Gesundheit &amp; Fitness</string>
+    <string name="category_house_and_home">Haus &amp; Wohnen</string>
+    <string name="category_libraries_and_demo">Bibliotheken &amp; Demos</string>
+    <string name="category_lifestyle">Lifestyle</string>
+    <string name="category_maps_and_navigation">Karten &amp; Navigation</string>
+    <string name="category_medical">Medizin</string>
+    <string name="category_music">Musik</string>
+    <string name="category_news">Nachrichten</string>
+    <string name="category_parenting">Eltern</string>
+    <string name="category_personalization">Personalisierung</string>
+    <string name="category_photography">Fotografie</string>
+    <string name="category_productivity">Produktivität</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_social">Sozial</string>
+    <string name="category_sports">Sport</string>
+    <string name="category_tools">Tools</string>
+    <string name="category_video">Video</string>
+    <string name="category_weather">Wetter</string>
+
+    <!-- Drawer list preference -->
+    <string name="drawer_list_title">Layout</string>
+    <string name="drawer_list_summary">Wählen Sie zwischen Standard-Listenansicht oder kategorisierten Ordnern (Caddy)</string>
+    <string name="feed_default">Standard</string>
+    <string name="caddy_beta">Caddy (Beta)</string>
+
+    <!-- Auto-hide page indicator dots -->
+    <string name="auto_hide_dots">Seitenzahlpunkte automatisch ausblenden</string>
+    <string name="auto_hide_dots_summary">Blendet die unten angezeigten Seitenpunkte automatisch aus</string>
+
+    <!-- Rename app shortcut -->
+    <string name="rename_app_label">Umbenennen</string>
+    <string name="rename_app_title">App umbenennen</string>
+    <string name="rename_app_reset">Zurücksetzen</string>
+
+    <!-- Custom icon -->
+    <string name="app_info_custom_icon_title">Benutzerdefiniertes Symbol</string>
+    <string name="icon_picker_search_hint">Symbole suchen</string>
+
+    <!-- Hidden apps -->
+
+    <!-- App pinning -->
+    <string name="task_menu_item_unlock">Anheftung aufheben</string>
+    <string name="task_menu_item_lock">App anheften</string>
+
+    <!-- Recents layout -->
+    <string name="recents_style_title">Stil des Anwendungsverlaufslayouts</string>
+    <string name="recents_style_default">Standard</string>
+    <string name="recents_style_stock">Skalierungseffekt</string>
+
+    <!-- Resizable workspace folders -->
+    <string name="folder_resized">Größe des Ordners zu Breite %1$d und Höhe %2$d geändert</string>
+    <string name="folder_frame_name">Frame „Ordnergröße anpassen“ für %1$s</string>
+</resources>

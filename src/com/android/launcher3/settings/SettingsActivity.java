@@ -52,7 +52,7 @@ import com.android.launcher3.BuildConfig;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.R;
 import com.android.launcher3.WorkspaceFreeMode;
-import com.android.launcher3.derpfest.DerpFestUtils;
+import com.android.launcher3.util.PackageUtils;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SettingsCache;
 
@@ -267,7 +267,7 @@ public class SettingsActivity extends SettingsPaneActivity
             Preference preference = findPreference(key);
             if (preference != null) {
                 preference.setVisible(
-                        DerpFestUtils.isPackageEnabled(requireContext(), packageName));
+                        PackageUtils.isPackageEnabled(requireContext(), packageName));
             }
         }
 

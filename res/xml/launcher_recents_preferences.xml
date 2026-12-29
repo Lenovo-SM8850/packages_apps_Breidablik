@@ -44,7 +44,7 @@
             launcher:iconSpaceReserved="false"
             launcher:previewScene="recentsStyleLarge" />
 
-        <org.derpfest.support.preferences.ProperSeekBarPreference
+        <com.android.launcher3.support.preferences.ProperSeekBarPreference
             android:key="pref_recents_opacity"
             android:title="@string/background_opacity_title"
             android:persistent="true"

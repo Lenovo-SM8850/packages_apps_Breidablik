@@ -18,7 +18,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
 
-import org.derpfest.support.preferences.ProperSeekBarPreference;
+import com.android.launcher3.support.preferences.ProperSeekBarPreference;
 
 /**
  * Settings activity for wallpaper and blur preferences.

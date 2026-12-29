@@ -9,7 +9,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.annotation.WorkerThread
 import com.android.internal.util.synkaeon.ThemeUtils
-import com.android.launcher3.derpfest.DerpFestUtils
+import com.android.launcher3.util.PackageUtils
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -50,7 +50,7 @@ object SystemIconShape {
     fun getCurrentShapeKey(context: Context): String? {
         val current = readOverlays(context)?.optString(ThemeUtils.ICON_SHAPE_KEY)
         return overlayPackages.entries
-            .firstOrNull { it.value == current && DerpFestUtils.isPackageEnabled(context, current) }
+            .firstOrNull { it.value == current && PackageUtils.isPackageEnabled(context, current) }
             ?.key
     }
 
@@ -63,7 +63,7 @@ object SystemIconShape {
     fun apply(context: Context, shapeKey: String) {
         val overlays = readOverlays(context) ?: return
         val overlay =
-            overlayPackages[shapeKey]?.takeIf { DerpFestUtils.isPackageEnabled(context, it) }
+            overlayPackages[shapeKey]?.takeIf { PackageUtils.isPackageEnabled(context, it) }
         if (overlay.orEmpty() == overlays.optString(ThemeUtils.ICON_SHAPE_KEY)) return
         // Putting null removes the key.
         overlays.put(ThemeUtils.ICON_SHAPE_KEY, overlay)

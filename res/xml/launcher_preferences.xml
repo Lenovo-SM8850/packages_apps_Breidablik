@@ -23,7 +23,7 @@
             android:key="home_screen"
             android:title="@string/home_category_title"
             android:summary="@string/settings_home_screen_summary"
-            android:icon="@drawable/ic_derp_home_bg">
+            android:icon="@drawable/ic_dashboard_home_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -34,7 +34,7 @@
             android:key="app_drawer"
             android:title="@string/app_drawer_category_title"
             android:summary="@string/settings_app_drawer_summary"
-            android:icon="@drawable/ic_derp_apps_bg">
+            android:icon="@drawable/ic_dashboard_apps_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -45,7 +45,7 @@
             android:key="dock"
             android:title="@string/dock_and_taskbar_title"
             android:summary="@string/settings_dock_summary"
-            android:icon="@drawable/ic_derp_dock_bg">
+            android:icon="@drawable/ic_dashboard_dock_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -56,7 +56,7 @@
             android:key="folders"
             android:title="@string/folders_category_title"
             android:summary="@string/settings_folders_summary"
-            android:icon="@drawable/ic_derp_folder_bg">
+            android:icon="@drawable/ic_dashboard_folder_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -67,7 +67,7 @@
             android:key="recents"
             android:title="@string/recents_category_title"
             android:summary="@string/settings_recents_summary"
-            android:icon="@drawable/ic_derp_recent_bg">
+            android:icon="@drawable/ic_dashboard_recent_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -82,7 +82,7 @@
             android:key="icons"
             android:title="@string/icons_category_title"
             android:summary="@string/settings_icons_summary"
-            android:icon="@drawable/ic_derp_icons_bg">
+            android:icon="@drawable/ic_dashboard_icons_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -93,7 +93,7 @@
             android:key="wallpaper"
             android:title="@string/wallpaper_category_title"
             android:summary="@string/settings_wallpaper_page_summary"
-            android:icon="@drawable/ic_derp_image_bg">
+            android:icon="@drawable/ic_dashboard_image_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -104,7 +104,7 @@
             android:key="gestures"
             android:title="@string/gestures_category_title"
             android:summary="@string/settings_gestures_summary"
-            android:icon="@drawable/ic_derp_gestures_bg">
+            android:icon="@drawable/ic_dashboard_gestures_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -120,14 +120,14 @@
             android:persistent="false"
             android:title="@string/suggestion_pref_screen_title"
             android:summary="@string/settings_suggestions_summary"
-            android:icon="@drawable/ic_derp_lightbulb_bg">
+            android:icon="@drawable/ic_dashboard_lightbulb_bg">
             <intent android:action="android.settings.ACTION_CONTENT_SUGGESTIONS_SETTINGS" />
         </androidx.preference.PreferenceScreen>
 
         <com.android.launcher3.settings.PagePreference
             android:key="layout_backup"
             android:title="@string/layout_backup_title"
-            android:icon="@drawable/ic_derp_backup_bg">
+            android:icon="@drawable/ic_dashboard_backup_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"
@@ -138,7 +138,7 @@
             android:key="about"
             android:title="@string/about"
             android:summary="@string/settings_about_summary"
-            android:icon="@drawable/ic_derp_about_bg">
+            android:icon="@drawable/ic_dashboard_about_bg">
             <intent
                 android:action="android.settings.APPLICATION_DETAILS_SETTINGS"
                 android:targetPackage="com.android.launcher3"

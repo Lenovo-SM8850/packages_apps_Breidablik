@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: DerpFest AOSP
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Folder titles -->
+    <string name="google_folder_title" translatable="false">Google</string>
+
+    <!-- Categories -->
+    <string name="home_category_title">Home screen</string>
+    <string name="home_category_summary">Set home panel and more</string>
+    <string name="icons_category_title">Icons</string>
+    <string name="icons_category_summary">Set icon size and more</string>
+    <string name="app_drawer_category_title">App drawer</string>
+    <string name="app_drawer_category_summary">Customize your app drawer</string>
+    <string name="recents_category_title">Recents</string>
+    <string name="recents_category_summary">Revamp the overview screen</string>
+    <string name="dock_category_title">Dock</string>
+    <string name="dock_and_taskbar_title">Dock and taskbar</string>
+    <string name="folders_category_title">Folders</string>
+    <string name="layout_category_title">Layout</string>
+    <!-- What the pages of the launcher settings contain, below their names. -->
+    <string name="settings_home_screen_summary">Layout, grid, At a Glance</string>
+    <string name="settings_dock_summary">Icons, background, search bar</string>
+    <string name="settings_app_drawer_summary">Style, search, hidden apps</string>
+    <string name="settings_recents_summary">Layout style, quick actions</string>
+    <string name="settings_gestures_summary">Two-finger double tap, swipe down</string>
+    <string name="settings_suggestions_summary">Apps and content</string>
+    <string name="settings_about_summary">Credits</string>
+    <string name="settings_folders_summary">Icon shape, pop-up folders</string>
+    <string name="settings_icons_summary">Icon pack, size, notification dots</string>
+    <string name="settings_wallpaper_page_summary">Scrolling, zoom, blur</string>
+    <!-- What is chosen on the pages of the launcher settings, below their names. -->
+    <string name="settings_grid_state">Grid: <xliff:g id="grid" example="5 × 5">%1$s</xliff:g></string>
+    <string name="settings_swipe_down_state">Swipe down: <xliff:g id="action" example="Screen off">%1$s</xliff:g></string>
+    <string name="settings_two_finger_double_tap_state">Two-finger double tap: <xliff:g id="action" example="Flashlight">%1$s</xliff:g></string>
+    <string name="settings_backup_state">Last backup: <xliff:g id="date" example="Dec 26">%1$s</xliff:g></string>
+    <string name="home_content_category_title">Shown on home screen</string>
+    <string name="status_bar_category_title">Status bar</string>
+    <string name="search_bar_category_title">Search bar</string>
+    <string name="taskbar_category_title">Taskbar</string>
+    <string name="search_category_title">Search</string>
+    <string name="appearance_category_title">Appearance</string>
+    <string name="home_new_apps_category_title">New apps and empty spaces</string>
+    <string name="organize_category_title">Organize</string>
+    <string name="wallpaper_category_title">Wallpaper</string>
+    <string name="actions_category_title">Quick actions</string>
+
+    <!-- Developer options -->
+    <string name="dev_options_title">Developer options</string>
+    <string name="dev_options_summary">Enable some hidden features at your own risk</string>
+
+    <!-- Edit workspace -->
+    <string name="settings_lock_layout_title">Lock layout</string>
+    <string name="settings_lock_layout_summary_on">Icons and widgets can\'t be added, removed and moved on the home screen</string>
+    <string name="settings_lock_layout_summary_off">Icons and widgets can be added, removed and moved on the home screen</string>
+    <string name="lock_layout_is_on">Turn off Lock layout to use this</string>
+    <string name="settings_edit_widgets_error">It\'s not possible to add widgets to the home screen</string>
+
+    <!-- Free layout -->
+    <string name="workspace_free_mode_title">Free layout</string>
+    <string name="workspace_free_mode_description">Place widgets and home screen icons anywhere, without snapping to the grid</string>
+    <string name="workspace_free_mode_clear_title">Clear free layout data</string>
+    <string name="workspace_free_mode_clear_description">Clears every change made in free layout. The normal home screen is left as it is.</string>
+    <string name="workspace_free_mode_clear_warning">Free-layout changes will be deleted and cannot be undone. The normal home screen is not affected.</string>
+    <string name="workspace_free_mode_clear_confirm">Clear</string>
+
+    <!-- Notification badge counts -->
+    <string name="notification_badge_counts_title">Notification count</string>
+    <string name="notification_badge_counts_summary">Show the number of notifications on app icons instead of dots</string>
+
+    <!-- All apps themed icons -->
+
+    <!-- Open keyboard -->
+    <string name="drawer_open_keyboard_title">Open keyboard automatically</string>
+    <string name="drawer_open_keyboard_summary">Open keyboard whenever app drawer becomes visible</string>
+
+    <!-- Google Feed -->
+    <string name="msg_minus_one_on_left">When you swipe right from main home screen</string>
+    <string name="msg_minus_one_on_right">When you swipe left from main home screen</string>
+
+    <!-- Suggestions -->
+    <string name="suggestion_pref_screen_title">Suggestions</string>
+
+    <!-- Hotseat QSB -->
+    <string name="label_search">Search</string>
+    <string name="label_voice_search">Voice search</string>
+    <string name="label_lens">Google Lens</string>
+    <string name="label_ai_mode">Assistant search</string>
+    <string name="first_page_pinned_item_title">At a Glance</string>
+    <string name="first_page_pinned_item_subtitle">Companion widget will appear here</string>
+
+    <!-- Smartspacer -->
+    <string name="pref_enable_smartspacer_title">Use Smartspacer</string>
+    <string name="pref_enable_smartspacer_summary">Show Smartspacer in place of At a Glance</string>
+    <string name="pref_install_smartspacer_summary">Install Smartspacer to use this</string>
+
+    <!-- At a Glance / search bar -->
+    <string name="pref_show_at_a_glance_title">Show At a Glance</string>
+    <string name="pref_show_at_a_glance_summary">Show the status widget at the top of the first home screen</string>
+    <string name="pref_show_search_bar_title">Show search bar</string>
+    <string name="pref_show_search_bar_summary">Show the Google search bar in the dock</string>
+    <string name="search_bar_above_dock_title">Search bar above dock in landscape</string>
+    <string name="dock_ai_music_search_title">Music search</string>
+    <string name="dock_ai_music_search_summary">Replace the AI Mode button with a music search button</string>
+    <string name="qsb_outer_opacity_title">Search bar border opacity</string>
+
+    <!-- App drawer button in the dock -->
+    <string name="dock_all_apps_button_title">App drawer button</string>
+
+    <!-- Dock background -->
+    <string name="hotseat_bg_title">Dock background</string>
+
+    <!-- Wallpaper scrolling -->
+    <string name="allow_wallpaper_scrolling">Wallpaper scrolling</string>
+
+    <!-- Wallpaper carousel -->
+
+    <!-- Wallpaper zooming -->
+    <string name="allow_wallpaper_zooming">Wallpaper zooming</string>
+    <string name="wallpaper_zoom_summary">Turn off to show the wallpaper without extra zoom</string>
+    <string name="wallpaper_effects_title">Wallpaper effects</string>
+    <string name="wallpaper_effects_summary">Blur, visual effects, dimming</string>
+    <string name="wallpaper_glymps_title">Wallpaper Glymps</string>
+    <string name="wallpaper_glymps_summary">Change the wallpaper automatically</string>
+
+    <!-- Homescreen Statusbar -->
+    <string name="show_statusbar_title">Show status bar</string>
+
+    <!-- Top shadow -->
+    <string name="show_top_shadow_title">Show top shadow</string>
+    <string name="show_top_shadow_summary">Add shadow underneath the status bar</string>
+
+    <!-- About info -->
+    <string name="about_app_subtitle">Based on AOSP Launcher3</string>
+    <string name="about_app_version_text">Version</string>
+    <string name="about_app_version_value" translatable="false">CP2A.260605.016</string>
+    <string name="about_thanks_cat">Special thanks to</string>
+    <string name="about">About</string>
+
+    <!-- Icon pack -->
+    <string name="icon_pack_default_label">Default</string>
+    <string name="app_icon_pack_title">App icon pack</string>
+    <string name="app_icon_pack_apply_failed">Unable to apply app icon pack</string>
+
+    <!-- Icon size -->
+    <string name="icon_size_title">Icon size</string>
+    <string name="folder_follows_icon_shape_title">Folders follow icon shape</string>
+    <string name="folder_follows_icon_shape_unavailable">Not available with the Circle icon shape</string>
+
+    <!-- Font size -->
+    <string name="font_size_title">Font size</string>
+
+    <!-- Kill App recents action shortcut -->
+    <string name="recent_task_option_kill_app">Force close</string>
+    <string name="recents_app_killed" formatted="false">%s closed</string>
+    <!-- Gestures -->
+    <string name="gestures_category_title">Gestures</string>
+    <string name="pref_homescreen_swipe_down_gestures_title">Swipe down</string>
+    <string name="pref_swipe_down_side_title">Side for swipe down</string>
+    <string name="pref_swipe_down_side_both">Both sides</string>
+    <string name="pref_swipe_down_side_left">Left side only</string>
+    <string name="pref_swipe_down_side_right">Right side only</string>
+    <string name="pref_two_finger_double_tap_title">Double tap with two fingers</string>
+    <string name="pref_homescreen_gestures_none">None</string>
+    <string name="recents_shake_clear_all_title" product="default">Shake device to clear all tasks</string>
+    <string name="recents_shake_clear_all_title" product="tablet">Shake tablet to clear all tasks</string>
+    <string name="restarting_launcher_changes">Restarting launcher to apply changes…</string>
+
+    <!-- Recents layout -->
+    <string name="recents_style_title">Recents layout style</string>
+    <string name="recents_style_default">Default</string>
+    <string name="recents_style_stock">Scale effect</string>
+    <string name="recents_layout_stack">Stack</string>
+    <string name="recents_layout_side_stack">Side stack</string>
+    <string name="recents_layout_overlap">Overlap</string>
+
+    <!-- Recents icons -->
+    <string name="recents_buttons_title">Buttons</string>
+    <string name="recents_buttons_page_title">Recents buttons</string>
+    <string name="recents_chips_title">Use compact action buttons</string>
+    <string name="recents_chips_summary">Fits more buttons at once</string>
+    <string name="recents_chips_unavailable">Turn on a button to use this</string>
+    <!-- Shown above the action buttons of recents -->
+    <plurals name="recents_max_actions">
+        <item quantity="one">You can turn on only <xliff:g id="count" example="1">%1$d</xliff:g> action</item>
+        <item quantity="other">You can turn on up to <xliff:g id="count" example="4">%1$d</xliff:g> actions</item>
+    </plurals>
+    <!-- Shown instead of turning off the compact action design in recents -->
+    <plurals name="recents_chips_needed">
+        <item quantity="one">Only <xliff:g id="count" example="1">%1$d</xliff:g> button fits without compact action buttons. Turn off the others first.</item>
+        <item quantity="other">Only <xliff:g id="count" example="2">%1$d</xliff:g> buttons fit without compact action buttons. Turn off some first.</item>
+    </plurals>
+    <string name="recents_screenshot_title">Screenshot</string>
+    <string name="recents_clear_all_title">Clear all</string>
+    <string name="recents_lens_title">Lens</string>
+    <string name="recents_select_title">Select</string>
+    <string name="recents_select_pick">Tap an app to select from</string>
+    <string name="recents_select_blocked">Can\'t select from this app</string>
+    <string name="recents_select_empty">No text or images to select</string>
+    <string name="recents_select_image_description">Image</string>
+    <string name="recents_split_screen_title">Split</string>
+
+    <!-- Memory info -->
+    <string name="meminfo_text">%1$s available | %2$s</string>
+    <string name="recents_meminfo_title">Memory info</string>
+    <string name="recents_meminfo_summary">Show available and total memory at the bottom</string>
+
+    <!-- App drawer searchbar -->
+    <string name="drawer_search_title">App search bar</string>
+    <string name="drawer_search_summary">Search bar on top of the app drawer</string>
+
+    <!-- Dark app drawer text -->
+    <string name="all_apps_label_color_title">App label color</string>
+
+    <!-- App drawer styles -->
+    <string name="drawer_style_title">App drawer style</string>
+    <string name="drawer_shape_sheet">Bottom sheet</string>
+    <string name="drawer_shape_full_screen">Full screen</string>
+    <string name="drawer_shape_list">List</string>
+    <string name="drawer_shape_pages">Pages</string>
+
+    <!-- App drawer grid -->
+    <string name="drawer_grid_title">App drawer grid</string>
+    <string name="drawer_grid_follows_home_title">Follow home screen grid</string>
+    <string name="drawer_grid_follows_home_is_on">Turn off Follow home screen grid to change this</string>
+    <plurals name="drawer_grid_columns">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> column</item>
+        <item quantity="other"><xliff:g id="count" example="6">%1$d</xliff:g> columns</item>
+    </plurals>
+    <!-- Size of a drawer page if fewer rows fit than were chosen -->
+    <plurals name="drawer_grid_rows_shown">
+        <item quantity="one"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (<xliff:g id="count" example="1">%2$d</xliff:g> row shown)</item>
+        <item quantity="other"><xliff:g id="size" example="5 × 6">%1$s</xliff:g> (<xliff:g id="count" example="4">%2$d</xliff:g> rows shown)</item>
+    </plurals>
+
+    <!-- App drawer handle menu -->
+    <string name="app_drawer_menu">App drawer menu</string>
+    <string name="close_app_drawer">Close app drawer</string>
+    <string name="app_drawer_settings">App drawer settings</string>
+
+    <!-- App drawer sorting -->
+    <string name="show_new_apps_first_title">Suggest new apps first</string>
+    <string name="app_drawer_sort_mode_title">App drawer sorting</string>
+    <string name="app_drawer_sort_alphabetical">Sort alphabetically</string>
+    <string name="app_drawer_sort_install_date">Sort by install date</string>
+    <string name="app_drawer_sort_usage">Sort by usage</string>
+    <string name="app_drawer_sort_color">Sort by color</string>
+    <string name="app_drawer_sort_color_unavailable">Turn off Themed icons to use this</string>
+
+    <!-- App drawer background color -->
+    <string name="drawer_background_title">Background color</string>
+    <string name="drawer_background_default">Default</string>
+    <string name="drawer_background_wallpaper">System colors</string>
+    <string name="drawer_background_custom">Custom</string>
+    <string name="pref_app_drawer_custom_color_light_title">Light theme color</string>
+    <string name="pref_app_drawer_custom_color_dark_title">Dark theme color</string>
+
+    <!-- Parallax -->
+    <string name="short_parallax_title">Full wallpaper scroll</string>
+    <string name="short_parallax_summary">Scroll across the whole wallpaper even with few pages</string>
+    <string name="single_page_center_title">Single page center</string>
+    <string name="single_page_center_summary">Center wallpaper if only using a single page</string>
+
+    <!-- Dark Status Bar -->
+    <string name="status_bar_icon_color_title">Status bar icon color</string>
+    <string name="content_color_auto">Automatic</string>
+    <string name="content_color_dark">Dark</string>
+    <string name="content_color_light">Light</string>
+
+    <!-- A widget category label for grouping widgets related to battery. [CHAR_LIMIT=30] -->
+    <string name="widget_category_battery">Battery</string>
+
+    <!-- A widget category label for grouping widgets related to bubbles. [CHAR_LIMIT=30] -->
+    <string name="widget_category_bubbles">Bubbles</string>
+
+    <!-- A widget category label for grouping widgets related to snapshot. [CHAR_LIMIT=30] -->
+    <string name="widget_category_snapshot">Snapshot</string>
+
+    <!-- A widget category label for grouping widgets related to weather. [CHAR_LIMIT=30] -->
+    <string name="widget_category_weather">Weather</string>
+
+    <!-- Background blur -->
+    <string name="background_blur_title">Background blur depth</string>
+
+    <!-- Background opacity -->
+    <string name="background_opacity_title">Background opacity</string>
+
+    <!-- Extra icon shapes for customization picker -->
+    <!-- label for iOS rounded square shape option in customization picker -->
+    <string name="ios_rounded_square_shape_title">iOS Rounded Square</string>
+    <!-- label for Meow shape option in customization picker -->
+    <string name="meow_shape_title">Meow</string>
+    <!-- label for Flower shape option in customization picker -->
+    <string name="flower_shape_title">Flower</string>
+    <!-- label for Heart shape option in customization picker -->
+    <string name="heart_shape_title">Heart</string>
+    <!-- label for Hexagon shape option in customization picker -->
+    <string name="hexagon_shape_title">Hexagon</string>
+    <!-- label for Leaf shape option in customization picker -->
+    <string name="leaf_shape_title">Leaf</string>
+    <!-- label for Cloudy shape option in customization picker -->
+    <string name="cloudy_shape_title">Cloudy</string>
+    <!-- label for Cylindrical shape option in customization picker -->
+    <string name="cylindrical_shape_title">Cylindrical</string>
+    <!-- label for Stretched shape option in customization picker -->
+    <string name="stretched_shape_title">Stretched</string>
+    <!-- label for Pebble shape option in customization picker -->
+    <string name="pebble_shape_title">Pebble</string>
+    <!-- label for Pure square shape option in customization picker -->
+    <string name="pure_square_shape_title">Pure square</string>
+    <!-- label for Rice Balls shape option in customization picker -->
+    <string name="rice_balls_shape_title">Rice Balls</string>
+    <!-- label for Rounded Rectangle shape option in customization picker -->
+    <string name="rounded_rect_shape_title">Rounded Rectangle</string>
+    <!-- label for Squircle shape option in customization picker -->
+    <string name="squircle_shape_title">Squircle</string>
+    <!-- label for Tapered Rect shape option in customization picker -->
+    <string name="tapered_rect_shape_title">Tapered Rect</string>
+    <!-- label for Teardrop shape option in customization picker -->
+    <string name="teardrop_shape_title">Teardrop</string>
+    <!-- label for Vessel shape option in customization picker -->
+    <string name="vessel_shape_title">Vessel</string>
+    <!-- label for Rounded Hexagon shape option in customization picker -->
+    <string name="rounded_hexagon_shape_title">Rounded Hexagon</string>
+    <!-- label for Diamond shape option in customization picker -->
+    <string name="diamond_shape_title">Diamond</string>
+    <!-- label for Egg shape option in customization picker -->
+    <string name="egg_shape_title">Egg</string>
+    <!-- label for Very sunny shape option in customization picker -->
+    <string name="very_sunny_shape_title">Very sunny</string>
+    <!-- label for Complex clover shape option in customization picker -->
+    <string name="complex_clover_shape_title">Complex clover</string>
+
+    <!-- App drawer categories -->
+    <string name="system_apps_category_label">System Apps</string>
+    <string name="google_apps_category_label">Google Apps</string>
+    <string name="category_art_and_design">Art &amp; design</string>
+    <string name="category_auto_and_vehicles">Auto &amp; vehicles</string>
+    <string name="category_beauty">Beauty</string>
+    <string name="category_books_and_reference">Books &amp; reference</string>
+    <string name="category_business">Business</string>
+    <string name="category_comics">Comics</string>
+    <string name="category_communication">Communication</string>
+    <string name="category_dating">Dating</string>
+    <string name="category_education">Education</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_events">Events</string>
+    <string name="category_finance">Finance</string>
+    <string name="category_food_and_drink">Food &amp; drink</string>
+    <string name="category_game">Games</string>
+    <string name="category_health_and_fitness">Health &amp; fitness</string>
+    <string name="category_house_and_home">House &amp; home</string>
+    <string name="category_libraries_and_demo">Libraries &amp; demo</string>
+    <string name="category_lifestyle">Lifestyle</string>
+    <string name="category_maps_and_navigation">Maps &amp; navigation</string>
+    <string name="category_medical">Medical</string>
+    <string name="category_music">Music</string>
+    <string name="category_news">News</string>
+    <string name="category_parenting">Parenting</string>
+    <string name="category_personalization">Personalization</string>
+    <string name="category_photography">Photography</string>
+    <string name="category_productivity">Productivity</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_social">Social</string>
+    <string name="category_sports">Sports</string>
+    <string name="category_tools">Tools</string>
+    <string name="category_travel_and_local">Travel &amp; local</string>
+    <string name="category_video">Video</string>
+    <string name="category_weather">Weather</string>
+
+    <!-- App list category folders preference -->
+    <string name="drawer_category_folders_title">Automatic category folders</string>
+    <string name="drawer_category_folders_summary">Group apps by category in the app list</string>
+
+    <!-- Auto-hide page indicator dots -->
+    <string name="auto_hide_dots">Auto-hide page indicator</string>
+
+    <!-- Rename app shortcut -->
+    <string name="rename_app_label">Rename</string>
+    <string name="rename_app_title">Rename app</string>
+    <string name="rename_app_pair_title">Rename app pair</string>
+    <string name="rename_app_reset">Reset</string>
+
+    <!-- Disable app shortcut -->
+    <string name="disable_app_label">Disable app</string>
+    <string name="disable_app_message">If you disable this app, Android and other apps may no longer function as intended. Keep in mind, you can\u2019t delete this app since it came pre-installed on your device. By disabling, you turn this app off and hide it on your device.</string>
+    <string name="disable_app_failed">Couldn\u2019t disable the app</string>
+
+    <!-- Custom icon -->
+    <string name="app_info_custom_icon_title">Custom icon</string>
+    <string name="icon_picker_search_hint">Search icons</string>
+    <string name="icon_photo_choose">Choose from photos</string>
+    <string name="icon_photo_description">Photo</string>
+    <string name="icon_photo_zoom">Zoom</string>
+    <string name="icon_photo_zoom_in">Zoom in</string>
+    <string name="icon_photo_zoom_out">Zoom out</string>
+    <string name="icon_photo_move_left">Move left</string>
+    <string name="icon_photo_move_right">Move right</string>
+    <string name="icon_photo_move_up">Move up</string>
+    <string name="icon_photo_move_down">Move down</string>
+    <string name="icon_photo_rotate">Rotate right</string>
+    <string name="icon_photo_apply">Apply</string>
+    <string name="icon_photo_open_failed">Couldn\u2019t open the photo</string>
+    <string name="icon_photo_save_failed">Couldn\u2019t change the icon</string>
+
+    <!-- Hidden apps -->
+    <string name="hidden_apps_title">Hidden apps</string>
+
+    <!-- App pinning -->
+    <string name="task_menu_item_unlock">Unpin app</string>
+    <string name="task_menu_item_lock">Pin app</string>
+
+    <!-- Resizable workspace folders -->
+    <string name="folder_resized">Folder resized to width %1$d height %2$d</string>
+    <string name="folder_frame_name">Resize folder %1$s</string>
+    <!-- Accessibility announcement for a resized app icon on the home screen -->
+    <string name="icon_resized">Icon resized to width %1$d height %2$d</string>
+    <!-- Accessibility name of the frame around an app icon -->
+    <string name="icon_frame_name">Resize %1$s</string>
+    <!-- Accessibility actions that resize an app icon on the home screen -->
+    <string name="action_increase_size">Increase size</string>
+    <string name="action_decrease_size">Decrease size</string>
+
+    <!-- Home pages -->
+    <string name="loop_pages_title">Loop home pages</string>
+    <string name="loop_pages_summary">Swipe past the last page to return to the first</string>
+
+    <!-- Pop-up folders -->
+    <string name="folder_popup_title">Pop-up folders</string>
+    <string name="folder_popup_summary">Open folders in the center of the screen</string>
+
+    <!-- Fill empty spaces -->
+    <string name="fill_empty_cells_title">Fill empty spaces</string>
+    <string name="fill_empty_cells_summary">Shift icons to fill spaces left empty on a page</string>
+    <string name="fill_empty_cells_warning">Icons on every home page will move to fill empty spaces. Widgets stay where they are.</string>
+    <string name="fill_empty_cells_unavailable">Not available with free layout</string>
+
+    <!-- Dock icon count -->
+    <string name="hotseat_icons_title">Dock icons</string>
+    <string name="hotseat_icons_default">Grid default</string>
+
+    <!-- Taskbar -->
+    <string name="taskbar_show_recents_title">Show recent apps</string>
+    <string name="taskbar_alignment_title">Icon position in landscape</string>
+    <string name="taskbar_alignment_center">Center</string>
+    <string name="taskbar_alignment_left">Left</string>
+
+    <!-- Home screen layout backup -->
+    <string name="layout_backup_title">Back up and restore</string>
+    <string name="layout_backup_create">Back up now</string>
+    <string name="layout_backup_name_hint">Name</string>
+    <string name="layout_backup_import">Import from file</string>
+    <string name="layout_backup_export">Export to file</string>
+    <string name="layout_backup_restore">Restore</string>
+    <string name="layout_backup_delete">Delete</string>
+    <string name="layout_backup_empty">No backups yet</string>
+    <string name="layout_backup_auto_title">Automatic backup</string>
+    <string name="layout_backup_auto_off">Off</string>
+    <string name="layout_backup_auto_daily">Daily</string>
+    <string name="layout_backup_auto_weekly">Weekly</string>
+    <!-- Name of a backup made automatically -->
+    <string name="layout_backup_auto_name">Automatic backup</string>
+    <!-- Name of the backup made right before a restore -->
+    <string name="layout_backup_safety_name">Before restore</string>
+    <string name="layout_backup_restore_message">Your home screen and launcher settings will be replaced. A copy is saved first.</string>
+    <string name="layout_backup_grid_message">The grid will change to <xliff:g id="grid" example="5x5">%1$s</xliff:g>.</string>
+    <plurals name="layout_backup_widgets_message">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> widget needs to be set up again.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> widgets need to be set up again.</item>
+    </plurals>
+    <!-- Items of a work or clone profile that this device does not have -->
+    <plurals name="layout_backup_left_out_message">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> item of a profile that is not on this device is left out.</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> items of a profile that is not on this device are left out.</item>
+    </plurals>
+    <string name="layout_backup_error_damaged">This file is damaged or is not a backup</string>
+    <string name="layout_backup_error_newer">This backup was made by a newer version</string>
+    <string name="layout_backup_error_grid">This device does not support the grid in this backup</string>
+    <string name="layout_backup_error_failed">Something went wrong. Try again.</string>
+    <string name="layout_backup_error_too_many">You can keep up to <xliff:g id="count" example="20">%1$d</xliff:g> manual backups. Delete one first.</string>
+    <!-- Heading of the list of backups -->
+    <string name="layout_backup_list_title">Saved backups</string>
+    <string name="layout_backup_delete_title">Delete this backup?</string>
+    <string name="layout_backup_exported">Backup exported</string>
+    <string name="layout_backup_exported_without_hidden">Backup exported without hidden apps</string>
+    <!-- Time and grid size of a backup -->
+    <string name="layout_backup_details" translatable="false">%1$s\n%2$s</string>
+
+    <!-- Menu of an open folder -->
+    <string name="folder_appearance">Folder appearance</string>
+    <string name="folder_settings">Folder settings</string>
+
+    <!-- Folder color -->
+    <string name="folder_color">Folder color</string>
+    <string name="folder_shape">Folder shape</string>
+    <string name="folder_color_default">Default</string>
+    <string name="folder_scroll">Scroll</string>
+    <string name="folder_show_app_names">Show app names</string>
+
+    <!-- Selecting several home screen items -->
+    <string name="select_items">Select items</string>
+    <string name="move_here">Move here</string>
+    <string name="create_folder">Create folder</string>
+    <string name="page_full">Not enough space on this page</string>
+
+    <!-- App list search results -->
+    <string name="search_section_settings">Settings</string>
+    <string name="recents_layout_grid">Grid</string>
+    <string name="recents_layout_small_grid">Small grid</string>
+    <string name="recents_layout_row">Single row</string>
+
+    <!-- Home screen grid, rotation and widget replacement -->
+    <string name="grid_size_title">Home screen grid</string>
+    <string name="grid_size_value" translatable="false">%1$d × %2$d</string>
+    <string name="grid_size_columns">Columns</string>
+    <string name="grid_size_rows">Rows</string>
+    <string name="grid_size_message">Items that don\'t fit move to other pages. Large widgets get smaller.</string>
+    <string name="grid_size_default">Default</string>
+    <string name="grid_size_unavailable">Turn off Landscape mode to change this</string>
+    <string name="grid_size_failed">Could not change the grid. Nothing was moved.</string>
+    <string name="home_rotation_title">Home screen rotation</string>
+    <string name="home_rotation_system">Follow system settings</string>
+    <string name="home_rotation_portrait">Portrait</string>
+    <string name="home_rotation_landscape">Landscape</string>
+    <string name="replace_widget">Replace widget</string>
+    <string name="replace_widget_description">The new widget takes the place of the old one</string>
+    <string name="replace_widget_done">Widget replaced</string>
+    <string name="replace_widget_moved">Widget replaced. It needs more space, so it is on another page.</string>
+    <string name="replace_widget_failed">Could not replace the widget</string>
+
+    <!-- Home edit screen -->
+    <string name="page_add">Add page</string>
+    <string name="page_open">Open page %1$d</string>
+    <string name="page_set_main">Set page %1$d as main page</string>
+    <string name="page_is_main">Page %1$d is the main page</string>
+    <string name="page_main_set">Main page changed</string>
+    <string name="page_remove">Remove page %1$d</string>
+    <string name="page_remove_title">Remove page?</string>
+    <string name="page_remove_message">{count, plural, =1{# item will be removed from the home screen. Apps stay installed.} other{# items will be removed from the home screen. Apps stay installed.}}</string>
+    <string name="page_removed">Page removed</string>
+    <string name="page_layout_locked">Layout is locked</string>
+    <string name="home_edit_wallpaper">Wallpaper</string>
+    <string name="home_edit_settings">Settings</string>
+    <string name="home_edit_more">More</string>
+    <string name="home_edit_done">Done</string>
+    <string name="left_page_switch">Show %1$s page</string>
+
+    <!-- App drawer folders -->
+    <string name="drawer_add_to_folder">Add to folder</string>
+    <string name="drawer_move_to_folder">Move to another folder</string>
+    <string name="drawer_remove_from_folder">Remove from folder</string>
+    <string name="drawer_added_to_folder">Added to %1$s</string>
+    <string name="drawer_folder_removed">Folder removed</string>
+    <string name="rename_folder_default">Default</string>
+    <string name="folder_add_apps">Add apps</string>
+    <string name="folder_apps_save">Save</string>
+    <string name="folder_apps_selected">{count, plural, =0{No apps selected} =1{# app selected} other{# apps selected}}</string>
+    <string name="folder_apps_in_folder">In %1$s</string>
+    <string name="folder_apps_none_note">The folder will be removed</string>
+    <!-- Links at the end of the settings pages to pages of the Settings app -->
+    <string name="related_navigation_mode_title">Navigation mode</string>
+    <string name="related_shade_panels_title">Notifications &amp; Quick Settings</string>
+    <string name="related_multi_window_title">Multi-window</string>
+    <string name="related_aspect_ratio_title">Aspect ratio</string>
+</resources>

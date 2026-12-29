@@ -254,7 +254,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
                                     getContext().startActivity(voiceIntent);
                                 } catch (android.content.ActivityNotFoundException
                                         | SecurityException e) {
-                                    android.util.Log.w("DerpLauncher",
+                                    android.util.Log.w("AppsSearchContainer",
                                             "Unable to launch voice search", e);
                                 }
                             }
@@ -270,7 +270,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
                                     getContext().startActivity(lensIntent);
                                 } catch (android.content.ActivityNotFoundException
                                         | SecurityException e) {
-                                    android.util.Log.w("DerpLauncher",
+                                    android.util.Log.w("AppsSearchContainer",
                                             "Unable to launch Google Lens", e);
                                 }
                             }

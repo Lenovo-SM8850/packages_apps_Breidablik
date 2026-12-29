@@ -42,7 +42,7 @@
             android:persistent="false"
             launcher:iconSpaceReserved="false" />
 
-        <org.derpfest.support.preferences.ProperSeekBarPreference
+        <com.android.launcher3.support.preferences.ProperSeekBarPreference
             android:key="pref_blur_depth"
             android:title="@string/background_blur_title"
             android:persistent="true"

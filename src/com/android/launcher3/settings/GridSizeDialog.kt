@@ -27,7 +27,7 @@ import com.android.launcher3.deviceprofile.GridSizeRange
 import com.google.android.material.slider.Slider
 import java.text.NumberFormat
 import kotlin.math.min
-import org.derpfest.support.util.VibrationUtils
+import com.android.launcher3.support.util.VibrationUtils
 
 /** Picks the columns and rows of the home screen. */
 open class GridSizeDialog : DialogFragment() {
