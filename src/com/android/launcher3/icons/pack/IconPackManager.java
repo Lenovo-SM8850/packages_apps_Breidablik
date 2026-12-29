@@ -318,6 +318,12 @@ public class IconPackManager extends BroadcastReceiver {
     public IconResolver resolve(Context dbContext, ComponentKey key) {
         String packPackage = IconDatabase.getByComponent(dbContext, key);
         IconPack pack = mProviders.get(packPackage);
+        if (pack == null && !packPackage.isEmpty()) {
+            // The provider is not available, save for next time.
+            IconDatabase.resetForComponent(dbContext, key);
+            packPackage = IconDatabase.getByComponent(dbContext, key);
+            pack = mProviders.get(packPackage);
+        }
         if (pack != null) {
             // The icon provider package is available.
             try {
@@ -360,9 +366,6 @@ public class IconPackManager extends BroadcastReceiver {
                 }
             } catch (PackageManager.NameNotFoundException | XmlPullParserException | IOException ignored) {
             }
-        } else if (!packPackage.isEmpty()) {
-            // The provider is not available, save for next time.
-            IconDatabase.resetForComponent(dbContext, key);
         }
         return null;
     }
