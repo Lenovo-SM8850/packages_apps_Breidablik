@@ -21,6 +21,7 @@ import static com.android.launcher3.LauncherPrefs.DB_FILE;
 import static com.android.launcher3.LauncherPrefs.DRAWER_COLUMNS;
 import static com.android.launcher3.LauncherPrefs.DRAWER_GRID_FOLLOWS_HOME;
 import static com.android.launcher3.LauncherPrefs.DRAWER_ROWS;
+import static com.android.launcher3.LauncherPrefs.FOLDER_SIZE;
 import static com.android.launcher3.LauncherPrefs.RECENTS_STYLE_LARGE;
 import static com.android.launcher3.LauncherPrefs.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.LauncherPrefs.FONT_SIZE;
@@ -69,6 +70,7 @@ import com.android.launcher3.concurrent.annotations.Ui;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppComponent;
 import com.android.launcher3.dagger.LauncherAppSingleton;
+import com.android.launcher3.deviceprofile.FolderSize;
 import com.android.launcher3.deviceprofile.GridSizeRange;
 import com.android.launcher3.deviceprofile.parser.DisplayOption;
 import com.android.launcher3.deviceprofile.parser.GridOption;
@@ -161,6 +163,8 @@ public class InvariantDeviceProfile {
      */
     public int[] numFolderRows;
     public int[] numFolderColumns;
+    /** The chosen size of open folders, or null for that of the grid. */
+    public @Nullable FolderSize folderSize;
     public float[] iconSize;
     private boolean mHasPartnerIconSize;
     public float[] iconTextSize;
@@ -346,7 +350,8 @@ public class InvariantDeviceProfile {
             } else if (DRAWER_OPEN_KEYBOARD.getSharedPrefKey().equals(key)
                     || ICON_SIZE.getSharedPrefKey().equals(key)
                     || RECENTS_STYLE_LARGE.getSharedPrefKey().equals(key)
-                    || FONT_SIZE.getSharedPrefKey().equals(key)) {
+                    || FONT_SIZE.getSharedPrefKey().equals(key)
+                    || FOLDER_SIZE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             } else if (APP_DRAWER_STYLE.getSharedPrefKey().equals(key)
                     && (prefs.get(DRAWER_GRID_FOLLOWS_HOME) || prefs.get(DRAWER_COLUMNS) != 0)) {
@@ -359,12 +364,12 @@ public class InvariantDeviceProfile {
         prefs.addListener(prefListener, FIXED_LANDSCAPE_MODE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
                 DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
-                RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME);
+                RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME, FOLDER_SIZE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN, SHOW_ALL_APPS_ITEM_LABELS,
                 DRAWER_OPEN_KEYBOARD, ICON_SIZE, FONT_SIZE,
-                RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME));
+                RECENTS_STYLE_LARGE, APP_DRAWER_STYLE, DRAWER_GRID_FOLLOWS_HOME, FOLDER_SIZE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -493,6 +498,7 @@ public class InvariantDeviceProfile {
 
         numFolderRows = closestProfile.numFolderRows;
         numFolderColumns = closestProfile.numFolderColumns;
+        folderSize = FolderSize.of(mPrefs.get(FOLDER_SIZE));
         folderStyle = closestProfile.folderStyle;
 
         cellStyle = closestProfile.cellStyle;
@@ -774,7 +780,17 @@ public class InvariantDeviceProfile {
         return new Object[]{
                 numColumns, numRows, numSearchContainerColumns, numDatabaseHotseatIcons,
                 iconBitmapSize, fillResIconDpi, numDrawerSuggestions, dbFile,
-                hasCustomGridSize, mLocale};
+                hasCustomGridSize, mLocale, folderSize};
+    }
+
+    /** The folder sizes that fit in every orientation, and the chosen one. */
+    public List<FolderSize> getOfferedFolderSizes() {
+        return Arrays.stream(FolderSize.values())
+                .filter(size -> size == folderSize || supportedProfiles.stream()
+                        .filter(dp -> !dp.getDeviceProperties().getDeviceConfiguration()
+                                .isExternalDisplay())
+                        .allMatch(dp -> dp.getFittingFolderSizes().contains(size)))
+                .collect(Collectors.toList());
     }
 
     /** Recompute the dock after the settings list persists its selection. */

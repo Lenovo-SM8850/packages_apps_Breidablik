@@ -432,6 +432,8 @@
     <!-- Pop-up folders -->
     <string name="folder_popup_title">Pop-up folders</string>
     <string name="folder_popup_summary">Open folders in the center of the screen</string>
+    <string name="folder_size_title">Folder size</string>
+    <string name="folder_size_default">Default (%1$s)</string>
 
     <!-- Fill empty spaces -->
     <string name="fill_empty_cells_title">Fill empty spaces</string>

@@ -49,6 +49,7 @@ import com.android.launcher3.deviceprofile.DeviceConfiguration;
 import com.android.launcher3.deviceprofile.DeviceProperties;
 import com.android.launcher3.deviceprofile.DropTargetProfile;
 import com.android.launcher3.deviceprofile.FolderProfile;
+import com.android.launcher3.deviceprofile.FolderSize;
 import com.android.launcher3.deviceprofile.HotseatProfile;
 import com.android.launcher3.deviceprofile.HotseatProfileInitialValues;
 import com.android.launcher3.deviceprofile.OverviewProfile;
@@ -75,9 +76,13 @@ import com.android.launcher3.util.WindowBounds;
 import com.android.launcher3.util.window.WindowManagerProxy;
 
 import java.io.PrintWriter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 
@@ -85,6 +90,8 @@ import javax.inject.Inject;
 public class DeviceProfile {
 
     private static final float MAX_ASPECT_RATIO_FOR_ALTERNATE_EDIT_STATE = 1.5f;
+    // Smallest cell of an open folder with a chosen size.
+    private static final float MIN_FOLDER_CELL_DP = 48;
 
     public static final PointF DEFAULT_SCALE = new PointF(1.0f, 1.0f);
     public static final ViewScaleProvider DEFAULT_PROVIDER = itemInfo -> DEFAULT_SCALE;
@@ -128,6 +135,7 @@ public class DeviceProfile {
     public final InvariantDeviceProfile inv;
     private final BottomSheetProfile mBottomSheetProfile;
     private FolderProfile mFolderProfile;
+    private List<FolderSize> mFittingFolderSizes = Collections.emptyList();
 
 
     private AllAppsProfile mAllAppsProfile;
@@ -714,9 +722,38 @@ public class DeviceProfile {
             FolderProfile baseFolderProfile =
                     mBaseGridProfile.updateAvailableFolderCellDimensions(res, context);
             mBaseGridProfile.mWorkspaceProfile = baseWorkspaceProfile;
+            mFittingFolderSizes = mBaseGridProfile.mFittingFolderSizes;
             return baseFolderProfile;
         }
-        FolderProfile folderProfile = updateFolderCellSize(1f, res, context);
+        FolderProfile folderProfile = createScaledFolderProfile(null, res, context);
+        mFittingFolderSizes = findFittingFolderSizes(folderProfile);
+        FolderSize size = FolderSize.largestFitting(inv.folderSize, mFittingFolderSizes);
+        return size == null ? folderProfile : createScaledFolderProfile(size, res, context);
+    }
+
+    /** The sizes that can be chosen and fit this window, whatever is chosen now. */
+    public List<FolderSize> getFittingFolderSizes() {
+        return mFittingFolderSizes;
+    }
+
+    /** Columns and rows of open folders without a chosen size. */
+    public Point getDefaultFolderGrid() {
+        return new Point(inv.numFolderColumns[mTypeIndex], inv.numFolderRows[mTypeIndex]);
+    }
+
+    private List<FolderSize> findFittingFolderSizes(FolderProfile folderProfile) {
+        Point padding = mWorkspaceProfile.getTotalWorkspacePadding();
+        int maxWidth = mDeviceProperties.getAvailableWidthPx() - padding.x;
+        int maxHeight = mDeviceProperties.getAvailableHeightPx() - padding.y;
+        int minCell = pxFromDp(MIN_FOLDER_CELL_DP, mMetrics);
+        return Arrays.stream(FolderSize.values())
+                .filter(size -> folderProfile.fits(size, maxWidth, maxHeight, minCell))
+                .collect(Collectors.toList());
+    }
+
+    private FolderProfile createScaledFolderProfile(
+            @Nullable FolderSize size, Resources res, Context context) {
+        FolderProfile folderProfile = updateFolderCellSize(1f, size, res, context);
 
         // Responsive grid doesn't need to scale the folder
         if (mIsResponsiveGrid) return folderProfile;
@@ -742,13 +779,14 @@ public class DeviceProfile {
 
         float scale = Math.min(scaleX, scaleY);
         if (scale < 1f) {
-            return updateFolderCellSize(scale, res, context);
+            return updateFolderCellSize(scale, size, res, context);
         }
         return folderProfile;
     }
 
-    private FolderProfile updateFolderCellSize(float scale, Resources res, Context context) {
-        return FolderProfile.Factory.createFolderProfile(
+    private FolderProfile updateFolderCellSize(
+            float scale, @Nullable FolderSize size, Resources res, Context context) {
+        FolderProfile folderProfile = FolderProfile.Factory.createFolderProfile(
                 context,
                 mIsResponsiveGrid,
                 mIsScalableGrid,
@@ -763,6 +801,7 @@ public class DeviceProfile {
                 mIconSizeSteps,
                 mWorkspaceProfile
         );
+        return size == null ? folderProfile : folderProfile.withSize(size);
     }
 
     public void updateInsets(Rect insets) {

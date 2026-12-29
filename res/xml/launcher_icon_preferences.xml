@@ -57,6 +57,13 @@
             android:defaultValue="false"
             android:persistent="true" />
 
+        <ListPreference
+            android:key="pref_folder_size"
+            android:title="@string/folder_size_title"
+            android:summary="%s"
+            android:defaultValue="default"
+            android:persistent="true" />
+
     </PreferenceCategory>
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>

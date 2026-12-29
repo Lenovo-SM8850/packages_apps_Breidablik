@@ -36,6 +36,27 @@ import com.android.launcher3.util.CellContentDimensions
 import com.android.launcher3.util.IconSizeSteps
 import kotlin.math.max
 
+/** The sizes of open folders that can be chosen, smallest first. */
+enum class FolderSize(@JvmField val columns: Int, @JvmField val rows: Int) {
+    SIZE_3X3(3, 3),
+    SIZE_4X3(4, 3),
+    SIZE_4X4(4, 4),
+    SIZE_5X4(5, 4);
+
+    /** The value of the preference. */
+    val value = "${columns}x$rows"
+
+    companion object {
+        /** Null for the size of the grid. */
+        @JvmStatic fun of(value: String): FolderSize? = entries.firstOrNull { it.value == value }
+
+        /** The largest of [fitting] that is not larger than [chosen], or null without one. */
+        @JvmStatic
+        fun largestFitting(chosen: FolderSize?, fitting: List<FolderSize>): FolderSize? =
+            chosen?.let { fitting.filter { size -> size <= it }.maxOrNull() }
+    }
+}
+
 data class FolderProfile(
     val labelTextSizePx: Int,
     val childIconSizePx: Int,
@@ -54,6 +75,28 @@ data class FolderProfile(
     var folderIconSizePx: Int,
     var folderIconOffsetYPx: Int,
 ) {
+    fun withSize(size: FolderSize) = copy(numColumns = size.columns, numRows = size.rows)
+
+    /**
+     * Whether [size] with these cells fits into the given room. As many columns or rows as in this
+     * profile always fit, as they are shown already.
+     */
+    fun fits(size: FolderSize, maxWidthPx: Int, maxHeightPx: Int, minCellPx: Int): Boolean {
+        val width =
+            size.columns * cellWidthPx +
+                (size.columns - 1) * cellLayoutBorderSpacePx.x +
+                2 * contentPaddingLeftRight
+        val height =
+            size.rows * cellHeightPx +
+                (size.rows - 1) * cellLayoutBorderSpacePx.y +
+                contentPaddingTop +
+                footerHeightPx
+        return cellWidthPx >= minCellPx &&
+            cellHeightPx >= minCellPx &&
+            (size.columns <= numColumns || width <= maxWidthPx) &&
+            (size.rows <= numRows || height <= maxHeightPx)
+    }
+
     companion object Factory {
 
         const val MIN_FOLDER_TEXT_SIZE_SP: Float = 16f
