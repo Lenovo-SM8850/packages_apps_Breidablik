@@ -456,7 +456,7 @@ class LayoutBackupTest {
         assertFails(BackupError.NEWER_VERSION) {
             importBytes(
                 rewrite(backup) { entries ->
-                    entries.editManifest { it.put("format", 3) }
+                    entries.editManifest { it.put("format", LayoutBackupFile.FORMAT + 1) }
                     entries["new.json"] = ByteArray(1)
                 }
             )

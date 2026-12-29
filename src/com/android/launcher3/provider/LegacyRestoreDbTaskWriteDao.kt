@@ -21,13 +21,15 @@ import android.database.sqlite.SQLiteDatabase
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.SCREEN
 import com.android.launcher3.LauncherSettings.Favorites.TABLE_NAME
+import com.android.launcher3.model.WidgetStackRows
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.util.SQLiteTable
 
 class LegacyRestoreDbTaskWriteDao(private val db: SQLiteDatabase) : IRestoreDbTaskWriteDao {
 
     override fun deleteItemsFromUnrestoredProfiles(validProfileIds: Collection<Long>): Int {
         val selection = "profileId NOT IN (${validProfileIds.joinToString()})"
-        return db.delete(TABLE_NAME, selection, null)
+        return WidgetStackRows.deleteAndPromote(SQLiteTable(db, TABLE_NAME), selection, null).count
     }
 
     override fun bulkUpdateRestoredFlag(flag: Int, itemType: Int?): Int {
@@ -52,7 +54,9 @@ class LegacyRestoreDbTaskWriteDao(private val db: SQLiteDatabase) : IRestoreDbTa
 
         db.execSQL("ALTER TABLE $tableName RENAME TO $tempTableName;")
         Favorites.addTableToDb(db, newProfileId, false)
-        db.execSQL("INSERT INTO $tableName SELECT * FROM $tempTableName;")
+        // Upgraded stores can have the free layout columns last. Keep row ids and links intact.
+        val columns = Favorites.getColumns(newProfileId)
+        db.execSQL("INSERT INTO $tableName ($columns) SELECT $columns FROM $tempTableName;")
         db.execSQL("DROP TABLE $tempTableName;")
     }
 

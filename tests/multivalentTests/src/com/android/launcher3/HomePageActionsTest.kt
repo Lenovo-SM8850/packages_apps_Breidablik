@@ -691,6 +691,62 @@ class HomePageActionsTest : AbstractWorkspaceModelTest() {
         assertNotRemoved(1)
     }
 
+    private fun showStack(): Pair<LauncherAppWidgetInfo, LauncherAppWidgetInfo> {
+        val anchor = widget(1)
+        store(anchor)
+        val member =
+            widget(99).apply {
+                container = anchor.id
+                appWidgetId = WIDGET_ID + 1
+                options = 1 shl 20
+            }
+        store(member)
+        show(1, anchor)
+        return anchor to member
+    }
+
+    @Test
+    fun pageIncludesStackAndUndoKeepsBothIds() {
+        val (anchor, member) = showStack()
+        actions.remove(1)
+        assertThat(rows()).containsExactly(anchor.id, member.id)
+        undone.single().run()
+        dismissed.single().run()
+        assertThat(rows()).containsExactly(anchor.id, member.id)
+        verify(holder, never()).deleteAppWidgetId(any())
+
+        actions.remove(1)
+        dismissed.last().run()
+        assertThat(rows()).isEmpty()
+        verify(holder).deleteAppWidgetId(WIDGET_ID)
+        verify(holder).deleteAppWidgetId(WIDGET_ID + 1)
+    }
+
+    @Test
+    fun pageRemovalDoesNotFinishPendingWidgetReplacement() {
+        showStack()
+        val controller = model.modelDbController
+        controller.setPendingWidgetId(WIDGET_ID + 1)
+        try {
+            actions.remove(1)
+            dismissed.single().run()
+            assertThat(rows()).isEmpty()
+            verify(holder).deleteAppWidgetId(WIDGET_ID)
+            verify(holder, never()).deleteAppWidgetId(WIDGET_ID + 1)
+            assertThat(LauncherPrefs.get(mTargetContext).get(LauncherPrefs.PENDING_WIDGET_ID))
+                .isEqualTo(WIDGET_ID + 1)
+        } finally {
+            controller.setPendingWidgetId(-1)
+        }
+    }
+
+    @Test
+    fun stackDoesNotHideAnUnknownPageRow() {
+        showStack()
+        store(app(1))
+        assertNotRemoved(1)
+    }
+
     @Test
     fun folderAndAppPairContentsGoOnceAndWidgetsAfterTheCommit() {
         val folder = collection(1, FolderInfo())

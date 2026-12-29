@@ -173,7 +173,10 @@ class RestoreDbTransactionContextTest {
         val inOrder = inOrder(mockDb)
 
         inOrder.verify(mockDb).execSQL("ALTER TABLE $tableName RENAME TO $tempTableName;")
-        inOrder.verify(mockDb).execSQL("INSERT INTO $tableName SELECT * FROM $tempTableName;")
+        val columns = Favorites.getColumns(newProfileId)
+        inOrder
+            .verify(mockDb)
+            .execSQL("INSERT INTO $tableName ($columns) SELECT $columns FROM $tempTableName;")
         inOrder.verify(mockDb).execSQL("DROP TABLE $tempTableName;")
     }
 

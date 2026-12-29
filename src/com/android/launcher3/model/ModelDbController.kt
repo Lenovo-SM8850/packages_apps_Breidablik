@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.model
 
+import android.appwidget.AppWidgetHost
 import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
@@ -413,6 +414,11 @@ constructor(
     @WorkerThread
     fun releaseWidgetId(id: Int, holder: LauncherWidgetHolder) {
         releaseWidgetId(id, finishPending = false) { holder.deleteAppWidgetId(id) }
+    }
+
+    @WorkerThread
+    fun releaseWidgetId(id: Int, host: AppWidgetHost) {
+        releaseWidgetId(id, finishPending = false) { host.deleteAppWidgetId(id) }
     }
 
     // Only the replacement owner can retire its pending id, once both stores are readable.

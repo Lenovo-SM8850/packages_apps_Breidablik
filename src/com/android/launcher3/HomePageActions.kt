@@ -223,7 +223,8 @@ constructor(
         }
         val views = viewsOn(request.pages)
         val items = views.map { it.tag as? ItemInfo ?: return }
-        val batch = WorkspaceSelectionActions.removalBatch(items)
+        val expanded = WorkspaceSelectionActions.withStackMembers(items, launcher.model) ?: return
+        val batch = WorkspaceSelectionActions.removalBatch(expanded)
         val ids = batch.mapTo(HashSet()) { it.id }
         if (ids != rows) {
             Log.w(TAG, "Page not removed: shown items $ids, stored rows $rows")
@@ -302,17 +303,14 @@ constructor(
             Log.e(TAG, "No widget host to release $ids")
             return
         }
-        // The free-layout store and its grid store can hold the same widget.
-        val shared =
-            WorkspaceFreeMode.widgetIdsInStore(
-                launcher.applicationContext,
-                WorkspaceFreeMode.otherDbName(removal.request.db),
-            )
-        if (shared == null) {
-            Log.w(TAG, "Widgets not released, the other store cannot be read: $ids")
-            return
+        val controller = launcher.model.modelDbController
+        for (id in ids.distinct()) {
+            try {
+                controller.releaseWidgetId(id, holder)
+            } catch (e: Exception) {
+                Log.e(TAG, "Widget not released: $id", e)
+            }
         }
-        ids.filterNot(shared::contains).forEach(holder::deleteAppWidgetId)
     }
 
     /** The stored pages of one store, whichever is open. */

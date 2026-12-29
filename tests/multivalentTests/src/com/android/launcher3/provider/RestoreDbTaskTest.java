@@ -98,6 +98,10 @@ public class RestoreDbTaskTest {
     public void setup() {
         mTask = new RestoreDbTask();
         mMockController = Mockito.mock(ModelDbController.class);
+        Mockito.doAnswer(invocation -> {
+            invocation.<AppWidgetHost>getArgument(1).deleteAppWidgetId(invocation.getArgument(0));
+            return null;
+        }).when(mMockController).releaseWidgetId(Mockito.anyInt(), any(AppWidgetHost.class));
         mMockDb = mock(SQLiteDatabase.class);
         mMockCursor = mock(Cursor.class);
         mPrefs = LauncherPrefs.get(mContext);
@@ -315,7 +319,9 @@ public class RestoreDbTaskTest {
         // Then
         assertThat(expectedHost.getAppWidgetIds()).isEqualTo(expectedOldIds);
         assertThat(mPrefs.has(OLD_APP_WIDGET_IDS, APP_WIDGET_IDS)).isFalse();
-        // b/343530737
+        for (int id : expectedNewIds) {
+            verify(mMockController).releaseWidgetId(eq(id), eq(expectedHost));
+        }
         verifyNoMoreInteractions(mMockController);
     }
 

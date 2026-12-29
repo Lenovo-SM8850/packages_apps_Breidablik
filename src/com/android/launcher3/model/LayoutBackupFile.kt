@@ -22,6 +22,7 @@ import com.android.launcher3.customization.IconPhotoStore
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.RestoreDbTask
+import com.android.launcher3.util.SQLiteTable
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
@@ -265,7 +266,8 @@ internal object TypedValues {
 
 /** The backup file: a zip with a manifest, one or two stores, the settings and icon photos. */
 internal object LayoutBackupFile {
-    const val FORMAT = 2
+    const val FORMAT = 3
+    private const val FORMAT_WITH_PHOTOS = 2
     /** Still written if there are no photos, so that older versions can read it. */
     const val FORMAT_WITHOUT_PHOTOS = 1
     const val EXTENSION = ".homebackup"
@@ -284,7 +286,7 @@ internal object LayoutBackupFile {
         dir.listFiles().orEmpty().filter { IconPhotoStore.isValidName(it.name) }.sorted()
 
     /** Writes the entries that are in [dir]. Does not close [out]. */
-    fun write(dir: File, manifest: LayoutManifest, out: OutputStream) {
+    fun write(dir: File, manifest: LayoutManifest, out: OutputStream): LayoutManifest {
         val data = DATA.map { File(dir, it) }.filter { it.exists() }
         val photos = photos(dir)
         // Otherwise it could not be read again.
@@ -298,9 +300,20 @@ internal object LayoutBackupFile {
         val files = data + photos
         val entries = JSONObject()
         val widgets = JSONArray()
+        // One format covers both stores. Older backups can have widgets inside folders.
+        val stores = data.filter { it.name != SETTINGS }.associateWith(StoreFile::stackRows)
+        val hasStacks = stores.values.any { it.members.isNotEmpty() }
+        var leftOut = manifest.leftOut
+        if (hasStacks) {
+            for ((file, rows) in stores) {
+                if (rows.invalid.isNotEmpty()) {
+                    leftOut += StoreFile.remove(file) { it.id in rows.invalid }
+                }
+            }
+        }
         for (file in files) {
             if (file.length() > MAX_ENTRY_BYTES) throw IOException("${file.name} is too large")
-            if (file in data && file.name != SETTINGS) {
+            if (file in stores) {
                 StoreFile.widgets(file).forEach { widgets.put(it) }
             }
             entries.put(
@@ -310,8 +323,14 @@ internal object LayoutBackupFile {
         }
         val zip = ZipOutputStream(out)
         zip.putNextEntry(ZipEntry(MANIFEST))
-        val format = if (photos.isEmpty()) FORMAT_WITHOUT_PHOTOS else FORMAT
-        zip.write(manifest.toJson(format, widgets, entries).toString().toByteArray())
+        val format =
+            when {
+                hasStacks -> FORMAT
+                photos.isEmpty() -> FORMAT_WITHOUT_PHOTOS
+                else -> FORMAT_WITH_PHOTOS
+            }
+        val written = manifest.copy(leftOut = leftOut)
+        zip.write(written.toJson(format, widgets, entries).toString().toByteArray())
         zip.closeEntry()
         for (file in files) {
             zip.putNextEntry(ZipEntry(file.name))
@@ -320,6 +339,7 @@ internal object LayoutBackupFile {
         }
         zip.finish()
         zip.flush()
+        return written
     }
 
     /** Extracts [input] into the empty [dir] and checks everything that needs no device state. */
@@ -381,7 +401,9 @@ internal object LayoutBackupFile {
                 ) {
                     throw damaged("$name was changed")
                 }
-                if (name == GRID_STORE || name == FREE_STORE) StoreFile.validate(file)
+                if (name == GRID_STORE || name == FREE_STORE) {
+                    StoreFile.validate(file, json.getInt("format"))
+                }
             }
         } catch (e: JSONException) {
             throw damaged("Unreadable list of entries", e)
@@ -461,7 +483,7 @@ internal object LayoutBackupFile {
 
 /** What a restore changes in one store. */
 data class StoreChanges(
-    /** Items of users that are not on this device, with the groups that this breaks. */
+    /** Items omitted during conversion, including the groups that this breaks. */
     val itemsLeftOut: Int,
     /** Widgets that get a new id, for which the system can ask the user. */
     val widgetsToBind: Int,
@@ -474,6 +496,8 @@ interface WidgetLookup {
     fun isBound(id: Int, provider: ComponentName, serial: Long): Boolean
 
     fun hasSetup(provider: ComponentName, serial: Long): Boolean
+
+    fun isMissing(provider: ComponentName, serial: Long): Boolean = false
 }
 
 /** Work on a copy of a store that nothing else has open. */
@@ -491,7 +515,7 @@ internal object StoreFile {
         val type: Int,
         val serial: Long?,
         private val intent: String?,
-        private val provider: String?,
+        val provider: String?,
     ) {
         /** Such a folder gets its items from the app list. */
         val isLinkedFolder: Boolean
@@ -524,7 +548,8 @@ internal object StoreFile {
         }
 
     @Throws(BackupException::class)
-    fun validate(file: File): Unit =
+    // Capture checks the schema before filtering. Only the final copies decide the format.
+    fun validate(file: File, format: Int? = LayoutBackupFile.FORMAT): Unit =
         guarded(file) { db ->
             if (db.version > DatabaseHelper.SCHEMA_VERSION) {
                 throw BackupException(BackupError.NEWER_VERSION, "Made by a newer version")
@@ -545,7 +570,20 @@ internal object StoreFile {
                     buildSet { while (c.moveToNext()) add(c.getString(name)) }
                 }
             check(columns.containsAll(Favorites.getColumnsToTypes(0).keys - FREE_COLUMNS))
+            if (format != null) {
+                val groups = stackRows(db)
+                if (format < LayoutBackupFile.FORMAT) {
+                    check(groups.members.isEmpty()) { "Widget stack in an older format" }
+                } else {
+                    check(groups.invalid.isEmpty()) { "Invalid widget links" }
+                }
+            }
         }
+
+    fun stackRows(file: File): WidgetStackRows.Groups = guarded(file) { stackRows(it) }
+
+    private fun stackRows(db: SQLiteDatabase) =
+        WidgetStackRows.read(SQLiteTable(db, Favorites.TABLE_NAME))
 
     private fun <T> guarded(file: File, work: (SQLiteDatabase) -> T): T =
         try {
@@ -574,20 +612,28 @@ internal object StoreFile {
     /** Also drops what the loader would delete because of it, so that all of it is counted. */
     private fun drop(db: SQLiteDatabase, isDropped: (Row) -> Boolean): Int {
         val rows = rows(db)
-        val children = rows.groupBy { it.container }
+        val children =
+            rows.filter { it.type != Favorites.ITEM_TYPE_APPWIDGET }.groupBy { it.container }
         val dropped = rows.filter(isDropped).mapTo(mutableSetOf()) { it.id }
         do {
             val more =
                 rows.filter { row ->
                     val items = children[row.id].orEmpty()
                     val lost = items.count { it.id in dropped }
-                    row.id !in dropped &&
+                    row.type != Favorites.ITEM_TYPE_APPWIDGET &&
+                        row.id !in dropped &&
                         (row.container in dropped ||
                             lost > 0 && row.type == Favorites.ITEM_TYPE_APP_GROUP ||
                             lost > 0 && lost == items.size && !row.isLinkedFolder)
                 }
             more.forEach { dropped.add(it.id) }
         } while (more.isNotEmpty())
+        if (dropped.isEmpty()) return 0
+        val table = SQLiteTable(db, Favorites.TABLE_NAME)
+        if (WidgetStackRows.read(table).members.isNotEmpty()) {
+            check(WidgetStackRows.delete(db, dropped) == dropped.size)
+            return dropped.size
+        }
         for (id in dropped) {
             check(db.delete(Favorites.TABLE_NAME, "_id = ?", arrayOf(id.toString())) == 1)
         }
@@ -638,7 +684,24 @@ internal object StoreFile {
         guarded(file) { db ->
             SQLiteTransaction(db).use { transaction ->
                 renewTable(db, mainSerial)
-                val leftOut = drop(db) { it.serial !in users }
+                val groups = stackRows(db)
+                // A legacy store has no stacks. Its folder rows passed validation on read.
+                check(groups.members.isEmpty() || groups.invalid.isEmpty()) {
+                    "Invalid widget links"
+                }
+                val stacked = groups.members.keys + groups.members.values.flatten()
+                val missing = mutableMapOf<Pair<ComponentName, Long>, Boolean>()
+                val leftOut =
+                    drop(db) { row ->
+                        val serial = users[row.serial] ?: return@drop true
+                        if (row.type != Favorites.ITEM_TYPE_APPWIDGET || row.id !in stacked) {
+                            return@drop false
+                        }
+                        val provider =
+                            row.provider?.let(ComponentName::unflattenFromString)
+                                ?: return@drop true
+                        missing.getOrPut(provider to serial) { lookup.isMissing(provider, serial) }
+                    }
                 // Through negative serials, because an old one can be the new one of another user.
                 for ((old, new) in users) {
                     if (old != new) RestoreDbTask().migrateProfileId(db, old, -1 - new)

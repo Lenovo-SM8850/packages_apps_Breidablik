@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.os.Process
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.WorkspaceFreeMode
@@ -88,107 +89,117 @@ object StackTestStore {
         val free = WorkspaceFreeMode.isFreeDb(name)
         val profile = UserCache.INSTANCE.get(context).getSerialNumberForUser(Process.myUserHandle())
         val provider = WidgetUtils.findWidgetProvider(false).provider
-        val hidden = ComponentName(HIDDEN_PACKAGE, "$HIDDEN_PACKAGE.Widget")
-
         DatabaseHelper(context, name) {}
             .use { helper ->
-                val db = helper.writableDatabase
-
-                fun insert(
-                    id: Int,
-                    type: Int,
-                    container: Int,
-                    screen: Int,
-                    cellX: Int,
-                    cellY: Int,
-                    spanX: Int = 1,
-                    spanY: Int = 1,
-                    extra: ContentValues.() -> Unit = {},
-                ) {
-                    val values = ContentValues()
-                    values.put(Favorites._ID, id)
-                    values.put(Favorites.ITEM_TYPE, type)
-                    values.put(Favorites.PROFILE_ID, profile)
-                    values.put(Favorites.CONTAINER, container)
-                    values.put(Favorites.SCREEN, screen)
-                    values.put(Favorites.CELLX, cellX)
-                    values.put(Favorites.CELLY, cellY)
-                    values.put(Favorites.SPANX, spanX)
-                    values.put(Favorites.SPANY, spanY)
-                    if (free && container == Favorites.CONTAINER_DESKTOP) {
-                        values.put(Favorites.FREEX, cellX * 100 + 1)
-                        values.put(Favorites.FREEY, cellY * 100 + 1)
-                    }
-                    values.extra()
-                    db.insertOrThrow(Favorites.TABLE_NAME, null, values)
+                write(helper.writableDatabase, free, profile, provider) {
+                    ComponentName(TEST_PACKAGE, ACTIVITY_LIST[it % 10])
                 }
-
-                fun widget(
-                    id: Int,
-                    cellX: Int,
-                    cellY: Int,
-                    spanY: Int = 2,
-                    component: ComponentName = provider,
-                    anchor: Int = Favorites.CONTAINER_DESKTOP,
-                    position: Int = 0,
-                    restored: Int = 0,
-                ) =
-                    insert(id, Favorites.ITEM_TYPE_APPWIDGET, anchor, 0, cellX, cellY, 2, spanY) {
-                        put(Favorites.APPWIDGET_ID, widgetId(id, free))
-                        put(Favorites.APPWIDGET_PROVIDER, component.flattenToString())
-                        put(Favorites.OPTIONS, position shl POSITION_MASK.countTrailingZeroBits())
-                        put(Favorites.RESTORED, restored)
-                    }
-
-                fun app(id: Int, container: Int, screen: Int, cellX: Int, rank: Int = 0) =
-                    insert(id, Favorites.ITEM_TYPE_APPLICATION, container, screen, cellX, 0) {
-                        val component = ComponentName(TEST_PACKAGE, ACTIVITY_LIST[id % 10])
-                        val intent =
-                            Intent(Intent.ACTION_MAIN)
-                                .addCategory(Intent.CATEGORY_LAUNCHER)
-                                .setComponent(component)
-                        put(Favorites.TITLE, "App $id")
-                        put(Favorites.INTENT, intent.toUri(0))
-                        put(Favorites.RANK, rank)
-                    }
-
-                widget(PLAIN_WIDGET, 0, 1)
-
-                widget(TWO_ANCHOR, 2, 1)
-                widget(TWO_MEMBER, 2, 1, anchor = TWO_ANCHOR, position = 1)
-
-                widget(FIVE_ANCHOR, 0, 3)
-                widget(FIVE_MEMBER_A, 0, 3, anchor = FIVE_ANCHOR, position = 1)
-                widget(FIVE_MEMBER_B, 0, 3, anchor = FIVE_ANCHOR, position = 2)
-                widget(
-                    FIVE_PENDING_MEMBER,
-                    0,
-                    3,
-                    anchor = FIVE_ANCHOR,
-                    position = 3,
-                    restored =
-                        LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY or
-                            LauncherAppWidgetInfo.FLAG_RESTORE_STARTED,
-                )
-                widget(FIVE_EARLY_MEMBER, 0, 3, anchor = FIVE_ANCHOR, position = 4)
-
-                widget(HIDDEN_ANCHOR, 2, 3, spanY = 1, component = hidden)
-                widget(HIDDEN_ANCHOR_MEMBER, 2, 3, spanY = 1, anchor = HIDDEN_ANCHOR, position = 1)
-
-                val desktop = Favorites.CONTAINER_DESKTOP
-                insert(FOLDER, Favorites.ITEM_TYPE_FOLDER, desktop, 1, 0, 0) {
-                    put(Favorites.TITLE, "Folder")
-                }
-                app(51, FOLDER, 0, 0, rank = 0)
-                app(52, FOLDER, 0, 1, rank = 1)
-                insert(APP_PAIR, Favorites.ITEM_TYPE_APP_GROUP, desktop, 1, 1, 0) {
-                    put(Favorites.TITLE, "Pair")
-                }
-                app(61, APP_PAIR, 0, 0, rank = 0)
-                app(62, APP_PAIR, 0, 1, rank = 1)
-                app(ICON, desktop, 1, 2)
-                app(HOTSEAT_ICON, Favorites.CONTAINER_HOTSEAT, 0, 0)
             }
+    }
+
+    internal fun write(
+        db: SQLiteDatabase,
+        free: Boolean,
+        profile: Long,
+        provider: ComponentName,
+        activity: (Int) -> ComponentName,
+    ) {
+        val hidden = ComponentName(HIDDEN_PACKAGE, "$HIDDEN_PACKAGE.Widget")
+
+        fun insert(
+            id: Int,
+            type: Int,
+            container: Int,
+            screen: Int,
+            cellX: Int,
+            cellY: Int,
+            spanX: Int = 1,
+            spanY: Int = 1,
+            extra: ContentValues.() -> Unit = {},
+        ) {
+            val values = ContentValues()
+            values.put(Favorites._ID, id)
+            values.put(Favorites.ITEM_TYPE, type)
+            values.put(Favorites.PROFILE_ID, profile)
+            values.put(Favorites.CONTAINER, container)
+            values.put(Favorites.SCREEN, screen)
+            values.put(Favorites.CELLX, cellX)
+            values.put(Favorites.CELLY, cellY)
+            values.put(Favorites.SPANX, spanX)
+            values.put(Favorites.SPANY, spanY)
+            if (free && container == Favorites.CONTAINER_DESKTOP) {
+                values.put(Favorites.FREEX, cellX * 100 + 1)
+                values.put(Favorites.FREEY, cellY * 100 + 1)
+            }
+            values.extra()
+            db.insertOrThrow(Favorites.TABLE_NAME, null, values)
+        }
+
+        fun widget(
+            id: Int,
+            cellX: Int,
+            cellY: Int,
+            spanY: Int = 2,
+            component: ComponentName = provider,
+            anchor: Int = Favorites.CONTAINER_DESKTOP,
+            position: Int = 0,
+            restored: Int = 0,
+        ) =
+            insert(id, Favorites.ITEM_TYPE_APPWIDGET, anchor, 0, cellX, cellY, 2, spanY) {
+                put(Favorites.APPWIDGET_ID, widgetId(id, free))
+                put(Favorites.APPWIDGET_PROVIDER, component.flattenToString())
+                put(Favorites.OPTIONS, position shl POSITION_MASK.countTrailingZeroBits())
+                put(Favorites.RESTORED, restored)
+            }
+
+        fun app(id: Int, container: Int, screen: Int, cellX: Int, rank: Int = 0) =
+            insert(id, Favorites.ITEM_TYPE_APPLICATION, container, screen, cellX, 0) {
+                val component = activity(id)
+                val intent =
+                    Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setComponent(component)
+                put(Favorites.TITLE, "App $id")
+                put(Favorites.INTENT, intent.toUri(0))
+                put(Favorites.RANK, rank)
+            }
+
+        widget(PLAIN_WIDGET, 0, 1)
+
+        widget(TWO_ANCHOR, 2, 1)
+        widget(TWO_MEMBER, 2, 1, anchor = TWO_ANCHOR, position = 1)
+
+        widget(FIVE_ANCHOR, 0, 3)
+        widget(FIVE_MEMBER_A, 0, 3, anchor = FIVE_ANCHOR, position = 1)
+        widget(FIVE_MEMBER_B, 0, 3, anchor = FIVE_ANCHOR, position = 2)
+        widget(
+            FIVE_PENDING_MEMBER,
+            0,
+            3,
+            anchor = FIVE_ANCHOR,
+            position = 3,
+            restored =
+                LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY or
+                    LauncherAppWidgetInfo.FLAG_RESTORE_STARTED,
+        )
+        widget(FIVE_EARLY_MEMBER, 0, 3, anchor = FIVE_ANCHOR, position = 4)
+
+        widget(HIDDEN_ANCHOR, 2, 3, spanY = 1, component = hidden)
+        widget(HIDDEN_ANCHOR_MEMBER, 2, 3, spanY = 1, anchor = HIDDEN_ANCHOR, position = 1)
+
+        val desktop = Favorites.CONTAINER_DESKTOP
+        insert(FOLDER, Favorites.ITEM_TYPE_FOLDER, desktop, 1, 0, 0) {
+            put(Favorites.TITLE, "Folder")
+        }
+        app(51, FOLDER, 0, 0, rank = 0)
+        app(52, FOLDER, 0, 1, rank = 1)
+        insert(APP_PAIR, Favorites.ITEM_TYPE_APP_GROUP, desktop, 1, 1, 0) {
+            put(Favorites.TITLE, "Pair")
+        }
+        app(61, APP_PAIR, 0, 0, rank = 0)
+        app(62, APP_PAIR, 0, 1, rank = 1)
+        app(ICON, desktop, 1, 2)
+        app(HOTSEAT_ICON, Favorites.CONTAINER_HOTSEAT, 0, 0)
     }
 
     /** The rows of the store [name] by _id. */

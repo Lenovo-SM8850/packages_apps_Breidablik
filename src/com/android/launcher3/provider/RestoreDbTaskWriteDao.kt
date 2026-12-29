@@ -44,13 +44,7 @@ class RestoreDbTaskWriteDao(private val dbController: ModelDbController) : IRest
 
     override fun updateDefaultProfileId(newProfileId: Long) {
         @Suppress("DEPRECATION") val db = dbController.db
-        val tableName = Favorites.TABLE_NAME
-        val tempTableName = "${tableName}_old"
-
-        db.execSQL("ALTER TABLE $tableName RENAME TO $tempTableName;")
-        Favorites.addTableToDb(db, newProfileId, false)
-        db.execSQL("INSERT INTO $tableName SELECT * FROM $tempTableName;")
-        db.execSQL("DROP TABLE $tempTableName;")
+        LegacyRestoreDbTaskWriteDao(db).updateDefaultProfileId(newProfileId)
     }
 
     override fun removeScreenIdGaps(

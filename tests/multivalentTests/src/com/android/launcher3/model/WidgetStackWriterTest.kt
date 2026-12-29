@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.util.SparseArray
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,6 +18,7 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.*
 import com.android.launcher3.LauncherSettings.Favorites._ID
 import com.android.launcher3.UndoDeleteController
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.WorkspaceSelectionActions
 import com.android.launcher3.celllayout.CellPosMapper
 import com.android.launcher3.dagger.LauncherAppComponent
@@ -28,6 +30,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemCoordinates
 import com.android.launcher3.model.repository.HomeScreenRepository
 import com.android.launcher3.organizer.OrganizerTransactionContext
+import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.ui.LauncherUiStateNotifier
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.SQLiteTable
@@ -72,7 +75,8 @@ class WidgetStackWriterTest {
     private val notifier = mock<LauncherUiStateNotifier>()
     private val direct = Executor { it.run() }
     private val reloads = mutableListOf<String>()
-    private val requests = WriteReloads(model, data, direct)
+    private var now = 0L
+    private val requests = WriteReloads(model, data, { now }, direct)
     private val slot = 1 shl POSITION_MASK.countTrailingZeroBits()
     private val writer = writer()
     private lateinit var undo: UndoDeleteController
@@ -176,14 +180,15 @@ class WidgetStackWriterTest {
     private fun useWidgetStores(
         pendingId: Int = -1,
         cleanupHolder: LauncherWidgetHolder? = null,
+        active: String = "home.db",
     ): LauncherPrefs {
         val prefs = mock<LauncherPrefs>()
         whenever(prefs.get(LauncherPrefs.DB_FILE)).thenReturn("home.db")
         whenever(prefs.get(LauncherPrefs.PENDING_WIDGET_ID)).thenReturn(pendingId)
-        whenever(app.getDatabasePath("home_free.db"))
-            .thenReturn(folder.root.resolve("home_free.db"))
+        val other = WorkspaceFreeMode.otherDbName(active)
+        whenever(app.getDatabasePath(other)).thenReturn(folder.root.resolve(other))
         val helper = mock<DatabaseHelper>()
-        whenever(helper.databaseName).thenReturn("home.db")
+        whenever(helper.databaseName).thenReturn(active)
         whenever(helper.readableDatabase).thenAnswer { db }
         whenever(helper.writableDatabase).thenAnswer { db }
         if (cleanupHolder != null) {
@@ -280,6 +285,24 @@ class WidgetStackWriterTest {
         model.modelDbController.releaseWidgetId(107) { holder.deleteAppWidgetId(107) }
         verify(holder).deleteAppWidgetId(107)
         verify(prefs).removeSync(LauncherPrefs.PENDING_WIDGET_ID)
+    }
+
+    @Test
+    fun freeLayoutCleanupKeepsBothStoresAndPendingWidgetIds() {
+        val holder = mock<LauncherWidgetHolder>()
+        whenever(holder.appWidgetIds).thenReturn(intArrayOf(101, 102, 108, 109, 110, 111))
+        useWidgetStores(pendingId = 110, cleanupHolder = holder, active = "home_free.db")
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("home.db"), null).use {
+            addTableToDb(it, 0, false)
+            it.execSQL(
+                """INSERT INTO $TABLE_NAME ($_ID,$CONTAINER,$ITEM_TYPE,$APPWIDGET_ID,$OPTIONS)
+                   VALUES (8,$CONTAINER_DESKTOP,$ITEM_TYPE_APPWIDGET,108,0),
+                          (9,8,$ITEM_TYPE_APPWIDGET,109,$slot)"""
+            )
+        }
+        model.modelDbController.removeGhostWidgets()
+        verify(holder).deleteAppWidgetId(111)
+        verify(holder, times(1)).deleteAppWidgetId(any())
     }
 
     @Test
@@ -500,7 +523,27 @@ class WidgetStackWriterTest {
     }
 
     @Test
-    fun selectionDeletesTwoAnchorsAndPlainWidgetWithOneReload() {
+    fun selectedStackAndPlainWidgetShareOneUndoAndOneDelete() {
+        whenever(model.widgetStackMembers(any())).thenAnswer {
+            val anchor = it.getArgument<LauncherAppWidgetInfo>(0)
+            data.itemsIdMap.widgetStacks[anchor.id].orEmpty().map(::item)
+        }
+        val before = rows()
+        repeat(2) { attempt ->
+            val items =
+                WorkspaceSelectionActions.withStackMembers(listOf(item(1), item(7)), model)!!
+            val token = WorkspaceSelectionActions.prepareRemoval(undo, items)
+            assertThat(rows()).isEqualTo(before)
+            if (attempt == 0) undo.abort(token) else undo.commit(token)
+        }
+        verify(controller).deleteForWriter(any())
+        assertThat(reloads).containsExactly("Undo")
+        assertThat(rows().keys).containsExactly(5, 6)
+        assertThat(data.itemsIdMap.widgetStacks).containsExactly(5, listOf(6))
+    }
+
+    @Test
+    fun explicitAnchorOnlyBatchPromotesWithOneReload() {
         val token =
             WorkspaceSelectionActions.prepareRemoval(undo, listOf(item(1), item(5), item(7)))
         assertThat(reloads).isEmpty()
@@ -509,6 +552,26 @@ class WidgetStackWriterTest {
         assertThat(rows().keys).containsExactly(2, 3, 4, 6)
         assertPromoted(2)
         assertThat(item(6).screenId).isEqualTo(5)
+    }
+
+    @Test
+    fun taskbarUndoRebindsAgainAfterLauncherWritesItsPendingRemoval() {
+        val surface = mock<ActivityContext>()
+        whenever(surface.modelWriter).thenAnswer { writer() }
+        val taskbar = UndoDeleteController(surface) { model.reloadIfActive("Undo") }
+        undo.begin()
+        undo.deleteItem(item(7), "launcher")
+        taskbar.begin()
+        taskbar.deleteItem(item(2), "taskbar")
+        taskbar.abort()
+        assertThat(reloads).containsExactly("Undo")
+        assertThat(item(2).container).isEqualTo(1)
+        assertThat(rows()).containsKey(7)
+        undo.commit()
+        assertThat(reloads).containsExactly("Undo", "Commit after undo").inOrder()
+        assertThat(rows()).doesNotContainKey(7)
+        assertThat(data.itemsIdMap[7]).isNull()
+        assertThat(item(2).container).isEqualTo(1)
     }
 
     @Test
@@ -939,6 +1002,116 @@ class WidgetStackWriterTest {
             db.execSQL("DROP TRIGGER fail_write")
         }
         verifyNoInteractions(notifier)
+    }
+
+    @Test
+    fun firstSuccessAfterSkippedRepairReloadsTheRolledBackMoveOnce() {
+        db.execSQL(
+            """CREATE TRIGGER fail_move BEFORE UPDATE ON $TABLE_NAME
+                    WHEN OLD.$_ID = 7 BEGIN SELECT RAISE(ABORT,'disk full'); END"""
+        )
+        repeat(2) { writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 8, 3, 2) }
+        assertThat(reloads).containsExactly(WriteReloads.REPAIR)
+        assertThat(item(7).screenId).isEqualTo(8)
+        writer.moveItemInDatabase(item(5), CONTAINER_DESKTOP, 9, 2, 1)
+        assertThat(reloads).containsExactly(WriteReloads.REPAIR, WriteReloads.REPAIR)
+        for ((id, row) in rows()) {
+            assertThat(item(id).screenId).isEqualTo(row.getAsInteger(SCREEN))
+            assertThat(item(id).cellX).isEqualTo(row.getAsInteger(CELLX))
+            assertThat(item(id).cellY).isEqualTo(row.getAsInteger(CELLY))
+        }
+        writer.updateItemInDatabase(item(5))
+        assertThat(reloads).hasSize(2)
+    }
+
+    @Test
+    fun failedBeginRepairsOptimisticChangesAndCompletedLoadClearsSkippedRepair() {
+        val before = rows()
+        doThrow(SQLiteException("locked")).whenever(controller).newTransaction()
+        writer.moveItemInDatabase(item(1), CONTAINER_DESKTOP, 9, 3, 3)
+        assertThat(item(1).screenId).isEqualTo(1)
+        writer.moveItemsInDatabase(listOf(item(5), item(7)), CONTAINER_DESKTOP, 10)
+        writer.modifyItemInDatabase(item(1), CONTAINER_DESKTOP, 8, 2, 3, 2, 2)
+        assertThat(reloads).containsExactly(WriteReloads.REPAIR)
+        assertThat(rows()).isEqualTo(before)
+        load("external")
+        doAnswer { table.newTransaction() }.whenever(controller).newTransaction()
+        writer.updateItemInDatabase(item(7))
+        assertThat(reloads).hasSize(1)
+        assertThat(item(1).spanX).isEqualTo(3)
+        assertThat(item(5).screenId).isEqualTo(5)
+    }
+
+    @Test
+    fun failedDatabaseCloseStillRepairsAndCompletes() {
+        val transaction = mock<SQLiteTransaction>()
+        val database = mock<SQLiteDatabase>()
+        whenever(transaction.db).thenReturn(database)
+        doThrow(SQLiteException("commit")).whenever(transaction).close()
+        doThrow(SQLiteException("close")).whenever(database).close()
+        doReturn(transaction).whenever(controller).newTransaction()
+        var completed: Boolean? = null
+        writer.scheduleTransaction({ success, _ -> completed = success }) {
+            it.updateItemInDatabase(item(7))
+        }
+        verify(database).close()
+        assertThat(completed).isFalse()
+        assertThat(reloads).containsExactly(WriteReloads.REPAIR)
+        verifyNoInteractions(notifier)
+    }
+
+    @Test
+    fun occupiedDropsAlwaysReloadAndLeaveTheNextFailedRemovalItsRepair() {
+        val stale = item(1)
+        val before = rows()
+        db.execSQL(
+            """CREATE TRIGGER fail_delete BEFORE DELETE ON $TABLE_NAME
+                    WHEN OLD.$_ID = 7 BEGIN SELECT RAISE(ABORT,'disk full'); END"""
+        )
+        fun failRemoval() =
+            writer.scheduleTransaction { it.deleteItemFromDatabase(item(7), "drop") }
+        failRemoval()
+        repeat(2) {
+            writer.moveItemInDatabase(stale, CONTAINER_DESKTOP, 7, 5, 2)
+            assertThat(item(1).screenId).isEqualTo(1)
+            assertThat(writer.failedWidget(1)).isFalse()
+        }
+        failRemoval()
+        assertThat(reloads)
+            .containsExactly(
+                WriteReloads.REPAIR,
+                "Rejected widget placement",
+                "Rejected widget placement",
+                WriteReloads.REPAIR,
+            )
+            .inOrder()
+        assertThat(rows()).isEqualTo(before)
+        assertThat(item(7).screenId).isEqualTo(7)
+    }
+
+    @Test
+    fun repairWindowStartsAtCompletionAndRestartsAfterLateFailure() {
+        doThrow(SQLiteException("locked")).whenever(controller).newTransaction()
+        doAnswer {
+                reloads.add(it.getArgument(0))
+                now += 20_000
+                load(it.getArgument(0))
+                CompletableFuture.completedFuture(Unit)
+            }
+            .whenever(model)
+            .reloadIfActive(any())
+        fun fail() = writer.moveItemInDatabase(item(7), CONTAINER_DESKTOP, 8, 3, 2)
+        fail()
+        repeat(2) { index ->
+            fail()
+            now += 10_000
+            fail()
+            assertThat(reloads).hasSize(index + 1)
+            now++
+            fail()
+            assertThat(reloads).hasSize(index + 2)
+            assertThat(item(7).screenId).isEqualTo(7)
+        }
     }
 
     @Test

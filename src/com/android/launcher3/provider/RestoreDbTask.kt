@@ -49,7 +49,6 @@ import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.LauncherDbUtils.asSequence
-import com.android.launcher3.provider.LauncherDbUtils.dropTable
 import com.android.launcher3.provider.LauncherDbUtils.queryIntArray
 import com.android.launcher3.util.ApiWrapper
 import com.android.launcher3.util.IntArray as LIntArray
@@ -140,14 +139,9 @@ class RestoreDbTask {
         restoreDbTaskWriteDao.bulkUpdateRestoredFlag(baseItemRestoreFlag)
 
         // Mark widgets with appropriate restore flag.
-        val widgetRestoreFlag =
-            LauncherAppWidgetInfo.FLAG_ID_NOT_VALID or
-                LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY or
-                LauncherAppWidgetInfo.FLAG_UI_NOT_READY or
-                (if (keepAllIcons) LauncherAppWidgetInfo.FLAG_RESTORE_STARTED else 0)
         restoreDbTaskWriteDao.bulkUpdateRestoredFlag(
-            widgetRestoreFlag,
-            Favorites.ITEM_TYPE_APPWIDGET,
+            widgetRestoreFlag(keepAllIcons),
+            ITEM_TYPE_APPWIDGET,
         )
 
         // Migrate ids. To avoid any overlap, we initially move conflicting ids to a temp
@@ -231,10 +225,7 @@ class RestoreDbTask {
 
     /** Changes the default value for the column. */
     fun changeDefaultColumn(db: SQLiteDatabase, newProfileId: Long) {
-        db.execSQL("ALTER TABLE favorites RENAME TO favorites_old;")
-        Favorites.addTableToDb(db, newProfileId, false)
-        db.execSQL("INSERT INTO favorites SELECT * FROM favorites_old;")
-        dropTable(db, "favorites_old")
+        LegacyRestoreDbTaskWriteDao(db).updateDefaultProfileId(newProfileId)
     }
 
     /**
@@ -276,22 +267,43 @@ class RestoreDbTask {
         writeDao: IRestoreDbTaskWriteDao,
         hostSupplier: Supplier<AppWidgetHost>,
     ) {
+        prepareWidgetRestore(context, controller, restoreEventLogger, writeDao, hostSupplier).run()
+    }
+
+    private fun prepareWidgetRestore(
+        context: Context,
+        controller: ModelDbController,
+        restoreEventLogger: LauncherRestoreEventLogger,
+        writeDao: IRestoreDbTaskWriteDao,
+        hostSupplier: Supplier<AppWidgetHost>,
+    ): Runnable {
         val lp = LauncherPrefs.get(context)
+        val unused = mutableSetOf<Int>()
+        var host: AppWidgetHost? = null
+        var reload = false
         if (lp.has(LauncherPrefs.APP_WIDGET_IDS, LauncherPrefs.OLD_APP_WIDGET_IDS)) {
-            restoreAppWidgetIds(
-                context,
-                controller,
-                restoreEventLogger,
-                writeDao,
-                LIntArray.fromConcatString(lp.get(LauncherPrefs.OLD_APP_WIDGET_IDS)).toArray(),
-                LIntArray.fromConcatString(lp.get(LauncherPrefs.APP_WIDGET_IDS)).toArray(),
-                hostSupplier.get(),
-            )
+            host = hostSupplier.get()
+            reload =
+                restoreAppWidgetIds(
+                    context,
+                    controller,
+                    restoreEventLogger,
+                    writeDao,
+                    LIntArray.fromConcatString(lp.get(LauncherPrefs.OLD_APP_WIDGET_IDS)).toArray(),
+                    LIntArray.fromConcatString(lp.get(LauncherPrefs.APP_WIDGET_IDS)).toArray(),
+                    unused,
+                    host,
+                )
         } else {
             FileLog.d(TAG, "Did not receive new app widget id map during Launcher restore")
         }
 
-        lp.remove(LauncherPrefs.APP_WIDGET_IDS, LauncherPrefs.OLD_APP_WIDGET_IDS)
+        return Runnable {
+            lp.remove(LauncherPrefs.APP_WIDGET_IDS, LauncherPrefs.OLD_APP_WIDGET_IDS)
+            host?.let { releaseUnused(controller, it, unused) }
+            if (reload)
+                LauncherAppState.INSTANCE[context].model.reloadIfActive("restoreAppWidgetIds")
+        }
     }
 
     /** Updates the app widgets whose id has changed during the restore process. */
@@ -303,29 +315,28 @@ class RestoreDbTask {
         writeDao: IRestoreDbTaskWriteDao,
         oldWidgetIds: IntArray,
         newWidgetIds: IntArray,
+        unused: MutableSet<Int>,
         host: AppWidgetHost,
-    ) {
+    ): Boolean {
         if (!BuildConfig.WIDGETS_ENABLED) {
             FileLog.e(TAG, "Skipping widget ID remap as widgets not supported")
-            host.deleteHost()
+            unused.addAll(host.appWidgetIds.toList())
             launcherRestoreEventLogger.logFavoritesItemsRestoreFailed(
                 Favorites.ITEM_TYPE_APPWIDGET,
                 oldWidgetIds.size,
                 RestoreError.WIDGETS_DISABLED,
             )
-            return
+            return false
         }
         if (!isPending(context)) {
             // Someone has already gone through our DB once, probably LoaderTask. Skip any further
             // modifications of the DB.
             FileLog.e(TAG, "Skipping widget ID remap as DB already in use")
-            for (widgetId in newWidgetIds) {
-                FileLog.d(TAG, "Deleting widgetId: $widgetId")
-                host.deleteAppWidgetId(widgetId)
-            }
-            return
+            unused.addAll(newWidgetIds.toList())
+            return false
         }
 
+        require(oldWidgetIds.size == newWidgetIds.size)
         val widgets = AppWidgetManager.getInstance(context)
         FileLog.d(
             TAG,
@@ -384,15 +395,7 @@ class RestoreDbTask {
                     )
                     .use { cursor ->
                         if (!cursor.moveToFirst()) {
-                            // The widget no long exists.
-                            FileLog.d(
-                                TAG,
-                                ("Deleting widgetId: " +
-                                    newWidgetIds[i] +
-                                    " with old id: " +
-                                    oldWidgetId),
-                            )
-                            host.deleteAppWidgetId(newWidgetIds[i])
+                            unused.add(newWidgetIds[i])
                             launcherRestoreEventLogger.logSingleFavoritesItemRestoreFailed(
                                 Favorites.ITEM_TYPE_APPWIDGET,
                                 RestoreError.WIDGET_REMOVED,
@@ -403,7 +406,7 @@ class RestoreDbTask {
         }
 
         logFavoritesTable(controller.db, "launcher db after remap widget ids")
-        LauncherAppState.INSTANCE[context].model.reloadIfActive("restoreAppWidgetIds")
+        return true
     }
 
     companion object {
@@ -450,11 +453,15 @@ class RestoreDbTask {
             val deviceGridState = DeviceGridState(context)
             FileLog.d(TAG, "restoreIfNeeded: deviceGridState from context: $deviceGridState")
             val oldPhoneFileName = deviceGridState.dbFile
-            removeOldDBs(context, oldPhoneFileName)
 
             return Consumer { dbController: ModelDbController ->
-                if (!performRestore(context, dbController)) {
-                    dbController.createEmptyDB()
+                val restored = performRestore(context, dbController)
+                // Migration can fall back to opening another grid even after a failed restore.
+                removeOldDBs(context, oldPhoneFileName)
+                if (!restored) {
+                    LauncherPrefs.get(context)
+                        .removeSync(LauncherPrefs.APP_WIDGET_IDS, LauncherPrefs.OLD_APP_WIDGET_IDS)
+                    recoverFailedRestore(dbController)
                 }
                 // Set is pending to false irrespective of the result, so that it doesn't get
                 // executed again.
@@ -484,13 +491,71 @@ class RestoreDbTask {
                 }
         }
 
+        internal fun releaseUnused(
+            controller: ModelDbController,
+            host: AppWidgetHost,
+            ids: Set<Int>,
+        ) {
+            for (id in ids) {
+                try {
+                    controller.releaseWidgetId(id, host)
+                } catch (e: Exception) {
+                    FileLog.e(TAG, "Could not release widgetId: $id", e)
+                }
+            }
+        }
+
+        internal fun restoreTransaction(db: SQLiteDatabase, write: () -> Runnable) {
+            check(!db.inTransaction())
+            val afterCommit =
+                SQLiteTransaction(db).use { t ->
+                    val result = write()
+                    t.commit()
+                    result
+                }
+            try {
+                afterCommit.run()
+            } catch (e: Exception) {
+                FileLog.e(TAG, "Failed to finish committed restore", e)
+            }
+        }
+
+        private fun widgetRestoreFlag(keepAllIcons: Boolean) =
+            LauncherAppWidgetInfo.FLAG_ID_NOT_VALID or
+                LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY or
+                LauncherAppWidgetInfo.FLAG_UI_NOT_READY or
+                (if (keepAllIcons) LauncherAppWidgetInfo.FLAG_RESTORE_STARTED else 0)
+
+        internal fun recoverFailedRestore(controller: ModelDbController) {
+            // A failed migration must not turn a recoverable stack into an empty home.
+            val widgets = "$ITEM_TYPE=$ITEM_TYPE_APPWIDGET AND $CONTAINER>0"
+            if (!controller.getTable().query(arrayOf(CONTAINER), widgets) { moveToFirst() }) {
+                controller.createEmptyDB()
+                return
+            }
+            try {
+                controller.newTransaction().use { transaction ->
+                    LegacyRestoreDbTaskWriteDao(transaction.db)
+                        .bulkUpdateRestoredFlag(
+                            widgetRestoreFlag(
+                                Utilities.isPropertyEnabled(LogConfig.KEEP_ALL_ICONS)
+                            ),
+                            ITEM_TYPE_APPWIDGET,
+                        )
+                    transaction.commit()
+                }
+            } catch (e: Exception) {
+                FileLog.e(TAG, "Failed to mark retained widgets for restore", e)
+            }
+        }
+
         private fun performRestore(context: Context, controller: ModelDbController): Boolean {
             val db = controller.db
 
             val restoreDbTaskWriteDao = LegacyRestoreDbTaskWriteDao(db)
             FileLog.d(TAG, "performRestore: starting restore from db")
             try {
-                SQLiteTransaction(db).use { t ->
+                restoreTransaction(db) {
                     val task = RestoreDbTask()
                     val backupManager = BackupManager(context)
                     val restoreEventLogger = newInstance(context)
@@ -502,7 +567,7 @@ class RestoreDbTask {
                         backupManager,
                         restoreEventLogger,
                     )
-                    task.restoreAppWidgetIdsIfExists(
+                    task.prepareWidgetRestore(
                         context,
                         controller,
                         restoreEventLogger,
@@ -510,9 +575,8 @@ class RestoreDbTask {
                     ) {
                         AppWidgetHost(context, LauncherWidgetHolder.APPWIDGET_HOST_ID)
                     }
-                    t.commit()
-                    return true
                 }
+                return true
             } catch (e: Exception) {
                 FileLog.e(TAG, "Failed to verify db", e)
                 return false

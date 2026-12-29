@@ -582,7 +582,9 @@ class WidgetStackStorageTest {
                 put(member.id, member)
             }
         bg.dataLoadComplete(stack, "initial")
+        assertThat(model.widgetStackMembers(anchor)).containsExactly(member)
         bg.clear(forReload = true)
+        assertThat(model.widgetStackMembers(anchor)).isNull()
         assertThat(bg.itemsIdMap.count()).isEqualTo(0)
         assertThat(model.isWidgetStackAnchor(anchor)).isTrue()
         bg.updateItems(listOf(anchor), ModelTask)

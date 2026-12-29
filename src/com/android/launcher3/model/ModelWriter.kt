@@ -18,6 +18,7 @@ package com.android.launcher3.model
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.os.SystemClock
 import android.util.Log
 import com.android.launcher3.Flags
 import com.android.launcher3.LauncherModel
@@ -48,12 +49,15 @@ import java.util.function.Predicate
 internal class WriteReloads(
     private val model: LauncherModel,
     private val data: BgDataModel,
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val post: Executor,
 ) {
     private var suspended = 0
     private var pending: String? = null
     private val failedWidgets = mutableSetOf<Int>()
-    private var repairRequested = false
+    // Block while a repair is pending, then briefly while binding can repeat the same write.
+    private var repairBlockedUntil = -1L
+    private var repairSkipped = false
 
     // Model thread only. The UI can still submit placements from before the promotion.
     val promoted = mutableSetOf<Int>()
@@ -93,7 +97,12 @@ internal class WriteReloads(
 
     fun resume(discard: Boolean) {
         val reason = synchronized(this) {
-            if (--suspended != 0) return
+            if (--suspended != 0) {
+                // Undo rebinds even the other surfaces' pending deletions. Rebind again
+                // after their writes, since the owner gets no removal notification.
+                if (discard) pending = "Commit after undo"
+                return
+            }
             pending.also { pending = null }
         }
         // Abort already reloads. Post after commit's onCommit actions have queued their writes.
@@ -108,12 +117,17 @@ internal class WriteReloads(
     @Synchronized
     fun onLoadCompleted(name: String) {
         promoted.clear()
-        if (name != REPAIR) repairRequested = false
+        repairSkipped = false
+        repairBlockedUntil = if (name == REPAIR) elapsedRealtime() + REPAIR_WINDOW_MS else -1L
     }
 
-    @Synchronized
     fun writeSucceeded() {
-        repairRequested = false
+        synchronized(this) {
+            repairBlockedUntil = if (repairSkipped) Long.MAX_VALUE else -1L
+            if (!repairSkipped) return
+            repairSkipped = false
+        }
+        request(REPAIR)
     }
 
     @Synchronized
@@ -124,11 +138,12 @@ internal class WriteReloads(
             for (item in changes.itemsModified + changes.itemsRemoved) {
                 if (item is LauncherAppWidgetInfo) failedWidgets.add(item.id)
             }
-            if (repairRequested) {
+            if (elapsedRealtime() <= repairBlockedUntil) {
+                repairSkipped = true
                 Log.w("ModelWriter", "Skipping repeated repair after a failed write")
                 return
             }
-            repairRequested = true
+            repairBlockedUntil = Long.MAX_VALUE
         }
         request(REPAIR)
     }
@@ -145,6 +160,7 @@ internal class WriteReloads(
 
     companion object {
         const val REPAIR = "ModelWriter rollback"
+        private const val REPAIR_WINDOW_MS = 10_000L
     }
 }
 
@@ -158,6 +174,9 @@ open class ModelWriter(
     private val owner: Callbacks?,
     protected val modelExecutor: Executor = Executors.MODEL_EXECUTOR,
 ) : IModelWriter {
+
+    private class RejectedPlacement :
+        IllegalStateException("Stack outside grid or overlapping another item")
 
     private interface QueuedTransaction {
         fun execute()
@@ -347,7 +366,7 @@ open class ModelWriter(
                     item.cellY = next.y
                     reloadReason = "Moved addition away from promoted widget"
                 }
-            check(fits) { "Stack outside grid or overlapping another item" }
+            if (!fits) throw RejectedPlacement()
         }
 
         // A queued edit can follow a promotion. Never write the old link or placement back.
@@ -505,10 +524,11 @@ open class ModelWriter(
         block: (TransactionContext) -> T,
     ) {
         modelExecutor.execute {
-            var success = false
+            var failure: Exception? = null
             var result: T? = null
             val outChangeLog = ChangeLog()
             var writer: TransactionContextImpl? = null
+            var started = false
             var committing: SQLiteDatabase? = null
             try {
                 val transaction =
@@ -523,34 +543,43 @@ open class ModelWriter(
                     val context = createTransactionContext(outChangeLog)
                     writer = context as? TransactionContextImpl
                     writer?.batchDeletes = t != null
+                    started = true
                     result = block(context)
                     writer?.finishWrites()
                     t?.commit()
                     committing = t?.db
                 }
-                // Not before the transaction is closed, which can still fail.
-                success = true
             } catch (e: Exception) {
+                failure = e
                 Log.e(TAG, "Transaction failed", e)
                 // A failed COMMIT can leave the native transaction open after endTransaction.
                 // SQLiteOpenHelper will reopen the file instead of reading uncommitted rows.
-                committing?.close()
+                try {
+                    committing?.close()
+                } catch (closeError: Exception) {
+                    Log.e(TAG, "Failed to close database after rollback", closeError)
+                }
             }
 
-            if (success) {
+            if (failure == null) {
                 writer?.committed()
                 writer?.releaseWidgetIds()
                 launcherStateNotifier.notifyModelChanged(outChangeLog, this.owner)
                 writer?.reloadReason?.let { model.writeReloads.request(it) }
+            } else if (failure is RejectedPlacement) {
+                // A rejected drop will not be repeated by the loader.
+                model.writeReloads.request("Rejected widget placement")
             } else if (
-                writer?.cleared == true ||
+                // Moves and resizes can already be visible before the transaction starts.
+                !started ||
+                    writer?.cleared == true ||
                     outChangeLog.itemsAdded.isNotEmpty() ||
                     outChangeLog.itemsModified.isNotEmpty() ||
                     outChangeLog.itemsRemoved.isNotEmpty()
             ) {
                 model.writeReloads.repair(outChangeLog)
             }
-            onComplete?.invoke(success, result)
+            onComplete?.invoke(failure == null, result)
         }
     }
 

@@ -434,7 +434,7 @@ constructor(
                 else File(dir, LayoutBackupFile.GRID_STORE)
             try {
                 stores.exportStore(store, file)
-                StoreFile.validate(file)
+                StoreFile.validate(file, format = null)
                 leftOut += StoreFile.remove(file) { it.serial !in serials }
             } catch (e: Exception) {
                 // A grid change fits both layouts, so its backup must cover both.
@@ -671,8 +671,9 @@ constructor(
 
     private fun store(dir: File, manifest: LayoutManifest): LayoutBackup {
         val file = File(directory, UUID.randomUUID().toString() + LayoutBackupFile.EXTENSION)
-        LayoutBackupFile.save(file) { LayoutBackupFile.write(dir, manifest, it) }
-        return LayoutBackup(file.name, manifest, file.length())
+        lateinit var written: LayoutManifest
+        LayoutBackupFile.save(file) { written = LayoutBackupFile.write(dir, manifest, it) }
+        return LayoutBackup(file.name, written, file.length())
     }
 
     /** The [keptIds] stay. A new copy can look old, because the clock can have been set back. */
@@ -791,6 +792,20 @@ constructor(
         override fun isBound(id: Int, provider: ComponentName, serial: Long): Boolean {
             val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(id) ?: return false
             return info.provider == provider && users.getSerialNumberForUser(info.profile) == serial
+        }
+
+        override fun isMissing(provider: ComponentName, serial: Long): Boolean {
+            val state = users.userManagerState
+            val user = state.getUser(serial)
+            val profile = state.getCachedInfoOrNull(user) ?: return false
+            // An inaccessible profile cannot tell us that a provider has gone away.
+            if (
+                profile.iconInfo.userSerial != serial ||
+                    !profile.isUnlocked ||
+                    profile.isQuietModeEnabled ||
+                    context.packageManager.isSafeMode
+            ) return false
+            return WidgetManagerHelper(context).findProvider(provider, user) == null
         }
 
         override fun hasSetup(provider: ComponentName, serial: Long): Boolean =

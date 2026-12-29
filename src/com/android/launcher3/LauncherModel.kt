@@ -136,6 +136,15 @@ constructor(
     fun isWidgetStackAnchor(item: ItemInfo): Boolean =
         item is LauncherAppWidgetInfo && item.id in mBgDataModel.itemsIdMap.widgetStacks
 
+    /** Snapshot the members with their anchor before an undoable removal. */
+    fun widgetStackMembers(anchor: LauncherAppWidgetInfo): List<LauncherAppWidgetInfo>? =
+        synchronized(mBgDataModel) {
+            val data = mBgDataModel.itemsIdMap
+            val members = data.widgetStacks[anchor.id] ?: return emptyList()
+            if (data[anchor.id] !== anchor) return null
+            members.map { data[it] as? LauncherAppWidgetInfo ?: return null }
+        }
+
     fun getWriter(
         verifyChanges: Boolean,
         activity: ActivityContext,

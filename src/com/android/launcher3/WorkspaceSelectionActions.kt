@@ -600,7 +600,8 @@ constructor(
         if (views.isEmpty()) return
         val pages = workspace.currentPageScreenIds
         val undo = launcher.undoDeleteController
-        val token = prepareRemoval(undo, views.map { it.tag as ItemInfo })
+        val items = withStackMembers(views.map { it.tag as ItemInfo }, launcher.model) ?: return
+        val token = prepareRemoval(undo, items)
         views.forEach { launcher.removeItem(it, it.tag as ItemInfo, false) }
         workspace.stripEmptyScreens()
         close()
@@ -628,6 +629,19 @@ constructor(
         fun canGroup(items: List<ItemInfo>) =
             items.size >= 2 &&
                 items.all { it is WorkspaceItemInfo && FolderInfo.willAcceptItemType(it.itemType) }
+
+        internal fun withStackMembers(
+            items: List<ItemInfo>,
+            model: LauncherModel,
+        ): List<ItemInfo>? =
+            buildList {
+                for (item in items) {
+                    if (item is LauncherAppWidgetInfo) {
+                        addAll(model.widgetStackMembers(item) ?: return null)
+                    }
+                    add(item)
+                }
+            }
 
         fun prepareRemoval(undo: UndoDeleteController, items: List<ItemInfo>): Int {
             val token = undo.begin()
