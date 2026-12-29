@@ -1218,7 +1218,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         final int touchSlop = Math.round(touchSlopScale * mTouchSlop);
         boolean moved = diff > touchSlop || ev.getAction() == ACTION_MOVE_ALLOW_EASY_FLING;
 
-        if (moved) {
+        if (moved && !isScrollTakenByChild(ev)) {
             // Scroll if the user moved far enough along the X axis
             mIsBeingDragged = true;
             mTotalMotion += Math.abs(mLastMotion - primaryDirection);
@@ -1227,6 +1227,11 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
             // Stop listening for things like pinches.
             requestDisallowInterceptTouchEvent(true);
         }
+    }
+
+    /** Called once a finger has moved far enough to scroll. A child can take the gesture here. */
+    protected boolean isScrollTakenByChild(MotionEvent ev) {
+        return false;
     }
 
     protected void cancelCurrentPageLongPress() {
@@ -1305,6 +1310,20 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
 
     protected boolean isSignificantMove(float absoluteDelta, int pageOrientedSize) {
         return absoluteDelta > pageOrientedSize * SIGNIFICANT_MOVE_THRESHOLD;
+    }
+
+    /**
+     * Returns the direction in which a page of this size would go on after the finger has left it,
+     * as the sign of a distance on the screen, or 0 if it would go to the nearest position.
+     */
+    public float getReleaseDirection(float delta, int velocity, float totalMotion, int size) {
+        if (totalMotion > mPageSlop && shouldFlingForVelocity(velocity)) {
+            return Math.signum(velocity);
+        }
+        float distance = Math.abs(delta);
+        // A large screen needs less than this part of a page, but maybe more than a small child.
+        return distance > size * SIGNIFICANT_MOVE_THRESHOLD || isSignificantMove(distance, size)
+                ? Math.signum(delta) : 0;
     }
 
     @Override
@@ -1581,36 +1600,38 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
-        if ((event.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0) {
-            switch (event.getAction()) {
-                case MotionEvent.ACTION_SCROLL: {
-                    // Handle mouse (or ext. device) by shifting the page depending on the scroll
-                    final float vscroll;
-                    final float hscroll;
-                    if ((event.getMetaState() & KeyEvent.META_SHIFT_ON) != 0) {
-                        vscroll = 0;
-                        hscroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-                    } else {
-                        vscroll = -event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-                        hscroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
-                    }
-                    if (!canScroll(Math.abs(vscroll), Math.abs(hscroll))) {
-                        return false;
-                    }
-                    if (hscroll != 0 || vscroll != 0) {
-                        boolean isForwardScroll = mIsRtl ? (hscroll < 0 || vscroll < 0)
-                                                         : (hscroll > 0 || vscroll > 0);
-                        if (isForwardScroll) {
-                            scrollRight();
-                        } else {
-                            scrollLeft();
-                        }
-                        return true;
-                    }
-                }
-            }
+        // Handle mouse (or ext. device) by shifting the page depending on the scroll
+        int direction = getScrollDirection(event);
+        if (direction == 0) return super.onGenericMotionEvent(event);
+        if (direction > 0) {
+            scrollRight();
+        } else {
+            scrollLeft();
         }
-        return super.onGenericMotionEvent(event);
+        return true;
+    }
+
+    /** Returns 1 if the event scrolls to the next page, -1 for the previous one, and 0 if none. */
+    public int getScrollDirection(MotionEvent event) {
+        if ((event.getSource() & InputDevice.SOURCE_CLASS_POINTER) == 0
+                || event.getAction() != MotionEvent.ACTION_SCROLL) {
+            return 0;
+        }
+        final float vscroll;
+        final float hscroll;
+        if ((event.getMetaState() & KeyEvent.META_SHIFT_ON) != 0) {
+            vscroll = 0;
+            hscroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+        } else {
+            vscroll = -event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            hscroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
+        }
+        if (!canScroll(Math.abs(vscroll), Math.abs(hscroll)) || (hscroll == 0 && vscroll == 0)) {
+            return 0;
+        }
+        boolean isForwardScroll = mIsRtl ? (hscroll < 0 || vscroll < 0)
+                                         : (hscroll > 0 || vscroll > 0);
+        return isForwardScroll ? 1 : -1;
     }
 
     /**
@@ -1746,7 +1767,6 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
 
     protected boolean snapToPageWithVelocity(int whichPage, int velocity) {
         whichPage = validateNewPage(whichPage);
-        int halfScreenSize = mOrientationHandler.getMeasuredSize(this) / 2;
 
         int delta = getScrollDelta(whichPage);
 
@@ -1756,6 +1776,15 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
             return snapToPage(whichPage, getSnapAnimationDuration());
         }
 
+        return snapToPage(whichPage, delta,
+                getSnapDuration(mOrientationHandler.getMeasuredSize(this), delta, velocity));
+    }
+
+    /** Returns how long something of this size takes to go on by delta after a release. */
+    public int getSnapDuration(int size, int delta, int velocity) {
+        if (Math.abs(velocity) < mMinFlingVelocity) return getSnapAnimationDuration();
+
+        int halfScreenSize = size / 2;
         // Here we compute a "distance" that will be used in the computation of the overall
         // snap duration. This is a function of the actual distance that needs to be traveled;
         // we keep this value close to half screen size in order to reduce the variance in snap
@@ -1770,9 +1799,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         // we want the page's snap velocity to approximately match the velocity at which the
         // user flings, so we scale the duration by a value near to the derivative of the scroll
         // interpolator at zero, ie. 5. We use 4 to make it a little slower.
-        int duration = 4 * Math.round(1000 * Math.abs(distance / velocity));
-
-        return snapToPage(whichPage, delta, duration);
+        return 4 * Math.round(1000 * Math.abs(distance / velocity));
     }
 
     protected int getSnapAnimationDuration() {

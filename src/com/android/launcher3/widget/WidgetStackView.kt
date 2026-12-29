@@ -5,7 +5,9 @@ package com.android.launcher3.widget
 import android.content.Context
 import android.graphics.Canvas
 import android.util.Log
+import android.view.MotionEvent
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
@@ -105,6 +107,8 @@ internal constructor(
     var resize: WidgetStackResize? = null
         private set
 
+    val swipe = WidgetStackSwipe(this, mActivityContext as? Launcher)
+
     @JvmOverloads
     fun beginResize(model: LauncherModel, limits: StackSize = sizeLimits()): WidgetStackResize {
         // A drop can open another frame before its destination is published to the model.
@@ -183,7 +187,24 @@ internal constructor(
         holder.mVisibilityTracker?.attach(this)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent) =
+        swipe.dispatchTouchEvent(ev) { super.dispatchTouchEvent(it) }
+
+    override fun onGenericMotionEvent(event: MotionEvent) =
+        swipe.onGenericMotionEvent(event) || super.onGenericMotionEvent(event)
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        swipe.onLayout()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) swipe.finish()
+    }
+
     override fun onDetachedFromWindow() {
+        swipe.leave()
         holder.mVisibilityTracker?.detach(this)
         drawn = false
         super.onDetachedFromWindow()
@@ -246,6 +267,8 @@ internal constructor(
     }
 
     internal fun trimNeighbours() {
+        // The widgets of a movement are both on screen.
+        if (swipe.isMoving) return
         trimmed = true
         drawn = false
         dropOutside(0)
@@ -289,12 +312,17 @@ internal constructor(
     }
 
     fun release() {
+        swipe.reset()
+        swipe.leave()
         holder.mVisibilityTracker?.detach(this)
         bound = false
         for (i in childCount - 1 downTo 0) drop(getChildAt(i) as LauncherAppWidgetHostView)
     }
 
     internal fun asPlainWidget(row: LauncherAppWidgetInfo): LauncherAppWidgetHostView? {
+        // The end of a movement could inflate the widget again, and take its id from the plain
+        // host.
+        swipe.finish()
         pages.forget(members)
         val place = if (hidden == null) row else anchor
         val plain = withPendingFallback(row) { inflate(row, place, false) ?: return null }
@@ -359,6 +387,7 @@ internal constructor(
 
     fun showMember(index: Int) {
         require(index in members.indices)
+        swipe.reset()
         shownIndex = index
         trimmed = false
         drawn = false
@@ -379,6 +408,7 @@ internal constructor(
     }
 
     fun reinflate(host: LauncherAppWidgetHostView) {
+        swipe.finish()
         val row = host.tag as LauncherAppWidgetInfo
         if (childFor(row) !== host) return
         drop(host)
@@ -388,8 +418,14 @@ internal constructor(
     }
 
     internal fun rebind(stored: List<LauncherAppWidgetInfo>, changed: Collection<ItemInfo>) {
+        swipe.leave()
         if (hidden !in stored) hidden = null
         val rows = if (hidden == null) stored else stored.filterNot { it === hidden }
+        if (rows != members) {
+            swipe.dropDots()
+            // The finger came down on what was here before.
+            cancelLongPress()
+        }
         val index = pages.selected(rows)
         for (i in childCount - 1 downTo 0) {
             val host = getChildAt(i) as LauncherAppWidgetHostView

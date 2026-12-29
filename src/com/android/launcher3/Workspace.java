@@ -16,8 +16,10 @@
 
 package com.android.launcher3;
 
+import static com.android.launcher3.AbstractFloatingView.TYPE_ACTION_POPUP;
 import static com.android.launcher3.AbstractFloatingView.TYPE_FOLDER;
 import static com.android.launcher3.AbstractFloatingView.TYPE_FREE_ICON_TRANSFORM;
+import static com.android.launcher3.AbstractFloatingView.TYPE_OPTIONS_POPUP;
 import static com.android.launcher3.AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME;
 import static com.android.launcher3.BubbleTextView.DISPLAY_FOLDER;
 import static com.android.launcher3.Flags.enableCursorDrivenWorkflows;
@@ -338,6 +340,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private boolean mAddToExistingFolderOnDrop = false;
 
     private boolean mIsDownOverHorizontalScrollContent;
+
+    /** A home without stacks never has another state. */
+    private static final int STACK_TOUCH_NONE = 0;
+    /** The first finger is on a stack, which can still take the gesture. */
+    private static final int STACK_TOUCH_WAITING = 1;
+    /** A stack has taken the gesture. It goes to nobody else, also if the stack has left it. */
+    private static final int STACK_TOUCH_OWNED = 2;
+    private int mStackTouch = STACK_TOUCH_NONE;
+    @Nullable private WidgetStackView mStackUnderFinger;
+    private long mDownEventTime;
 
     final static float START_DAMPING_TOUCH_SLOP_ANGLE = (float) Math.PI / 6;
     final static float MAX_SWIPE_ANGLE = (float) Math.PI / 3;
@@ -1671,6 +1683,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mIsDownOnSidePage = isOnOrGoingToSidePage();
         super.updateIsBeingDraggedOnTouchDown(ev);
         mIsDownOverHorizontalScrollContent = false;
+        mDownEventTime = ev.getEventTime();
         if (mIsDownOnSidePage && !isHandlingTouch()) {
             // A scroll that is about to end was finished on the first page.
             scrollTo(getSidePagePosition(), getScrollY());
@@ -1732,6 +1745,103 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public void holdPageSwipe(long eventTime) {
         mHeldEventTime = eventTime;
+    }
+
+    /**
+     * Called by a stack for each finger that comes down on it, after this view saw the event. Only
+     * the first finger of a gesture can swipe. Returns whether this is the one.
+     *
+     * @param owns whether the finger has caught moving widgets, so that the stack has it already
+     */
+    public boolean setStackUnderFinger(WidgetStackView stack, MotionEvent ev, boolean owns) {
+        // Another finger can come down within the same millisecond, but not with the same id.
+        if (ev.getEventTime() != mDownEventTime || ev.getPointerId(0) != mActivePointerId) {
+            return false;
+        }
+        mStackUnderFinger = stack;
+        mStackTouch = owns ? STACK_TOUCH_OWNED : STACK_TOUCH_WAITING;
+        return true;
+    }
+
+    /** Called by a stack that goes away or changes. It does not get the gesture back. */
+    public void releaseStackUnderFinger(WidgetStackView stack) {
+        if (mStackUnderFinger != stack) return;
+        mStackUnderFinger = null;
+        if (mStackTouch == STACK_TOUCH_WAITING) mStackTouch = STACK_TOUCH_NONE;
+    }
+
+    private void endStackTouch() {
+        boolean wasOwned = mStackTouch == STACK_TOUCH_OWNED;
+        mStackTouch = STACK_TOUCH_NONE;
+        mStackUnderFinger = null;
+        // The end of a gesture that a stack has taken does not get to onInterceptTouchEvent.
+        if (wasOwned) resetTouchState();
+    }
+
+    /** Whether a swipe changes the widget of a stack, and not only pages. */
+    public boolean canSwipeStacks() {
+        return mLauncher.isInState(NORMAL) && isFinishedSwitchingState()
+                && !mLauncher.getHomeEditController().isActive()
+                && !mLauncher.getWorkspaceSelection().isActive()
+                && !mDragController.isDragging()
+                && !AbstractFloatingView.hasOpenView(mLauncher, TYPE_FOLDER | TYPE_ACTION_POPUP
+                        | TYPE_OPTIONS_POPUP | TYPE_WIDGET_RESIZE_FRAME | TYPE_FREE_ICON_TRANSFORM);
+    }
+
+    /** Settles before the page moves whether the gesture belongs to the stack below the finger. */
+    @Override
+    protected boolean isScrollTakenByChild(MotionEvent ev) {
+        WidgetStackView stack = mStackUnderFinger;
+        if (stack == null) return false;
+        // A finger that caught moving widgets has them already.
+        if (mStackTouch == STACK_TOUCH_OWNED) return stack.getSwipe().start(0);
+        if (!canSwipeStacks()) return false;
+        // A stack in the free layout can be rotated, and its widgets move along its own width.
+        float[] points = {getDownMotionX(), getDownMotionY(), ev.getX(), ev.getY()};
+        Utilities.mapCoordInSelfToDescendant(stack, this, points);
+        float deltaX = points[2] - points[0];
+        float deltaY = points[3] - points[1];
+        if (Math.atan2(Math.abs(deltaY), Math.abs(deltaX)) > MAX_SWIPE_ANGLE
+                || !stack.getSwipe().start(deltaX)) {
+            return false;
+        }
+        mStackTouch = STACK_TOUCH_OWNED;
+        return true;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        return mStackTouch == STACK_TOUCH_NONE
+                ? super.dispatchTouchEvent(ev) : dispatchStackTouchEvent(ev);
+    }
+
+    private boolean dispatchStackTouchEvent(MotionEvent ev) {
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            // The end of the last gesture got lost.
+            endStackTouch();
+            return super.dispatchTouchEvent(ev);
+        }
+        if (action == MotionEvent.ACTION_POINTER_DOWN && mStackUnderFinger != null) {
+            mStackUnderFinger.getSwipe().onSecondFinger();
+            releaseStackUnderFinger(mStackUnderFinger);
+        }
+        final boolean isLast =
+                action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        final boolean handled;
+        if (mStackTouch != STACK_TOUCH_OWNED || mStackUnderFinger != null) {
+            handled = super.dispatchTouchEvent(ev);
+        } else {
+            // The swipe is over. Another item must not take one of the fingers for a new touch.
+            handled = true;
+            if (isLast) {
+                ev.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(ev);
+                ev.setAction(action);
+            }
+        }
+        if (isLast) endStackTouch();
+        return handled;
     }
 
     @Override

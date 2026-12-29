@@ -19,6 +19,7 @@ import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.ModelCallbacks
+import com.android.launcher3.R
 import com.android.launcher3.WidgetResizeTarget
 import com.android.launcher3.Workspace
 import com.android.launcher3.WorkspaceFreeMode
@@ -71,7 +72,13 @@ open class WidgetStackHosts {
                     ) {
                     override fun getDrawable(id: Int, theme: Theme?) = ColorDrawable()
 
-                    override fun getDimensionPixelSize(id: Int) = 0
+                    override fun getDimensionPixelSize(id: Int) =
+                        when {
+                            id ushr 24 == 1 -> super.getDimensionPixelSize(id)
+                            id == R.dimen.page_indicator_dot_size -> 6
+                            id == R.dimen.page_indicator_gap_width -> 4
+                            else -> 0
+                        }
                 }
 
             override fun getResources(): Resources = res
