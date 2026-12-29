@@ -91,6 +91,8 @@ import com.android.launcher3.logging.StatsLogManager.StatsLatencyLogger.LatencyT
 import com.android.launcher3.logging.StatsLogManager.StatsLogger
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.model.data.WorkspaceData
 import com.android.launcher3.model.repository.HomeScreenRepository
 import com.android.launcher3.util.LogConfig
 import com.android.launcher3.views.ActivityContext
@@ -214,16 +216,16 @@ object StatsLogCompatManager {
                         applyOverwrites(itemInfoBuilder.build())
                     } else {
                         val info = mItemInfo ?: return
-                        val collectionInfo =
+                        val workspace =
                             if (info.container > 0) {
-                                homeScreenRepository.workspaceState.value[info.container]
-                                    as? CollectionInfo
+                                homeScreenRepository.workspaceState.value
                             } else null
                         val proto =
                             if (info === DEFAULT_ITEM_INFO) {
                                 LauncherAtom.ItemInfo.getDefaultInstance()
                             } else {
-                                info.buildProto(collectionInfo, context)
+                                val parent = workspace?.get(info.container) as? CollectionInfo
+                                buildItemProto(info, parent, context, workspace)
                             }
                         applyOverwrites(proto)
                     }
@@ -582,6 +584,23 @@ object StatsLogCompatManager {
     private const val SEARCH_ATTRIBUTES_ENTRY_STATE_TASKBAR = 1 shl 5
 
     @JvmField val LOGS_CONSUMER: CopyOnWriteArrayList<StatsLogConsumer> = CopyOnWriteArrayList()
+
+    @JvmStatic
+    fun buildItemProto(
+        info: ItemInfo,
+        parent: CollectionInfo?,
+        context: Context,
+        workspace: WorkspaceData?,
+    ): LauncherAtom.ItemInfo {
+        val proto = info.buildProto(parent, context)
+        if (info !is LauncherAppWidgetInfo || workspace == null) return proto
+        val place = workspace.widgetPlacement(info)
+        if (place === info) return proto
+        return proto.toBuilder()
+            .setContainerInfo(place.containerInfo)
+            .setWidget(proto.widget.toBuilder().setSpanX(place.spanX).setSpanY(place.spanY))
+            .build()
+    }
 
     /** Synchronously writes an itemInfo to stats log */
     @WorkerThread

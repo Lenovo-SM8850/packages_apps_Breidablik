@@ -26,6 +26,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.model.data.WorkspaceData
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.PackageManagerHelper
@@ -76,6 +77,9 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
                 .map { it.screenId }
                 .toSet()
 
+        // Members are widgets, but not separate desktop items.
+        val firstScreenMembers = allWidgets.filter { it.container > 0 && it.screenId in firstPages }
+
         // Map of packageName to its installer packageName
         val installerAppCache = mutableMapOf<String, String?>()
         // installers for installed items on first screen
@@ -104,6 +108,7 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
                 )
                 .apply {
                     addPendingItems(pendingItemInstallerMap[installer], firstScreenItems)
+                    addPendingItems(pendingItemInstallerMap[installer], firstScreenMembers)
 
                     if (shouldAttachArchivingExtras) {
                         addInstalledItems(installer, installedItemInstallerMap)
@@ -238,6 +243,20 @@ constructor(private val packageManagerHelper: PackageManagerHelper) {
 
     companion object {
         @VisibleForTesting const val MAX_BROADCAST_SIZE = 70
+
+        @JvmStatic
+        fun widgetsForBroadcast(workspace: WorkspaceData): List<ItemInfo> =
+            workspace.mapNotNull { item ->
+                if (!ModelUtils.WIDGET_FILTER.test(item)) return@mapNotNull null
+                if (item.container <= 0) return@mapNotNull item
+                if (item !is LauncherAppWidgetInfo) return@mapNotNull null
+                val place = workspace.widgetPlacement(item)
+                if (place === item) return@mapNotNull null
+                LauncherAppWidgetInfo(item.appWidgetId, item.providerName).apply {
+                    copyFrom(item)
+                    screenId = place.screenId
+                }
+            }
 
         /**
          * Creates a copy of [FirstScreenBroadcastModel] with items truncated to meet

@@ -89,7 +89,9 @@ object PredictionHelper {
         return Bundle().apply {
             putParcelableArrayList(
                 BUNDLE_KEY_PIN_EVENTS,
-                dataModel.getPinItemEvents(context) { it.isTrackedForHotseatPrediction() },
+                dataModel.getPinItemEvents(context) { info ->
+                    info.takeIf { it.isTrackedForHotseatPrediction() }
+                },
             )
             putParcelableArrayList(
                 BUNDLE_KEY_CURRENT_ITEMS,
@@ -106,7 +108,13 @@ object PredictionHelper {
         Bundle().apply {
             putParcelableArrayList(
                 BUNDLE_KEY_ADDED_APP_WIDGETS,
-                dataModel.getPinItemEvents(context) { it.isTrackedForWidgetPrediction() },
+                dataModel.getPinItemEvents(context) { info ->
+                    if (info is LauncherAppWidgetInfo) {
+                        dataModel.itemsIdMap.widgetPlacement(info).takeIf {
+                            it.isTrackedForWidgetPrediction()
+                        }
+                    } else null
+                },
             )
         }
 
@@ -149,11 +157,14 @@ object PredictionHelper {
      * Creates [AppTargetEvent] for every item in [BgDataModel] with [AppTargetEvent.ACTION_PIN] and
      * item location using [ItemInfo]
      */
-    private fun BgDataModel.getPinItemEvents(context: Context, filter: (ItemInfo) -> Boolean) =
-        itemsIdMap.filter(filter).mapNotNullTo(ArrayList()) { info ->
+    private fun BgDataModel.getPinItemEvents(context: Context, location: (ItemInfo) -> ItemInfo?) =
+        itemsIdMap.mapNotNullTo(ArrayList()) { info ->
+            val place = location(info) ?: return@mapNotNullTo null
             getAppTargetFromItemInfo(context, info)?.let { target ->
                 AppTargetEvent.Builder(target, AppTargetEvent.ACTION_PIN)
-                    .setLaunchLocation(info.containerInfo.getLocationString(info.spanX, info.spanY))
+                    .setLaunchLocation(
+                        place.containerInfo.getLocationString(place.spanX, place.spanY)
+                    )
                     .build()
             }
         }

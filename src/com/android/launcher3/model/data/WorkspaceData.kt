@@ -46,6 +46,12 @@ sealed class WorkspaceData : Iterable<ItemInfo> {
     fun isStackWidget(widget: LauncherAppWidgetInfo): Boolean =
         widget.id in widgetStacks || widgetStacks[widget.container]?.contains(widget.id) == true
 
+    /** Stack members keep their old coordinates. Only the anchor places them on the workspace. */
+    fun widgetPlacement(widget: LauncherAppWidgetInfo): LauncherAppWidgetInfo =
+        if (widget.container > 0 && isStackWidget(widget))
+            get(widget.container) as? LauncherAppWidgetInfo ?: widget
+        else widget
+
     protected fun collectWidgetStacks(): Map<Int, List<Int>> {
         val members = mutableMapOf<Int, MutableList<LauncherAppWidgetInfo>>()
         for (item in this) {

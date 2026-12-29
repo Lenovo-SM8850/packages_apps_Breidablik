@@ -161,6 +161,31 @@ class LauncherWorkspaceTypeTranslatorTest {
     }
 
     @Test
+    fun toSpec_stackOnlyListsTheAnchor() {
+        val workspace = MutableWorkspaceData()
+        val anchor =
+            LauncherAppWidgetInfo(1, ComponentName("anchor", "Provider")).apply {
+                id = 1
+                container = CONTAINER_DESKTOP
+                screenId = 3
+            }
+        val member =
+            LauncherAppWidgetInfo(2, ComponentName("member", "Provider")).apply {
+                id = 2
+                container = anchor.id
+                screenId = 0
+            }
+        workspace.modifyItems {
+            put(anchor.id, anchor)
+            put(member.id, member)
+        }
+
+        val spec = translator.toSpec(workspace)
+        assertThat(spec.screens.single().items.single().packageName).isEqualTo("anchor")
+        assertThat(spec.hotseat.items).isEmpty()
+    }
+
+    @Test
     fun toSpec_itemMapping_convertsWidgetCorrectly() {
         val workspace = MutableWorkspaceData()
         val component = ComponentName("com.widget.pkg", "com.widget.Provider")

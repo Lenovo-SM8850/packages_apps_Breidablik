@@ -20,7 +20,6 @@ import static com.android.launcher3.LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE;
 import static com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID;
 import static com.android.launcher3.icons.CacheableShortcutInfo.convertShortcutsToCacheableShortcuts;
 import static com.android.launcher3.model.FirstScreenBroadcastHelper.DISABLE_INSTALLED_APPS_BROADCAST;
-import static com.android.launcher3.model.ModelUtils.WIDGET_FILTER;
 import static com.android.launcher3.model.ModelUtils.currentScreenContentFilter;
 import static com.android.launcher3.model.data.AppsListData.FLAG_HAS_SHORTCUT_PERMISSION;
 import static com.android.launcher3.model.data.AppsListData.FLAG_PRIVATE_PROFILE_QUIET_MODE_ENABLED;
@@ -292,8 +291,7 @@ public class LoaderTask implements Runnable {
                 mFirstScreenBroadcastHelper.createModelsForFirstScreenBroadcast(
                         firstScreenItems,
                         mInstallingPkgsCached,
-                        mBgDataModel.itemsIdMap.stream().filter(WIDGET_FILTER)
-                                .filter(item -> item.container <= 0).toList(),
+                        FirstScreenBroadcastHelper.widgetsForBroadcast(mBgDataModel.itemsIdMap),
                         shouldAttachArchivingExtras
                 );
         logASplit("Sending first screen broadcast with shouldAttachArchivingExtras="
