@@ -1,6 +1,11 @@
 package com.android.launcher3.folder;
 
+import androidx.annotation.Nullable;
+
 import com.android.launcher3.Flags;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class ClippedFolderIconLayoutRule {
 
@@ -21,6 +26,7 @@ public class ClippedFolderIconLayoutRule {
     public static final int ENTER_INDEX = -3;
 
     private float[] mTmpPoint = new float[2];
+    private final float[] mTmpCenter = new float[2];
 
     private float mAvailableSpace;
     private float mRadius;
@@ -28,6 +34,8 @@ public class ClippedFolderIconLayoutRule {
     private boolean mIsRtl;
     private float mBaselineIconScale;
     private int mNumFolderColumns;
+    @Nullable
+    private PreviewBackground mBackground;
 
     /**
      * initialize the layout rule
@@ -43,6 +51,24 @@ public class ClippedFolderIconLayoutRule {
         mIsRtl = rtl;
         mBaselineIconScale = availableSpace / intrinsicIconSize;
         mNumFolderColumns = numFolderColumns;
+    }
+
+    /** Keeps the icons inside the shape of {@code background}, which can change later. */
+    void setBackground(PreviewBackground background) {
+        mBackground = background;
+    }
+
+    private ShapeFit.Fit getFit(int numItems) {
+        if (mBackground == null || mAvailableSpace <= 0) return ShapeFit.UNCHANGED;
+        int count = Math.max(1, Math.min(numItems, MAX_NUM_ITEMS_IN_PREVIEW));
+        List<Float> centers = new ArrayList<>(2 * count);
+        for (int i = 0; i < count; i++) {
+            getCenter(i, count, mTmpCenter);
+            centers.add(mTmpCenter[0]);
+            centers.add(mTmpCenter[1]);
+        }
+        return mBackground.fitIcons(mAvailableSpace, mAvailableSpace, centers,
+                mAvailableSpace * unfittedScaleForItem(count, 0), 0f);
     }
 
     /**
@@ -138,8 +164,19 @@ public class ClippedFolderIconLayoutRule {
     }
 
     private void getPosition(int index, int curNumItems, float[] result) {
+        ShapeFit.Fit fit = getFit(curNumItems);
+        float halfIconSize = (mIconSize * scaleForItem(curNumItems, 0)) / 2;
+        getCenter(index, curNumItems, result);
+
+        // Offset the coordinates to be based from the top / left of the preview area.
+        result[0] = mAvailableSpace / 2 + result[0] * fit.getScale() + fit.getDx() - halfIconSize;
+        result[1] = mAvailableSpace / 2 + result[1] * fit.getScale() + fit.getDy() - halfIconSize;
+    }
+
+    /** The center of an icon from the center of the preview, in a shape that has room for it. */
+    private void getCenter(int index, int curNumItems, float[] result) {
         if (curNumItems <= 1 && index == 0) {
-            result[0] = result[1] = (mAvailableSpace - mIconSize * scaleForItem(1, 0)) / 2;
+            result[0] = result[1] = 0;
             return;
         }
         curNumItems = Math.max(curNumItems, 2);
@@ -170,13 +207,11 @@ public class ClippedFolderIconLayoutRule {
 
         float radius = getRadius(curNumItems);
         double theta = theta0 + index * (2 * Math.PI / curNumItems) * direction;
-        float halfIconSize = (mIconSize * scaleForItem(curNumItems, 0)) / 2;
 
-        // Map the location along the circle, and offset the coordinates to represent the center
-        // of the icon, and to be based from the top / left of the preview area. The y component
-        // is inverted to match the coordinate system.
-        result[0] = mAvailableSpace / 2 + (float) (radius * Math.cos(theta) / 2) - halfIconSize;
-        result[1] = mAvailableSpace / 2 + (float) (-radius * Math.sin(theta) / 2) - halfIconSize;
+        // Map the location along the circle. The y component is inverted to match the coordinate
+        // system.
+        result[0] = (float) (radius * Math.cos(theta) / 2);
+        result[1] = (float) (-radius * Math.sin(theta) / 2);
     }
 
     private float getRadius(int numItems) {
@@ -199,6 +234,11 @@ public class ClippedFolderIconLayoutRule {
      * @return scale for icons in Folder
      */
     public float scaleForItem(int numItems, int page) {
+        return unfittedScaleForItem(numItems, page) * mBaselineIconScale
+                * getFit(page > 0 ? MAX_NUM_ITEMS_IN_PREVIEW : numItems).getScale();
+    }
+
+    private static float unfittedScaleForItem(int numItems, int page) {
         float scale;
         if (page > 0) {
             scale = MIN_SCALE;
@@ -207,7 +247,7 @@ public class ClippedFolderIconLayoutRule {
         } else {
             scale = MIN_SCALE;
         }
-        return scale * mBaselineIconScale;
+        return scale;
     }
 
     private float radiusDilationForItems(int numItems) {

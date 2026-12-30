@@ -60,6 +60,9 @@ class FolderIconScroll(private val icon: FolderIcon) {
         private set
 
     private val viewport = RectF()
+
+    /** The space above the first row and below the last one together. */
+    private var insets = 0f
     private var itemCount = 0
     private var dragStart = 0
     private var isDragging = false
@@ -155,14 +158,17 @@ class FolderIconScroll(private val icon: FolderIcon) {
         )
     }
 
-    /** Takes over the [extended][extend] grid of the folder, whose background is at [bounds]. */
-    fun setContent(extended: FolderPreviewLayout.Grid, bounds: RectF, count: Int) {
-        val inset = extended.startY - bounds.top
+    /** Takes over the [visible] grid of the folder, whose background is at [bounds]. */
+    fun setContent(visible: FolderPreviewLayout.Grid, bounds: RectF, count: Int) {
+        val extended = extend(visible, count)
+        // Not the same at both ends in a shape that has more room at one of them.
+        val visibleHeight = visible.rows * visible.stepY - visible.rowGap
+        insets = bounds.height() - visibleHeight
         val height =
             extended.rows * extended.itemSize +
                 (extended.rows - 1) * extended.rowGap +
                 nameHeight +
-                2 * inset
+                insets
         // Rounding must not make apps that fit scroll by a pixel.
         val newRange = (height - bounds.height()).roundToInt().let { if (it > 1) it else 0 }
         if (newRange != range || extended != grid) {
@@ -272,8 +278,7 @@ class FolderIconScroll(private val icon: FolderIcon) {
         val grid = grid ?: return from
         val top = index / grid.columns * grid.stepY
         // Leaves the same space to the end as there is at rest.
-        val inset = grid.startY - viewport.top
-        val bottom = top + grid.itemSize + nameHeight + 2 * inset - viewport.height()
+        val bottom = top + grid.itemSize + nameHeight + insets - viewport.height()
         return from
             .coerceAtLeast(bottom.roundToInt())
             .coerceAtMost(top.roundToInt())

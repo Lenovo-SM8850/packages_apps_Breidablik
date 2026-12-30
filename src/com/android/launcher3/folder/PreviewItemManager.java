@@ -266,6 +266,7 @@ public class PreviewItemManager {
                     mIcon.mActivity.getDeviceProfile()
                             .getFolderProfile()
                             .getNumColumns());
+            mIcon.mPreviewLayoutRule.setBackground(mIcon.mBackground);
 
             if (animateResize) {
                 int previousScroll = mIcon.getItemScroll().getPosition();
@@ -342,19 +343,26 @@ public class PreviewItemManager {
             float gridWidth = spanX * itemSize + (spanX - 1) * columnGap;
             float gridHeight = spanY * itemSize + (spanY - 1) * rowGap;
 
-            if (spanX == spanY) {
-                float scale = mIcon.mBackground.getContentScale(
-                        backgroundBounds.width(), gridWidth, itemSize, idealPadding / 2f);
-                itemSize *= scale;
-                columnGap *= scale;
-                rowGap *= scale;
-                gridWidth *= scale;
-                gridHeight *= scale;
+            List<Float> centers = new ArrayList<>();
+            for (int y = 0; y < spanY; y++) {
+                for (int x = 0; x < spanX; x++) {
+                    // The others are between these.
+                    if (x > 0 && x < spanX - 1 && y > 0 && y < spanY - 1) continue;
+                    centers.add((x - (spanX - 1) / 2f) * (itemSize + columnGap));
+                    centers.add((y - (spanY - 1) / 2f) * (itemSize + rowGap));
+                }
             }
+            ShapeFit.Fit fit = mIcon.mBackground.fitIcons(backgroundBounds.width(),
+                    backgroundBounds.height(), centers, itemSize, idealPadding / 2f);
+            itemSize *= fit.getScale();
+            columnGap *= fit.getScale();
+            rowGap *= fit.getScale();
+            gridWidth *= fit.getScale();
+            gridHeight *= fit.getScale();
 
-            // Center the grid inside the background bounds
-            float startX = backgroundBounds.left + (backgroundBounds.width() - gridWidth) / 2f;
-            float startY = backgroundBounds.top + (backgroundBounds.height() - gridHeight) / 2f;
+            // Center the grid inside the background bounds, or where the shape has more room
+            float startX = backgroundBounds.centerX() + fit.getDx() - gridWidth / 2f;
+            float startY = backgroundBounds.centerY() + fit.getDy() - gridHeight / 2f;
 
             return new FolderPreviewLayout.Grid(
                     spanX,
@@ -515,7 +523,7 @@ public class PreviewItemManager {
         int count = mIcon.mInfo.getContents().size();
         FolderPreviewLayout.Grid grid = calculateWorkspacePreviewGrid(
                 bounds, mIcon.getCurrentSpanX(), mIcon.getCurrentSpanY());
-        scroll.setContent(scroll.extend(grid, count), bounds, count);
+        scroll.setContent(grid, bounds, count);
     }
 
     /** Follows the scrolling of the folder. Only new rows need more than another drawing. */

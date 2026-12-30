@@ -58,6 +58,8 @@ import com.android.launcher3.graphics.ShapeDelegate;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.views.ActivityContext;
 
+import java.util.List;
+
 /**
  * This object represents a FolderIcon preview background. It stores drawing / measurement
  * information, handles drawing, and animation (accept state <--> rest state).
@@ -457,6 +459,14 @@ public class PreviewBackground extends DelegatedCellDrawing {
             ShapeDelegate shape,
             RectF bounds,
             float scale) {
+        return getCornerRadius(shape, bounds, scale, mBackgroundBounds.width());
+    }
+
+    private float getCornerRadius(
+            ShapeDelegate shape,
+            RectF bounds,
+            float scale,
+            float backgroundWidth) {
         // Any shape would be distorted in a folder that is not as wide as high.
         if (mSpanX != mSpanY) {
             float widgetRadius = RoundedCornerEnforcement.computeEnforcedRadius(mContext);
@@ -472,7 +482,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
         }
 
         float fixedRadius =
-                (mSpanX > 1 || getOwnShape() != null ? mBackgroundBounds.width() : previewSize)
+                (mSpanX > 1 || getOwnShape() != null ? backgroundWidth : previewSize)
                         / 2f * roundedSquare.getRadiusRatio() * scale;
         return Math.min(
                 fixedRadius,
@@ -480,20 +490,21 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     /**
-     * Returns how much a centered square of icons has to shrink, so that the icons in its corners
-     * stay inside the round corners of a background of {@code size}.
+     * Returns how icons have to shrink and move to stay inside a background of this size.
+     *
+     * @param centers x and y of each icon from the center of the background, in turn
      */
-    float getContentScale(float size, float contentSize, float itemSize, float margin) {
-        if (mSpanX != mSpanY || !(getShape() instanceof ShapeDelegate.RoundedSquare shape)) {
-            return 1f;
+    ShapeFit.Fit fitIcons(float width, float height, List<Float> centers, float iconSize,
+            float margin) {
+        ShapeDelegate shape = getShape();
+        float shapeCorner = getCornerRadius(shape, new RectF(0, 0, width, height), 1f, width);
+        float iconCorner = iconSize / 2f;
+        if (ThemeManager.INSTANCE.get(mContext).getIconShape()
+                instanceof ShapeDelegate.RoundedSquare iconShape) {
+            iconCorner *= Math.min(1f, iconShape.getRadiusRatio());
         }
-        float cornerRadius = size / 2f * shape.getRadiusRatio();
-        // From the center of the content to the center of an icon in its corner, on each axis.
-        float offset = (contentSize - itemSize) / 2f;
-        float sqrt2 = (float) Math.sqrt(2);
-        float scale = (cornerRadius - margin + sqrt2 * (size / 2f - cornerRadius))
-                / (sqrt2 * offset + itemSize / 2f);
-        return Math.min(1f, scale);
+        return ShapeFit.fit(shape, width, height, shapeCorner,
+                new ShapeFit.Icons(centers, iconSize / 2f, iconCorner, margin));
     }
 
     private void drawShapeInBounds(
