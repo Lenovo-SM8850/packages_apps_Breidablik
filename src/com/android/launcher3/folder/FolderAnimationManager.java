@@ -371,6 +371,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 mFolder.mFooter.setTranslationX(0f);
                 mFolder.getFolderName().setAlpha(1f);
 
+                // The spring that reveals a folder keeps its last clip, which only has one page.
+                mContent.setClipPath(null);
+                mFolder.setClipPath(null);
                 mFolder.setClipChildren(mFolderClipChildren);
                 mFolder.setClipToPadding(mFolderClipToPadding);
                 mContent.setClipChildren(mContentClipChildren);
