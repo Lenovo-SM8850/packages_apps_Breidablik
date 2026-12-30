@@ -497,6 +497,9 @@ public interface TaskShortcutFactory {
             IActivityManager iam = ActivityManagerNative.getDefault();
             try {
                 iam.forceStopPackage(packageName, task.key.userId);
+                // The card removes the task only after its animation. An app that is opened again
+                // before that would get the same task, and be closed along with it.
+                ActivityManagerWrapper.getInstance().removeTask(task.key.id);
                 String title = TaskUtils.INSTANCE.getTitle(
                         taskView.getContext(), mTaskContainer.getTask()).toString();
                 String text = String.format(
