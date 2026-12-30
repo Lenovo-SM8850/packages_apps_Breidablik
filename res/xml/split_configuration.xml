@@ -2,8 +2,10 @@
 <resources
     xmlns:window="http://schemas.android.com/apk/res-auto">
 
-    <!-- Each page of the settings opens beside the first one. -->
+    <!-- Each page of the settings opens beside the first one. The tags let the system find the
+         rules again after a restart of the process. -->
     <SplitPairRule
+        window:tag="settings_page"
         window:splitRatio="@dimen/activity_split_ratio"
         window:splitLayoutDirection="locale"
         window:splitMinWidthDp="@integer/min_width_split"
@@ -45,6 +47,7 @@
 
     <!-- The page that is there before one is chosen. -->
     <SplitPlaceholderRule
+        window:tag="settings_placeholder"
         window:placeholderActivityName="com.android.launcher3.settings.SettingsHomescreen"
         window:splitRatio="@dimen/activity_split_ratio"
         window:splitLayoutDirection="locale"

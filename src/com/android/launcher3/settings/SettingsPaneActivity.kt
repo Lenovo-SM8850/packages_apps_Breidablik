@@ -4,9 +4,12 @@
 
 package com.android.launcher3.settings
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.window.embedding.ActivityEmbeddingController
+import androidx.window.embedding.EmbeddingConfiguration
 import androidx.window.embedding.RuleController
 import androidx.window.embedding.SplitAttributes.SplitType.Companion.SPLIT_TYPE_EXPAND
 import androidx.window.embedding.SplitController
@@ -25,11 +28,7 @@ abstract class SettingsPaneActivity : CollapsingToolbarBaseActivity() {
     private var scope: CoroutineScope? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (!hasRules) {
-            hasRules = true
-            RuleController.getInstance(this)
-                .setRules(RuleController.parseRules(this, R.xml.split_configuration))
-        }
+        addRules(this)
         super.onCreate(savedInstanceState)
         activities += this
     }
@@ -107,5 +106,30 @@ abstract class SettingsPaneActivity : CollapsingToolbarBaseActivity() {
         // The rules belong to the process. Both are only used on the main thread.
         private var hasRules = false
         private val activities = mutableListOf<SettingsPaneActivity>()
+
+        private fun addRules(context: Context) {
+            if (hasRules) return
+            hasRules = true
+            // Otherwise the system closes both pages if the process ends, as SettingsDock lets it.
+            ActivityEmbeddingController.getInstance(context)
+                .setEmbeddingConfiguration(
+                    EmbeddingConfiguration.Builder().setAutoSaveEmbeddingState(true).build()
+                )
+            RuleController.getInstance(context)
+                .setRules(RuleController.parseRules(context, R.xml.split_configuration))
+        }
+
+        /**
+         * Call when the process starts. Pages that were open side by side only come back so if the
+         * rules are there before the first activity.
+         */
+        @JvmStatic
+        fun restorePages(context: Context) {
+            val settings = SettingsPaneActivity::class.java.name.substringBeforeLast('.') + "."
+            val tasks = context.getSystemService(ActivityManager::class.java).appTasks
+            if (tasks.any { it.taskInfo?.topActivity?.className?.startsWith(settings) == true }) {
+                addRules(context)
+            }
+        }
     }
 }

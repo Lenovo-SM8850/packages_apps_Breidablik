@@ -87,8 +87,9 @@ public class SettingsActivity extends SettingsPaneActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (savedInstanceState == null && isInPane()) {
-            // Another app opened this in one of its panes, which has no room for two of ours.
+        if (savedInstanceState == null && isInPane() && !isTaskRoot()) {
+            // Another app opened this in one of its panes, which has no room for two of ours. In
+            // our own pane this is the root, also when the page comes back after a restart.
             startActivity(new Intent(getIntent()).setFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             finish();

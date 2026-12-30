@@ -17,6 +17,8 @@ import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.util.GestureActions;
 
+import lineageos.providers.LineageSettings;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,11 +48,19 @@ public class SettingsDock extends SettingsCategoryActivity {
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             super.onCreatePreferences(savedInstanceState, rootKey);
-            if (!SettingsEntries.isTaskbarPresent(getContext())) {
+            if (!SettingsEntries.isTaskbarSupported(getContext())) {
                 getActivity().setTitle(R.string.dock_category_title);
             }
             mHomeButton = new GestureActionRow(this, LauncherPrefs.HOME_BUTTON_ACTION,
                     GestureActions::getHomeButtonAction);
+            TwoStatePreference taskbar = findPreference(SettingsEntries.ENABLE_TASKBAR_KEY);
+            if (taskbar != null) {
+                taskbar.setChecked(SettingsEntries.isTaskbarPresent(getContext()));
+                // The launcher restarts to apply it. The system then opens this page again.
+                taskbar.setOnPreferenceChangeListener((preference, enabled) ->
+                        LineageSettings.System.putInt(getContext().getContentResolver(),
+                                LineageSettings.System.ENABLE_TASKBAR, (Boolean) enabled ? 1 : 0));
+            }
         }
 
         @Override

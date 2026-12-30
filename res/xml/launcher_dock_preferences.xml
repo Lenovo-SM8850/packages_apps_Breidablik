@@ -87,6 +87,12 @@
         android:title="@string/taskbar_category_title">
 
         <SwitchPreferenceCompat
+            android:key="enable_taskbar"
+            android:title="@string/use_taskbar_title"
+            android:persistent="false"
+            launcher:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
             android:key="pref_taskbar_show_recents"
             android:title="@string/taskbar_show_recents_title"
             android:defaultValue="true"

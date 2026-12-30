@@ -55,6 +55,7 @@ object SettingsEntries {
             "pref_hidden_apps" -> PackageUtils.isPackageEnabled(context, SANDBOX_PACKAGE)
             LauncherPrefs.SEARCH_BAR_ABOVE_DOCK.sharedPrefKey ->
                 idp.inlineQsb[INDEX_LANDSCAPE] && !idp.isFixedLandscape
+            ENABLE_TASKBAR_KEY -> isLargeScreen(context) && isTaskbarSupported(context)
             LauncherPrefs.TASKBAR_SHOW_RECENTS.sharedPrefKey -> isTaskbarPresent(context)
             LauncherPrefs.TASKBAR_START_ALIGN.sharedPrefKey ->
                 isTaskbarPresent(context) &&
@@ -141,13 +142,18 @@ object SettingsEntries {
     private fun isSmartspacerInstalled(context: Context): Boolean =
         PackageUtils.isPackageEnabled(context, SmartspacerConstants.SMARTSPACER_PACKAGE_NAME)
 
+    /** Whether the taskbar can be turned on. */
     @JvmStatic
-    fun isTaskbarPresent(context: Context): Boolean =
+    fun isTaskbarSupported(context: Context): Boolean =
         InvariantDeviceProfile.INSTANCE.get(context)
             .getDeviceProfile(context)
             .deviceProperties
             .taskbarConfiguration
-            .isTaskbarPresent &&
+            .isTaskbarPresent
+
+    @JvmStatic
+    fun isTaskbarPresent(context: Context): Boolean =
+        isTaskbarSupported(context) &&
             SettingsCache.INSTANCE.get(context).getValue(ENABLE_TASKBAR_URI)
 
     fun isLargeScreen(context: Context): Boolean =
@@ -155,5 +161,6 @@ object SettingsEntries {
 
     private const val NOTIFICATION_DOTS_KEY = "pref_icon_badging"
     private const val NOTIFICATION_BADGE_COUNTS_KEY = "pref_notification_badge_counts"
+    const val ENABLE_TASKBAR_KEY = "enable_taskbar"
     const val WALLPAPER_STYLE_APP_KEY = "wallpaper_style_app"
 }

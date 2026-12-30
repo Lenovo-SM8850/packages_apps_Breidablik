@@ -42,7 +42,7 @@ class SettingsRows(private val fragment: PreferenceFragmentCompat) :
         idp.addOnChangeListener(gridListener)
         row(KEY_DOCK)
             ?.setTitle(
-                if (SettingsEntries.isTaskbarPresent(context)) R.string.dock_and_taskbar_title
+                if (SettingsEntries.isTaskbarSupported(context)) R.string.dock_and_taskbar_title
                 else R.string.dock_category_title
             )
         updateSummaries()

@@ -179,7 +179,8 @@
             android:icon="@drawable/ic_setting"
             android:theme="@style/HomeSettings.Theme"
             android:exported="true"
-            android:autoRemoveFromRecents="true">
+            android:autoRemoveFromRecents="true"
+            android:stateNotNeeded="true">
             <intent-filter>
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -210,13 +211,20 @@
             android:exported="true"
             android:autoRemoveFromRecents="true" />
 
-        <!-- Dock -->
+        <!-- Dock. The switch of the taskbar restarts the launcher. With stateNotNeeded, the
+             system opens this page and the main one again instead of closing them. -->
         <activity
             android:name="com.android.launcher3.settings.SettingsDock"
             android:label="@string/dock_and_taskbar_title"
             android:theme="@style/HomeSettings.Theme"
             android:exported="true"
-            android:autoRemoveFromRecents="true" />
+            android:autoRemoveFromRecents="true"
+            android:stateNotNeeded="true">
+            <intent-filter>
+                <action android:name="com.android.launcher3.action.TASKBAR_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <!-- Layout backups -->
         <activity

@@ -447,6 +447,7 @@
     <string name="hotseat_icons_default">Grid default</string>
 
     <!-- Taskbar -->
+    <string name="use_taskbar_title">Use taskbar</string>
     <string name="taskbar_show_recents_title">Show recent apps</string>
     <string name="taskbar_alignment_title">Icon position in landscape</string>
     <string name="taskbar_alignment_center">Center</string>
