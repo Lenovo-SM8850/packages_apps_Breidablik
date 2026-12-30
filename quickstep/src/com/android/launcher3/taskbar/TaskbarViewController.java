@@ -232,6 +232,8 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
     private boolean mIsIconAlignedWithHotseat;
     private boolean mIsHotseatIconOnTopWhenAligned;
     private boolean mIsStashed;
+    private boolean mIsAllAppsButtonColoredForDesktop;
+    private float mBackgroundIntensity = 1f;
 
     private final DeviceProfile.OnDeviceProfileChangeListener mDeviceProfileChangeListener =
             dp -> commitRunningAppsToUI();
@@ -539,6 +541,25 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
 
     public View getAllAppsButtonView() {
         return mTaskbarView.getAllAppsButtonContainer();
+    }
+
+    /**
+     * Colors the All Apps button of the desktop taskbar, which stays on home over the wallpaper.
+     * The other taskbar gets the color from its animation to the hotseat.
+     */
+    void updateAllAppsButtonColor(float backgroundIntensity) {
+        mBackgroundIntensity = backgroundIntensity;
+        if (mControllers == null) return;
+        boolean inDesktop =
+                mControllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar();
+        if (!inDesktop && !mIsAllAppsButtonColoredForDesktop) return;
+        mIsAllAppsButtonColoredForDesktop = inDesktop;
+        int taskbarColor = mActivity.getColor(R.color.all_apps_button_color);
+        IconButtonView button = mTaskbarView.getAllAppsButtonContainer();
+        button.setForegroundTint(inDesktop ? ColorUtils.blendARGB(
+                mControllers.uiController.getHotseatAllAppsButtonColor(mActivity), taskbarColor,
+                Math.clamp(backgroundIntensity, 0f, 1f)) : taskbarColor);
+        button.invalidate();
     }
 
     public AnimatedFloat getTaskbarIconScaleForStash() {
@@ -1144,6 +1165,10 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
         if (alignmentRatio <= 0 || alignmentRatio >= 1) {
             // Cleanup lazy controller so that it is created again in next animation
             mIconAlignControllerLazy = null;
+        }
+        if (alignmentRatio <= 0) {
+            // The animation ends in the color for the taskbar background.
+            updateAllAppsButtonColor(mBackgroundIntensity);
         }
     }
 

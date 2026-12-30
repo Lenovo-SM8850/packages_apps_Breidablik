@@ -727,7 +727,9 @@ public class TaskbarLauncherStateController {
             animatorSet.play(taskbarVisibility);
         }
 
-        float backgroundAlpha = isInLauncher && isTaskbarAlignedWithHotseat() ? 0 : 1;
+        // The desktop taskbar isn't aligned with the hotseat, but shows the wallpaper on home too.
+        float backgroundAlpha =
+                isInLauncher && mLauncherState.isTaskbarAlignedWithHotseat() ? 0 : 1;
         AnimatedFloat taskbarBgOffset =
                 mControllers.taskbarDragLayerController.getTaskbarBackgroundOffsetForHome();
         boolean showTaskbarInLauncher =

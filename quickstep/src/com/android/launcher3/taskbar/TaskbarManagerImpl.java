@@ -16,6 +16,7 @@
 package com.android.launcher3.taskbar;
 
 import static android.content.Context.RECEIVER_EXPORTED;
+import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.WindowManager.LayoutParams.TYPE_NAVIGATION_BAR;
 import static android.view.WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL;
 
@@ -234,7 +235,9 @@ public class TaskbarManagerImpl {
                                 /* fromInit= */ false);
 
                         // Only Handles Special Exit Cases for Desktop Mode Taskbar Recreation.
-                        if (!taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()) {
+                        // On the default display the display info change recreates the taskbar.
+                        if (displayId != DEFAULT_DISPLAY
+                                && !taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()) {
                             int recreateDuration = taskbarActivityContext.getResources().getInteger(
                                     R.integer.to_desktop_animation_duration_ms);
                             AnimatorSet animatorSet = taskbarActivityContext.onDestroyAnimation(

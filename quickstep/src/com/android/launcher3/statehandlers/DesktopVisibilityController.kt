@@ -19,6 +19,7 @@ import android.content.Context
 import android.util.Log
 import android.util.SparseArray
 import android.util.SparseBooleanArray
+import android.view.Display.DEFAULT_DISPLAY
 import androidx.annotation.AnyThread
 import androidx.core.util.set
 import com.android.launcher3.Flags.enableTaskbarUiThread
@@ -26,6 +27,7 @@ import com.android.launcher3.LauncherState
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
+import com.android.launcher3.display.DisplayController
 import com.android.launcher3.statemanager.BaseState
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DaggerSingletonTracker
@@ -33,8 +35,10 @@ import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.MutableListenableRef
 import com.android.launcher3.util.Preconditions
+import com.android.quickstep.HomeVisibilityState
 import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.fallback.RecentsState
+import com.android.quickstep.util.SystemWindowManagerProxy
 import com.android.wm.shell.desktopmode.DisplayDeskState
 import com.android.wm.shell.desktopmode.IDesktopTaskListener.Stub
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus.useRoundedCorners
@@ -52,6 +56,7 @@ class DesktopVisibilityController
 constructor(
     @ApplicationContext private val context: Context,
     systemUiProxy: SystemUiProxy,
+    private val windowManagerProxy: SystemWindowManagerProxy,
     lifecycleTracker: DaggerSingletonTracker,
 ) {
     /**
@@ -87,7 +92,27 @@ constructor(
 
     private var inOverviewStateMap = SparseBooleanArray()
 
+    /** Whether the user's desktop session is on. Home can cover its desk without ending it. */
+    private var isDesktopSessionEnabled = false
+
+    private val homeVisibilityState = systemUiProxy.homeVisibilityState
+    private val homeVisibilityListener =
+        object : HomeVisibilityState.VisibilityChangeListener {
+            override fun handleDesktopVisibilityOnlyChanges() = false
+
+            override fun onHomeVisibilityChanged(
+                isVisible: Boolean,
+                keyguardGoingAwayOrWaking: Boolean,
+                behindDesktop: Boolean,
+                skipHomeRevealAnimation: Boolean,
+            ) = updateDesktopSessionTaskbar()
+        }
+
     init {
+        homeVisibilityState.addListener(homeVisibilityListener)
+        lifecycleTracker.addCloseable {
+            homeVisibilityState.removeListener(homeVisibilityListener)
+        }
         lifecycleTracker.addCloseable(
             systemUiProxy.desktopTaskListeners.register(DesktopTaskListenerImpl(this))
         )
@@ -266,6 +291,21 @@ constructor(
         }
     }
 
+    private fun onDesktopSessionChanged(enabled: Boolean) {
+        isDesktopSessionEnabled = enabled
+        updateDesktopSessionTaskbar()
+    }
+
+    /** Keeps the desktop taskbar on home while the desktop session is on. */
+    private fun updateDesktopSessionTaskbar() {
+        val show =
+            isInDesktopMode(DEFAULT_DISPLAY) ||
+                (isDesktopSessionEnabled && homeVisibilityState.isHomeVisible)
+        if (windowManagerProxy.setShowDesktopSessionTaskbar(show)) {
+            DisplayController.INSTANCE[context].notifyConfigChange(DEFAULT_DISPLAY)
+        }
+    }
+
     // Called when the DesktopTaskListener is first connected to WM.
     private fun onListenerConnected(
         displayDeskStates: Array<DisplayDeskState>,
@@ -370,6 +410,8 @@ constructor(
             it.activeDeskId = newActiveDesk
         }
 
+        // Update first, so that listeners see whether the taskbar stays the desktop one.
+        updateDesktopSessionTaskbar()
         if (newActiveDesk != oldActiveDesk) {
             notifyOnActiveDeskChanged(displayId, newActiveDesk, oldActiveDesk)
         }
@@ -384,6 +426,7 @@ constructor(
 
         pw.println("$prefix\tdesktopVisibilityListeners=$desktopVisibilityListeners")
         pw.println("$prefix\tinOverviewState=$inOverviewStateMap")
+        pw.println("$prefix\tisDesktopSessionEnabled=$isDesktopSessionEnabled")
         pw.println("$prefix\tcontext=$context")
     }
 
@@ -464,6 +507,10 @@ constructor(
             newDefaultDesk: Int,
             oldDefaultDesk: Int,
         ) {}
+
+        override fun onDesktopSessionChanged(enabled: Boolean) {
+            MAIN_EXECUTOR.execute { controller.onDesktopSessionChanged(enabled) }
+        }
 
         override fun onTaskAppearingInDeskWithOverviewShowing(
             taskId: Int,

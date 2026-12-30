@@ -2211,7 +2211,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 // TODO: b/441341469 - Split screen should be handled correctly on CD.
                 recents.handleAppPairLaunchInApp((AppPairIcon) launchingIconView, itemInfos);
             }
-        } else if (showDesktopTaskbarForFreeformDisplay()) {
+        } else if (DisplayController.getInfo(this).isInDesktopFirstMode
+                && showDesktopTaskbarForFreeformDisplay()) {
             launchSingleAppFromFreeFormDisplayTaskbar(itemInfos.get(0));
         } else {
             // Tapped a single app, nothing complicated here.

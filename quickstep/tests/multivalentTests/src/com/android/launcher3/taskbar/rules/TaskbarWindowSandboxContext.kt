@@ -52,6 +52,7 @@ import com.android.launcher3.util.launcheremulator.models.DeviceEmulationData
 import com.android.launcher3.util.launcheremulator.models.EmulationParams
 import com.android.launcher3.util.window.WindowManagerProxy
 import com.android.quickstep.SystemUiProxy
+import com.android.quickstep.util.SystemWindowManagerProxy
 import com.android.tools.dagger.mutation.annotations.BindValue
 import com.android.tools.dagger.mutation.annotations.MutatedComponent
 import dagger.Module
@@ -257,8 +258,16 @@ object TaskbarTestOverridesModule {
     fun provideDesktopVisibilityController(
         @ApplicationContext context: Context,
         systemUiProxy: SystemUiProxy,
+        windowManagerProxy: SystemWindowManagerProxy,
         lifecycleTracker: DaggerSingletonTracker,
     ): DesktopVisibilityController {
-        return spy(DesktopVisibilityController(context, systemUiProxy, lifecycleTracker))
+        return spy(
+            DesktopVisibilityController(
+                context,
+                systemUiProxy,
+                windowManagerProxy,
+                lifecycleTracker,
+            )
+        )
     }
 }

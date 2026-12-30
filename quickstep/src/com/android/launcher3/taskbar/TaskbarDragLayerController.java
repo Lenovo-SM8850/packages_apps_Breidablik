@@ -296,8 +296,9 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
     }
 
     private void updateOnBackgroundNavButtonColorIntensity() {
-        mOnBackgroundNavButtonColorIntensity.updateValue(
-                mLastSetBackgroundAlpha * (1 - mBgOffset.value));
+        float intensity = mLastSetBackgroundAlpha * (1 - mBgOffset.value);
+        mOnBackgroundNavButtonColorIntensity.updateValue(intensity);
+        mControllers.taskbarViewController.updateAllAppsButtonColor(intensity);
     }
 
     /**

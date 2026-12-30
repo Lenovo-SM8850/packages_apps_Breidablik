@@ -48,6 +48,7 @@ import javax.inject.Inject;
 public class SystemWindowManagerProxy extends WindowManagerProxy {
 
     private final DesktopState mDesktopState;
+    private volatile boolean mShowDesktopSessionTaskbar;
 
     @Inject
     public SystemWindowManagerProxy(DesktopState desktopState) {
@@ -88,8 +89,27 @@ public class SystemWindowManagerProxy extends WindowManagerProxy {
                 && getDisplay(displayInfoContext).getType() != Display.TYPE_INTERNAL;
     }
 
+    /**
+     * Sets whether the default display shows its desk, or home during a desktop session. Returns
+     * whether the value changed.
+     */
+    public boolean setShowDesktopSessionTaskbar(boolean show) {
+        if (mShowDesktopSessionTaskbar == show) {
+            return false;
+        }
+        mShowDesktopSessionTaskbar = show;
+        return true;
+    }
+
     @Override
     public boolean showDesktopTaskbarForFreeformDisplay(Context displayInfoContext) {
+        if (mShowDesktopSessionTaskbar) {
+            Display display = getDisplay(displayInfoContext);
+            if (display != null && display.getDisplayId() == DEFAULT_DISPLAY) {
+                return true;
+            }
+        }
+
         if (!DesktopModeStatus.canEnterDesktopMode(displayInfoContext)) {
             return false;
         }
