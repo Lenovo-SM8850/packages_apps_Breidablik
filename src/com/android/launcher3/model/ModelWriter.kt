@@ -19,6 +19,7 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Point
 import android.os.SystemClock
 import android.util.Log
 import com.android.launcher3.Flags
@@ -720,6 +721,7 @@ open class ModelWriter(
             guard: ResizeGuard,
             positions: Map<ItemInfo, ResizeGuard.Position>,
             providers: WidgetManagerHelper = WidgetManagerHelper(context),
+            free: Point? = null,
         ) {
             outChangeLog.itemsModified.add(item)
             outChangeLog.itemsModified.addAll(moved.keys)
@@ -749,6 +751,10 @@ open class ModelWriter(
                     if (row === item) {
                         put(Favorites.SPANX, cells.spanX)
                         put(Favorites.SPANY, cells.spanY)
+                        if (free != null) {
+                            put(Favorites.FREEX, free.x)
+                            put(Favorites.FREEY, free.y)
+                        }
                     }
                 }
                 val where = itemIdMatch(row.id) +

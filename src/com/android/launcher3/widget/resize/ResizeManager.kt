@@ -126,6 +126,11 @@ class ResizeManager(
                 cellVSpan = widgetInfo.spanY
                 isLockedToGrid = true
             }
+        } else if (widgetView !is WidgetStackView) {
+            (widgetView.layoutParams as CellLayoutLayoutParams).apply {
+                tmpCellX = cellX
+                tmpCellY = cellY
+            }
         }
 
         // When we create the resize frame, we first mark all cells as unoccupied. The appropriate
@@ -422,7 +427,7 @@ class ResizeManager(
 
         val wlp = widgetView.layoutParams as CellLayoutLayoutParams
         if (widgetView is WidgetStackView &&
-            widgetView.resize?.changes(wlp.cellHSpan, wlp.cellVSpan) == false
+            widgetView.resize?.run { changes(wlp.cellHSpan, wlp.cellVSpan) || moved } == false
         ) {
             // endResizeSession already committed the last gesture.
             cellLayout.markCellsAsOccupiedForView(widgetView)

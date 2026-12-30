@@ -14,6 +14,7 @@ import android.content.pm.ApplicationInfo
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
+import android.graphics.Point
 import android.util.SparseArray
 import android.view.View
 import android.widget.FrameLayout
@@ -4190,6 +4191,7 @@ class WidgetStackWriterTest {
         moved: Map<ItemInfo, Cells> = emptyMap(),
         store: String = "home.db",
         narrow: Int = -1,
+        free: Point? = null,
     ) {
         val providers = mock<WidgetManagerHelper>()
         configureProviders(providers, narrow)
@@ -4206,6 +4208,7 @@ class WidgetStackWriterTest {
                 guard,
                 positions,
                 providers,
+                free,
             )
         }
     }
@@ -4366,6 +4369,15 @@ class WidgetStackWriterTest {
         assertThat(item(1).spanY).isEqualTo(3)
         assertThat(item(7).screenId).isEqualTo(1)
         for (id in 2..4) assertThat(rows()[id]).isEqualTo(before[id])
+    }
+
+    @Test
+    fun resizeStoresTheFreePlaceWithTheSize() {
+        resize(free = Point(1234, 567))
+        load()
+        assertThat(item(1).spanX).isEqualTo(4)
+        assertThat(item(1).freeX).isEqualTo(1234)
+        assertThat(item(1).freeY).isEqualTo(567)
     }
 
     @Test

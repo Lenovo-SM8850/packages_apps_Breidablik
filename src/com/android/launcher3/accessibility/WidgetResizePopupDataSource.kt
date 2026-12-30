@@ -26,6 +26,7 @@ import com.android.launcher3.Launcher
 import com.android.launcher3.LockedDragNotice
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.popup.PopupCategory.SYSTEM_SHORTCUT
@@ -111,13 +112,13 @@ object WidgetResizePopupDataSource {
                 increaseHeightAction(),
                 decreaseHeightAction(),
             )
-            .filter { stackTarget(it.labelResId, host, layout, limits) != null }
+            .filter { resizeTarget(it.labelResId, host, layout, limits) != null }
 
-    private fun stackTarget(
+    private fun resizeTarget(
         action: Int,
-        host: WidgetStackView,
+        host: View,
         layout: CellLayout,
-        limits: StackSize,
+        limits: StackSize?,
     ): CellAndSpan? {
         val lp = host.layoutParams as? CellLayoutLayoutParams ?: return null
         val target = CellAndSpan(lp.cellX, lp.cellY, lp.cellHSpan, lp.cellVSpan)
@@ -142,8 +143,28 @@ object WidgetResizePopupDataSource {
                 R.string.action_decrease_height -> spanY--
                 else -> return null
             }
-            return target.takeIf { limits.allows(spanX, spanY) }
+            return target.takeIf { limits?.allows(spanX, spanY) != false }
         }
+    }
+
+    private fun resizeTo(target: CellAndSpan, host: View, layout: CellLayout): Boolean {
+        val lp = host.layoutParams as CellLayoutLayoutParams
+        layout.markCellsAsUnoccupiedForView(host)
+        val resized =
+            with(target) {
+                layout.createAreaForResize(cellX, cellY, spanX, spanY, host, intArrayOf(0, 0), true)
+            }
+        if (resized) {
+            lp.cellX = target.cellX
+            lp.cellY = target.cellY
+            lp.tmpCellX = target.cellX
+            lp.tmpCellY = target.cellY
+            lp.cellHSpan = target.spanX
+            lp.cellVSpan = target.spanY
+            host.requestLayout()
+        }
+        layout.markCellsAsOccupiedForView(host)
+        return resized
     }
 
     private fun performResizeAction(
@@ -158,37 +179,21 @@ object WidgetResizePopupDataSource {
             if (context !is Launcher || host.tag !== info) return
             val layout = host.parent?.parent as? CellLayout ?: return
             val limits = host.sizeLimits()
-            val target = stackTarget(action, host, layout, limits) ?: return
-            val lp = host.layoutParams as CellLayoutLayoutParams
+            val target = resizeTarget(action, host, layout, limits) ?: return
             host.beginResize(context.model, limits)
-            layout.markCellsAsUnoccupiedForView(host)
-            with(target) {
-                if (
-                    layout.createAreaForResize(
-                        cellX,
-                        cellY,
-                        spanX,
-                        spanY,
-                        host,
-                        intArrayOf(0, 0),
-                        true,
-                    )
-                ) {
-                    lp.cellX = cellX
-                    lp.cellY = cellY
-                    lp.tmpCellX = cellX
-                    lp.tmpCellY = cellY
-                    lp.cellHSpan = spanX
-                    lp.cellVSpan = spanY
-                    host.requestLayout()
-                }
-            }
-            layout.markCellsAsOccupiedForView(host)
+            resizeTo(target, host, layout)
             return
         }
         if ((context as? Launcher)?.model?.isWidgetStackAnchor(info) == true) return
         val lp = host.layoutParams as CellLayoutLayoutParams
         val layout = host.parent.parent as CellLayout
+        if (WorkspaceFreeMode.isActive(layout)) {
+            val target = resizeTarget(action, host, layout, limits = null) ?: return
+            if (resizeTo(target, host, layout)) {
+                (host as AppWidgetHostView).updateSizeRanges(target.spanX, target.spanY)
+            }
+            return
+        }
         layout.markCellsAsUnoccupiedForView(host)
 
         if (action == R.string.action_increase_width) {

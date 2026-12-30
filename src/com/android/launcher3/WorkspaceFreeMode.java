@@ -179,12 +179,23 @@ public final class WorkspaceFreeMode {
         int layoutH = Math.max(1, container.getMeasuredHeight());
         x = Utilities.boundToRange(x, 0, Math.max(0, layoutW - itemW));
         y = Utilities.boundToRange(y, 0, Math.max(0, layoutH - itemH));
-        info.freeX = toNorm(x, layoutW);
-        info.freeY = toNorm(y, layoutH);
+        setFreeTopLeft(info, layout, x, y, spanX, spanY);
         int stepX = Math.max(1, layout.getCellWidth() + layout.mBorderSpace.x);
         int stepY = Math.max(1, layout.getCellHeight() + layout.mBorderSpace.y);
         info.cellX = Utilities.boundToRange(x / stepX, 0, Math.max(0, layout.getCountX() - spanX));
         info.cellY = Utilities.boundToRange(y / stepY, 0, Math.max(0, layout.getCountY() - spanY));
+    }
+
+    /** Same as above, but leaves the cell of the item to the caller. */
+    public static void setFreeTopLeft(ItemInfo info, CellLayout layout, int x, int y, int spanX,
+            int spanY) {
+        ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
+        int layoutW = Math.max(1, container.getMeasuredWidth());
+        int layoutH = Math.max(1, container.getMeasuredHeight());
+        info.freeX = toNorm(Utilities.boundToRange(x, 0,
+                Math.max(0, layoutW - spanWidth(layout, spanX))), layoutW);
+        info.freeY = toNorm(Utilities.boundToRange(y, 0,
+                Math.max(0, layoutH - spanHeight(layout, spanY))), layoutH);
     }
 
     /**

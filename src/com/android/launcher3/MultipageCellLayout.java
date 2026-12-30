@@ -28,7 +28,6 @@ import com.android.launcher3.celllayout.MulticellReorderAlgorithm;
 import com.android.launcher3.util.CellAndSpan;
 import com.android.launcher3.util.GridOccupancy;
 import com.android.launcher3.util.MultiTranslateDelegate;
-import com.android.launcher3.widget.WidgetStackView;
 
 /**
  * CellLayout that simulates a split in the middle for use in foldable devices.
@@ -84,8 +83,12 @@ public class MultipageCellLayout extends CellLayout {
     @Override
     public boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY, View dragView,
             int[] direction, boolean commit) {
-        if (dragView instanceof WidgetStackView
-                && WorkspaceFreeMode.isActive(this)) {
+        if (WorkspaceFreeMode.isActive(this)) {
+            int seam = mCountX / 2;
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) dragView.getLayoutParams();
+            boolean changes = cellX != lp.getCellX() || spanX != lp.cellHSpan;
+            // An item belongs to one page. The cells of the free layout have no gap there.
+            if (changes && cellX < seam && cellX + spanX > seam) return false;
             return super.createAreaForResize(cellX, cellY, spanX, spanY, dragView, direction,
                     commit);
         }

@@ -4,7 +4,9 @@ package com.android.launcher3.widget
 
 import android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL
 import android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL
+import android.graphics.Point
 import android.view.View
+import com.android.launcher3.WorkspaceFreeMode
 import com.android.launcher3.model.IModelWriter
 import com.android.launcher3.model.ModelWriter
 import com.android.launcher3.model.ResizeGuard
@@ -62,6 +64,9 @@ internal constructor(
     private var height = limits.spanY
     private var pending = 0
 
+    /** Moved in the free layout since the last commit. The model can lag behind that. */
+    var moved = false
+
     internal fun awaitingCommit(item: ItemInfo) = item === anchor && pending > 0
 
     fun allows(x: Int, y: Int) = limits.allows(x, y)
@@ -75,6 +80,7 @@ internal constructor(
         height = target.spanY
         pending++
         val guard = (writer as? ModelWriter)?.resizeGuard() ?: ResizeGuard()
+        val free = Point(anchor.freeX, anchor.freeY).takeIf { WorkspaceFreeMode.isFreeDb(store) }
         val positions = guard.capture(moved.keys + anchor)
         val position = positions.getValue(anchor)
         synchronized(guard) { position.planned = target }
@@ -96,6 +102,7 @@ internal constructor(
                 moved,
                 guard,
                 positions,
+                free = free,
             )
         }
     }

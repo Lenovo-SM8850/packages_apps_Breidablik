@@ -1706,17 +1706,27 @@ public class CellLayout extends ViewGroup {
         if (dragView instanceof WidgetStackView
                 && (session == null || !session.allows(spanX, spanY))) return false;
         if (WorkspaceFreeMode.isActive(this)) {
+            boolean moved = moveFreeItem(dragView, cellX, cellY, spanX, spanY);
+            if (session != null) {
+                moved |= session.getMoved();
+                session.setMoved(moved && !commit);
+            }
             Cells resize = commit ? stackResize(dragView, cellX, cellY, spanX, spanY) : null;
             if (resize != null) {
-                CellLayoutLayoutParams lp = (CellLayoutLayoutParams) dragView.getLayoutParams();
-                lp.setCellX(cellX);
-                lp.setCellY(cellY);
                 session.commit(mActivity.getModelWriter(), resize, Map.of());
             } else if (commit && session == null && dragView != null
                     && dragView.getTag() instanceof ItemInfo info) {
+                CellPos pos = mActivity.getCellPosMapper().mapPresenterToModel(cellX, cellY,
+                        mCellLayoutContainer.getCellLayoutId(this), Favorites.CONTAINER_DESKTOP);
+                info.screenId = pos.screenId;
+                info.cellX = pos.cellX;
+                info.cellY = pos.cellY;
                 info.spanX = spanX;
                 info.spanY = spanY;
                 mActivity.getModelWriter().updateItemInDatabase(info);
+            } else if (commit && moved && dragView.getTag() instanceof ItemInfo info) {
+                commitDrop(info, Favorites.CONTAINER_DESKTOP,
+                        mCellLayoutContainer.getCellLayoutId(this), cellX, cellY, spanX, spanY);
             }
             mShortcutsAndWidgets.requestLayout();
             return true;
@@ -1762,6 +1772,21 @@ public class CellLayout extends ViewGroup {
             mShortcutsAndWidgets.requestLayout();
         }
         return swapSolution != null && swapSolution.isSolution;
+    }
+
+    /** Moves an item with its dragged edge, so that the opposite one stays where it is. */
+    private boolean moveFreeItem(View view, int cellX, int cellY, int spanX, int spanY) {
+        if (view == null || !(view.getTag() instanceof ItemInfo info)) return false;
+        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) view.getLayoutParams();
+        int byX = cellX - lp.getCellX();
+        int byY = cellY - lp.getCellY();
+        if (byX == 0 && byY == 0) return false;
+        lp.x += byX * (mCellWidth + mBorderSpace.x);
+        lp.y += byY * (mCellHeight + mBorderSpace.y);
+        WorkspaceFreeMode.setFreeTopLeft(info, this, lp.x, lp.y, spanX, spanY);
+        lp.setCellX(cellX);
+        lp.setCellY(cellY);
+        return true;
     }
 
     public ReorderAlgorithm createReorderAlgorithm() {
