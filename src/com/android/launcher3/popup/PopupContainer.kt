@@ -320,6 +320,9 @@ open class PopupContainer<T : ActivityContext>(
         iconViewController?.setForceHideDot(false)
     }
 
+    /** Compose has nothing to focus before that. A finger needs no focus. */
+    override fun requestFocusOnOpened(): Boolean = !isInTouchMode
+
     override fun getAccessibilityInitialFocusView(): View {
         return systemShortcutContainer?.getChildAt(0) ?: super.getAccessibilityInitialFocusView()
     }
