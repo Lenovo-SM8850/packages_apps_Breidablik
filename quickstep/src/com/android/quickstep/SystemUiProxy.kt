@@ -1293,9 +1293,9 @@ constructor(
         }
 
     /** Notify shell that split selection has become active. */
-    fun onSplitSelectionActive(displayId: Int) =
+    fun onSplitSelectionActive(displayId: Int, taskId: Int) =
         executeWithErrorLog({ "Failed call onSplitSelectionActive" }) {
-            desktopMode?.onSplitSelectionActive(displayId)
+            desktopMode?.onSplitSelectionActive(displayId, taskId)
         }
 
     /** Call shell to move a task with given `taskId` to desktop */

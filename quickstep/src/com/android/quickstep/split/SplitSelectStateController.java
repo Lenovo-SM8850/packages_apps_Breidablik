@@ -511,7 +511,8 @@ public class SplitSelectStateController {
         }
         if (enableDesktopFirstPolicySourceAwareLaunchRootBugfix()) {
             if (mContainer != null) {
-                mSystemUiProxy.onSplitSelectionActive(mContainer.asContext().getDisplayId());
+                mSystemUiProxy.onSplitSelectionActive(mContainer.asContext().getDisplayId(),
+                        getInitialTaskId());
             }
         }
     }
