@@ -727,6 +727,18 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         updateLargeIcon();
     }
 
+    /** Scales only the label, for a home folder that takes more than one cell. */
+    @UiThread
+    public void setLabelScale(float scale) {
+        if (mSpanScale == scale) return;
+        if (mSpanScale == 1f) mBaseTextSize = getTextSize();
+        mSpanScale = scale;
+        mDisableRelayout = true;
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, mBaseTextSize * scale);
+        mDisableRelayout = false;
+        forceLayout();
+    }
+
     private BitmapInfo getBitmapFor(ItemInfoWithIcon info) {
         return mLargeIcon != null && info.bitmap.equals(mLargeIconSource)
                 ? mLargeIcon : info.bitmap;

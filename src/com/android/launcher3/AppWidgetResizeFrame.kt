@@ -253,10 +253,8 @@ private class FolderResizeTarget(
         lp.cellHSpan = spanX
         lp.cellVSpan = spanY
         cellLayout.shortcutsAndWidgets.setupLp(folderIcon)
-        folderIcon.measure(
-            View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(lp.height, View.MeasureSpec.EXACTLY),
-        )
+        // Measures as a layout pass does, so the name has its new size before the folder is drawn.
+        cellLayout.shortcutsAndWidgets.measureChild(folderIcon)
         folderIcon.layout(
             folderIcon.left,
             folderIcon.top,

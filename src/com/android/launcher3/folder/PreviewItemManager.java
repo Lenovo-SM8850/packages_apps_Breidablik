@@ -106,6 +106,7 @@ public class PreviewItemManager {
     private int mPrevSpanX = -1;
     private int mPrevSpanY = -1;
     private int mPrevTopPadding = -1;
+    private int mPrevLabelHeight = -1;
     private boolean mPrevUsesWorkspacePreviewLayout;
     private Drawable mReferenceDrawable = null;
 
@@ -211,7 +212,8 @@ public class PreviewItemManager {
                         || mPrevSpanX != spanX
                         || mPrevSpanY != spanY
                         || mPrevUsesWorkspacePreviewLayout != usesWorkspacePreview
-                        || mPrevTopPadding != mIcon.getPaddingTop();
+                        || mPrevTopPadding != mIcon.getPaddingTop()
+                        || mPrevLabelHeight != mIcon.getFolderLabelHeight();
 
         if (mIntrinsicIconSize != drawableSize || geometryChanged) {
             // While a resize gesture is active the pill has to track the span immediately.
@@ -241,6 +243,7 @@ public class PreviewItemManager {
             mPrevSpanX = spanX;
             mPrevSpanY = spanY;
             mPrevTopPadding = mIcon.getPaddingTop();
+            mPrevLabelHeight = mIcon.getFolderLabelHeight();
             mPrevUsesWorkspacePreviewLayout = usesWorkspacePreview;
 
             DeviceProfile deviceProfile = mIcon.mActivity.getDeviceProfile();

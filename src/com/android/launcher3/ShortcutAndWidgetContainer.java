@@ -183,6 +183,13 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         } else {
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     mBorderSpace);
+            if (child instanceof FolderIcon folderIcon && mCellWidth > 0 && mCellHeight > 0) {
+                // The same scale as that of an app icon with this span.
+                folderIcon.setLabelScale(mContainerType == WORKSPACE
+                        && lp.cellHSpan > 1 && lp.cellVSpan > 1
+                        ? Math.min((float) lp.width / mCellWidth, (float) lp.height / mCellHeight)
+                        : 1f);
+            }
             // A resized folder fills its cells. Cell padding would shrink the preview.
             if (child instanceof FolderIcon folderIcon && folderIcon.usesWorkspacePreviewLayout()) {
                 child.setPadding(0, 0, 0, 0);

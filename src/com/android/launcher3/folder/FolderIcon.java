@@ -439,6 +439,13 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         mBackground.animateBackgroundStroke();
     }
 
+    /** Scales the name. The parent calls this right before it measures the view. */
+    public void setLabelScale(float scale) {
+        float oldSize = mFolderName.getTextSize();
+        mFolderName.setLabelScale(scale);
+        if (mFolderName.getTextSize() != oldSize) forceLayout();
+    }
+
     public BubbleTextView getFolderName() {
         return mFolderName;
     }
@@ -1466,7 +1473,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         mPreviewItemManager.recomputePreviewDrawingParams();
         Rect bgBounds = new Rect();
         mBackground.getBounds(bgBounds);
-        int textWidth = bgBounds.width();
+        // As wide as the name of an app icon with this span, which may be more than the folder.
+        int textWidth = Math.max(bgBounds.width(), getMeasuredWidth());
         if (textWidth <= 0) {
             return;
         }
@@ -1475,7 +1483,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
         // The name is measured against the whole folder during the parent measure pass.
         // TextView keeps that layout, so shrinking the view here leaves the glyphs offset
-        // inside it. Measure again at the background width so gravity centers the title.
+        // inside it. Measure again at the final width so gravity centers the title.
         mFolderName.measure(
                 MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
@@ -1485,7 +1493,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             textHeight = (int) Math.ceil(fm.bottom - fm.top);
         }
 
-        int textLeft = bgBounds.left;
+        int textLeft = bgBounds.centerX() - textWidth / 2;
         int textTop = bgBounds.bottom + gap;
         mFolderName.layout(textLeft, textTop, textLeft + textWidth, textTop + textHeight);
     }
