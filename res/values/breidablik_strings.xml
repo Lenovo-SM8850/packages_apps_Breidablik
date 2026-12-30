@@ -435,6 +435,10 @@
     <string name="folder_popup_summary">Open folders in the center of the screen</string>
     <string name="folder_size_title">Folder size</string>
     <string name="folder_size_default">Default (%1$s)</string>
+    <string name="folder_badge_style_title">Notification badge style</string>
+    <string name="folder_badge_style_none">Don\'t show</string>
+    <string name="folder_badge_style_number">Number</string>
+    <string name="folder_badge_style_name_dot">Dot next to label</string>
 
     <!-- Fill empty spaces -->
     <string name="fill_empty_cells_title">Fill empty spaces</string>

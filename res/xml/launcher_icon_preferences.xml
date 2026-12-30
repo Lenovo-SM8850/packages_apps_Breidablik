@@ -64,6 +64,15 @@
             android:defaultValue="default"
             android:persistent="true" />
 
+        <ListPreference
+            android:key="pref_folder_badge_style"
+            android:title="@string/folder_badge_style_title"
+            android:summary="%s"
+            android:entries="@array/folder_badge_style_entries"
+            android:entryValues="@array/folder_badge_style_values"
+            android:defaultValue="number"
+            android:persistent="true" />
+
     </PreferenceCategory>
 
     <com.android.settingslib.widget.UntitledPreferenceCategory>

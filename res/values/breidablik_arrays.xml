@@ -53,6 +53,19 @@
         <item>light</item>
     </string-array>
 
+    <!-- Notification badge of folders -->
+    <string-array name="folder_badge_style_entries">
+        <item>@string/folder_badge_style_none</item>
+        <item>@string/folder_badge_style_number</item>
+        <item>@string/folder_badge_style_name_dot</item>
+    </string-array>
+
+    <string-array name="folder_badge_style_values" translatable="false">
+        <item>none</item>
+        <item>number</item>
+        <item>name_dot</item>
+    </string-array>
+
     <!-- Home screen rotation -->
     <string-array name="home_rotation_entries">
         <item>@string/home_rotation_system</item>

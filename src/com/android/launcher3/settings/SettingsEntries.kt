@@ -68,6 +68,7 @@ object SettingsEntries {
             LauncherPrefs.RECENTS_ADD_DESK.sharedPrefKey ->
                 WindowManagerProxy.INSTANCE.get(context).addDeskLabel != 0
             NOTIFICATION_DOTS_KEY,
+            LauncherPrefs.FOLDER_BADGE_STYLE.sharedPrefKey,
             NOTIFICATION_BADGE_COUNTS_KEY -> BuildConfig.NOTIFICATION_DOTS_ENABLED
             LauncherPrefs.BLUR_DEPTH.sharedPrefKey -> BlurUtils.supportsBlursOnWindows()
             WALLPAPER_STYLE_APP_KEY -> Utilities.isWallpaperAllowed(context)
@@ -106,6 +107,7 @@ object SettingsEntries {
             LauncherPrefs.SHORT_PARALLAX.sharedPrefKey,
             LauncherPrefs.SINGLE_PAGE_CENTER.sharedPrefKey ->
                 LauncherPrefs.WALLPAPER_SCROLLING.get(context)
+            LauncherPrefs.FOLDER_BADGE_STYLE.sharedPrefKey,
             NOTIFICATION_BADGE_COUNTS_KEY ->
                 SettingsCache.INSTANCE.get(context).getValue(NOTIFICATION_BADGING_URI) &&
                     NotificationDotsPreference.hasNotificationAccess(context)

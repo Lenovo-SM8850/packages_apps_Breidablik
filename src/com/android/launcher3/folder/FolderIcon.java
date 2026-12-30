@@ -38,6 +38,7 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.text.Layout;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Property;
@@ -146,6 +147,10 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     // Delay when drag enters until the folder opens, in miliseconds.
     private static final int ON_OPEN_DELAY = 800;
 
+    /** Radius of the dot next to the name, relative to the size of the text. */
+    private static final float NAME_DOT_RADIUS_FACTOR = 0.22f;
+    private static final int NAME_DOT_SHADOW_COLOR = 0x66000000;
+
     @Thunk BubbleTextView mFolderName;
 
     PreviewBackground mBackground = new PreviewBackground(getContext());
@@ -174,6 +179,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             new NotificationBadgeCounter();
     private final int mDotColor;
     private int mBadgeCount;
+    private String mBadgeStyle = LauncherPrefs.FOLDER_BADGE_NUMBER;
+    private final Paint mNameDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     @ViewDebug.ExportedProperty(category = "launcher", deepExport = true)
     private final DotRenderer.DrawParams mDotParams;
     private float mDotScale;
@@ -192,6 +199,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     /** The finger only stops the moving apps, unless it goes on to drag or is held. */
     private boolean mIsTapIgnored;
 
+    private int mDefaultLabelPaddingLeft = -1;
+    private int mDefaultLabelPaddingRight = -1;
     private int mDefaultLabelPaddingTop = -1;
     private int mDefaultLabelPaddingBottom = -1;
 
@@ -294,11 +303,14 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         mFolderName.setCompoundDrawables(null, null, null, null);
         mFolderName.setSingleLineLabel(isMultiSpanFolder());
 
+        // On both sides, so that the name stays in the center.
+        int dotSpace = showsDotNextToName() && (hasDot() || mDotScale > 0)
+                ? getNameDotGap() + 2 * getNameDotRadius() : 0;
         if (isMultiSpanFolder()) {
             lp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
             lp.topMargin = 0;
             mFolderName.setGravity(Gravity.CENTER_HORIZONTAL);
-            mFolderName.setPadding(0, 0, 0, 0);
+            mFolderName.setPadding(dotSpace, 0, dotSpace, 0);
         } else {
             DeviceProfile grid = mActivity.getDeviceProfile();
             boolean isAllAppsFolder = mInfo.container == ItemInfo.NO_ID;
@@ -309,8 +321,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                             + grid.getAllAppsProfile().getIconDrawablePaddingPx()
                     : grid.getWorkspaceProfile().getIconSizePx()
                             + grid.getWorkspaceProfile().getIconDrawablePaddingPx();
-            mFolderName.setPadding(mFolderName.getPaddingLeft(), mDefaultLabelPaddingTop,
-                    mFolderName.getPaddingRight(), mDefaultLabelPaddingBottom);
+            mFolderName.setPadding(mDefaultLabelPaddingLeft + dotSpace, mDefaultLabelPaddingTop,
+                    mDefaultLabelPaddingRight + dotSpace, mDefaultLabelPaddingBottom);
         }
         mFolderName.setLayoutParams(lp);
     }
@@ -385,6 +397,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
         icon.setClipToPadding(false);
         icon.mFolderName = icon.findViewById(R.id.folder_icon_name);
+        icon.mDefaultLabelPaddingLeft = icon.mFolderName.getPaddingLeft();
+        icon.mDefaultLabelPaddingRight = icon.mFolderName.getPaddingRight();
         icon.mDefaultLabelPaddingTop = icon.mFolderName.getPaddingTop();
         icon.mDefaultLabelPaddingBottom = icon.mFolderName.getPaddingBottom();
         // Like iOS, a folder is never left without a name.
@@ -1187,6 +1201,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     /** Keep the notification dot up to date with the sum of all the content's dots. */
     public void updateDotInfo() {
+        String badgeStyle = LauncherPrefs.FOLDER_BADGE_STYLE.get(getContext());
+        boolean styleChanged = !badgeStyle.equals(mBadgeStyle);
+        mBadgeStyle = badgeStyle;
         boolean hadDot = mDotInfo.hasDot();
         mDotInfo.reset();
         for (ItemInfo si : mInfo.getContents()) {
@@ -1205,6 +1222,13 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             mDotScale = newDotScale;
             invalidate();
         }
+        if (hadDot != isDotted || styleChanged) updateNameDotSpace();
+    }
+
+    /** Makes space for the dot next to the name, or frees it once the dot is gone. */
+    private void updateNameDotSpace() {
+        updateTextVisibility();
+        invalidate();
     }
 
     public ClippedFolderIconLayoutRule getLayoutRule() {
@@ -1242,6 +1266,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             @Override
             public void onAnimationEnd(Animator animation) {
                 mDotScaleAnim = null;
+                if (!hasDot()) updateNameDotSpace();
             }
         });
         mDotScaleAnim.start();
@@ -1346,7 +1371,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             mBackground.drawBackgroundStroke(canvas);
         }
 
-        drawDot(canvas);
+        if (showsDotNextToName()) {
+            drawNameDot(canvas);
+        } else {
+            drawDot(canvas);
+        }
         drawSelectionMark(canvas);
     }
 
@@ -1402,7 +1431,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         WorkspaceFreeMode.applyTransformToView(this, bounds, scale, rotation);
     }
 
+    /** Draws the badge at the corner of the folder, unless the setting is for another one. */
     public void drawDot(Canvas canvas) {
+        if (LauncherPrefs.FOLDER_BADGE_NONE.equals(mBadgeStyle) || showsDotNextToName()) return;
         if (!mForceHideDot && ((mDotInfo != null && mDotInfo.hasDot()) || mDotScale > 0)) {
             Rect iconBounds = mDotParams.iconBounds;
             // FolderIcon draws the icon to be top-aligned (with padding) & horizontally-centered
@@ -1417,6 +1448,12 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             if (isMultiSpanFolder() || isListRow()) {
                 mBackground.getBounds(iconBounds);
             }
+            if (isMultiSpanFolder()) {
+                // As large as on an app, at the corner of the folder.
+                int badgeIconSize = Math.round(iconSize * ICON_VISIBLE_AREA_FACTOR);
+                iconBounds.left = iconBounds.right - badgeIconSize;
+                iconBounds.bottom = iconBounds.top + badgeIconSize;
+            }
 
             // If we are animating to the accepting state, animate the dot out.
             mDotParams.scale = Math.max(0, mDotScale - mBackground.getAcceptScaleProgress());
@@ -1428,8 +1465,41 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         }
     }
 
+    /** Whether the dot is next to the name. Without a name it is at the corner of the folder. */
+    private boolean showsDotNextToName() {
+        return LauncherPrefs.FOLDER_BADGE_NAME_DOT.equals(mBadgeStyle)
+                && !isListRow() && shouldShowFolderName()
+                && !TextUtils.isEmpty(mFolderName.getText());
+    }
+
+    private int getNameDotRadius() {
+        return Math.max(1, Math.round(mFolderName.getTextSize() * NAME_DOT_RADIUS_FACTOR));
+    }
+
+    private int getNameDotGap() {
+        return 2 * getNameDotRadius();
+    }
+
+    private void drawNameDot(Canvas canvas) {
+        Layout layout = mFolderName.getLayout();
+        if (mForceHideDot || mDotScale <= 0 || layout == null || layout.getLineCount() == 0) {
+            return;
+        }
+        int radius = getNameDotRadius();
+        int distance = getNameDotGap() + radius;
+        float textLeft = mFolderName.getLeft() + mFolderName.getTotalPaddingLeft();
+        float x = textLeft + (layout.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
+                ? layout.getLineRight(0) + distance : layout.getLineLeft(0) - distance);
+        Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
+        float y = mFolderName.getTop() + mFolderName.getBaseline() + (fm.ascent + fm.descent) / 2;
+        float scale = Math.max(0, mDotScale - mBackground.getAcceptScaleProgress());
+        mNameDotPaint.setColor(mDotColor);
+        mNameDotPaint.setShadowLayer(radius, 0, 0, NAME_DOT_SHADOW_COLOR);
+        canvas.drawCircle(x, y, radius * scale, mNameDotPaint);
+    }
+
     private boolean shouldShowNotificationCount() {
-        return mBadgeCount > 0 && LauncherPrefs.NOTIFICATION_BADGE_COUNTS.get(getContext());
+        return mBadgeCount > 0 && LauncherPrefs.FOLDER_BADGE_NUMBER.equals(mBadgeStyle);
     }
 
     @Override

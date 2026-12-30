@@ -72,15 +72,17 @@ public class PopupDataProvider {
                 mContext.getUiExecutor(), this::updateNotificationDots));
 
         LauncherPrefChangeListener badgeCountListener = key -> {
-            if (LauncherPrefs.NOTIFICATION_BADGE_COUNTS.getSharedPrefKey().equals(key)) {
+            if (LauncherPrefs.NOTIFICATION_BADGE_COUNTS.getSharedPrefKey().equals(key)
+                    || LauncherPrefs.FOLDER_BADGE_STYLE.getSharedPrefKey().equals(key)) {
                 mContext.getUiExecutor().execute(
                         () -> updateNotificationDots(packageUserKey -> true));
             }
         };
         LauncherPrefs prefs = LauncherPrefs.get(mContext.asContext());
-        prefs.addListener(badgeCountListener, LauncherPrefs.NOTIFICATION_BADGE_COUNTS);
-        mContext.closeOnDestroy(() ->
-                prefs.removeListener(badgeCountListener, LauncherPrefs.NOTIFICATION_BADGE_COUNTS));
+        prefs.addListener(badgeCountListener, LauncherPrefs.NOTIFICATION_BADGE_COUNTS,
+                LauncherPrefs.FOLDER_BADGE_STYLE);
+        mContext.closeOnDestroy(() -> prefs.removeListener(badgeCountListener,
+                LauncherPrefs.NOTIFICATION_BADGE_COUNTS, LauncherPrefs.FOLDER_BADGE_STYLE));
     }
 
     private Unit updateNotificationDots(Predicate<PackageUserKey> updatedDots) {

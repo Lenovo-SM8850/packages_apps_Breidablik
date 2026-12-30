@@ -272,6 +272,12 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val FOLDER_POPUP = backedUpItem("pref_folder_popup", false)
         /** Columns and rows of open folders, "default" for those of the grid. */
         @JvmField val FOLDER_SIZE = backedUpItem("pref_folder_size", "default")
+        /** Values of the setting for how a folder shows the notifications of its apps. */
+        const val FOLDER_BADGE_NONE = "none"
+        const val FOLDER_BADGE_NUMBER = "number"
+        const val FOLDER_BADGE_NAME_DOT = "name_dot"
+        @JvmField
+        val FOLDER_BADGE_STYLE = backedUpItem("pref_folder_badge_style", FOLDER_BADGE_NUMBER)
         @JvmField val FILL_EMPTY_CELLS = backedUpItem("pref_fill_empty_cells", false)
         @JvmField val HOTSEAT_ICONS = backedUpItem("pref_hotseat_icons", "0")
         @JvmField
