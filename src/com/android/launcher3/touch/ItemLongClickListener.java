@@ -67,6 +67,10 @@ public class ItemLongClickListener {
             TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "onWorkspaceItemLongClick");
         }
         Launcher launcher = Launcher.getLauncher(v.getContext());
+        if (launcher.isSplitSelectionActive() && !launcher.isWorkspaceLocked()
+                && !launcher.getDragController().isDragging()) {
+            return launcher.startSplitSelectionDrag(v);
+        }
         if (!canStartDrag(launcher)) return false;
         if (launcher.isInState(EDIT_MODE)) return launcher.getWorkspaceSelection().startDrag(v);
         if (!launcher.isInState(NORMAL) && !launcher.isInState(OVERVIEW)) {

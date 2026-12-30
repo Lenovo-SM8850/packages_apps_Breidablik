@@ -89,14 +89,18 @@ import android.animation.AnimatorSet;
 import android.annotation.BinderThread;
 import android.app.ActivityOptions;
 import android.app.AppGlobals;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.pm.IPackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.hardware.display.DisplayManager;
 import android.media.permission.SafeCloseable;
 import android.os.Build;
@@ -109,6 +113,7 @@ import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.SparseArray;
+import android.view.DragEvent;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
@@ -131,6 +136,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.GestureNavContract;
@@ -156,6 +162,7 @@ import com.android.launcher3.data.AppDatabase;
 import com.android.launcher3.desktop.DesktopRecentsTransitionController;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
+import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.hybridhotseat.HotseatPredictionController;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
@@ -164,6 +171,7 @@ import com.android.launcher3.model.WellbeingModel;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.PredictedContainerInfo;
+import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.OptionsPopupDialog;
 import com.android.launcher3.popup.DisableAppShortcut;
 import com.android.launcher3.popup.FloatingWindowAppShortcut;
@@ -1023,6 +1031,60 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             return false;
         }
         return mSplitSelectStateController.isSplitSelectActive();
+    }
+
+    @Override
+    public boolean startSplitSelectionDrag(View view) {
+        if (!(view instanceof BubbleTextView icon)
+                || !(icon.getTag() instanceof WorkspaceItemInfo item)) {
+            return false;
+        }
+        Drawable drawable = icon.getIcon();
+        Rect bounds = drawable.getBounds();
+        View.DragShadowBuilder shadow = new View.DragShadowBuilder(icon) {
+            @Override
+            public void onProvideShadowMetrics(Point size, Point touch) {
+                size.set(bounds.width(), bounds.height());
+                touch.set(size.x / 2, size.y / 2);
+            }
+
+            @Override
+            public void onDrawShadow(Canvas canvas) {
+                canvas.translate(-bounds.left, -bounds.top);
+                drawable.draw(canvas);
+            }
+        };
+        DragLayer dragLayer = getDragLayer();
+        if (!icon.startDragAndDrop(ClipData.newPlainText(null, null), shadow, item,
+                View.DRAG_FLAG_OPAQUE)) {
+            return false;
+        }
+        dragLayer.setOnDragListener((v, event) -> {
+            if (event.getLocalState() != item) return false;
+            if (event.getAction() == DragEvent.ACTION_DRAG_ENDED) {
+                dragLayer.setOnDragListener(null);
+            } else if (event.getAction() == DragEvent.ACTION_DROP) {
+                if (!isSplitSelectionActive() || !isOverSplitPane(icon, event)) return false;
+                // The same as a tap on the icon
+                icon.performClick();
+            }
+            return true;
+        });
+        return true;
+    }
+
+    /** Whether a dragged app was dropped on the empty pane, away from its own icon and the dock. */
+    private boolean isOverSplitPane(View icon, DragEvent event) {
+        int x = (int) event.getX();
+        int y = (int) event.getY();
+        Rect rect = new Rect();
+        for (View view : new View[] {icon, getHotseat(),
+                mSplitSelectStateController.getFirstFloatingTaskView()}) {
+            if (view == null) continue;
+            getDragLayer().getDescendantRectRelativeToSelf(view, rect);
+            if (rect.contains(x, y)) return false;
+        }
+        return true;
     }
 
     @Override

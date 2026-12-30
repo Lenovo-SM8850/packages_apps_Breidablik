@@ -3071,6 +3071,12 @@ public class Launcher extends StatefulActivity<LauncherState>
         return false;
     }
 
+    /** Drags an app towards the waiting split pane. Returns whether a drag has started. */
+    public boolean startSplitSelectionDrag(View view) {
+        // Overridden
+        return false;
+    }
+
     /** Call to dismiss the intermediary split selection state. */
     public void dismissSplitSelection(StatsLogManager.LauncherEvent splitDismissEvent) {
         // Overridden; move this into ActivityContext if necessary for Taskbar
