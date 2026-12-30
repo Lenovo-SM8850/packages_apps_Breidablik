@@ -40,6 +40,7 @@ import static com.android.quickstep.split.SplitSelectDataHolder.SPLIT_TASK_PENDI
 import static com.android.quickstep.split.SplitSelectDataHolder.SPLIT_TASK_SHORTCUT;
 import static com.android.quickstep.split.SplitSelectDataHolder.SPLIT_TASK_TASK;
 import static com.android.window.flags.Flags.enableDesktopFirstPolicySourceAwareLaunchRootBugfix;
+import static com.android.wm.shell.shared.split.SplitScreenConstants.KEY_EXTRA_NEW_PAIR;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.KEY_EXTRA_WIDGET_INTENT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50;
 
@@ -629,6 +630,7 @@ public class SplitSelectStateController {
         int secondUserId = launchData.getSecondUserId();
         int initialStagePosition = launchData.getInitialStagePosition();
         Bundle optionsBundle = options1.toBundle();
+        optionsBundle.putBoolean(KEY_EXTRA_NEW_PAIR, true);
         Bundle extrasBundle = new Bundle(1);
         extrasBundle.putParcelable(KEY_EXTRA_WIDGET_INTENT, widgetIntent);
         final RemoteTransition remoteTransition = getRemoteTransition(firstTaskId,
