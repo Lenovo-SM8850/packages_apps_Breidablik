@@ -1060,8 +1060,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val startCellX = if (wlp.useTmpCoords) wlp.tmpCellX else wlp.cellX
         val startCellY = if (wlp.useTmpCoords) wlp.tmpCellY else wlp.cellY
 
+        // How far the dragged edge went, which is less than zero for one that grows to the left.
         tempRange1.set(startCellX, oldSpanX + startCellX)
-        tempRange1.applyDeltaAndBound(
+        val actualHDelta = tempRange1.applyDeltaAndBound(
             moveStart = isLeftBorderActive,
             moveEnd = isRightBorderActive,
             delta = hSpanInc,
@@ -1074,7 +1075,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val boundedSpanX = tempRange2.size()
 
         tempRange1.set(startCellY, oldSpanY + startCellY)
-        tempRange1.applyDeltaAndBound(
+        val actualVDelta = tempRange1.applyDeltaAndBound(
             moveStart = isTopBorderActive,
             moveEnd = isBottomBorderActive,
             delta = vSpanInc,
@@ -1091,9 +1092,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         val cellX = boundedCellX
         val cellY = boundedCellY
 
-        val actualHDelta = spanX - oldSpanX
-        val actualVDelta = spanY - oldSpanY
-
         if (!onDismiss && actualHDelta == 0 && actualVDelta == 0) return
 
         if (resizeTarget is FolderResizeTarget) {
@@ -1102,11 +1100,11 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         } else {
             if (actualHDelta != 0) {
                 directionVector[DIRECTION_HORIZONTAL_INDEX] =
-                    if (actualHDelta < 0) DIRECTION_LEFT else DIRECTION_RIGHT
+                    if (isLeftBorderActive) DIRECTION_LEFT else DIRECTION_RIGHT
             }
             if (actualVDelta != 0) {
                 directionVector[DIRECTION_VERTICAL_INDEX] =
-                    if (actualVDelta < 0) DIRECTION_TOP else DIRECTION_BOTTOM
+                    if (isTopBorderActive) DIRECTION_TOP else DIRECTION_BOTTOM
             }
         }
 
