@@ -19,6 +19,7 @@ import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.AUTO_LAYOUT_BACKUP
 import com.android.launcher3.LauncherPrefs.Companion.DRAWER_FOLDERS
+import com.android.launcher3.LauncherPrefs.Companion.HOME_BUTTON_APP
 import com.android.launcher3.LauncherPrefs.Companion.HOME_PAGES
 import com.android.launcher3.LauncherPrefs.Companion.LAST_LAYOUT_BACKUP
 import com.android.launcher3.LauncherPrefs.Companion.SWIPE_DOWN_APP
@@ -606,7 +607,7 @@ constructor(
         settings: MutableMap<String, Any>,
         edit: (GestureApp) -> GestureApp?,
     ) {
-        for (item in listOf(SWIPE_DOWN_APP, TWO_FINGER_DOUBLE_TAP_APP)) {
+        for (item in listOf(SWIPE_DOWN_APP, TWO_FINGER_DOUBLE_TAP_APP, HOME_BUTTON_APP)) {
             val key = item.sharedPrefKey
             val value = settings[key] as? String ?: continue
             val app = GestureApp.decode(value)?.let(edit)

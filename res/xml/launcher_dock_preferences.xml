@@ -105,6 +105,17 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory
+        android:title="@string/home_button_category_title">
+
+        <ListPreference
+            android:key="pref_home_button_action"
+            android:title="@string/home_button_action_title"
+            android:persistent="true"
+            launcher:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
     <com.android.settingslib.widget.RelatedSettingsPreference
         android:key="related_settings"
         android:order="10000">

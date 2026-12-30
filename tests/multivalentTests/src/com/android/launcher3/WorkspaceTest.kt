@@ -66,6 +66,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.lineageos.internal.util.DeviceKeysConstants.Action
 import org.mockito.junit.MockitoJUnit
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
@@ -111,6 +112,25 @@ class WorkspaceTest {
             onTouchEvent(down)
         } finally {
             down.recycle()
+        }
+    }
+
+    @Test
+    fun homeOnDefaultPageRunsAction() {
+        fun pressHome(action: Action, check: (Launcher) -> Unit = {}) =
+            launcherActivity.executeOnLauncher {
+                LauncherPrefs.get(it).put(LauncherPrefs.HOME_BUTTON_ACTION, action.value.toString())
+                it.workspace.setCurrentPage(it.workspace.defaultPage)
+                it.workspace.moveToDefaultScreen()
+                check(it)
+            }
+        pressHome(Action.NOTHING) {
+            assertTrue(it.isInState(LauncherState.NORMAL))
+            assertFalse(it.stateManager.isInTransition)
+        }
+        pressHome(Action.ALL_APPS)
+        launcherActivity.waitUntil("App drawer is not open") {
+            it.isInState(LauncherState.ALL_APPS)
         }
     }
 

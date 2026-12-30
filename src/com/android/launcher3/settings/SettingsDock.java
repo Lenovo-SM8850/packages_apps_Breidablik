@@ -15,6 +15,7 @@ import androidx.preference.TwoStatePreference;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.util.GestureActions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,8 @@ public class SettingsDock extends SettingsCategoryActivity {
         private final InvariantDeviceProfile.OnIDPChangeListener mIdpListener =
                 modelPropertiesChanged -> updateDockRows();
 
+        private GestureActionRow mHomeButton;
+
         @Override
         protected int getPreferencesXmlResId() {
             return R.xml.launcher_dock_preferences;
@@ -46,6 +49,8 @@ public class SettingsDock extends SettingsCategoryActivity {
             if (!SettingsEntries.isTaskbarPresent(getContext())) {
                 getActivity().setTitle(R.string.dock_category_title);
             }
+            mHomeButton = new GestureActionRow(this, LauncherPrefs.HOME_BUTTON_ACTION,
+                    GestureActions::getHomeButtonAction);
         }
 
         @Override
@@ -54,6 +59,7 @@ public class SettingsDock extends SettingsCategoryActivity {
             LauncherPrefs.getPrefs(getContext()).registerOnSharedPreferenceChangeListener(this);
             InvariantDeviceProfile.INSTANCE.get(getContext()).addOnChangeListener(mIdpListener);
             updateDockRows();
+            mHomeButton.update();
         }
 
         @Override
@@ -106,6 +112,7 @@ public class SettingsDock extends SettingsCategoryActivity {
                     || LauncherPrefs.SEARCH_BAR_ABOVE_DOCK.getSharedPrefKey().equals(key)) {
                 InvariantDeviceProfile.INSTANCE.get(getContext()).onHotseatIconsChanged();
             }
+            mHomeButton.onPreferenceChanged(key);
         }
     }
 }

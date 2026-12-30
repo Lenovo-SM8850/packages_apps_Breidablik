@@ -5858,7 +5858,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         });
     }
 
-    /** Moves to the default page and requests focus on it. */
+    /** Moves to the default page and requests focus on it, or runs the action if already there. */
     public void moveToDefaultScreen() {
         int page = getDefaultPage();
         if (workspaceInModalState()) {
@@ -5872,7 +5872,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (getNextPage() != page) {
                 snapToPage(page);
             } else {
-                mLauncher.getStateManager().goToState(ALL_APPS);
+                GestureActions.execute(mLauncher, mLauncher,
+                        GestureActions.getHomeButtonAction(mLauncher),
+                        LauncherPrefs.HOME_BUTTON_APP);
             }
         }
         View child = getChildAt(page);

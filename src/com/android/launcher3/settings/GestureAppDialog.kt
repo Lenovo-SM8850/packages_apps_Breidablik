@@ -204,7 +204,11 @@ class GestureAppDialog : DialogFragment() {
             }
 
         private fun getActionItem(gestureKey: String): ConstantItem<String>? =
-            listOf(LauncherPrefs.SWIPE_DOWN_ACTION, LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION)
+            listOf(
+                    LauncherPrefs.SWIPE_DOWN_ACTION,
+                    LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION,
+                    LauncherPrefs.HOME_BUTTON_ACTION,
+                )
                 .find { it.sharedPrefKey == gestureKey }
 
         /** Where the app of a gesture is stored. Null if [gestureKey] has no app. */
@@ -214,6 +218,7 @@ class GestureAppDialog : DialogFragment() {
                 LauncherPrefs.SWIPE_DOWN_ACTION.sharedPrefKey -> LauncherPrefs.SWIPE_DOWN_APP
                 LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION.sharedPrefKey ->
                     LauncherPrefs.TWO_FINGER_DOUBLE_TAP_APP
+                LauncherPrefs.HOME_BUTTON_ACTION.sharedPrefKey -> LauncherPrefs.HOME_BUTTON_APP
                 else -> null
             }
 

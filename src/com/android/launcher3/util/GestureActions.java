@@ -108,6 +108,11 @@ public final class GestureActions {
         return getAction(context, LauncherPrefs.TWO_FINGER_DOUBLE_TAP_ACTION);
     }
 
+    /** The action of pressing Home on the main page. */
+    public static Action getHomeButtonAction(Context context) {
+        return getAction(context, LauncherPrefs.HOME_BUTTON_ACTION);
+    }
+
     private static Action getAction(Context context, ConstantItem<String> item) {
         return Action.fromIntSafe(parseInt(
                 item.get(context), Integer.parseInt(item.getDefaultValue())));

@@ -322,11 +322,16 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val TWO_FINGER_DOUBLE_TAP_ACTION =
             backedUpItem("pref_two_finger_double_tap_action", Action.NOTHING.value.toString())
         @JvmField val SWIPE_DOWN_SIDE = backedUpItem("pref_swipe_down_side", "0")
+        /** What pressing Home on the main page does. */
+        @JvmField
+        val HOME_BUTTON_ACTION =
+            backedUpItem("pref_home_button_action", Action.NOTHING.value.toString())
 
         /** What the gesture opens if its action is to open an app, see GestureApp. */
         @JvmField val SWIPE_DOWN_APP = backedUpItem("pref_homescreen_swipe_down_app", "")
         @JvmField
         val TWO_FINGER_DOUBLE_TAP_APP = backedUpItem("pref_two_finger_double_tap_app", "")
+        @JvmField val HOME_BUTTON_APP = backedUpItem("pref_home_button_app", "")
 
         @JvmField val RECENTS_SHAKE_CLEAR_ALL = backedUpItem("pref_recents_shake_clear_all", false)
         @JvmField val SHORT_PARALLAX = backedUpItem("pref_short_parallax", false)

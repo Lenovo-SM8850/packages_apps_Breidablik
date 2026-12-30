@@ -451,6 +451,8 @@
     <string name="taskbar_alignment_title">Icon position in landscape</string>
     <string name="taskbar_alignment_center">Center</string>
     <string name="taskbar_alignment_left">Left</string>
+    <string name="home_button_category_title">Home button</string>
+    <string name="home_button_action_title">Press on main page</string>
 
     <!-- Home screen layout backup -->
     <string name="layout_backup_title">Back up and restore</string>
